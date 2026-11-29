@@ -83,6 +83,8 @@ beforeEach(async () => {
   negotiations.length = 0;
   sessionInfo.length = 0;
   resetChromecastForTests();
+  // Le souvenir des téléviseurs qui veulent l'AAC (`aacMemory.ts`) ne passe pas d'un test à l'autre.
+  localStorage.clear();
   vi.stubGlobal("fetch", fetchMock);
   fake = createFakeCast();
   fake.install();
@@ -316,5 +318,108 @@ describe("un téléviseur qui accepte sans lire", () => {
     fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "2" } });
     await waitFor(() => expect(fake.loads).toHaveLength(3));
     expect(negotiations[2]).toMatchObject({ audioStreamIndex: 2, forceAudioTranscode: true });
+  });
+});
+
+describe("une session qui refuse ses chargements (29/11/2026)", () => {
+  it("« Réessayer » ferme la session et rouvre la liste, à la position de la prise de relais — pas à celle du média d'avant", async () => {
+    // Le kit décrit encore l'épisode d'avant, fini à 7:00 ; la session reprise refuse tout chargement.
+    act(() => fake.play(420, 420));
+    const broken = fake.globals.framework.CastContext.getInstance().getCurrentSession() as { loadMedia: unknown };
+    broken.loadMedia = () => Promise.reject(undefined);
+    const onCastEnded = vi.fn();
+    render(
+      <ChromecastPlayer
+        session={{ itemId: ITEM, title: "Le Film", openId: 1 }}
+        mode="full"
+        takeover={{ resumeAt: 1.5, audioStreamIndex: 1, cast: true, castTarget: "chromecast" }}
+        onCastEnded={onCastEnded}
+      />
+    );
+    await waitFor(() => expect(screen.getByText("player.chromecast.failed")).toBeTruthy());
+    expect(linesOf("error")[0]).toMatchObject({ code: "unknown", detail: "undefined", device: "Salon" });
+
+    fireEvent.click(screen.getByText("player.chromecast.retry"));
+    await waitFor(() => expect(fake.loads).toHaveLength(1));
+    // La session refusée est fermée (téléviseur arrêté), une neuve ouverte par la liste ; sa fin n'a
+    // pas rendu la main au téléphone.
+    expect(fake.ended).toContain(true);
+    expect(onCastEnded).not.toHaveBeenCalled();
+    expect(linesOf("start").at(-1)).toMatchObject({ why: "retry", at: 1.5 });
+    expect(negotiations.at(-1)).toMatchObject({ startTicks: 15_000_000 });
+  });
+
+  it("liste fermée sans choix, plus de session : le film revient sur l'appareil, en pause", async () => {
+    const broken = fake.globals.framework.CastContext.getInstance().getCurrentSession() as { loadMedia: unknown };
+    broken.loadMedia = () => Promise.reject("load_media_failed");
+    fake.requestSession.next = () => Promise.reject("cancel");
+    const onCastEnded = vi.fn();
+    render(
+      <ChromecastPlayer
+        session={{ itemId: ITEM, title: "Le Film", openId: 1 }}
+        mode="full"
+        takeover={{ resumeAt: 30, cast: true, castTarget: "chromecast" }}
+        onCastEnded={onCastEnded}
+      />
+    );
+    await waitFor(() => expect(screen.getByText("player.chromecast.failed")).toBeTruthy());
+    fireEvent.click(screen.getByText("player.chromecast.retry"));
+    await waitFor(() => expect(onCastEnded).toHaveBeenCalledWith(30, true));
+    expect(fake.loads).toHaveLength(0);
+  });
+
+  it("une relance ordinaire (refus du téléviseur, pas de la session) reste sur la même session : rien de fermé", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50_000);
+    });
+    await waitFor(() => expect(screen.getByText("player.chromecast.failed")).toBeTruthy());
+    fireEvent.click(screen.getByText("player.chromecast.retry"));
+    await waitFor(() => expect(fake.loads).toHaveLength(3));
+    expect(fake.ended).toHaveLength(0);
+  });
+});
+
+describe("un téléviseur qui a déjà eu besoin de l'AAC", () => {
+  it("est chargé en AAC d'emblée la fois suivante, sans les 25 s d'écran noir", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const first = await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25_000);
+    });
+    await waitFor(() => expect(fake.loads).toHaveLength(2));
+    act(() => fake.play(1210));
+    first.view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    vi.useRealTimers();
+    fake.connect("Salon");
+    reportPlayback.mockClear();
+    negotiations.length = 0;
+    await mount();
+    expect(negotiations[0]).toMatchObject({ forceAudioTranscode: true });
+    expect(linesOf("start")[0]).toMatchObject({ why: "handover", castAac: "mémorisé" });
+  });
+
+  it("un autre téléviseur garde le son d'origine", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const first = await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25_000);
+    });
+    await waitFor(() => expect(fake.loads).toHaveLength(2));
+    act(() => fake.play(1210));
+    first.view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    vi.useRealTimers();
+    fake.connect("Chambre");
+    negotiations.length = 0;
+    reportPlayback.mockClear();
+    await mount();
+    expect(negotiations[0].forceAudioTranscode).toBeUndefined();
   });
 });

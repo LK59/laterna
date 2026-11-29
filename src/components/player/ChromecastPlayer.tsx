@@ -30,12 +30,16 @@ import {
   currentChromecastSession,
   endChromecastSession,
   errorCode,
+  errorDetail,
+  markChromecastSessionBroken,
+  requestChromecastSession,
   type CastSession,
   type RemotePlayerController,
   type RemotePlayerState,
 } from "@/lib/chromecast/framework";
 import { chromecastErrorReason, chromecastMediaSpec, idleOutcome, isSideLoadable, subtitleTrackId, toLoadRequest, type ChromecastSubtitleFacts } from "@/lib/chromecast/media";
 import { usePlayerBackClose } from "@/lib/playerHistory";
+import { castNeedsAac, rememberCastNeedsAac } from "@/lib/chromecast/aacMemory";
 
 /**
  * Le plafond de débit demandé à Jellyfin pour un Chromecast.
@@ -168,6 +172,20 @@ export function ChromecastPlayer({
    * suivant —, qui buteraient sur le même son.
    */
   const aacAudioRef = useRef(false);
+  /** L'AAC vient du souvenir de ce téléviseur (`aacMemory.ts`), pas d'un palier de cette séance. */
+  const aacRememberedRef = useRef(false);
+  /** Le palier AAC vient d'être pris : la première image qui suit l'apprend pour ce téléviseur. */
+  const aacLearnRef = useRef(false);
+  /**
+   * Un chargement de cette instance a réussi : ce que le récepteur décrit est notre média. Avant, le
+   * kit peut encore décrire celui d'une diffusion précédente — sa position (7:00, la fin de l'épisode
+   * d'avant) devenait le point de reprise des « Réessayer » de l'épisode suivant (29/11/2026).
+   */
+  const ownMediaRef = useRef(false);
+  /** Un chargement a été refusé : « Réessayer » rouvre une session au lieu de reprendre celle-là. */
+  const freshSessionRef = useRef(false);
+  /** La session est fermée exprès pour en rouvrir une : sa fin ne rend pas la main au téléphone. */
+  const renewingRef = useRef(false);
   const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** `start` lui-même, pour la relance que décide son propre délai. */
   const startRef = useRef<(opts: StartOptions) => Promise<void>>(async () => {});
@@ -242,6 +260,11 @@ export function ChromecastPlayer({
       setPhase("negotiating");
       setError(null);
       if (opts.why !== "open" && opts.why !== "handover") restartsRef.current[opts.why] = (restartsRef.current[opts.why] ?? 0) + 1;
+      // Un téléviseur resté noir sans l'AAC la dernière fois : chargé en AAC d'emblée.
+      if (!aacAudioRef.current && castNeedsAac(deviceOf(currentChromecastSession()))) {
+        aacAudioRef.current = true;
+        aacRememberedRef.current = true;
+      }
       let data: Record<string, unknown>;
       try {
         const res = await fetch("/api/jellyfin/playback/start", {
@@ -373,6 +396,7 @@ export function ChromecastPlayer({
         ),
         hls: isDirectPlay ? "aucun" : "récepteur",
         ...(device ? { device } : {}),
+        ...(aacRememberedRef.current ? { castAac: "mémorisé" } : {}),
       });
       if (!castUrl || !cast || !globals) {
         // Plus de session : le téléviseur s'est éteint ou la liste a été fermée entre-temps.
@@ -400,12 +424,20 @@ export function ChromecastPlayer({
         loadingRef.current = false;
         if (mine !== generation.current) return;
         const code = errorCode(e);
-        reportPlayback("error", serverFailureFields(logContext.current, `chromecast : ${chromecastErrorReason(code)}`, { code, ...(device ? { device } : {}) }));
+        const detail = errorDetail(e);
+        // Cette session ne sera plus reprise sans rouvrir la liste (`markChromecastSessionBroken`).
+        markChromecastSessionBroken();
+        freshSessionRef.current = true;
+        reportPlayback(
+          "error",
+          serverFailureFields(logContext.current, `chromecast : ${chromecastErrorReason(code)}`, { code, ...(detail ? { detail } : {}), ...(device ? { device } : {}) })
+        );
         setError(chromecastErrorReason(code));
         setPhase("error");
         return;
       }
       loadingRef.current = false;
+      ownMediaRef.current = true;
       if (mine !== generation.current) return;
       setPhase("playing");
       // Accepté n'est pas lu : sans image au bout du délai, une relance avec le son en AAC stéréo —
@@ -415,6 +447,7 @@ export function ChromecastPlayer({
         if (mine !== generation.current || closedRef.current || handedBackRef.current || pictureRef.current) return;
         if (!aacAudioRef.current && !isDirectPlay) {
           aacAudioRef.current = true;
+          aacLearnRef.current = true;
           void startRef.current({ ...opts, why: "ladder", trigger: `aucune image en ${CAST_NO_PICTURE_MS / 1000} s → son en AAC` });
           return;
         }
@@ -464,8 +497,15 @@ export function ChromecastPlayer({
     controllerRef.current = { player, controller };
     const events = globals.framework.RemotePlayerEventType;
     const read = () => {
-      const loaded = player.isMediaLoaded;
-      if (loaded && (player.playerState === "PLAYING" || player.playerState === "PAUSED")) pictureRef.current = true;
+      // Le média d'une diffusion précédente n'est pas le nôtre : ni sa position ni son image.
+      const loaded = player.isMediaLoaded && ownMediaRef.current;
+      if (loaded && (player.playerState === "PLAYING" || player.playerState === "PAUSED")) {
+        if (!pictureRef.current && aacLearnRef.current) {
+          aacLearnRef.current = false;
+          rememberCastNeedsAac(deviceOf(currentChromecastSession()));
+        }
+        pictureRef.current = true;
+      }
       if (loaded && Number.isFinite(player.currentTime) && player.currentTime > 0 && !loadingRef.current) lastKnownTime.current = player.currentTime;
       pausedRef.current = player.isPaused;
       setRemote({
@@ -481,11 +521,11 @@ export function ChromecastPlayer({
     const onConnected = () => {
       // Le téléviseur s'est éteint, ou la diffusion a été arrêtée depuis Chrome ou un autre
       // appareil : la règle d'AirPlay — le film revient sur la page, en pause.
-      if (!player.isConnected) handBack("téléviseur", true);
+      if (!player.isConnected && !renewingRef.current) handBack("téléviseur", true);
     };
     const onState = () => {
       read();
-      if (player.playerState !== "IDLE" || loadingRef.current) return;
+      if (player.playerState !== "IDLE" || loadingRef.current || !ownMediaRef.current) return;
       const outcome = idleOutcome(currentChromecastSession()?.getMediaSession()?.idleReason);
       if (outcome === "finished") finishRef.current();
       else if (outcome === "error") {
@@ -576,6 +616,38 @@ export function ChromecastPlayer({
       }, 0);
     };
   }, []);
+
+  /**
+   * « Réessayer ». Après un chargement refusé, la session est fermée et la liste des récepteurs
+   * rouverte, dans le geste même (Chrome n'ouvre sa liste que sur un appui) : relancer sur la même
+   * session échouait à chaque fois (29/11/2026). Liste fermée sans choix et plus de session : le film
+   * revient sur l'appareil, en pause.
+   */
+  const retry = useCallback(() => {
+    const opts: StartOptions = {
+      resumeAt: lastKnownTime.current,
+      ...(currentAudioRef.current !== null ? { audioStreamIndex: currentAudioRef.current } : {}),
+      why: "retry",
+    };
+    if (!freshSessionRef.current) {
+      void start(opts);
+      return;
+    }
+    renewingRef.current = true;
+    void requestChromecastSession().then((answer) => {
+      renewingRef.current = false;
+      if (closedRef.current || handedBackRef.current) return;
+      if (answer.ok) {
+        freshSessionRef.current = false;
+        if (answer.device) setDevice(answer.device);
+        void start(opts);
+      } else if (answer.code !== "cancel") {
+        handBack(`session Cast à rouvrir — ${chromecastErrorReason(answer.code)}`, true);
+      } else if (!currentChromecastSession()) {
+        handBack(chromecastErrorReason("cancel"), true);
+      }
+    });
+  }, [start, handBack]);
 
   const resumeHere = useCallback(() => {
     // Le téléviseur s'arrête : le film reprend ici, là où il en était, et continue.
@@ -685,7 +757,7 @@ export function ChromecastPlayer({
             <button
               type="button"
               className="player-capsule"
-              onClick={() => void start({ resumeAt: lastKnownTime.current, ...(currentAudioRef.current !== null ? { audioStreamIndex: currentAudioRef.current } : {}), why: "retry" })}
+              onClick={retry}
             >
               {t("player.chromecast.retry")}
             </button>

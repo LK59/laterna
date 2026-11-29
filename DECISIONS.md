@@ -12558,3 +12558,43 @@ une lecture en plus, et seulement pour un titre en cours dont la fiche reste une
 
 Tests : `sheetHeaderWarmup.test.ts` (« ouverture rapide »), `webcodecs-byteSource.test.ts`,
 `webcodecs-mseSource.test.ts`.
+
+## 201. Diffusion : une session Cast refusée n'est plus reprise, le son AAC retenu par téléviseur, un transcodage par titre et par connexion (29/11/2026)
+
+**Le constat.** Le même soir, deux diffusions ont échoué sans que le moteur soit en cause. Un téléphone Android ferme
+un épisode diffusé sur un Chromecast par la croix, lance le suivant treize secondes plus tard : le bouton se dit encore
+relié, la page reprend la session sans rouvrir la liste, `loadMedia` échoue en une milliseconde (« erreur Cast :
+unknown ») et chacun des huit « Réessayer » échoue pareil, sur la même session — avec, en prime, la position de
+l'épisode précédent (7:00) comme point de reprise, lue sur le `RemotePlayer` qui décrivait encore l'ancien média. Seul
+un retour sur l'appareil puis un nouveau choix dans la liste a remis la diffusion en route. Chaque épisode commençait
+aussi par 25 s d'écran noir : ce téléviseur ne décode pas l'E-AC3, et le palier AAC (§64, `CAST_NO_PICTURE_MS`) n'était
+retenu que pour la séance. Ailleurs, un iPhone diffuse en AirPlay un film 4K HDR, converti en SDR par Jellyfin à 1,2×
+le temps réel au mieux ; la route sans fil tombe, le spectateur relance une dizaine de fois, l'échelle de repli relance
+aussi, et chaque essai ouvre un transcodage neuf que Jellyfin n'arrête qu'après une à deux minutes sans requête :
+jusqu'à cinq ffmpeg 4K ensemble, chacun entre 0,1× et 0,4×, et « élément : code 4 » en deux secondes à chaque essai.
+
+**Les règles.**
+
+1. **Une session qui a refusé un chargement n'est plus reprise sans liste** (`markChromecastSessionBroken`,
+   `chromecastSessionReusable`, `src/lib/chromecast/framework.ts`). L'hôte natif ne reprend une session sans liste que si
+   elle est reprenable (reliée, non marquée, et pas en train de se fermer quand le kit le dit, `getSessionState`) ;
+   sinon `requestChromecastSession` la ferme d'abord et rouvre la liste. Dans `ChromecastPlayer`, « Réessayer » après un
+   chargement refusé fait la même chose dans le geste ; la fin de la session fermée exprès ne rend pas la main
+   (`renewingRef`) ; liste fermée sans choix et plus de session : retour sur l'appareil, en pause. Une relance après un
+   téléviseur resté noir garde la session. La ligne `error` d'un code inconnu porte `detail` (`errorDetail`).
+2. **Ce que décrit le récepteur n'est cru qu'après un chargement réussi de cette instance** (`ownMediaRef`) : ni
+   position, ni image, ni fin, ni erreur, ni arrêt lus sur le média d'une diffusion précédente.
+3. **Le palier AAC est retenu par nom de téléviseur** (`src/lib/chromecast/aacMemory.ts`, `cine:cast-aac`, soixante
+   jours sans usage) : appris quand une image suit le palier, appliqué dès la négociation suivante (`forceAudioTranscode`)
+   ; la ligne `start` porte alors `castAac: "mémorisé"`, et aucun palier n'apparaît.
+4. **Un transcodage par titre et par connexion** (`src/lib/serverTranscodes.ts`, route de démarrage) : quand une même
+   connexion (`jti`) négocie un nouveau transcodage du même titre, le précédent est arrêté
+   (`DELETE /Videos/ActiveEncodings`, sous l'appareil écrit dans son adresse) avant le préchauffage du nouveau. Jamais un
+   autre titre, une autre connexion, un autre compte ; jamais pour un préchauffage (§78), qui tourne pendant la lecture
+   qu'il remplacera. Un arrêt refusé ne coûte pas la lecture. En mémoire : un redémarrage oublie, comme avant.
+
+**Tests :** `ChromecastPlayer.test.tsx` (« une session qui refuse ses chargements », « un téléviseur qui a déjà eu besoin
+de l'AAC »), `chromecast-framework.test.ts`, `jellyfin-playback-start-route.test.ts` (relances empilées).
+
+**Pas fait :** décider de l'AAC d'après le codec du fichier plutôt que d'après le téléviseur — le kit ne dit pas quels
+sons un récepteur décode, et un fichier AAC d'origine n'est ré-encodé qu'en AAC stéréo.

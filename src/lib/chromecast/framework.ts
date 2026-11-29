@@ -41,6 +41,8 @@ export interface CastSession {
   loadMedia(request: unknown): Promise<unknown>;
   getMediaSession(): CastMediaSession | null | undefined;
   endSession(stopCasting: boolean): void;
+  /** `SESSION_STARTED`, `SESSION_RESUMED`, `SESSION_ENDING`… — absent des doubles de test anciens. */
+  getSessionState?(): string;
 }
 
 export interface CastContext {
@@ -328,6 +330,17 @@ export function requestChromecastSession(): Promise<ChromecastSessionResult> {
     }
   })();
   if (!context) return Promise.resolve({ ok: false, code: "api_not_initialized" });
+  // Une session qui ne peut pas être reprise (refus de chargement, fermeture en cours) est fermée
+  // d'abord : sans quoi Chrome ouvre la liste sur « Arrêter la diffusion » au lieu des récepteurs.
+  const stale = currentChromecastSession();
+  if (stale && (stale === brokenSession || !sessionStateLive(stale))) {
+    try {
+      context.endCurrentSession(true);
+    } catch {
+      // Déjà fermée.
+    }
+  }
+  brokenSession = null;
   let pending: Promise<unknown>;
   try {
     pending = context.requestSession();
@@ -342,6 +355,47 @@ export function requestChromecastSession(): Promise<ChromecastSessionResult> {
     },
     (error: unknown) => ({ ok: false as const, code: errorCode(error) })
   );
+}
+
+/**
+ * Une session que le kit dit ouverte mais qui a refusé un chargement (29/11/2026).
+ *
+ * Un téléphone Android a fermé une diffusion par la croix puis, treize secondes plus tard, relancé
+ * l'épisode suivant vers le même téléviseur : le bouton se disait encore relié, la page a repris la
+ * session sans rouvrir la liste, et `loadMedia` a échoué en une milliseconde (« erreur Cast :
+ * unknown »), puis à chacun des huit « Réessayer » qui suivaient — sur la même session. Seul un
+ * retour sur l'appareil, suivi d'un nouveau choix dans la liste, a remis la diffusion en route.
+ * Une session marquée ici n'est plus jamais reprise sans redemander : la demande suivante la ferme et
+ * rouvre la liste (`requestChromecastSession`).
+ */
+let brokenSession: CastSession | null = null;
+
+/** La session ouverte vient de refuser un chargement : ne plus la reprendre telle quelle. */
+export function markChromecastSessionBroken(): void {
+  brokenSession = currentChromecastSession();
+}
+
+const LIVE_SESSION_STATES = new Set(["SESSION_STARTED", "SESSION_RESUMED"]);
+
+/**
+ * Une session ouverte que la page peut reprendre sans rouvrir la liste : le kit la dit reliée, elle
+ * existe, elle n'a pas refusé de chargement et — quand le kit le dit — elle n'est pas en train de
+ * se fermer.
+ */
+export function chromecastSessionReusable(): boolean {
+  if (!snapshot.connected) return false;
+  const session = currentChromecastSession();
+  return session !== null && session !== brokenSession && sessionStateLive(session);
+}
+
+/** Le kit ne dit pas la session en train de se fermer ou fermée (un kit qui ne le dit pas : vivante). */
+function sessionStateLive(session: CastSession): boolean {
+  try {
+    const state = session.getSessionState?.();
+    return state === undefined || LIVE_SESSION_STATES.has(state);
+  } catch {
+    return false;
+  }
 }
 
 /** Ferme la session ; `stopReceiver` arrête aussi l'application sur le téléviseur. Ne lève jamais. */
@@ -360,6 +414,25 @@ export function errorCode(error: unknown): string {
   return "unknown";
 }
 
+/**
+ * Ce que dit une erreur du kit que `errorCode` ne sait pas nommer (« unknown ») — pour le journal :
+ * le type et le message d'une exception, ou la forme d'un objet. Borné ; `null` pour un code connu.
+ */
+export function errorDetail(error: unknown): string | null {
+  if (errorCode(error) !== "unknown") return null;
+  let text: string;
+  try {
+    if (error instanceof Error) text = `${error.name}: ${error.message}`;
+    else if (error === undefined) text = "undefined";
+    else if (error === null) text = "null";
+    else if (typeof error === "object") text = `objet ${JSON.stringify(error)}`;
+    else text = `${typeof error} ${String(error)}`;
+  } catch {
+    text = "illisible";
+  }
+  return text.slice(0, 200);
+}
+
 /** Remet le module à zéro — tests seulement. */
 export function resetChromecastForTests(): void {
   snapshot = OFF;
@@ -367,4 +440,5 @@ export function resetChromecastForTests(): void {
   globals = null;
   starting = null;
   configAsked = null;
+  brokenSession = null;
 }

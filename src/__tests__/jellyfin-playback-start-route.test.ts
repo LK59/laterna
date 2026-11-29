@@ -6,6 +6,7 @@ const mockJellyfin = {
   reportPlaybackStart: vi.fn(),
   getEpisodeTimestamps: vi.fn(),
   getItemNaming: vi.fn(),
+  stopTranscode: vi.fn(async () => {}),
 };
 /**
  * Le catalogue Radarr, doublé plutôt que joint.
@@ -316,6 +317,43 @@ describe("POST /api/jellyfin/playback/start", () => {
     // Une lecture ordinaire ne retient rien.
     expect((await POST(fakeReq({ itemId: validId, nativeHls: false }))).status).toBe(200);
     expect(takePrewarmSession("jf-1", "ps-pre", "dev-9")).toBe(false);
+  });
+
+  it("arrête le transcodage précédent du même titre pour la même connexion, avant le nouveau — relances AirPlay empilées (29/11/2026)", async () => {
+    const { forgetServerTranscodes } = await import("@/lib/serverTranscodes");
+    forgetServerTranscodes();
+    const answer = (ps: string) => ({
+      PlaySessionId: ps,
+      MediaSources: [{ Id: "src-1", TranscodingUrl: `/videos/x/master.m3u8?DeviceId=dev-1&PlaySessionId=${ps}`, MediaStreams: [] }],
+    });
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok", jti: "conn-1" });
+    mockJellyfin.getPlaybackInfo.mockResolvedValue(answer("ps-1"));
+    expect((await POST(fakeReq({ itemId: validId, nativeHls: false }))).status).toBe(200);
+    expect(mockJellyfin.stopTranscode).not.toHaveBeenCalled();
+    // Un préchauffage tourne pendant la lecture : il n'arrête rien et ne remplace rien.
+    mockJellyfin.getPlaybackInfo.mockResolvedValue(answer("ps-pre"));
+    expect((await POST(fakeReq({ itemId: validId, prewarm: true, lighter: true, nativeHls: false }))).status).toBe(200);
+    expect(mockJellyfin.stopTranscode).not.toHaveBeenCalled();
+    // Un autre titre, une autre connexion, un autre compte : rien d'arrêté.
+    mockJellyfin.getPlaybackInfo.mockResolvedValue(answer("ps-2"));
+    expect((await POST(fakeReq({ itemId: "b".repeat(32), nativeHls: false }))).status).toBe(200);
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok", jti: "conn-2" });
+    expect((await POST(fakeReq({ itemId: validId, nativeHls: false }))).status).toBe(200);
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-2", jfToken: "tok", jti: "conn-1" });
+    expect((await POST(fakeReq({ itemId: validId, nativeHls: false }))).status).toBe(200);
+    expect(mockJellyfin.stopTranscode).not.toHaveBeenCalled();
+    // La même connexion relance le même titre : l'ancien transcodage est arrêté, sous son appareil.
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok", jti: "conn-1" });
+    mockJellyfin.getPlaybackInfo.mockResolvedValue(answer("ps-3"));
+    expect((await POST(fakeReq({ itemId: validId, nativeHls: false }))).status).toBe(200);
+    expect(mockJellyfin.stopTranscode).toHaveBeenCalledTimes(1);
+    expect(mockJellyfin.stopTranscode).toHaveBeenCalledWith("dev-1", "ps-1");
+    // Un arrêt refusé par Jellyfin ne coûte pas la lecture.
+    mockJellyfin.stopTranscode.mockRejectedValueOnce(new Error("ActiveEncodings 500"));
+    mockJellyfin.getPlaybackInfo.mockResolvedValue(answer("ps-4"));
+    expect((await POST(fakeReq({ itemId: validId, nativeHls: false }))).status).toBe(200);
+    expect(mockJellyfin.stopTranscode).toHaveBeenLastCalledWith("dev-1", "ps-3");
   });
 
   it("labels playMethod Transcode when the source's own video codec isn't in the accepted VideoCodec list — a real re-encode, regardless of the reason text", async () => {

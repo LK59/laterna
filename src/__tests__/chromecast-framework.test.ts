@@ -11,7 +11,11 @@ import {
   startChromecastSender,
   subscribeChromecast,
   endChromecastSession,
+  chromecastSessionReusable,
+  errorDetail,
+  markChromecastSessionBroken,
 } from "@/lib/chromecast/framework";
+import { castNeedsAac, rememberCastNeedsAac } from "@/lib/chromecast/aacMemory";
 import { chromecastSenderEligible } from "@/lib/chromecast/eligible";
 import { DEFAULT_MEDIA_RECEIVER_APP_ID, receiverAppIdOf } from "@/lib/chromecast/receiverAppId";
 
@@ -154,6 +158,77 @@ describe("requestChromecastSession", () => {
     expect(errorCode("timeout")).toBe("timeout");
     expect(errorCode({ code: "session_error" })).toBe("session_error");
     expect(errorCode(new Error("x"))).toBe("unknown");
+  });
+});
+
+describe("une session qui a refusé un chargement (29/11/2026)", () => {
+  it("n'est plus reprise sans liste ; la demande suivante la ferme et rouvre la liste", async () => {
+    const fake = createFakeCast();
+    fake.install();
+    await startChromecastSender();
+    expect(chromecastSessionReusable()).toBe(false);
+    fake.connect("Salon");
+    expect(chromecastSessionReusable()).toBe(true);
+    markChromecastSessionBroken();
+    expect(chromecastSnapshot().connected).toBe(true);
+    expect(chromecastSessionReusable()).toBe(false);
+    expect(await requestChromecastSession()).toEqual({ ok: true, device: "Salon" });
+    expect(fake.ended).toEqual([true]);
+    expect(chromecastSessionReusable()).toBe(true);
+  });
+
+  it("une session que le kit dit en train de se fermer n'est pas reprise non plus", async () => {
+    const fake = createFakeCast();
+    fake.install();
+    await startChromecastSender();
+    fake.connect("Salon");
+    const session = fake.globals.framework.CastContext.getInstance().getCurrentSession() as { getSessionState?: () => string };
+    session.getSessionState = () => "SESSION_ENDING";
+    expect(chromecastSessionReusable()).toBe(false);
+    session.getSessionState = () => "SESSION_RESUMED";
+    expect(chromecastSessionReusable()).toBe(true);
+  });
+
+  it("une session saine n'est pas fermée par une demande", async () => {
+    const fake = createFakeCast();
+    fake.install();
+    await startChromecastSender();
+    fake.connect("Salon");
+    await requestChromecastSession();
+    expect(fake.ended).toEqual([]);
+  });
+
+  it("errorDetail dit ce que errorCode ne sait pas nommer", () => {
+    expect(errorDetail("timeout")).toBeNull();
+    expect(errorDetail({ code: "session_error" })).toBeNull();
+    expect(errorDetail(new TypeError("x is not a function"))).toBe("TypeError: x is not a function");
+    expect(errorDetail(undefined)).toBe("undefined");
+    expect(errorDetail({ description: "y" })).toBe('objet {"description":"y"}');
+  });
+});
+
+describe("aacMemory — les téléviseurs qui veulent le son en AAC", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("retenus par nom, oubliés après soixante jours sans usage, un usage rafraîchit", () => {
+    const day = 24 * 60 * 60_000;
+    expect(castNeedsAac("Salon", 0)).toBe(false);
+    rememberCastNeedsAac("Salon", 0);
+    expect(castNeedsAac("Salon", 50 * day)).toBe(true);
+    expect(castNeedsAac("Chambre", 50 * day)).toBe(false);
+    expect(castNeedsAac("Salon", 105 * day)).toBe(true);
+    expect(castNeedsAac("Salon", 170 * day)).toBe(false);
+    expect(castNeedsAac(null)).toBe(false);
+  });
+
+  it("un stockage illisible ou indisponible ne lève jamais", () => {
+    localStorage.setItem("cine:cast-aac", "{pas du json");
+    expect(castNeedsAac("Salon")).toBe(false);
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    expect(() => rememberCastNeedsAac("Salon")).not.toThrow();
+    spy.mockRestore();
   });
 });
 

@@ -67,7 +67,7 @@ import {
 } from "@/lib/slowLink";
 import type { StableTakeover } from "@/lib/useStableFallback";
 import { useChromecast, useChromecastAllowed } from "@/lib/chromecast/useChromecast";
-import { chromecastSnapshot, requestChromecastSession } from "@/lib/chromecast/framework";
+import { chromecastSessionReusable, requestChromecastSession } from "@/lib/chromecast/framework";
 import type { ReportInput } from "@/components/ExperimentalPlayerReport";
 import { PlaybackInfoPanel } from "@/components/PlaybackInfoPanel";
 import { PlayerEndScreen } from "@/components/player/PlayerEndScreen";
@@ -1284,7 +1284,9 @@ export function ExperimentalPlayerHost({
   const chromecastState = useChromecast(chromecastAllowed);
   const requestChromecast = useCallback(() => {
     const handOver = () => fallToStable("diffusion demandée", { ...takeoverNow(), cast: true, castTarget: "chromecast" });
-    if (chromecastSnapshot().connected) {
+    // Reprise sans liste seulement d'une session qui peut encore charger : fermée par la croix il y a
+    // un instant, ou refusant ses chargements, elle est fermée et la liste rouverte (29/11/2026).
+    if (chromecastSessionReusable()) {
       handOver();
       return;
     }

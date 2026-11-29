@@ -1,5 +1,6 @@
 import { videoTranscodingAllowed } from "@/lib/transcodePolicy";
 import { notePrewarmSession } from "@/lib/prewarmSessions";
+import { replaceServerTranscode } from "@/lib/serverTranscodes";
 import { publicOrigin } from "@/lib/publicOrigin";
 import { NextRequest, NextResponse } from "next/server";
 import { jellyfin } from "@/lib/clients/jellyfin";
@@ -304,8 +305,19 @@ export async function POST(req: NextRequest) {
       ({ videoCodecs, reasons: transcodeReasons, streamBitrate } = parseTranscodingUrlInfo(source.TranscodingUrl));
       // Un préchauffage (§78) : sa séance est retenue pour ce compte — la route d'arrêt `prewarm` ne
       // coupera qu'elle, sous l'appareil que Jellyfin a écrit dans l'adresse.
-      const prewarmDevice = parsed.searchParams.get("DeviceId");
-      if (prewarm && prewarmDevice && info.PlaySessionId) notePrewarmSession(session.jfId, info.PlaySessionId, prewarmDevice);
+      const transcodeDevice = parsed.searchParams.get("DeviceId");
+      if (prewarm && transcodeDevice && info.PlaySessionId) notePrewarmSession(session.jfId, info.PlaySessionId, transcodeDevice);
+      // Le transcodage précédent de ce titre pour cette connexion (une relance, un palier, une page
+      // rechargée) est arrêté avant que le nouveau démarre : sinon ils s'empilent sur la carte
+      // graphique jusqu'à ce que Jellyfin les oublie — `serverTranscodes.ts`. Pas pour un
+      // préchauffage, qui tourne pendant la lecture qu'il remplacera.
+      if (!prewarm && transcodeDevice && info.PlaySessionId && session.jti) {
+        const replaced = replaceServerTranscode(session.jfId, session.jti, itemId, {
+          deviceId: transcodeDevice,
+          playSessionId: info.PlaySessionId,
+        });
+        if (replaced) await jellyfin.stopTranscode(replaced.deviceId, replaced.playSessionId).catch(() => {});
+      }
 
       // Found live: a track switch that needs a genuine transcode (not just a remux copy — e.g.
       // Dolby TrueHD/Atmos audio, which nothing in our codec-support detection claims, forcing a

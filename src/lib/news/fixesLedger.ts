@@ -1606,6 +1606,30 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
         de: "Ein Download, der direkt nach dem Schließen eines anderen geöffnet wird, bleibt nicht mehr bei „Wiedergabe nicht möglich“ stehen: Der Player versucht es selbst erneut.",
       },
     ],
+  },  {
+    version: "10.68.2",
+    page: "10.60",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Chromecast : relancer la diffusion juste après l'avoir arrêtée ne bloque plus sur une erreur, et « Réessayer » rouvre la liste des téléviseurs au lieu d'échouer encore.",
+        en: "Chromecast: casting again right after stopping no longer gets stuck on an error, and “Try again” reopens the list of TVs instead of failing again.",
+        es: "Chromecast: volver a enviar justo después de detener la transmisión ya no se queda en un error, y «Reintentar» vuelve a abrir la lista de televisores en lugar de fallar otra vez.",
+        de: "Chromecast: Erneutes Streamen direkt nach dem Beenden bleibt nicht mehr bei einem Fehler hängen, und „Erneut versuchen“ öffnet wieder die Liste der Fernseher, statt erneut zu scheitern.",
+      },
+      {
+        fr: "Chromecast : un téléviseur qui a eu besoin d'un autre format de son le reçoit d'emblée la fois suivante, sans les 25 secondes d'écran noir au début de chaque épisode.",
+        en: "Chromecast: a TV that needed a different audio format gets it straight away the next time, without 25 seconds of black screen at the start of every episode.",
+        es: "Chromecast: un televisor que necesitó otro formato de sonido lo recibe directamente la vez siguiente, sin los 25 segundos de pantalla negra al principio de cada episodio.",
+        de: "Chromecast: Ein Fernseher, der ein anderes Tonformat brauchte, erhält es beim nächsten Mal sofort, ohne 25 Sekunden schwarzen Bildschirm zu Beginn jeder Folge.",
+      },
+      {
+        fr: "AirPlay et diffusion : relancer plusieurs fois un film 4K ne finit plus par tout bloquer — la préparation précédente est arrêtée avant la nouvelle.",
+        en: "AirPlay and casting: restarting a 4K film several times no longer ends up blocking everything — the previous preparation is stopped before the new one.",
+        es: "AirPlay y transmisión: relanzar varias veces una película 4K ya no acaba bloqueándolo todo: la preparación anterior se detiene antes de la nueva.",
+        de: "AirPlay und Streaming: Einen 4K-Film mehrmals neu zu starten, blockiert nicht mehr alles – die vorherige Vorbereitung wird vor der neuen beendet.",
+      },
+    ],
   },
 ];
 
