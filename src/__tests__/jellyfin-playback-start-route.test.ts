@@ -356,6 +356,27 @@ describe("POST /api/jellyfin/playback/start", () => {
     expect(mockJellyfin.stopTranscode).toHaveBeenLastCalledWith("dev-1", "ps-3");
   });
 
+  it("une relance du même titre libère aussi la place de l'ancienne séance parmi les cinq du compte — sinon la sixième relance est refusée (29/11/2026)", async () => {
+    const { forgetServerTranscodes } = await import("@/lib/serverTranscodes");
+    const { admitTranscode, activeTranscodes, resetTranscodeBudget } = await import("@/lib/transcodeBudget");
+    forgetServerTranscodes();
+    resetTranscodeBudget();
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-budget", jfToken: "tok", jti: "conn-1" });
+    // Huit relances de suite : chacune négociée, puis ouverte par le relais de flux comme le ferait le téléviseur.
+    for (let i = 1; i <= 8; i++) {
+      mockJellyfin.getPlaybackInfo.mockResolvedValue({
+        PlaySessionId: `relance-${i}`,
+        MediaSources: [{ Id: "src-1", TranscodingUrl: `/videos/x/master.m3u8?DeviceId=dev-1&PlaySessionId=relance-${i}`, MediaStreams: [] }],
+      });
+      expect((await POST(fakeReq({ itemId: validId, nativeHls: false }))).status).toBe(200);
+      expect(admitTranscode("jf-budget", `relance-${i}`)).toBe(true);
+    }
+    // Une seule séance compte : la dernière.
+    expect(activeTranscodes("jf-budget")).toBe(1);
+    resetTranscodeBudget();
+  });
+
   it("labels playMethod Transcode when the source's own video codec isn't in the accepted VideoCodec list — a real re-encode, regardless of the reason text", async () => {
     mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
     mockJellyfin.getPlaybackInfo.mockResolvedValue({

@@ -12592,9 +12592,15 @@ jusqu'à cinq ffmpeg 4K ensemble, chacun entre 0,1× et 0,4×, et « élément :
    (`DELETE /Videos/ActiveEncodings`, sous l'appareil écrit dans son adresse) avant le préchauffage du nouveau. Jamais un
    autre titre, une autre connexion, un autre compte ; jamais pour un préchauffage (§78), qui tourne pendant la lecture
    qu'il remplacera. Un arrêt refusé ne coûte pas la lecture. En mémoire : un redémarrage oublie, comme avant.
+   **Sa place parmi les cinq transcodages du compte se libère en même temps** (`forgetTranscode`, 10.68.3, 30/11/2026).
+   Le relais refuse (429) une sixième séance simultanée par compte (`transcodeBudget.ts`), et une séance abandonnée
+   y comptait encore trois minutes : le 29/11, quatre relances AirPlay de *L'Odyssée* en deux minutes et demie ont
+   rempli les cinq places, et chaque palier suivant du lecteur serveur a été refusé d'emblée (`stream.transcode-limit`
+   dans `server.log` de 19:47:58 à 19:50 UTC, « élément : code 4 » en deux secondes) — la lenteur de la conversion 4K
+   n'expliquait pas, seule, ces échecs immédiats. Arrêter le ffmpeg sans rendre la place ne suffisait pas.
 
 **Tests :** `ChromecastPlayer.test.tsx` (« une session qui refuse ses chargements », « un téléviseur qui a déjà eu besoin
-de l'AAC »), `chromecast-framework.test.ts`, `jellyfin-playback-start-route.test.ts` (relances empilées).
+de l'AAC »), `chromecast-framework.test.ts`, `jellyfin-playback-start-route.test.ts` (relances empilées ; huit relances de suite, une seule place comptée).
 
 **Pas fait :** décider de l'AAC d'après le codec du fichier plutôt que d'après le téléviseur — le kit ne dit pas quels
 sons un récepteur décode, et un fichier AAC d'origine n'est ré-encodé qu'en AAC stéréo.

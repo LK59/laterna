@@ -1631,6 +1631,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    version: "10.68.3",
+    page: "10.60",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "AirPlay et diffusion : après plusieurs relances rapprochées d'un même film, la lecture n'est plus refusée pendant quelques minutes.",
+        en: "AirPlay and casting: after restarting the same film several times in a row, playback is no longer refused for a few minutes.",
+        es: "AirPlay y transmisión: tras relanzar la misma película varias veces seguidas, la reproducción ya no se rechaza durante unos minutos.",
+        de: "AirPlay und Streaming: Nach mehreren schnellen Neustarts desselben Films wird die Wiedergabe nicht mehr für einige Minuten verweigert.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

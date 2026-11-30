@@ -1,6 +1,7 @@
 import { videoTranscodingAllowed } from "@/lib/transcodePolicy";
 import { notePrewarmSession } from "@/lib/prewarmSessions";
 import { replaceServerTranscode } from "@/lib/serverTranscodes";
+import { forgetTranscode } from "@/lib/transcodeBudget";
 import { publicOrigin } from "@/lib/publicOrigin";
 import { NextRequest, NextResponse } from "next/server";
 import { jellyfin } from "@/lib/clients/jellyfin";
@@ -316,7 +317,15 @@ export async function POST(req: NextRequest) {
           deviceId: transcodeDevice,
           playSessionId: info.PlaySessionId,
         });
-        if (replaced) await jellyfin.stopTranscode(replaced.deviceId, replaced.playSessionId).catch(() => {});
+        if (replaced) {
+          // Sa place parmi les cinq transcodages du compte se libère aussi (`transcodeBudget.ts`) : elle
+          // restait comptée trois minutes. Le 29/11/2026, quatre relances AirPlay de L'Odyssée en deux
+          // minutes et demie ont rempli les cinq places, et chaque palier suivant du lecteur serveur a
+          // été refusé d'emblée (429, « élément : code 4 » en deux secondes) — arrêter le ffmpeg ne
+          // suffisait pas.
+          forgetTranscode(session.jfId, replaced.playSessionId);
+          await jellyfin.stopTranscode(replaced.deviceId, replaced.playSessionId).catch(() => {});
+        }
       }
 
       // Found live: a track switch that needs a genuine transcode (not just a remux copy — e.g.
