@@ -80,6 +80,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     XRAY_FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
     XRAY_DATA_DIR=/data \
     XRAY_MEDIA_ROOT=/media
+# Deux arènes glibc au lieu d'une par fil (jusqu'à 8 × cœurs) : les fils de lecture, du son, des voix et des
+# moteurs, recréés à chaque tronçon, avaient semé ~100 arènes où la mémoire libérée restait gardée, puis partait
+# au swap (+0,15 Go/h, 7,3 Go au bout de 19 h, 30/11/2026). Mesuré sur la même file (ligne `heap`) : libre gardé
+# ~1,9 Go → ~0,17 Go, mémoire du processus 3,5 → 1,9 Go à la même heure, tronçons pas plus lents (5,3 → 4,6 s).
+# `test_heap.py` échoue si la variable disparaît.
+ENV MALLOC_ARENA_MAX=2
 WORKDIR /srv
 # Lisible par tous : les fichiers du dépôt peuvent arriver en 0660 selon l'umask de qui construit.
 COPY --chmod=0755 app ./app

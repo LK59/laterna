@@ -6,6 +6,13 @@ chaque rapport de décision (`service.version`) et dans la ligne de démarrage d
 Les versions des résultats (`RESULT_VERSION`, `VOICE_VERSION`, `ASD_VERSION`) suivent leur propre règle
 (`app/config.py`) : elles ne bougent que quand un résultat ancien devient incomparable.
 
+## 1.7.2
+
+- **Deux arènes de mémoire au lieu d'une centaine** (`MALLOC_ARENA_MAX=2` dans l'image) : la mémoire libérée par
+  les fils de chaque tronçon n'est plus gardée sans servir. Mesuré sur la même file avec la ligne `heap` : libre
+  gardé ~1,9 Go → ~0,17 Go, processus 3,5 → 1,9 Go au même moment, tronçons pas plus lents. Aucun résultat ne
+  change.
+
 ## 1.7.1
 
 - **Mémoire après chaque passage** (ligne `heap` du journal, `app/heap.py`) : ce que le programme tient
