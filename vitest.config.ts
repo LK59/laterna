@@ -32,11 +32,10 @@ process.env.CINE_TEST_DATA_ROOT = TEST_DATA_DIR;
 process.env.TZ = "Europe/Paris";
 
 export default defineConfig({
-  // tsconfig.json sets "jsx": "preserve" (correct for Next.js's own SWC compiler, which does the
-  // actual JSX transform) — Vite's default esbuild-based transform reads that same tsconfig and,
-  // left on "preserve", fails to strip JSX at all in .tsx test files (an `esbuild.jsx` override
-  // alone doesn't take precedence over the detected tsconfig). @vitejs/plugin-react handles JSX
-  // transformation itself, independent of tsconfig's own jsx setting.
+  // @vitejs/plugin-react transforms JSX itself, whatever tsconfig.json's own `jsx` says. It was added
+  // when tsconfig said "preserve" (Next's SWC did the transform), which Vite's default transform read
+  // and then left JSX unstripped in .tsx test files; tsconfig now says "react-jsx" (Next 16 rewrites
+  // it so), but the plugin keeps the tests independent of that setting either way.
   plugins: [react()],
   test: {
     // Default to "node" (fast, no fake DOM) for the API/lib tests that make up most of the

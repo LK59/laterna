@@ -1644,6 +1644,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    version: "10.68.4",
+    page: "10.60",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Un fichier vidéo abîmé ne peut plus faire télécharger d'un coup une quantité démesurée de données, au risque de fermer la page sur iPhone.",
+        en: "A damaged video file can no longer make the app download an outsized amount of data at once, which could close the page on iPhone.",
+        es: "Un archivo de vídeo dañado ya no puede hacer descargar de golpe una cantidad desmesurada de datos, lo que podía cerrar la página en iPhone.",
+        de: "Eine beschädigte Videodatei kann nicht mehr auf einmal eine übermäßige Datenmenge herunterladen lassen, was auf dem iPhone die Seite schließen konnte.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

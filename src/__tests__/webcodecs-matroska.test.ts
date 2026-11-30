@@ -88,7 +88,7 @@ function elUnknownSize(id: number, payload: Uint8Array): Uint8Array {
   return concat(idBytes(id), new Uint8Array([0xff]), payload);
 }
 
-function buildFile(options: { unknownSizeClusters?: boolean; cueShift?: number; linkedSeekHead?: boolean } = {}): Uint8Array {
+function buildFile(options: { unknownSizeClusters?: boolean; cueShift?: number; linkedSeekHead?: boolean; codecPrivate?: Uint8Array } = {}): Uint8Array {
   const cluster = options.unknownSizeClusters ? elUnknownSize : el;
   const ebmlHeader = el(0x1a45dfa3, el(0x4286, uint(1)));
 
@@ -103,7 +103,7 @@ function buildFile(options: { unknownSizeClusters?: boolean; cueShift?: number; 
       el(0xd7, uint(1)),
       el(0x83, uint(1)),
       el(0x86, new TextEncoder().encode("V_MPEGH/ISO/HEVC")),
-      el(0x63a2, CODEC_PRIVATE),
+      el(0x63a2, options.codecPrivate ?? CODEC_PRIVATE),
       el(0x88, uint(1)),
       el(0xe0, concat(
         el(0xb0, uint(1920, 2)),
@@ -216,6 +216,15 @@ describe("EBML primitives", () => {
     expect(readVarSize(new Uint8Array([0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), 0)?.value).toBeNull();
   });
 
+  // Revue externe du 30/11/2026 : au-delà de 2^53 un nombre JavaScript ne tient plus chaque entier.
+  it("refuses a size JavaScript cannot hold exactly, and keeps the largest it can", () => {
+    expect(readVarSize(new Uint8Array([0x01, 0x20, 0, 0, 0, 0, 0, 0]), 0)).toBeNull(); // 2^53
+    expect(readVarSize(new Uint8Array([0x01, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), 0)).toEqual({
+      value: Number.MAX_SAFE_INTEGER,
+      width: 8,
+    });
+  });
+
   it("reads the signed variant used by lacing", () => {
     expect(readVarInt(new Uint8Array([0xbf]), 0)?.value).toBe(0); // 0x3f - 63
     expect(readVarInt(new Uint8Array([0x80]), 0)?.value).toBe(-63);
@@ -286,6 +295,38 @@ describe("parseMatroska", () => {
 
   it("refuses a file that isn't Matroska rather than reading garbage as structure", async () => {
     await expect(parseMatroska(new MemoryByteSource(new Uint8Array([0, 1, 2, 3])))).rejects.toThrow();
+  });
+});
+
+// Revue externe du 30/11/2026 : la taille d'un champ d'en-tête vient du fichier, et un fichier abîmé
+// pouvait faire lire — et garder en mémoire — des gigaoctets d'un coup.
+describe("un champ d'en-tête démesuré", () => {
+  // Au-delà de 64 Mio, Tracks n'est plus lu d'un bloc mais champ par champ ; le champ lui-même, au-delà
+  // de 16 Mio, n'est pas lu du tout. Aucune lecture ne dépasse donc 16 Mio.
+  it("parses a Tracks past 64 MiB field by field, reads a field past 16 MiB as empty, and goes on", async () => {
+    const inner = new MemoryByteSource(buildFile({ codecPrivate: new Uint8Array(64 * 1024 * 1024 + 1) }));
+    let largest = 0;
+    const source = {
+      get size() {
+        return inner.size;
+      },
+      read: (offset: number, length: number) => {
+        largest = Math.max(largest, length);
+        return inner.read(offset, length);
+      },
+      close: () => {},
+    };
+    const file = await parseMatroska(source);
+    expect(largest).toBeLessThanOrEqual(16 * 1024 * 1024);
+    const video = file.tracks.find((t) => t.type === "video")!;
+    expect(video.codecPrivate?.length ?? 0).toBe(0);
+    expect(video.video).toMatchObject({ width: 1920, height: 1080 });
+    expect(file.tracks).toHaveLength(2);
+  });
+
+  it("keeps one at exactly 16 MiB", async () => {
+    const file = await parseMatroska(new MemoryByteSource(buildFile({ codecPrivate: new Uint8Array(16 * 1024 * 1024) })));
+    expect(file.tracks.find((t) => t.type === "video")!.codecPrivate?.length).toBe(16 * 1024 * 1024);
   });
 });
 
@@ -401,6 +442,19 @@ describe("parseBlock lacing", () => {
   it("splits EBML lacing", () => {
     const out = parseBlock(laced(0x06, [1, 0x82, 0xaa, 0xbb, 0xcc]), 0, 1_000_000, true, false);
     expect(out.map((s) => Array.from(s.data))).toEqual([[0xaa, 0xbb], [0xcc]]);
+  });
+
+  // Revue externe du 30/11/2026 : deux formes abîmées que le découpage acceptait. Le bloc revient
+  // entier, comme pour tout autre laçage illisible.
+  it("hands back a fixed lace whose payload does not divide evenly, rather than dropping bytes", () => {
+    const out = parseBlock(laced(0x04, [1, 0xaa, 0xbb, 0xcc]), 0, 1_000_000, true, false);
+    expect(out.map((s) => Array.from(s.data))).toEqual([[1, 0xaa, 0xbb, 0xcc]]);
+  });
+
+  it("hands back an EBML lace whose deltas reach a negative size, rather than reading backwards", () => {
+    // Trois images : première taille 2, puis un écart de −63 (0x80) → taille −61.
+    const out = parseBlock(laced(0x06, [2, 0x82, 0x80, 0xaa, 0xbb, 0xcc]), 0, 1_000_000, true, false);
+    expect(out.map((s) => Array.from(s.data))).toEqual([[2, 0x82, 0x80, 0xaa, 0xbb, 0xcc]]);
   });
 
   it("gives every frame of a lace the same timestamp as its block", () => {

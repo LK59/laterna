@@ -356,7 +356,10 @@ sliding session refresh, the reads a `user` may not make although they are `GET`
 (`ADMIN_ONLY_READS`: interactive release/subtitle searches, `/api/activity`, and since 2026-10-08
 every read only `(dashboard)` uses — Radarr/Sonarr lists and items, calendar, queues, qBittorrent,
 Jackett, stats, `/api/status`, `/api/jellyfin/items`; they leaked titles hidden by blocked tags.
-Grep the cinema's callers before gating a route), the `(dashboard)` pages themselves
+Grep the cinema's callers before gating a route. Every other read is open to a `user`, so since
+30/11/2026 `proxy-user-reads-inventory.test.ts` asks the real proxy about every `GET` route and fails
+on one it lets through that its inventory does not list — a new read route is a decision: list it
+there, or gate it here; an open `/api/admin/…` route must check the role itself), the `(dashboard)` pages themselves
 (`ADMIN_ONLY_PAGES`, since 2026-10-15: `/gestion` rendered `/api/dashboard`'s payload server-side
 to a `user`; a `user` is redirected to `/`, and a test walks the route group), the refusal of any
 `/api/` write sent from another page (`crossSiteWrite`: `Sec-Fetch-Site`, else `Origin` — the
