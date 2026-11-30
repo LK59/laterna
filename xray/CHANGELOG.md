@@ -6,6 +6,14 @@ chaque rapport de décision (`service.version`) et dans la ligne de démarrage d
 Les versions des résultats (`RESULT_VERSION`, `VOICE_VERSION`, `ASD_VERSION`) suivent leur propre règle
 (`app/config.py`) : elles ne bougent que quand un résultat ancien devient incomparable.
 
+## 1.7.1
+
+- **Mémoire après chaque passage** (ligne `heap` du journal, `app/heap.py`) : ce que le programme tient
+  (`inUseMB`), ce que les arènes de la glibc gardent libre (`freeHeldMB`), objets Python, fils, mémoire partagée
+  du conteneur ; puis `malloc_trim(0)` rend les pages libres au système (`trimmedMB`). Sur 19 h de service, la
+  mémoire anonyme plus le swap montait d'environ 0,15 Go/h, dont 3 Go dans une centaine d'arènes : la ligne dit
+  si c'est une fuite ou un tas morcelé. Aucun résultat ne change.
+
 ## 1.7.0
 
 - **Fondu au noir** (`cutsVersion` 3) : un plan presque tout noir (97 % des pixels sous 24 de luminance), de 5 s

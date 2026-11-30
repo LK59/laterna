@@ -45,7 +45,7 @@ from .results import Assembler, ShotRow, TrackRow, build
 from .pipeline import ShotFaces
 from .shots import ShotSplitter, frames_to_sample, pick_indices
 from .timing import StageClock, job_stats, line
-from . import asdjob, relabel, report, scenecuts, subsyncjob, voicejob
+from . import asdjob, heap, relabel, report, scenecuts, subsyncjob, voicejob
 
 log = logging.getLogger("xray.worker")
 
@@ -286,6 +286,8 @@ class Worker:
                 self.store.set_status(item_id, "failed", error=msg)
         finally:
             self.store.release(self.lane)
+            # La mémoire après chaque élément (`heap.py`) : fuite ou tas morcelé, et ce qu'un `malloc_trim` rend.
+            event(log, "[xray] %s : mémoire", item_id, item=item_id, action="heap", **heap.measure_and_trim())
 
     def _voice_only(self) -> bool:
         stage = self._voice()

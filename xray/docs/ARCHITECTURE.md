@@ -380,6 +380,7 @@ n'apparaît.
 | `chunk_done`, `chunk_skipped`, `vaapi_fallback` | chaque tronçon | décodeur, images, plans, pistes, secondes |
 | `voice_track`, `audio_track` | piste son retenue | `reason`, `originalLanguage`, piste (langue, codec, canaux, disposition, canal écouté, filtre) |
 | `job_done`, `job_yield`, `job_cancelled`, `job_failed` | fin d'un passage | durées, calcul par étape, × temps réel ; erreur et pile |
+| `heap` | après chaque passage (`heap.py`, 30/11/2026) | `rssMB`, `swapMB`, `inUseMB` (tenu par le programme), `freeHeldMB` (libre gardé par les arènes), `heapMB`, `trimmedMB` (rendu par `malloc_trim`), `trimMs`, `pyObjects`, `threads`, `shmemMB` (conteneur, tampons de l'iGPU compris) |
 | `voice_only_*`, `voices_done` | voix par le son seul ; voix finales | tronçons, secondes de parole, comptes |
 | `asd_start`, `asd_yield`, `asd_done`, `asd_failed` | lecture des lèvres | voix lues et candidats, fenêtres, votes, calcul, plafond, décodeurs |
 | `rebind`, `rebind_refused` | fichier remplacé (`rebindIfSameDuration`) | ancien et nouvel etag, durées |
