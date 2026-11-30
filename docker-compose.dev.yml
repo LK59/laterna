@@ -19,8 +19,12 @@
 # media path and the `user:` below are examples — adapt them to your own machine (DEPLOYMENT.md,
 # appendix: file permissions).
 
+# Same networks as production on this server (30/11/2026): proxy_media (Jellyfin, *arr, salons, X-Ray)
+# and proxy_download (qBittorrent, Jackett, qui). See /opt/stacks/README-reseaux.md.
 networks:
-  media_net:
+  proxy_media:
+    external: true
+  proxy_download:
     external: true
 
 services:
@@ -70,5 +74,6 @@ services:
     cap_drop:
       - ALL
     networks:
-      - media_net
+      - proxy_media
+      - proxy_download
     restart: "no"
