@@ -375,8 +375,8 @@ export const config = {
   requestHide: {
     /**
      * Les comptes Jellyfin à qui l'on cache les titres, séparés par des virgules — vide : fonction coupée.
-     * Plusieurs depuis le 01/12/2026 (tv, puis olivier) : une seule liste, un seul écran, les mêmes
-     * décisions ; le tag est bloqué sur chacun d'eux.
+     * Plusieurs possibles depuis le 01/12/2026 : une seule liste, un seul écran, les mêmes décisions ; le tag
+     * est bloqué sur chacun d'eux. Les noms ne vivent que dans le `.env` de l'installation.
      */
     get accounts(): string[] {
       return envOnly("REQUEST_HIDE_ACCOUNT", "")
@@ -384,7 +384,7 @@ export const config = {
         .map((s) => s.trim())
         .filter(Boolean);
     },
-    /** Les mêmes, pour l'écran : « tv, olivier ». */
+    /** Les mêmes, pour l'écran : « salon, invite ». */
     get account() {
       return this.accounts.join(", ");
     },

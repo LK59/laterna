@@ -4,8 +4,8 @@
 // Toutes les cinq minutes, et juste après chaque geste de l'écran : les demandes Jellyseerr et la
 // bibliothèque Jellyfin sont relues, l'automatique décide pour les nouvelles demandes, puis chaque titre
 // dont le tag ne dit pas la décision est corrigé dans Jellyfin, et le tag est (re)bloqué sur chaque compte
-// visé — sur eux seuls (`REQUEST_HIDE_ACCOUNT`, une liste depuis le 01/12/2026 : tv, puis olivier, avec la
-// même liste de titres). Un tag effacé par une actualisation de métadonnées revient au passage suivant.
+// visé — sur eux seuls (`REQUEST_HIDE_ACCOUNT`, une liste depuis le 01/12/2026, avec la même liste de
+// titres pour tous). Un tag effacé par une actualisation de métadonnées revient au passage suivant.
 //
 // L'écriture d'un titre passe par sa fiche entière (`GET /Items/<id>`, puis `POST /Items/<id>` avec les
 // tags changés) : c'est ce que fait l'interface de Jellyfin. Vérifié le 01/11/2026 qu'un aller-retour
@@ -91,7 +91,7 @@ async function readUsers(): Promise<JellyfinUser[]> {
   return Array.isArray(body) ? (body as JellyfinUser[]) : [];
 }
 
-/** Toutes les demandes, page par page (535 le 01/11/2026). */
+/** Toutes les demandes, page par page. */
 async function readRequests(): Promise<RawRequest[]> {
   const out: RawRequest[] = [];
   const take = 100;

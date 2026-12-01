@@ -15,30 +15,30 @@ describe("masquage des demandes — règles", () => {
   });
 
   it("lit la liste des comptes gardés sans casse ni espaces", () => {
-    expect([...nameSet(" Olivier, louis ,\nCharlotte,tv,")]).toEqual(["olivier", "louis", "charlotte", "tv"]);
+    expect([...nameSet(" Alice, bob ,\nClaire,salon,")]).toEqual(["alice", "bob", "claire", "salon"]);
   });
 
   it("un titre demandé par un compte gardé et un autre reste visible ; seul l'autre le rend candidat", () => {
-    const s = summarize([req("movie:1", "lucas", false), req("movie:1", "louis", true), req("movie:2", "lucas", false), req("movie:2", "mathis", false)]);
+    const s = summarize([req("movie:1", "invite", false), req("movie:1", "alice", true), req("movie:2", "invite", false), req("movie:2", "claire", false)]);
     expect(s.get("movie:1")?.kept).toBe(true);
-    expect(s.get("movie:2")).toMatchObject({ kept: false, requesters: ["lucas", "mathis"] });
+    expect(s.get("movie:2")).toMatchObject({ kept: false, requesters: ["invite", "claire"] });
     const view = buildView([title("movie:1"), title("movie:2"), title("movie:3")], s, []);
     expect(view.map((v) => v.status)).toEqual(["kept", "candidate", "free"]);
   });
 
   it("le passé reste visible : l'automatique ne masque que ce qui est demandé après son allumage", () => {
-    const s = summarize([req("movie:1", "lucas", false, 500), req("movie:2", "lucas", false, 2000), req("movie:3", "louis", true, 2000)]);
+    const s = summarize([req("movie:1", "invite", false, 500), req("movie:2", "invite", false, 2000), req("movie:3", "alice", true, 2000)]);
     expect(autoChanges(s, [], null)).toEqual({ hide: [], drop: [] });
     expect(autoChanges(s, [], 1000)).toEqual({ hide: ["movie:2"], drop: [] });
   });
 
   it("une décision à la main l'emporte : un titre rendu visible n'est pas re-masqué", () => {
-    const s = summarize([req("movie:2", "lucas", false, 2000)]);
+    const s = summarize([req("movie:2", "invite", false, 2000)]);
     expect(autoChanges(s, [row("movie:2", "shown", "manual")], 1000).hide).toEqual([]);
   });
 
   it("un masquage automatique tombe si un compte gardé demande le titre ; un masquage à la main reste", () => {
-    const s = summarize([req("movie:1", "lucas", false), req("movie:1", "louis", true), req("movie:2", "lucas", false), req("movie:2", "olivier", true)]);
+    const s = summarize([req("movie:1", "invite", false), req("movie:1", "alice", true), req("movie:2", "invite", false), req("movie:2", "bob", true)]);
     expect(autoChanges(s, [row("movie:1", "hidden", "auto"), row("movie:2", "hidden", "manual")], 1).drop).toEqual(["movie:1"]);
   });
 
@@ -50,24 +50,24 @@ describe("masquage des demandes — règles", () => {
   });
 
   it("un titre jamais demandé est « libre » et dit s'il est déjà caché au compte par un autre tag", () => {
-    const [winx] = buildView([{ ...title("series:1848"), kind: "series", otherBlock: "lucas" }], summarize([]), []);
-    expect(winx).toMatchObject({ status: "free", otherBlock: "lucas", applied: true });
-    expect(buildView([{ ...title("series:1848"), kind: "series", otherBlock: "lucas" }], summarize([]), [row("series:1848", "hidden", "manual")])[0].status).toBe("hidden");
+    const [winx] = buildView([{ ...title("series:1848"), kind: "series", otherBlock: "enfants" }], summarize([]), []);
+    expect(winx).toMatchObject({ status: "free", otherBlock: "enfants", applied: true });
+    expect(buildView([{ ...title("series:1848"), kind: "series", otherBlock: "enfants" }], summarize([]), [row("series:1848", "hidden", "manual")])[0].status).toBe("hidden");
   });
 
   it("pose et retire le tag sans toucher aux autres, casse ignorée", () => {
-    expect(retag(["magic", "lucas"], "masque-demandes", true)).toEqual(["magic", "lucas", "masque-demandes"]);
+    expect(retag(["magic", "enfants"], "masque-demandes", true)).toEqual(["magic", "enfants", "masque-demandes"]);
     expect(retag(["magic", "Masque-Demandes"], "masque-demandes", true)).toBeNull();
     expect(retag(["magic", "Masque-Demandes"], "masque-demandes", false)).toEqual(["magic"]);
     expect(retag(null, "masque-demandes", false)).toBeNull();
   });
 
-  // Plusieurs comptes visés (01/12/2026 : tv, puis olivier) : la même liste, le tag bloqué sur chacun.
+  // Plusieurs comptes visés (01/12/2026) : la même liste, le tag bloqué sur chacun.
   it("retrouve chaque compte visé, sans casse, et nomme ceux qui manquent", () => {
-    const users = [{ Name: "tv", Id: "1" }, { Name: "Olivier", Id: "2" }, { Name: "louis", Id: "3" }];
-    expect(hideTargets(users, ["tv", "olivier"])).toEqual({ targets: [users[0], users[1]], missing: [] });
+    const users = [{ Name: "salon", Id: "1" }, { Name: "Invite", Id: "2" }, { Name: "alice", Id: "3" }];
+    expect(hideTargets(users, ["salon", "invite"])).toEqual({ targets: [users[0], users[1]], missing: [] });
     // Un nom introuvable n'enlève pas le masquage des autres : il est seulement signalé.
-    expect(hideTargets(users, ["tv", "ancien-nom"])).toEqual({ targets: [users[0]], missing: ["ancien-nom"] });
+    expect(hideTargets(users, ["salon", "ancien-nom"])).toEqual({ targets: [users[0]], missing: ["ancien-nom"] });
     expect(hideTargets(users, [])).toEqual({ targets: [], missing: [] });
   });
 

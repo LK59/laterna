@@ -38,7 +38,7 @@ export interface LibraryTitle {
   imageTag: string | null;
   /** Le titre porte déjà le tag dans Jellyfin. */
   tagged: boolean;
-  /** Un autre tag que le compte bloque déjà (« lucas »…) : le titre lui est caché sans nous. */
+  /** Un autre tag que le compte bloque déjà (« enfants »…) : le titre lui est caché sans nous. */
   otherBlock?: string | null;
 }
 
