@@ -5,7 +5,7 @@ import { CinemaTop10Card } from "@/components/cinema/CinemaTop10Card";
 
 // Les cartes du Top 10 : servies au relâchement du doigt, comme les autres affiches (`useTap`).
 // Au `click`, iOS gardait le premier appui juste après un défilement de la rangée — la fiche du
-// Top 10 semblait lente à s'ouvrir (Louis, iPhone, 10/10/2026).
+// Top 10 semblait lente à s'ouvrir (Victor, iPhone, 10/10/2026).
 
 vi.mock("@/components/PosterImage", () => ({ PosterImage: () => null }));
 

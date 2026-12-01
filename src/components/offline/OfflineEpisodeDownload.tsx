@@ -56,7 +56,7 @@ import {
  * épisodes du bureau (`CinemaEpisodeBrowser`) et la fiche du téléphone (`CinemaMobileDetail`) : ils
  * ne diffèrent que par la taille (`size`).
  *
- * Discret, voulu par Louis (« interface épurée ») : une icône qui dit l'état — rien, préparation,
+ * Discret, voulu par Victor (« interface épurée ») : une icône qui dit l'état — rien, préparation,
  * anneau d'avancement, téléchargé —, et tout le reste dans une feuille qu'elle ouvre. La lecture en
  * ligne de la ligne ne change pas ; lire le fichier téléchargé passe par cette icône.
  */
@@ -247,7 +247,7 @@ export function DownloadStateButton({
             : download.state !== "done"
               ? [{ label: t("player.downloads.pause"), icon: <Pause size={18} />, onClick: () => void pauseOfflineDownload(download.id) }]
               : []),
-          // Supprimer, toujours confirmé (Louis, 19/10/2026) — annuler aussi : des centaines de Mo
+          // Supprimer, toujours confirmé (Victor, 19/10/2026) — annuler aussi : des centaines de Mo
           // déjà arrivés se perdent pareil.
           {
             label: t(download.state === "done" ? "player.downloads.remove" : "player.downloads.cancel"),

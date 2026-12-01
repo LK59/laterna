@@ -46,7 +46,7 @@ describe("revokeJellyfinDevices", () => {
 describe("DELETE /api/auth/sessions — « déconnecter tous les autres »", () => {
   it("ne ferme que les sessions de l'application, sans rien révoquer chez Jellyfin", async () => {
     vi.doMock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
-    vi.doMock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "louis", jfId: "jf", jti: "moi" }) }));
+    vi.doMock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "victor", jfId: "jf", jti: "moi" }) }));
     const deleteOthers = vi.fn(() => 2);
     vi.doMock("@/lib/db", () => ({ sessionDb: { deleteOthers } }));
     const { DELETE } = await import("@/app/api/auth/sessions/route");

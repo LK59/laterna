@@ -6,7 +6,7 @@ import { withCache, TTL, cachedMovies, cachedSeries } from "@/lib/server-cache";
  * « Ça arrive, et où ça en est » — la progression d'un téléchargement, pour le cinéma.
  *
  * La gestion montrait une carte de téléchargement sur ses fiches ; le cinéma n'en disait rien. Le
- * 21/09/2026, Louis a retenu la version discrète : un pourcentage, là où un spectateur attend
+ * 21/09/2026, Victor a retenu la version discrète : un pourcentage, là où un spectateur attend
  * quelque chose — un titre demandé (fiche découverte), un épisode manquant d'une série. Jamais sur
  * un film de la bibliothèque : le catalogue n'y montre que des films qui ont un fichier, donc un
  * téléchargement n'y serait qu'un remplacement de qualité, et « arrive… » y mentirait.

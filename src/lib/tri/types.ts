@@ -6,7 +6,7 @@ export type TriKind = "movie" | "series";
 /** Ce qui fait remarquer un titre, indépendamment de qui l'a demandé. */
 export type TriFlag = "documentary" | "animationMovie" | "animationSeries" | "tvMovie" | "lowRating";
 
-/** Un profil : un compte vu depuis un type d'appareil (« mathis · iPhone »). */
+/** Un profil : un compte vu depuis un type d'appareil (« simon · iPhone »). */
 export interface TriProfile {
   key: string;
   user: string;

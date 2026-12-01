@@ -20,7 +20,7 @@ function req(method: string, pathname: string): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerify.mockResolvedValue({ u: "mathis", role: "user" });
+  mockVerify.mockResolvedValue({ u: "simon", role: "user" });
 });
 
 describe("proxy — what a plain user may write", () => {
@@ -131,7 +131,7 @@ describe("proxy — what a plain user may write", () => {
   });
 
   it("lets an administrator run those searches", async () => {
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
     const { proxy } = await import("@/proxy");
     expect((await proxy(req("GET", "/api/activity"))).status).toBe(200);
     expect((await proxy(req("GET", "/api/radarr/movies/12/releases"))).status).toBe(200);
@@ -148,7 +148,7 @@ describe("proxy — what a plain user may write", () => {
   });
 
   it("leaves an administrator alone", async () => {
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
     const { proxy } = await import("@/proxy");
     expect((await proxy(req("DELETE", "/api/radarr/movies/12"))).status).toBe(200);
   });

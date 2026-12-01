@@ -6,7 +6,7 @@ import { renderHook, act } from "@testing-library/react";
 // Jellyfin ne la reçoit pas, effacée dès qu'un rapport plus récent passe, renvoyée au retour du réseau
 // ou au lancement suivant par la route d'arrêt marquée `late`.
 
-let account = "louis";
+let account = "victor";
 vi.mock("@/lib/persistentCache", () => ({ persistedCacheAccount: () => account }));
 
 import { usePlaybackSession } from "@/lib/usePlaybackSession";
@@ -18,7 +18,7 @@ let posted: { url: string; body: Record<string, unknown> }[] = [];
 
 beforeEach(() => {
   localStorage.clear();
-  account = "louis";
+  account = "victor";
   posted = [];
   online = true;
   vi.useFakeTimers();
@@ -83,19 +83,19 @@ describe("la position d'une coupure", () => {
     // Une clé par titre seulement : le battement accepté de l'autre compte effaçait la position que
     // le premier n'avait pas pu envoyer, et l'échec de l'autre l'écrasait de la sienne (13/10/2026).
     saveUnsentPosition("film-9", 1500);
-    account = "lucas";
+    account = "cyril";
     saveUnsentPosition("film-9", 30);
     clearUnsentPosition("film-9");
     expect(findUnsentPositions()).toEqual([]);
-    account = "louis";
-    expect(findUnsentPositions()).toEqual([expect.objectContaining({ itemId: "film-9", seconds: 1500, account: "louis" })]);
+    account = "victor";
+    expect(findUnsentPositions()).toEqual([expect.objectContaining({ itemId: "film-9", seconds: 1500, account: "victor" })]);
     await flushUnsentPositions();
     expect(posted.filter((p) => p.body.late === true).map((p) => p.body.positionTicks)).toEqual([1500 * 10_000_000]);
     expect(findUnsentPositions()).toEqual([]);
   });
 
   it("une position gardée sous l'ancienne clé (par titre seul) est encore trouvée, envoyée et effacée", async () => {
-    localStorage.setItem("cine:unsent-position:film-8", JSON.stringify({ itemId: "film-8", seconds: 700, savedAt: Date.now(), account: "louis" }));
+    localStorage.setItem("cine:unsent-position:film-8", JSON.stringify({ itemId: "film-8", seconds: 700, savedAt: Date.now(), account: "victor" }));
     expect(findUnsentPositions()).toEqual([expect.objectContaining({ itemId: "film-8", seconds: 700 })]);
     await flushUnsentPositions();
     expect(findUnsentPositions()).toEqual([]);

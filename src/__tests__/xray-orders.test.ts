@@ -172,9 +172,9 @@ describe("la commande d'un élément", () => {
 
   it("un épisode déjà commandé n'entraîne pas une relecture de la série à chaque ligne `start`", async () => {
     const { noteSessionStart } = await import("@/lib/xray/orders");
-    noteSessionStart(EP1, 10, "louis");
+    noteSessionStart(EP1, 10, "victor");
     await vi.waitFor(() => expect(state.enqueued).toHaveLength(2));
-    noteSessionStart(EP1, 20, "louis");
+    noteSessionStart(EP1, 20, "victor");
     await new Promise((r) => setTimeout(r, 20));
     expect(state.enqueued).toHaveLength(2);
   });
@@ -191,7 +191,7 @@ describe("la commande d'un élément", () => {
 describe("une séance qui commence", () => {
   it("commande l'épisode regardé en high à la position, puis le suivant en normal", async () => {
     const { noteSessionStart } = await import("@/lib/xray/orders");
-    noteSessionStart(EP1, 321.5, "louis");
+    noteSessionStart(EP1, 321.5, "victor");
     await vi.waitFor(() => expect(state.enqueued).toHaveLength(2));
     const [first, second] = state.enqueued as Job[];
     expect(first).toMatchObject({ itemId: EP1, priority: "high", startAt: 321.5 });

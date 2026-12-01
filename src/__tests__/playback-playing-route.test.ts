@@ -27,7 +27,7 @@ const complete = { itemId: "0123456789abcdef0123456789abcdef", playSessionId: "s
 beforeEach(() => {
   vi.clearAllMocks();
   playerEnabled = true;
-  mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1", jfToken: "tok" });
+  mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1", jfToken: "tok" });
 });
 
 describe("POST /api/jellyfin/playback/playing", () => {
@@ -53,7 +53,7 @@ describe("POST /api/jellyfin/playback/playing", () => {
     const { POST } = await import("@/app/api/jellyfin/playback/playing/route");
     expect((await POST(fakeReq({ itemId: "0123456789abcdef0123456789abcdef" }))).status).toBe(400);
 
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     expect((await POST(fakeReq(complete))).status).toBe(403);
 
     playerEnabled = false;

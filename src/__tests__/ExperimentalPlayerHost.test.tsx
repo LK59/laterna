@@ -3130,7 +3130,7 @@ describe("l'ouverture de la lecture : entière dès l'appui (DECISIONS §60)", (
   beforeEach(() => resetIntroClocks());
 
   it("couvre le lecteur dès le premier rendu, logo et ligne de chargement compris", () => {
-    // Vu par Louis le 10/10/2026 : « un micro instant le player » avant l'ouverture ; puis, sous le
+    // Vu par Victor le 10/10/2026 : « un micro instant le player » avant l'ouverture ; puis, sous le
     // seuil de 300 ms, une couverture immobile qui se lisait comme une image figée (8.31.2).
     mount();
     expect(layer()?.getAttribute("data-playback-intro")).toBe("intro");
@@ -3165,7 +3165,7 @@ describe("l'ouverture de la lecture : entière dès l'appui (DECISIONS §60)", (
 });
 
 describe("un AAC à PCE refusé pendant l'ouverture", () => {
-  // L'iPhone de Louis, 11/10/2026 (« Elle s'appelle Ruby », `path: "non décidé"`) : le segment
+  // L'iPhone de Victor, 11/10/2026 (« Elle s'appelle Ruby », `path: "non décidé"`) : le segment
   // d'initialisation à PCE copié tel quel est refusé pendant le choix du chemin, avant tout pipeline.
   // Le refus n'arrivait jamais au `onError` : le film partait au lecteur serveur sans la reconstruction
   // décodée prévue (DECISIONS.md §62).
@@ -3285,7 +3285,7 @@ describe("le Chromecast", () => {
 });
 
 /**
- * « Connexion trop lente » (DECISIONS.md §77) — 12/10/2026, Edge d'Augustine : ~40 Ko/s pour un
+ * « Connexion trop lente » (DECISIONS.md §77) — 12/10/2026, Edge d'Ivan : ~40 Ko/s pour un
  * épisode qui demande ~3,9 Mbit/s, « aucune image après 35 s » puis trois échecs du lecteur serveur.
  * Le minuteur d'abandon regarde maintenant ce que le lien a livré ; sans preuve, rien ne change.
  */
@@ -3553,7 +3553,7 @@ describe("pendant la lecture : les saccades (§78)", () => {
     expect(Math.abs((takeover as { resumeAt: number }).resumeAt - 600)).toBeLessThanOrEqual(5);
   });
 
-  // La règle de Louis (15/10/2026, §78) : une mesure seule n'agit jamais — seul un blocage réel le peut.
+  // La règle de Victor (15/10/2026, §78) : une mesure seule n'agit jamais — seul un blocage réel le peut.
   it("un lien mesuré très lent sans aucun blocage : ni préchauffage ni bascule, même deux minutes durant", async () => {
     await playing();
     diagMock.link = slowLinkNow;

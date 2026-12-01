@@ -516,7 +516,7 @@ description, et `resolveResumeAt` ne sert qu'aux appelants qui ne connaissent pa
 La description restait en cache toute la session, sur l'idée qu'une taille périmée serait corrigée
 par le flux lui-même. C'était vrai tant que tout venait du réseau ; avec la reprise depuis
 l'appareil, une description périmée *et* des octets gardés du même fichier s'accordent, et le
-contrôle les sert : *Ted Lasso* S04E09 ouvert en 1080p chez Lucas après son remplacement par une 4K
+contrôle les sert : *Ted Lasso* S04E09 ouvert en 1080p chez Cyril après son remplacement par une 4K
 (30/09/2026). Une fois ouverte, la description ne bouge plus pendant le film — le fichier ne change
 pas sous lui, et la revalider reconstruisait le lecteur.
 
@@ -1318,7 +1318,7 @@ attend : c'est pourquoi l'un fige au montage et l'autre à la première réponse
 téléphone (`PhoneEpisodes`, `ShareTitleSheet.tsx`) ouvre la saison de l'épisode « À suivre » du compte
 du lien, et ne retombe sur `openingSeason` (sans manquantes : un lien ne demande rien à Sonarr) que si
 cet épisode n'est dans aucune saison. L'invité n'a que ce titre, et y revient pour reprendre où il en
-est ; le foyer garde la première saison possédée. Décidé par Louis le 23/10/2026 (audit des fiches,
+est ; le foyer garde la première saison possédée. Décidé par Victor le 23/10/2026 (audit des fiches,
 V8) : écart gardé, pas étendu au foyer.
 
 **Trouvé le 29/09/2026** par l'audit : le téléphone décidait sur la réunion des deux listes à
@@ -1626,7 +1626,7 @@ l'élan d'un défilement tactile).
 demandait deux appuis au bout de la page.
 
 
-**Des transitions allégées (20/10/2026, Louis : « lentes, lourdes sans raison »).** Les durées ne
+**Des transitions allégées (20/10/2026, Victor : « lentes, lourdes sans raison »).** Les durées ne
 changent pas — le poids venait de ce qui se faisait pendant elles. La grille complète n'insère le
 reste de ses cartes qu'après son fondu d'entrée (`ENTRY_SETTLE_MS`, 240 ms) : le premier écran reste
 immédiat. La remise à zéro de la bannière « hors écran » est différée sur les deux accueils, comme sa
@@ -2004,7 +2004,7 @@ titre « prive » réapparaissait dans la recherche, la découverte et sa fiche.
 (`kv_cache`, `blocked-tags:tmdb-index`), à chaque calcul réussi et seulement quand il change, l'index
 « tag → clés TMDB » des titres portant un tag bloqué de quelqu'un (comptes déjà lus, tags d'office) — pas
 les mots-clés de TMDB. Listes absentes : cet index. Tag que l'index ne connaît pas, ou aucun index : rien de plus
-n'est caché (décision de Louis, 14/10/2026, « priorité au fonctionnement et au catalogue ») — la première
+n'est caché (décision de Victor, 14/10/2026, « priorité au fonctionnement et au catalogue ») — la première
 règle cachait alors toute la bibliothèque (Radarr/Sonarr) au compte restreint, recherche et découverte
 comprises, pour un cas qui demande à la fois une panne et un tag jamais vu ; « prive », posé d'office
 (`unknownBlockedTags`), est toujours dans l'index dès un premier calcul réussi. L'attente de Jellyfin (tags du compte et listes, en parallèle) est bornée à 1,5 s
@@ -2240,7 +2240,7 @@ la légende avec lui. Le lecteur vide ne se montre jamais. Ensuite :
 Pourquoi sans seuil (10/10/2026, soir) : pendant quelques heures, sous 300 ms, seule une couverture
 immobile paraissait — le visuel sans logo ni ligne —, l'ouverture animée ne partant qu'au-delà. Sur
 les départs les plus rapides, ces quelques centaines de millisecondes d'image immobile se lisaient
-comme un écran figé (Louis, iPhone, 8.31.2 : « pourquoi on met pas directement la barre de chargement
+comme un écran figé (Victor, iPhone, 8.31.2 : « pourquoi on met pas directement la barre de chargement
 avec le logo ? »). Un logo posé en 250 ms donne au départ le plus bref l'air voulu, et la lueur, qui
 attend le logo posé, ne passe pas du tout si le film part avant.
 
@@ -2265,7 +2265,7 @@ D'où la couverture qui tient jusqu'au film qui bouge, et trois silences :
   garde à 250 ms ne livrait qu'à 500 ms. **Jamais sur un élément qui repart** : un `playing` ou un
   `seeked` après l'atterrissage annule la relance, qui ne part que si l'élément saute encore ou n'a
   pas de quoi avancer (`readyState` < 3) ; et la poussée de 400 ms laisse 600 ms à un élément tout
-  juste reparti (`OPENING_PLAYING_GRACE_MS`). Mathis, iPhone, 8.32.9 : la minuterie, retardée par le
+  juste reparti (`OPENING_PLAYING_GRACE_MS`). Simon, iPhone, 8.32.9 : la minuterie, retardée par le
   fil principal, tombait 283–348 ms après l'atterrissage, dans l'instant même du `playing` de Safari ;
   son pas relançait le saut et coûtait ~1,1 s jusqu'à la première image. **Depuis 10.2.3**
   (26/10/2026), cette poussée d'après `playing` a sa propre minuterie (`armOpeningGracePush`) : elle
@@ -2361,7 +2361,7 @@ fermant :
 **Le bureau diffère exprès : la continuité du fond** (`src/lib/sheetMorph/desktopContinuity.ts`,
 10/10/2026). Au survol, l'aperçu du haut montre déjà le visuel et le logo du titre ; faire grandir
 l'affiche jusqu'à la fiche reconstruisait sous les yeux le même fond — « au survol on a déjà la
-bannière, et au clic la fiche zoome en affichant la même bannière, c'est perturbant » (Louis, sur la
+bannière, et au clic la fiche zoome en affichant la même bannière, c'est perturbant » (Victor, sur la
 8.31.2). Netflix et l'Apple TV gardent le fond et changent le contenu ; c'est la règle :
 
 | | Ouverture | Fermeture |
@@ -2421,7 +2421,7 @@ l'arrivée, si le visuel de la fiche n'est pas *entièrement* chargé, ce que la
 posé sur la bannière (`data-sheet-standin`) jusqu'à lui, puis s'efface en 300 ms : la garde suit
 l'image présente (une adresse qui change, un visuel monté plus tard) et ne la rend jamais opaque avant
 son chargement — un grand visuel de série rendu opaque trop tôt se peignait par bandes sur une
-bannière noire, au premier lancement (Louis, iPhone, 10/10/2026). La fiche garde aussi le visuel
+bannière noire, au premier lancement (Victor, iPhone, 10/10/2026). La fiche garde aussi le visuel
 qu'elle avait à l'ouverture (`CinemaMobileDetail`). Pour que ce relais soit rare : la bannière
 d'accueil du téléphone garde décodés les visuels de **tous** ses titres dès que sa liste est connue
 (`keepSheetBanners`), suspendue hors de l'écran (un film) et en économie de données ; et le visuel
@@ -2479,7 +2479,7 @@ dans le calque du trajet, son défilement compris. C'est la copie qui s'efface p
 revole ; la vraie fiche se cache et rend l'adresse. Au téléphone, la copie est *légère*
 (`cloneVisible`) : un bloc entièrement hors de l'écran (la liste des épisodes, les titres
 similaires) n'y est qu'un vide de la même hauteur. Copier toute la fiche coûtait une longue image au
-départ du retour sur l'iPhone, « un effet laggy alors que ça ne lag pas » (Louis, 8.31.4). Retenue le temps
+départ du retour sur l'iPhone, « un effet laggy alors que ça ne lag pas » (Victor, 8.31.4). Retenue le temps
 de l'animation, l'adresse gardait le titre : une affiche touchée pendant le retour empilait une
 entrée que la fermeture différée défaisait ensuite. Ainsi, l'accueil répond dès que la fermeture
 commence :
@@ -2642,7 +2642,7 @@ Trois règles, au téléphone :
   `sheetGlass` de `ShareButton` : il paraît donc aussi avec la croix à l'ouverture, son flou coupé
   pendant le trajet) passent dans la copie sous une enveloppe unique (`glassRide`, useSheetMorph.ts)
   qui suit le coin haut droit de la fenêtre et sa largeur, sur les mêmes poses, et s'efface à 90 %
-  (`GLASS_OUT_Q`) — choix de Louis entre « effacés plus tôt » et « emportés par la carte » ;
+  (`GLASS_OUT_Q`) — choix de Victor entre « effacés plus tôt » et « emportés par la carte » ;
 - **le corps de la carte** rejoint le bas de l'image entre 45 et 85 % du trajet (`collapseCardBody`,
   `CARD_BODY_OUT`) plutôt que de s'effacer : seules les images clés de la fenêtre changent, aucun
   élément animé de plus, la carte reste une seule pièce, et rien n'a à disparaître à l'arrivée.
@@ -2665,7 +2665,7 @@ rien n'y rétrécit, aucun doigt n'y règle l'allure, et son trajet dure au moin
 pièce, sa croix dedans (`sheet-out`, ou le prolongement du doigt), et n'a donc ni contenu ni verre
 qui puisse rester derrière.
 
-**Le contenu part avec la carte (second film, 06/11/2026, choix de Louis).** Effacé en
+**Le contenu part avec la carte (second film, 06/11/2026, choix de Victor).** Effacé en
 `1 − (q / 0,7)²` mais immobile (10.13.23), il restait opaque pendant que la fenêtre le quittait : deux à
 quatre images du grand logo de « her » et de sa ligne d'infos pleine taille au-dessus des rangées, la
 carte déjà dans l'affiche ; Mr. Robot, logo et boutons deux à trois images. Le bloc de contenu de la
@@ -2732,7 +2732,7 @@ depuis l'audit du 10/10/2026 ; l'élan porté à part (`fingerCarry`) qui le pr�
 Tests : `sheetMorph-motion.test.ts`, `uiQuiet.test.ts`, `resumeCache-uiQuiet.test.ts`,
 `top10-card-tap.test.tsx`, `cinema-mobile-detail-belowfold.test.tsx`.
 
-**La fiche découverte du bureau a les deux pages de la fiche film (14/10/2026).** Capture de Louis,
+**La fiche découverte du bureau a les deux pages de la fiche film (14/10/2026).** Capture de Victor,
 « Matchbox – Le film » ouvert pour « Demander » : le titre se dessinait sous le bouton Retour, et la
 distribution occupait le premier écran. La fiche découverte avait sa propre mise en page, et elle avait
 dérivé : une seule section, la rangée de visages *dans* la colonne d'un premier écran qui tient dans la
@@ -2810,7 +2810,7 @@ ffmpeg, segments de la sonde à envoyer à un vrai MediaSource).
 **Décidé le 10/10/2026.**
 
 **Révisé le 11/10/2026 — hors Chromium, la sonde ne décide plus rien.** Sous 8.34.0, la sonde avait
-gardé `ok:false` pour tout Safari sur l'iPhone de Louis : Ruby s'y décodait (CoreAudio échoue sur
+gardé `ok:false` pour tout Safari sur l'iPhone de Victor : Ruby s'y décodait (CoreAudio échoue sur
 son PCE — « InternalAudioDecoderCocoa decoding failed » — d'où le lecteur serveur) et la piste
 anglaise 7.1 de Forrest Gump sortait en L R C, là où tout AAC se copiait avant le 10/10. Une réponse
 par navigateur était fausse : l'acceptation dépend de la forme du PCE (CoreAudio décode le 7.1 de
@@ -2829,7 +2829,7 @@ les 8 pistes à PCE (Ruby ×2, pistes anglaises 7.1 de Forrest Gump, Deadpool, W
 Upon a Time in Hollywood, Rocketman, Toy Story). Tests : `aacPce-engine-default.test.ts`.
 
 **Révisé le 11/10/2026 (bis) — décodé, un PCE passe par FFmpeg en WebAssembly hors Chromium.**
-Sous 8.34.2, l'iPhone de Louis : la copie de Ruby refusée par MediaSource (« Le navigateur a refusé
+Sous 8.34.2, l'iPhone de Victor : la copie de Ruby refusée par MediaSource (« Le navigateur a refusé
 une opération sur le tampon… », pendant le choix du chemin, `path: "non décidé"`), et l'AudioDecoder
 de Safari en échec sur ce PCE la veille — aucun chemin natif, le lecteur serveur à chaque fois. Deux
 corrections :
@@ -3193,7 +3193,7 @@ sources et vérifié sur la vraie bibliothèque (`hls-contrat.test.ts`) :
   Conséquence voulue, conforme à « la coupure : attente visible » : l'écran « connexion perdue » vient
   après ~4,5 min de coupure au lieu de ~48 s, et une coupure de 60 s reprend seule (~8 s après le
   retour du réseau) au lieu de laisser l'écran. Les six relances et leurs délais sont inchangés.
-  **Revu le 15/10/2026 (Louis) : l'écran final revient à ~48 s.** Mesuré hors ligne (Chrome,
+  **Revu le 15/10/2026 (Victor) : l'écran final revient à ~48 s.** Mesuré hors ligne (Chrome,
   `setOffline` de Playwright) : hls.js 1.7, `navigator.onLine` faux, attend le réseau **sans fin**
   (`retryDate = Infinity`) et ne déclare aucune fatale — l'écran ne venait jamais (image figée sous
   « hors ligne » après 5 min 30). La borne est à nous : `NETWORK_OUTAGE_GIVE_UP_MS` (PlayerHost), 48 s
@@ -3607,7 +3607,7 @@ contredire cette sélection, et ne le peuvent plus :
   mode immersif de Silk, le curseur reste, invisible, là où on l'a laissé — au bord, puisque c'est
   ainsi qu'on fait défiler au curseur — et la rangée ou le panneau repartait sous chaque flèche :
   « je ne peux pas aller vers le haut », « au 3e film ça ne fonctionne plus », « si tu switches entre
-  les 2 modes ça fonctionne » (Timothé, 11/10/2026). Toute touche, et tout focus déplacé sans appui
+  les 2 modes ça fonctionne » (Basile, 11/10/2026). Toute touche, et tout focus déplacé sans appui
   du pointeur, l'arrêtent ; seul un mouvement vers une *autre* position le réarme ; un mouvement au
   centre exact de l'élément focalisé ne compte pas ; la boucle s'arrête au bout du défilement ;
 - **le survol sans mouvement** : une carte qui glisse sous une souris immobile recevait
@@ -3647,7 +3647,7 @@ de Reprendre de `CinemaClient` (`onMouseEnter={onRealHover(…)}`).
 centrée au doigt (`useCentredCard`) pose le focus sans défiler et ne passe pas par ici. La bannière
 (`HeroBannerControls`) garde ses propres flèches. La touche Retour n'est toujours pas traduite.
 
-Tests : `firetv-spatial-nav.test.tsx` (la scène de Timothé rejouée : curseur laissé au bord, focus
+Tests : `firetv-spatial-nav.test.tsx` (la scène de Basile rejouée : curseur laissé au bord, focus
 déplacé sans touche, ← ×3 puis →, ↑ ; « Voir tout » ; survol immobile), `fireTv.test.ts` (relevé par
 mode, bornes, focus avant / après), `remote-diag-route.test.ts`, `useTvGridNav.test.tsx`,
 `decisions-partagees.test.ts` (« un survol ne désigne une affiche que si le pointeur a bougé »).
@@ -3664,7 +3664,7 @@ quand les commandes sont affichées, elle monte juste au-dessus de la rangée du
 sous-titre placé en haut (`{\an8}`, `subtitlePlacement`) fait la même chose sous la rangée du haut.
 
 **Pourquoi.** « Les sous-titres sont trop gros et trop hauts surtout, ils couvrent trop d'image »
-(Louis, 12/10/2026). La taille suivait la largeur seule (`4 vw`) : 25 px sur un téléphone en paysage,
+(Victor, 12/10/2026). La taille suivait la largeur seule (`4 vw`) : 25 px sur un téléphone en paysage,
 6,5 % de sa hauteur par ligne. Et le calque était à 96 px fixes du bas (`bottom-24`), commandes ou
 non : un quart de la hauteur du même téléphone, 12 % d'un portable de 13 pouces. Mesuré sous Chromium
 avec deux lignes, commandes cachées, la part de l'image sous la plus haute ligne passe de 42,5 % à
@@ -3733,7 +3733,7 @@ un compte en retard de deux pages le reste. Publier allume le drapeau de tous sa
 puisque chaque numéro vu est forcément plus bas. Modifier une page publiée ne republie rien et ne
 réarme personne.
 
-**La page initiale vit dans le code.** « 8.44 » (texte validé par Louis le 12/10/2026, traduit une fois
+**La page initiale vit dans le code.** « 8.44 » (texte validé par Victor le 12/10/2026, traduit une fois
 en en/es/de dans `initialPage.ts`) est publiée par la migration (`seedInitialNews`, db.ts) : toute
 installation l'a à son premier démarrage — l'image publique comprise, une installation neuve aussi —,
 sans geste de l'administrateur et sans appel à un fournisseur d'IA. Un marqueur `migrations_done`
@@ -3801,7 +3801,7 @@ pour `coversGrid`, `heroOffscreen`, `activePanel` / `isOnPanel` et la bannière 
 **Volontairement à part.** La fenêtre n'a pas de flou d'arrière-plan : une grande surface (§45, flou
 des grandes surfaces écarté le 26/09) — le reflet, le bord et la teinte du verre liquide sur un fond plus
 franc (`.news-card`). Les touches sont prises en capture sur `window` et arrêtées là : la grille dessous
-écoute aussi les flèches et « / ». Les titres masqués (§54) ne sont mentionnés nulle part : voulu par Louis.
+écoute aussi les flèches et « / ». Les titres masqués (§54) ne sont mentionnés nulle part : voulu par Victor.
 
 Tests : `news-store-routes.test.ts` (base vide → page publiée et drapeau pour tous, second démarrage sans
 effet, compte qui l'a vue pas réarmé, page supprimée jamais réécrite, fusion, compte neuf = dernière page,
@@ -3816,7 +3816,7 @@ plus » → la bonne section), `decisions-partagees.test.ts` (une seule décisio
 **Page complétée et republiée (19/10/2026, 8.68).** Une page déjà publiée par le code peut être complétée dans son fichier puis republiée une fois par un second marqueur (`republishNewsPage`, db.ts) : contenu et version remplacés, nouveau `seq` — chaque compte la revoit comme une page neuve, sans toucher `news_state`. Une installation qui ne l'avait pas encore la reçoit complète de `seedNewsPage` ; une page supprimée n'est pas recréée. Premier cas : la 8.67.2 (« Plus d'épisodes ») devenue 8.68 avec la rotation en paysage (`news-republish.test.ts`).
 
 
-**L'historique des corrections (20/10/2026, demande de Louis).** La liste « Optimisations et
+**L'historique des corrections (20/10/2026, demande de Victor).** La liste « Optimisations et
 corrections de bugs » de chaque page publiée est complétée par un registre dans le code
 (`src/lib/news/fixesLedger.ts`) : chaque correction qu'un spectateur peut remarquer, avec la version
 qui l'a livrée et la page qui la couvre, dans les quatre langues. `applyFixesLedger` (db.ts) verse au
@@ -3892,7 +3892,7 @@ Jellyfin — une série demandée il y a un an dont les premiers fichiers arrive
 nouvelle), et l'entrée dans Jellyfin (`DateCreated`) de son épisode le plus récent — **sauf si ce compte
 l'a déjà vu** (`UserData.Played` de Jellyfin), ou s'il est entré hors de la fenêtre de « récent »
 (`NEW_BADGE_DAYS`, trente jours, inchangée). Une série jamais commencée remonte : elle n'a pas vu cet
-épisode (choix de Louis). Cette date sert partout où « récent » parle d'une série : la rangée « Récemment
+épisode (choix de Victor). Cette date sert partout où « récent » parle d'une série : la rangée « Récemment
 ajoutés », la bannière des nouveautés (`spotlight`), la pastille, le tri « récents » de la grille complète
 (`cinemaBrowse`). **Le palmarès du jour garde la date Sonarr**, la même pour tous : il départage ses
 ex-aequo par la date, et deux comptes auraient lu deux top 10.
@@ -3977,7 +3977,7 @@ partagé avec d'autres sites : on n'y touche pas.
 5 067 segments), avec laissez-passer : épisode 920 Ko → 10 Ko en gzip, 4,0 Ko en brotli ; *Kill Bill*
 5,6 Mo → 56 Ko en gzip, 19 Ko en brotli (14 ms, dans le pool de libuv, pas sur la boucle d'événements).
 
-**Écarté pour l'instant (choix de Louis : aucun risque sur le lecteur serveur).** Raccourcir les adresses
+**Écarté pour l'instant (choix de Victor : aucun risque sur le lecteur serveur).** Raccourcir les adresses
 des segments (porter la requête commune une seule fois, dans le chemin de la variante) et ne plus répéter
 le laissez-passer sur chaque ligne : la liste en clair tomberait à ~70 Ko, mais cela touche ce que
 Jellyfin, Safari, AirPlay et le Chromecast lisent. Et un message « connexion trop lente » quand le débit
@@ -3997,7 +3997,7 @@ segments jamais compressés ; `q=0` respecté).
 > est remplacé par §78 (pas de chiffres à l'écran, préchauffage et bascule automatique sur la version
 > allégée, écran final sans relais).
 
-Relevé le 12/10/2026 : Augustine, Edge sous Windows, *The Rookie* S08E18. Le PC recevait ~40 Ko/s
+Relevé le 12/10/2026 : Ivan, Edge sous Windows, *The Rookie* S08E18. Le PC recevait ~40 Ko/s
 (≈ 0,3 Mbit/s) derrière la même box que son iPhone, qui avait joué le même épisode 25 min sans une
 attente (3,9 Mbit/s demandés). Le lecteur natif a renoncé à 35 s (« aucune image », chemin non décidé),
 le lecteur serveur a échoué trois fois (« pas de première image en 20 s »), et l'écran disait « Le
@@ -4060,7 +4060,7 @@ coupure), `PlayerHost-connexion-lente.test.tsx`, `activity-connexion-lente.test.
 
 **Décidé le 12/10/2026.**
 
-**Mesure sans toucher à la réception (12/10/2026, choix de Louis).** La première version lisait le corps des réponses au fil de l'eau pendant chaque ouverture (`readCounted`) : même octets, mais un chemin de réception neuf pour toutes les ouvertures, Safari iOS compris, jamais validé sur appareil. `HttpByteSource` lit de nouveau d'un bloc (`arrayBuffer()`, comme avant §77) et compte chaque morceau une fois arrivé ; le morceau encore en vol n'apporte que son temps, ce qui ne peut qu'abaisser la mesure d'au plus un morceau — sans effet sur le verdict d'un lien comme celui du 12/10 (morceaux de 1 Mio en 2, 7, 14, 25 s). `readCounted` reste dans `slowLink.ts`, testée, non branchée.
+**Mesure sans toucher à la réception (12/10/2026, choix de Victor).** La première version lisait le corps des réponses au fil de l'eau pendant chaque ouverture (`readCounted`) : même octets, mais un chemin de réception neuf pour toutes les ouvertures, Safari iOS compris, jamais validé sur appareil. `HttpByteSource` lit de nouveau d'un bloc (`arrayBuffer()`, comme avant §77) et compte chaque morceau une fois arrivé ; le morceau encore en vol n'apporte que son temps, ce qui ne peut qu'abaisser la mesure d'au plus un morceau — sans effet sur le verdict d'un lien comme celui du 12/10 (morceaux de 1 Mio en 2, 7, 14, 25 s). `readCounted` reste dans `slowLink.ts`, testée, non branchée.
 
 **Le coût d'une reprise, au bilan du lecteur serveur (15/10/2026, LECTEUR-2).** `startup.pictureMs` est la
 première image du flux, prise au `loadeddata` — **avant** le saut à la position de reprise posé juste après. Ce
@@ -4072,7 +4072,7 @@ position porte au `stop`, sous `diag` (hors du plafond des quarante champs) : `r
 HLS natif, lecture directe) ; `ServerStartup.resumeFields`. **Tests** : `PlayerHost-connexion-lente.test.tsx`
 (« la reprise du lecteur serveur »).
 
-**Une reprise par hls.js part du segment de la reprise (15/10/2026, LECTEUR-2, choix de Louis).** Sans
+**Une reprise par hls.js part du segment de la reprise (15/10/2026, LECTEUR-2, choix de Victor).** Sans
 préchauffage, hls.js demandait l'init puis le segment 0, et le saut de reprise n'était posé qu'au
 `loadeddata` : Jellyfin lançait ffmpeg au début du film, puis le relançait au segment voulu — deux jobs
 FFmpeg.Transcode par séance (le premier sans `-ss`). Poser `startPosition` seul ne suffit pas : la demande de
@@ -4101,7 +4101,7 @@ requêtes avant hls.js, `startPosition`, sans reprise inchangé, segment en erre
 chargement, Safari inchangé), `lighterPrewarm.test.ts` (inchangé).
 
 **Dire la lenteur pendant le chargement — informer tôt, ne jamais abandonner tôt (12/10/2026, choix de
-Louis).** Le verdict attendait le renoncement (35 s / 20 s) alors que le lien se savait lent bien avant.
+Victor).** Le verdict attendait le renoncement (35 s / 20 s) alors que le lien se savait lent bien avant.
 Pendant l'ouverture, le lien est lu chaque seconde (`openingLinkState`) — mesure et affichage seulement,
 aucune requête de plus, aucun abandon anticipé (une première version renonçait dès 10 s sous le quart du
 besoin ; écartée avant livraison) :
@@ -4140,7 +4140,7 @@ allégée » ; « Fermer » ; 35 % → indice seul ; débit qui remonte ; coupur
 
 ## 78. La connexion lente : mesurée, préchauffée, basculée d'elle-même — jamais confondue avec une coupure
 
-Prolonge §77 (le verdict mesuré) d'après les décisions de Louis du 12/10/2026. Le lecteur ne *propose*
+Prolonge §77 (le verdict mesuré) d'après les décisions de Victor du 12/10/2026. Le lecteur ne *propose*
 plus rien : sur un problème **visible** dû au lien (pas d'image aux délais de l'ouverture, ou blocages en
 pleine lecture), il prépare la version allégée en arrière-plan puis bascule de lui-même, par la
 reconstruction habituelle. **Aucun chiffre à l'écran** (journal et panneau technique seulement), et une
@@ -4294,15 +4294,15 @@ qu'avant cette date. WebKit n'était pas touché (son décompte repart à chaque
 
 **Décidé le 12/10/2026.**
 
-**Le panneau d'infos techniques dit ce qui est diffusé (12/10/2026, relevé de Louis).** En version allégée, « Fichier » décrivait la source (4K HEVC Dolby Vision 30 Mbit/s) pendant que l'appareil recevait du HEVC 720p SDR à 1,5 Mbit/s, le titre disait « Transcodage » sans la cause, et le rechargement direct effaçait la note « a cédé la main ». Pour toute lecture transcodée par le lecteur serveur, une section **« Diffusé »** (`describeJellyfinPlayback`, `playbackPanel.ts`) : codec et plage annoncés par la liste maître (`CODECS`, `VIDEO-RANGE` — hls.js : ses niveaux, `attrs` brut car son `videoRange` répond « SDR » par défaut ; Safari : la route les lit dans le maître qu'elle préchauffait déjà, `masterVariantFacts`, aucune requête de plus ; repris d'un préchauffage : son maître), taille décodée (`videoWidth × videoHeight`, suivie au `resize`), débit visé par Jellyfin (`VideoBitrate` + `AudioBitrate` de son adresse, `streamBitrate`). Plage sans maître : SDR en allégée (toujours convertie) ou d'une source SDR, sinon pas de ligne. « Fichier » devient « Fichier d'origine » (avec la plage de la source). Titre « Version allégée » + « Connexion lente : la vidéo est réencodée par le serveur à {débit}… » ; notes « Bascule automatique (connexion lente) à {position} » ou « reprise de la lecture précédente » (règle des deux minutes). La cause du relais et la position de la bascule voyagent dans l'intention (`carry.reason`, `carry.lighter.at`) à travers tout rechargement. **Le besoin du flux serveur** (`streamNeedBps`) est désormais ce débit visé quand Jellyfin transcode : `MediaStreams` décrit la source (vérifié sur la prod — une allégée à 1,5 d'un fichier à 6,8 y gardait 6,1 + 0,4), si bien qu'une séance allégée était jugée contre le débit d'origine (panneau « trop lente » sur un lien suffisant, palier suivant décidé contre le mauvais chiffre). Lecture directe et remultiplexage inchangés. Panneau natif : plus de « SDR » avant que le fichier soit décrit. **Tests** : `panneau-technique-allegee.test.tsx`, `jellyfin-playback-start-route.test.ts` (« panneau technique »).
+**Le panneau d'infos techniques dit ce qui est diffusé (12/10/2026, relevé de Victor).** En version allégée, « Fichier » décrivait la source (4K HEVC Dolby Vision 30 Mbit/s) pendant que l'appareil recevait du HEVC 720p SDR à 1,5 Mbit/s, le titre disait « Transcodage » sans la cause, et le rechargement direct effaçait la note « a cédé la main ». Pour toute lecture transcodée par le lecteur serveur, une section **« Diffusé »** (`describeJellyfinPlayback`, `playbackPanel.ts`) : codec et plage annoncés par la liste maître (`CODECS`, `VIDEO-RANGE` — hls.js : ses niveaux, `attrs` brut car son `videoRange` répond « SDR » par défaut ; Safari : la route les lit dans le maître qu'elle préchauffait déjà, `masterVariantFacts`, aucune requête de plus ; repris d'un préchauffage : son maître), taille décodée (`videoWidth × videoHeight`, suivie au `resize`), débit visé par Jellyfin (`VideoBitrate` + `AudioBitrate` de son adresse, `streamBitrate`). Plage sans maître : SDR en allégée (toujours convertie) ou d'une source SDR, sinon pas de ligne. « Fichier » devient « Fichier d'origine » (avec la plage de la source). Titre « Version allégée » + « Connexion lente : la vidéo est réencodée par le serveur à {débit}… » ; notes « Bascule automatique (connexion lente) à {position} » ou « reprise de la lecture précédente » (règle des deux minutes). La cause du relais et la position de la bascule voyagent dans l'intention (`carry.reason`, `carry.lighter.at`) à travers tout rechargement. **Le besoin du flux serveur** (`streamNeedBps`) est désormais ce débit visé quand Jellyfin transcode : `MediaStreams` décrit la source (vérifié sur la prod — une allégée à 1,5 d'un fichier à 6,8 y gardait 6,1 + 0,4), si bien qu'une séance allégée était jugée contre le débit d'origine (panneau « trop lente » sur un lien suffisant, palier suivant décidé contre le mauvais chiffre). Lecture directe et remultiplexage inchangés. Panneau natif : plus de « SDR » avant que le fichier soit décrit. **Tests** : `panneau-technique-allegee.test.tsx`, `jellyfin-playback-start-route.test.ts` (« panneau technique »).
 
-**Rechargement direct limité aux bascules allégées (12/10/2026, choix de Louis).** `shouldReloadDirect` ne recharge que si le relais porte un palier allégé : les replis ordinaires du lecteur natif vers le serveur sur WebKit gardent leur passage dans la page (5 des 6 replis de « Ruby » sur iPhone y ont marché), les bascules allégées sur iPhone y échouaient toutes (code 4 ×3).
+**Rechargement direct limité aux bascules allégées (12/10/2026, choix de Victor).** `shouldReloadDirect` ne recharge que si le relais porte un palier allégé : les replis ordinaires du lecteur natif vers le serveur sur WebKit gardent leur passage dans la page (5 des 6 replis de « Ruby » sur iPhone y ont marché), les bascules allégées sur iPhone y échouaient toutes (code 4 ×3).
 
 **Retour au premier plan : échéance du premier octet (13/10/2026).** `HttpByteSource` pose l'échéance de 5 s du saut (`SEEK_FIRST_BYTE_MS`) aux requêtes muettes pendant les 15 s qui suivent un retour au premier plan (`WAKE_FIRST_BYTE_WINDOW_MS`), y compris celles déjà en vol, une fois par morceau. Cas réel : iPhone, écran verrouillé 2 min, ~13 s sans un octet au retour, l'avance de 21 s épuisée, 5 s de blocage. La relance se fait pendant que la lecture continue sur son avance ; sur un lien vraiment lent, elle ne change rien. Tests : `webcodecs-byteSource.test.ts` (« retour au premier plan »).
 
 **Un préchauffage appartient à qui le prend, et ne sert qu'à ce pour quoi il a été fait (13/10/2026, chasse aux bugs).** Pris par le lecteur serveur (`takePrewarm`), un préchauffage est à lui seul : prêt quand son segment arrive même s'il a été pris en cours (la bascule des 35 s n'attend pas qu'il soit prêt — il se résolvait « en échec », d'où un second ffmpeg et une séance jamais refermée) ; écarté, il est refermé par `discardTakenPrewarm` — `cancelPrewarm` ne touche jamais un préchauffage pris. Il n'est repris que s'il **convient** (`prewarmFits`) : même palier **et même piste audio**, gravée dans l'adresse du transcodage (un préchauffage du 2e blocage suivi d'un changement de piste jouait l'ancienne piste sous le menu de la nouvelle). Pris ou abandonné ailleurs, il n'est plus tenu par l'exécution (`prewarmGone`, `SlowLinkRunner.status`) : tenu « en cours », il bloquait toute bascule du reste de la séance. Un saut sans image ne reprend qu'un préchauffage fait **à sa position** (à 1 s près) : sinon il est refermé et refait là (un second saut ramenait le spectateur au premier) ; côté serveur, la position d'un saut est la cible de l'élément (`seeking`), la position connue ne bougeant pas tant qu'il n'a pas d'image. Un préchauffage qui ne servira plus est refermé aussi quand le chien de garde du serveur renonce (écran), et dès qu'une décision rend `none` en « Originale ». Hors §78 strict, du même chantier : la position gardée d'une coupure est rangée par compte (`unsentPosition.ts`, l'ancienne clé encore lue) ; le réglage Qualité suit l'événement `storage` (un autre onglet). **Tests** : `lighterPrewarm.test.ts`, `slowLinkRunner.test.ts`, `PlayerHost-connexion-lente.test.tsx`, `unsentPosition.test.ts`, `playbackQuality.test.ts`.
 
-**Le plafond ordinaire ne lit plus `downlink` (15/10/2026, LECTEUR-10, choix de Louis).** `pickMaxBitrate`
+**Le plafond ordinaire ne lit plus `downlink` (15/10/2026, LECTEUR-10, choix de Victor).** `pickMaxBitrate`
 (`networkBitrate.ts`), le `MaxStreamingBitrate` de toute négociation ordinaire du lecteur serveur (`ActivePlayer`
 et le préchauffage de zone §93), prenait toute valeur de `navigator.connection.downlink` sous 10 pour une
 mesure : plafond 0,75 × `downlink`, plancher 1,5 Mbit/s. Relevé sur la prod : 22 % des séances Chrome / Edge /
@@ -4315,7 +4315,7 @@ celle de l'app, et elle n'agit que sur un blocage réel (règle ci-dessous). `do
 (`diag.downlinkMbps`, `downlinkMinMbps`), lu, jamais suivi. **Tests** : `networkBitrate.test.ts` (« ne lit
 jamais downlink comme une mesure », « garde la classe 3g quel que soit downlink »).
 
-**Seul un blocage réel agit ; un chiffre ne fait que le qualifier (15/10/2026, règle de Louis).** Indice,
+**Seul un blocage réel agit ; un chiffre ne fait que le qualifier (15/10/2026, règle de Victor).** Indice,
 préchauffage, bascule, palier suivant, écran final : chacun part d'un blocage que le spectateur subit — une
 ouverture ou un saut **sans image** depuis un délai, une **attente** (`waiting`) en pleine lecture, tampon vide
 ou horloge figée. Le débit mesuré et le besoin du flux ne font que dire si ce blocage tient au réseau (et
@@ -4349,7 +4349,7 @@ comportement ordinaire —, jamais en poser une. **Tests** : `ExperimentalPlayer
 bascule »), `jellyfin-playback-start-route.test.ts` (« débit visé : le plafond recopié… »),
 `networkBitrate.test.ts`.
 
-**Les vignettes de la barre après la première image (15/10/2026, LECTEUR-6, choix de Louis).** `PlayerControls`
+**Les vignettes de la barre après la première image (15/10/2026, LECTEUR-6, choix de Victor).** `PlayerControls`
 préchargeait toutes les planches trickplay au montage, avant le film : sur un lien à 2 Mbit/s, neuf planches
 (≈ 7 Mo) tenaient le lien de 13 à 39 s, l'init du film n'était demandée qu'à 30 s, la première image venait à
 42 s. Le préchargement reste automatique (le « premier toucher » du 08/10 reste écarté) ; il part au `playing`
@@ -4569,7 +4569,7 @@ Le badge rouge « Nouveau » et les couleurs des sites liés depuis une fiche pe
 
 **Décidé le 13/10/2026.**
 
-**Option B : blanc = action, violet de marque = état personnel, couleurs = états système (Louis,
+**Option B : blanc = action, violet de marque = état personnel, couleurs = états système (Victor,
 13/10/2026, le même jour).** Tout blanc, « vu » ne se distinguait plus de « marquer vu », ni une
 barre de reprise d'une barre de téléchargement. La règle devient à trois termes :
 - **Blanc** : ce qu'on *fait* — boutons principaux, focus, onglets et puces retenus, interrupteurs,
@@ -4581,7 +4581,7 @@ barre de reprise d'une barre de téléchargement. La règle devient à trois ter
   de compteur (signalements, réponses non lues, Activité). Le téléchargement en cours, une jauge,
   un graphique ne sont pas « à moi » et restent blancs ou à leurs teintes.
   **Sauf la partie lue de la barre du lecteur (et du mini-lecteur), rendue au blanc le 14/10/2026
-  par Louis** : violette un jour, seul élément coloré pendant un film ; un lecteur façon Apple
+  par Victor** : violette un jour, seul élément coloré pendant un film ; un lecteur façon Apple
   s'efface devant l'image, et dans le lecteur la barre est forcément la sienne. `design-tokens.test.ts`.
 - **Rouge, orange, vert** : `danger`, `warning`, `success`, et rien d'autre — « Vu » en vert dans
   les fiches de la gestion passe au violet, « déjà dans la liste » aussi.
@@ -4602,7 +4602,7 @@ Porteurs : `ProgressFill` (toutes les barres de reprise des cartes, de la banni�
 et contrastes, chaque surface porte le violet, **aucun violet hors d'une liste de fichiers tenue à
 la main**, jamais de texte blanc sur `brand`), `cinemaDetailMenu.test.ts`.
 
-**Seule exception : le logo de l'application reste violet (Louis, 13/10/2026).** Icônes PWA (`public/icon-*.png`, SVG), favicon, écrans de lancement et logo de la page de connexion (qui affiche `icon-512.png`) gardent le clap violet : c'est la marque. Tout le reste de l'interface suit l'accent blanc neutre. *(Remplacé le 23/10/2026 : voir « L'or » plus bas.)*
+**Seule exception : le logo de l'application reste violet (Victor, 13/10/2026).** Icônes PWA (`public/icon-*.png`, SVG), favicon, écrans de lancement et logo de la page de connexion (qui affiche `icon-512.png`) gardent le clap violet : c'est la marque. Tout le reste de l'interface suit l'accent blanc neutre. *(Remplacé le 23/10/2026 : voir « L'or » plus bas.)*
 
 ---
 
@@ -4738,7 +4738,7 @@ le nombre de colonnes n'est donc plus laissé à `auto-fill`, il est calculé (`
 règle que `grid-cols-3 … player-grid-fluid`) et posé sur chaque paquet. Paquets et colonnes viennent
 du même nombre.
 
-**Pourquoi.** Ligne `fluidite` du 13/10/2026 (iPhone de Louis, 8.53.3, 800 films, trois colonnes) :
+**Pourquoi.** Ligne `fluidite` du 13/10/2026 (iPhone de Victor, 8.53.3, 800 films, trois colonnes) :
 978 images en 20 s, 95e centile 30 ms, mais neuf images de 120 à 133 ms, toutes en remontant près du
 haut, sept sur dix avec une rangée passée de rendue à sautée dans la même image. Huit cents cartes
 enfants d'une seule grille : chaque changement d'état relançait la mise en page de toute la grille.
@@ -4793,7 +4793,7 @@ jamais ces deux clés : elle sautait toute clé « déjà connue de SWR » (`cac
 et SWR 2.4 inscrit `{ _k: clé }` dans son cache **au montage de tout crochet**, même un crochet qui ne
 demande rien (`followOnlyOptions`). `useResumeCache`, monté par la page avant que le cinéma n'attende
 le cache, suit justement ces deux flux. Le catalogue, lui, s'affichait du cache. Mesuré : 1,7 à 4,8 s
-de rangée vide sur l'iPhone de Louis (`resumeNetworkMs`, startup.log du 13/10/2026). L'hydratation ne
+de rangée vide sur l'iPhone de Victor (`resumeNetworkMs`, startup.log du 13/10/2026). L'hydratation ne
 saute plus qu'une clé qui tient une donnée, une erreur ou une requête en vol (`swrEntryHolds`) — ce
 qui garde son motif d'origine : une donnée posée sous une requête en cours ferait jeter sa réponse.
 
@@ -4904,7 +4904,7 @@ appelle `reportPositionNow` sur un changement du second (sans effet : le second 
 Jellyfin). La page Activité ne compte donc les changements de sous-titres que pour lui — déclaré le
 22/10/2026, à ajouter au natif (`SessionTally`) le jour où on les lit.
 
-**Décidé le 14/10/2026** (validé par Louis).
+**Décidé le 14/10/2026** (validé par Victor).
 
 ---
 
@@ -5027,9 +5027,9 @@ les positions relatives et les durées que le lecteur n'a jamais eu besoin de ga
 `PlayerControls` change, et à l'identique : son calcul de vignette trickplay passe par
 `trickplayTile.ts`, partagé avec les répliques.
 
-**Décidé le 14/10/2026** (Louis).
+**Décidé le 14/10/2026** (Victor).
 
-**Forcer l'indexation (14/10/2026, Louis).** Un bouton « Forcer » / « Ne plus forcer » à côté de
+**Forcer l'indexation (14/10/2026, Victor).** Un bouton « Forcer » / « Ne plus forcer » à côté de
 Lancer/Pause, avec l'avertissement que les lectures en cours peuvent saccader. Forcée, la passe ne
 demande plus `mustWaitForPlayback` dans `gate` — et seulement cela : pause demandée, option coupée,
 repos de 2 ms, débit plafonné des lectures complètes et écritures par tranches restent. L'état est
@@ -5072,7 +5072,7 @@ films ; banc `repliques-search-bench.spec.ts`, sauté sans `REPLIQUES_SEARCH_DIR
   porte la réplique ; « voir plus » compte des moments, plus des lignes doublées par langue.
 
 
-**Relecture du moteur et santé de la base (14/10/2026, Louis : tout corriger, rien relire).** Contrôlée
+**Relecture du moteur et santé de la base (14/10/2026, Victor : tout corriger, rien relire).** Contrôlée
 sur une copie de la production (sauvegarde SQLite, l'original en lecture seule) : `integrity_check`,
 `quick_check` et l'`integrity-check` de FTS5 bons ; 1 958 103 répliques, 809 films (795 `ok`, 14 `empty`),
 aucune ligne orpheline, aucun film `ok` sans lignes, `films.lines` égal au compte réel partout, aucun
@@ -5127,7 +5127,7 @@ lu comme *La Cure*, *Shōgun* 2024 comme celui de 1980, *The Seven Deadly Sins* 
 « vu », « Reprendre » et « À suivre » suivaient l'erreur : ils reliaient Jellyfin au catalogue par les
 identifiants que Jellyfin avait compris.
 
-**Règle de vérité** (validée par Louis) :
+**Règle de vérité** (validée par Victor) :
 - *quels épisodes existent, et leur rangement* (saisons, numéros) : **le disque**, donc Jellyfin ;
 - *l'identité* (quel film, quelle série) : **Radarr/Sonarr, par le dossier** — Jellyfin s'aligne ;
 - *les noms et résumés d'épisodes* : **l'épisode que Sonarr a rattaché au fichier** (épisode ↔ fichier),
@@ -5155,7 +5155,7 @@ pas de téléchargement. `usePlayerSeriesRequests` ne demande pas à Sonarr ce q
 
 **Voulu : les doubles rangements.** *Le Flambeau* est aussi la saison 2 de *Burning Love (FR)* ;
 *Berlin et La Dame à l'hermine*, la saison 2 de *Berlin (2023)*. Deux dossiers, deux identités : chacun
-garde sa fiche (option a, choisie par Louis). *La casa de las flores*, dossier vide que Sonarr suit sans
+garde sa fiche (option a, choisie par Victor). *La casa de las flores*, dossier vide que Sonarr suit sans
 fichier, reste invisible. Radarr (ou Sonarr) injoignable : aucun titre « Jellyfin seul » de ce côté — tout
 Jellyfin paraîtrait non revendiqué, et huit cents films changeraient d'identifiant le temps d'une panne.
 
@@ -5241,7 +5241,7 @@ Tests : `instance-sans-arr.test.ts` (listes vides sans appel, tout Jellyfin au c
 catalogue, calendrier et Imports sans appel), `episodes-verite.test.ts` (l'exception, posée puis
 retirée), `settings-setup.test.ts`, `library-check-ui.test.tsx` (écran de fin de l'assistant).
 
-**Décidé le 14/10/2026** (Louis).
+**Décidé le 14/10/2026** (Victor).
 
 ## 90. Le contrôle de la bibliothèque : où les sources se contredisent, en lecture seule
 
@@ -5328,7 +5328,7 @@ entière, table, routes), `library-check-proxy.test.ts`, `library-check-ui.test.
 tort. Les seuils sont prudents exprès — un faux signalement coûte une vérification ; une correction
 automatique fausse coûterait un film.
 
-**Décidé le 14/10/2026** (Louis).
+**Décidé le 14/10/2026** (Victor).
 
 ## 91. Une scène ouverte depuis une réplique n'est pas une reprise — sauf après dix minutes jouées
 
@@ -5369,7 +5369,7 @@ depuis une réplique »).
 gardés pour la reprise instantanée du titre (`forgetResumeCache` à `ended`) : elle n'y touche plus, comme
 `keepOnStop`. `scene-native.test.tsx`.
 
-**Décidé le 14/10/2026** (Louis).
+**Décidé le 14/10/2026** (Victor).
 
 ---
 
@@ -5408,7 +5408,7 @@ gardés pour la reprise instantanée du titre (`forgetResumeCache` à `ended`) :
    redémarrages), sinon les tags posés d'office aux nouveaux comptes (`unknownBlockedTags()`, réglage
    `NEW_ACCOUNT_BLOCKED_TAGS`), sinon aucun. Le premier choix — tout titre étiqueté caché — vidait le
    catalogue : Jellyfin range les mots-clés de TMDB dans les tags (562 films sur 650). Corrigé le jour
-   même, priorité au catalogue (Louis, 14/10/2026).
+   même, priorité au catalogue (Victor, 14/10/2026).
    **Contre les fausses alertes (même jour)** : un échec *certain* (nom introuvable, connexion
    refusée) ouvre le coupe-circuit tout de suite ; un échec *ambigu* (délai dépassé, connexion coupée)
    peut n'être qu'un appel lourd sur un Jellyfin vivant — il en faut deux de suite, sans réponse entre
@@ -5453,7 +5453,7 @@ qu'avec le ménage ordinaire de `kv_cache` (30 jours).
 `useContinueRow.test.tsx` (rangée gardée pendant la panne), `decisions-partagees.test.ts`,
 `persistentCache-schema.test.ts` (version 16).
 
-**Relecture du même jour (14/10/2026, Louis : tout corriger).**
+**Relecture du même jour (14/10/2026, Victor : tout corriger).**
 - *Lecture refusée une seule fois* : le premier refus affichait un toast, le fournisseur se redessinait
   avec une valeur de contexte neuve, l'effet de `useCatalogueOutage` repartait et son nettoyage remettait
   la panne à faux — le second appui ouvrait le lecteur. L'écouteur est posé une fois (message lu par
@@ -5480,7 +5480,7 @@ qu'avec le ménage ordinaire de `kv_cache` (30 jours).
   sans entrer dans la mémoire de `cachedJson`.
 - *Deux sous-titres, lecteur serveur* (§87) : l'état n'est reposé que si un texte change.
 
-**Décidé le 14/10/2026** (Louis).
+**Décidé le 14/10/2026** (Victor).
 
 ## 93. Une zone illisible dans un fichier : nommée au parsing, relayée au serveur sans reprise, cherchée d'avance
 
@@ -5490,7 +5490,7 @@ au milieu des grappes. Le lecteur Matroska s'y taisait. Un en-tête illisible au
 à moitié nulle partant quand même au navigateur (« Media failed to decode ») ; un en-tête de grappe
 écrasé finissait la lecture : `readElementAt` → `null`, `finished`, « le remultiplexeur ne produit plus
 de segment (fin du fichier) », `endOfStream` — aucune exception, donc aucun repli, et le saut de
-`sourceLost` jamais déclenché. Mathis est resté 198 s sur une image figée ; ffmpeg (le lecteur serveur)
+`sourceLost` jamais déclenché. Simon est resté 198 s sur une image figée ; ffmpeg (le lecteur serveur)
 franchit la même zone.
 
 **La détection** (`ebml.ts` `readElementHeader` → `UNREADABLE`, `SampleReader` option
@@ -5529,7 +5529,7 @@ zone, un saut dedans) : tout de suite. Un saut **dans** la zone (entre `switchAt
 d'index qui la suit, `Remuxer.resumeAfterByte`) relaie tout de suite, à la cible ; tout autre saut la
 quitte (au-delà : la lecture native continue ; en arrière : la lecture la retrouvera).
 
-**Préparé, pas immédiat (Louis, 14/10/2026).** Pendant que la tête finit ce qui est sûr, le lecteur
+**Préparé, pas immédiat (Victor, 14/10/2026).** Pendant que la tête finit ce qui est sûr, le lecteur
 serveur est **préchauffé** au point du relais par la mécanique de la connexion lente (§78,
 `lighterPrewarm.ts` : `startPrewarm` avec `step: null` — la négociation **ordinaire**, au plafond
 `pickMaxBitrate`, `prewarm: true` donc rien d'annoncé à Jellyfin, maître, variante et le segment de la
@@ -5641,7 +5641,7 @@ et seul l'`onError` du moteur peut tomber dans cet intervalle — aucun cas sur 
 d'octobre. Unifier sur la piste voulue serait le bon choix (le serveur transcode n'importe quelle
 piste) : c'est une décision de comportement, pas un nettoyage.
 
-**Décidé le 14/10/2026** (Louis).
+**Décidé le 14/10/2026** (Victor).
 
 ## 94. Retour ferme le lecteur
 
@@ -5691,7 +5691,7 @@ cas ci-dessus), `native-close-once.test.tsx`, `player-host-server.test.tsx` (Air
 **Voulu.** Échap ne ferme toujours pas le lecteur (le clavier du lecteur est un jeu fixe, §45) :
 seule la navigation du système le fait.
 
-**Décidé le 15/10/2026** (Louis), après la passe de nuit (LECTEUR-11, ROBUSTESSE-13, MOBILE-12).
+**Décidé le 15/10/2026** (Victor), après la passe de nuit (LECTEUR-11, ROBUSTESSE-13, MOBILE-12).
 
 ## 95. « Demander » se confirme
 
@@ -5707,7 +5707,7 @@ pas la fiche dessous.
 
 **Pourquoi.** Nuit du 15/10/2026 : un seul appui sur « Demander », sur téléphone, a envoyé une vraie
 demande — le film a été téléchargé dans l'heure (MOBILE-7) ; au clavier, Entrée-Entrée sur une affiche
-« Pas encore là » faisait de même (BUREAU-8). Décision de Louis le matin même.
+« Pas encore là » faisait de même (BUREAU-8). Décision de Victor le matin même.
 
 **Porteur.** `useRequestConfirmation` (`src/components/player/RequestConfirm.tsx`).
 
@@ -5733,7 +5733,7 @@ dans ses rangées, un titre retiré s'efface.
 **Pourquoi.** Le catalogue était figé une fois chargé (relu au lancement et à la reconnexion
 seulement) : une PWA d'iPhone ne se relance presque jamais, elle revient au premier plan. Un film
 supprimé de Radarr restait affiché des heures, un film arrivé dans la journée n'apparaissait qu'au
-redémarrage du téléphone (Louis, 15/10/2026).
+redémarrage du téléphone (Victor, 15/10/2026).
 
 **La requête.** Envoyée à part, pas par la revalidation de SWR : l'étiquette du dernier catalogue lu
 part en `If-None-Match`, écrite par la page — `fetch` ne consulte alors pas son cache HTTP et rend le
@@ -5798,7 +5798,7 @@ l'objet tenu, titre arrivé et retiré, page cachée, film puis reprise à la fe
 inerte puis glissement, défilement, focus, doigt posé, réduction des animations, retour d'un titre),
 `useRetainedTitle.test.tsx`, `decisions-partagees.test.ts`.
 
-**Décidé le 15/10/2026** (Louis).
+**Décidé le 15/10/2026** (Victor).
 
 ## 97. Une coupure en pleine lecture : dite à l'écran, hors du temps regardé, au journal, bornée à 48 s
 
@@ -5912,7 +5912,7 @@ la semaine en cours, et l'ordre changerait d'un jour à l'autre.
 **Pourquoi.** Nuit du 15/10/2026 (BUREAU-5) : triée par note moyenne seule, la filmographie de Tom
 Hanks commençait, après ses titres de la bibliothèque, par « Nos Bastidores de Hollywood — Self
 (archive footage) », « The Last Mile — Self » et des talk-shows ; *Seul au monde* était 37ᵉ, *Toy
-Story 2* 44ᵉ ; 158 entrées sur 270 étaient des apparitions. Décision de Louis le 15/10.
+Story 2* 44ᵉ ; 158 entrées sur 270 étaient des apparitions. Décision de Victor le 15/10.
 
 **Porteur.** `sortFilmography`, `isAppearance`, `weightedRating` (`src/lib/filmographyOrder.ts`).
 
@@ -5942,7 +5942,7 @@ la réponse gardée passe en `search:v12`.
 
 **Pourquoi.** Nuit du 15/10/2026 (BUREAU-25) : « films d'horreur des années 80 » comprenait le genre et
 ignorait la décennie — *Resident Evil* (2026), *Obsession* (2026)… alors que la bibliothèque a *The
-Thing* et *La Mouche*. La grille et le Top 10 filtraient déjà par décennie. Décision de Louis le 15/10.
+Thing* et *La Mouche*. La grille et le Top 10 filtraient déjà par décennie. Décision de Victor le 15/10.
 
 **Porteur.** `extractDecade` (`src/lib/search-natural-query.ts`), appelée par les quatre
 `parseNaturalQuery*` (champ `decade`) et par `residualTitle` (`cinemaSearch.ts`).
@@ -5974,7 +5974,7 @@ Sonarr a déjà le texte TMDB de la langue du compte.
 
 **Pourquoi.** Nuit du 15/10/2026 (BUREAU-15) : en anglais, en espagnol et en allemand, l'interface,
 le titre et le synopsis de *Chernobyl* suivaient la langue du compte (§58), ses épisodes restaient
-« Veuillez garder votre calme ». Décision de Louis le 15/10.
+« Veuillez garder votre calme ». Décision de Victor le 15/10.
 
 **Porteur.** `translateEpisodeText`, `libraryMetadataLanguage` (`src/lib/episodeFallback.ts`).
 
@@ -6015,7 +6015,7 @@ seulement quand un cookie a été présenté).
 **Différent exprès.** `reason=jellyfin` (jeton Jellyfin révoqué) et `reason=playback` gardent leurs
 propres mots. La redirection du proxy garde `next` = le chemin seul, comme avant.
 
-**Décidé le 15/10/2026** (Louis).
+**Décidé le 15/10/2026** (Victor).
 
 ## 102. « Appareils connectés » : cet appareil est nommé, à part des autres
 
@@ -6040,7 +6040,7 @@ illisible), `player-account-panel.test.tsx` (la ligne marquée en tête, hors de
 **Pourquoi.** Passe de nuit du 15/10/2026 (BUREAU-27) : treize lignes identiques, rien ne disait
 laquelle était celle-ci. L'heure « Vue il y a 5 min » (`sessionSeenLabel`) était déjà faite.
 
-**Décidé le 15/10/2026** (Louis).
+**Décidé le 15/10/2026** (Victor).
 
 ## 103. Les onglets de la barre se remplacent ; les fiches, panneaux poussés et le lecteur s'empilent
 
@@ -6069,7 +6069,7 @@ la marque d'onglet de toute entrée qu'il empile.
 une fiche ; double fermeture), `playerNav.test.ts`.
 
 **Pourquoi.** Passe de nuit du 15/10/2026 (ROBUSTESSE-14) : dix changements d'onglet, dix retours pour
-sortir, l'accueil revenu trois fois dans la pile. Décidé par Louis le 15/10/2026 (« remplace »).
+sortir, l'accueil revenu trois fois dans la pile. Décidé par Victor le 15/10/2026 (« remplace »).
 
 **Différent exprès.** Toucher l'onglet courant sous une fiche (Ma liste couverte par un film) referme
 la fiche en empilant, comme avant : ce n'est pas un changement d'onglet.
@@ -6100,7 +6100,7 @@ en Wi-Fi ou sans API, aucun en économie, un puis un toutes les deux minutes en 
 relancé, bascule Wi-Fi → 4G en cours de passage).
 
 **Pourquoi.** Passe de nuit du 15/10/2026 (ROBUSTESSE-12) : 70,8 Mo (ordinateur) et 77,1 Mo (Pixel 7)
-en dix secondes au premier lancement d'un profil neuf. Décidé par Louis le 15/10/2026.
+en dix secondes au premier lancement d'un profil neuf. Décidé par Victor le 15/10/2026.
 
 **Mesuré le 15/10/2026** sur une instance de test (Pixel 7 simulé dans Chromium, profil neuf, 25 s) :
 sans \`connection\` 129 requêtes de flux pour 7 titres (de 6 à 13 s) ; \`saveData\` 0 ; \`cellular\` 7 requêtes,
@@ -6131,7 +6131,7 @@ titres introuvables (`#film=999999999`) étaient déjà refermés et nettoyés p
 **Tests.** `cinemaRoute-normalize.test.tsx` (adresses collées réécrites, adresses valides intactes,
 fragment tapé, entrée de l'application, hors du cinéma, `episodes` à la fermeture, activité et rôle).
 
-**Pourquoi.** Passe de nuit du 15/10/2026 (ROBUSTESSE-8). Décidé par Louis le 15/10/2026.
+**Pourquoi.** Passe de nuit du 15/10/2026 (ROBUSTESSE-8). Décidé par Victor le 15/10/2026.
 
 ## 106. Un appareil touché a l'interface tactile, quelle que soit sa taille — choix par appareil
 
@@ -6158,8 +6158,8 @@ l'interface ordinateur (affiche centrée, poignée des fiches) pour qui la chois
 tactile, choix sans effet sur un téléphone).
 
 **Pourquoi.** Sur iPad, l'interface ordinateur supposait une souris : Safari simule un survol à chaque toucher,
-la bannière qui suit le survol change et le clic est parfois avalé (touchers perdus de Lucas, 16/10/2026) ;
-Louis l'a jugée inadaptée au doigt au simulateur d'iPad et a choisi l'interface tactile mise à l'échelle,
+la bannière qui suit le survol change et le clic est parfois avalé (touchers perdus de Cyril, 16/10/2026) ;
+Victor l'a jugée inadaptée au doigt au simulateur d'iPad et a choisi l'interface tactile mise à l'échelle,
 sur maquette validée le 16/10/2026.
 
 ## 107. Le lecteur : « Épisodes » pour changer d'épisode, « Télécharger le fichier » au bureau
@@ -6179,7 +6179,7 @@ sur maquette validée le 16/10/2026.
   relayées (reprise du navigateur) ; la route vérifie session, visibilité (`assertVisible`) et droit
   elle-même. Une ligne `scope: "download"` au journal du serveur par téléchargement commencé.
 
-**Pourquoi.** Demandés le 19/10/2026 par l'administrateur d'une autre installation, validés par Louis :
+**Pourquoi.** Demandés le 19/10/2026 par l'administrateur d'une autre installation, validés par Victor :
 un bouton de casque qui passe à l'épisode suivant par erreur, et aucun moyen de revenir sans quitter le
 film ; récupérer un fichier sur son ordinateur sans passer par Jellyfin. Pas sur téléphone : un fichier de
 plusieurs dizaines de Go, et une PWA iOS sans gestionnaire de téléchargements — le hors-ligne dans l'app
@@ -6208,7 +6208,7 @@ chemin qu'avant), l'écho souris ignoré (`isTouchEcho`) ; repris par le systèm
 barre revient à la position du film. La **souris** et le **clavier** ne changent pas : un clic saute là
 où est le curseur, le glissement suit le curseur (`updatePreview`).
 
-**Pourquoi.** Louis, 19/10/2026 : comme l'app TV d'Apple et Photos. Le doigt cache la barre ; sauter
+**Pourquoi.** Victor, 19/10/2026 : comme l'app TV d'Apple et Photos. Le doigt cache la barre ; sauter
 sous lui faisait perdre sa place à qui voulait reculer d'un peu. Il remplace le saut sous le doigt du
 23/09/2026 (6e226cbb), qui répondait à une barre sans pastille visible où toucher ne faisait rien.
 
@@ -6219,7 +6219,7 @@ claires, invisible sur du noir, sans flou de surface.
 de +X px avance de X/largeur × durée depuis la position… », l'écho souris, la reprise par le système, le
 tremblement).
 
-**Sans pastille (même jour, Louis).** Plus aucun point sur la tête de lecture, au doigt, à la souris ni au
+**Sans pastille (même jour, Victor).** Plus aucun point sur la tête de lecture, au doigt, à la souris ni au
 clavier : la partie blanche s'épaissit (8 → 12 px) quand on la saisit, comme l'app TV d'Apple. Le pouce
 natif de l'input garde sa taille mais n'est jamais dessiné (`::-webkit-slider-thumb`, `::-moz-range-thumb`,
 transparents à `opacity: 0` dans tous les états) ; le contour `:focus-visible` reste pour le clavier
@@ -6258,7 +6258,7 @@ du fichier dit ce qui est là ; un seul onglet télécharge par compte (`navigat
 allumé pendant un téléchargement visible ; `persist()` au premier. Le gestionnaire est un rond à côté de
 « Tous les… », au bureau et au téléphone.
 
-**Le lecteur** (`OfflinePlayerHost`, `offlineEngine.ts`, `fmp4.ts`). Un chemin à part, voulu par Louis
+**Le lecteur** (`OfflinePlayerHost`, `offlineEngine.ts`, `fmp4.ts`). Un chemin à part, voulu par Victor
 pour que la lecture en ligne n'en dépende jamais : il ne partage que `PlayerControls` et le mini-lecteur.
 Les fragments vont tels quels à MediaSource (ManagedMediaSource sur iPhone) ; seul l'en-tête est retouché
 (`hev1` → `hvc1`, Safari refusant `hev1`, à la condition que le `hvcC` porte les jeux de paramètres).
@@ -6267,7 +6267,7 @@ que celle du fichier propose la lecture en ligne à la même position, ou dit qu
 position est gardée avec le téléchargement.
 
 **Les épisodes** (19/10/2026, `episodeDownloads.ts`, `OfflineEpisodeDownload.tsx`). Un petit bouton par
-ligne d'épisode, à la Netflix, voulu par Louis plutôt qu'un sélecteur global : une icône qui dit l'état
+ligne d'épisode, à la Netflix, voulu par Victor plutôt qu'un sélecteur global : une icône qui dit l'état
 (rien, préparation, anneau d'avancement, téléchargé, échec) et ouvre la suite — la fenêtre de choix d'un
 film plus « Télécharger automatiquement l'épisode suivant » (ouvert par défaut), ou, une fois là, « Lire
 le fichier téléchargé » et « Supprimer » (confirmé). La ligne reste le bouton de l'épisode et sa lecture
@@ -6280,7 +6280,7 @@ dans chaque épisode par `trackForLanguage` (la première dans la langue, sinon 
 même règle que la piste préchoisie d'un film), la qualité, l'automatique ; les épisodes absents partent
 un à un, dans l'ordre. La place libre (`navigator.storage.estimate`) avertit sans bloquer : Chrome
 annonce un quota d'environ « utilisé + 10 Gio », l'avertissement peut être pessimiste. **Le
-téléchargement automatique** (carte blanche de Louis) : à la moitié d'un épisode lu depuis l'appareil,
+téléchargement automatique** (carte blanche de Victor) : à la moitié d'un épisode lu depuis l'appareil,
 le suivant (`nextEpisodeIn`, les spéciaux à part) se demande aux mêmes langue, qualité et codec s'il
 n'est pas déjà là — avec du réseau seulement, sans rien dire sinon ; vu à 95 % (noté en partant, pas
 pendant le générique) ou jusqu'à `ended`, l'épisode s'efface dès qu'un épisode plus loin de la même
@@ -6290,7 +6290,7 @@ fichier de l'appareil s'il est lisible, sinon la lecture en ligne s'il y a du r�
 pas de bouton (`offlineNextTarget`) ; la suite est celle notée à la demande (`episode.next`). Tests :
 `offline-episodes`, `offline-episodes-sweep`, `offline-episode-rows`, `offline-player-episodes`.
 
-**La page des téléchargements** (19/10/2026, Louis : une page plein écran plutôt que la fenêtre du premier
+**La page des téléchargements** (19/10/2026, Victor : une page plein écran plutôt que la fenêtre du premier
 jour). Le rond ouvre `#telechargements=1` (`downloads` dans `CinemaRoute`), un écran poussé depuis
 l'accueil dans `PlayerPanelFrame` avec sa flèche de retour — pas un onglet : l'onglet allumé reste
 l'Accueil, tout onglet le referme (`openPanel`, `normalizeRoute`), et il recouvre la grille
@@ -6341,12 +6341,12 @@ peut évincer le stockage d'une PWA restée longtemps fermée (`persist()` aide 
 d'attente suppose que le worker reste en vie jusqu'à la réponse : arrêté entre-temps, la page recharge
 et la navigation repart de zéro.
 
-**Ajouts du 19/10/2026 (retours de Louis, 8.71.x).**
+**Ajouts du 19/10/2026 (retours de Victor, 8.71.x).**
 - *Lire avant la fin* : « Lire le fichier en cours de téléchargement », grisé tant que rien n'est lisible
   (`offlinePlayable`) ; ce qui manque sur l'appareil est lu dans la copie du serveur, mêmes octets.
   L'index des fragments d'un téléchargement en cours vient du serveur d'un coup
   (`/api/offline/jobs/<id>/index`) : lu fragment par fragment par le réseau, l'ouverture restait
-  « bloquée à l'étape index des fragments » (iPhone et Chrome de Louis). Un saut au-delà de ce que le
+  « bloquée à l'étape index des fragments » (iPhone et Chrome de Victor). Un saut au-delà de ce que le
   serveur a préparé le dit et revient à la position d'avant.
 - *Reprise* : le lecteur hors ligne rapporte sa lecture à Jellyfin comme le lecteur en ligne
   (`usePlaybackSession`, nom « engine ») — Jellyfin applique ses seuils (2 % / 95 % ici, durée
@@ -6421,14 +6421,14 @@ Tests : `offline-fmp4`, `offline-trickplay`, `offline-engine`, `offline-jobs`, `
 `proxy-offline-entry`, `cinemaRoute`, `cinemaRoute-normalize`, `playerNav`.
 
 
-**Limites et libération (20/10/2026, revue de sécurité, décision de Louis).** Un compte a au plus
+**Limites et libération (20/10/2026, revue de sécurité, décision de Victor).** Un compte a au plus
 50 demandes en cours sur le serveur (en file, en préparation, ou prêtes et pas encore récupérées
 par lui) — de quoi prendre une saison ou une saga sans se sentir limité ; la 51ᵉ répond
 `offline-limit`. Une copie que tous ses demandeurs ont récupérée est effacée cinq minutes après la
 dernière lecture (`releaseFetchedCopies`) — le délai couvre le dernier contrôle de l'appareil et un
 dernier morceau redemandé —, et l'appareil qui a déjà tous ses octets ne prend pas ce 404 pour un
 échec. Le droit « Autoriser les téléchargements » de Jellyfin ne s'applique pas ici :
-le téléchargement dans l'application est ouvert à tous (Louis) ; ce droit ne règle que le fichier
+le téléchargement dans l'application est ouvert à tous (Victor) ; ce droit ne règle que le fichier
 d'origine, « Télécharger le fichier » dans le lecteur.
 
 **Le passage d'adresse (23/10/2026, §119.2).** Les fichiers ne changent pas d'adresse (l'OPFS est par
@@ -6441,13 +6441,13 @@ aux deux adresses). La page des téléchargements porte l'invitation laissée po
 (`PassageDownloadsCard`).
 ## 110. La langue du son retenue par série
 
-**La règle (Louis, 20/10/2026).** Dans une série, changer la langue du son à la main dans deux épisodes
+**La règle (Victor, 20/10/2026).** Dans une série, changer la langue du son à la main dans deux épisodes
 différents, vers la même langue, en fait la langue d'ouverture de cette série pour ce compte, à la place
 de la préférence du compte. Réversible de la même façon : deux épisodes passés vers une autre langue la
 remplacent ; un retour à la langue retenue efface le changement en cours. Les films gardent la
 préférence du compte.
 
-**Pourquoi pas une préférence du compte à corriger.** Augustine passait de l'anglais au français
+**Pourquoi pas une préférence du compte à corriger.** Ivan passait de l'anglais au français
 35 fois en onze jours, mais seulement sur le Mac (The Handmaid's Tale, Obi-Wan, Shōgun) ; sur l'iPhone,
 Lucifer et The Rookie restaient en anglais 41 fois sur 41. Une fenêtre « passer en français par défaut »
 avait été envisagée et écartée : elle aurait déplacé le problème sur l'autre série.
@@ -6567,7 +6567,7 @@ fiche reste sur le catalogue, comme pour un titre de Radarr. Tests : `share-gues
 **Ce qu'elle a changé, et où.** Une fuite critique d'abord (9.3.2) : le relais du flux renvoyait la
 clé d'administration de Jellyfin dans une liste de sous-titres demandée en majuscules — ses décisions
 se prennent sans la casse, et tout texte venu de Jellyfin est nettoyé avant de repartir ; la clé a été
-changée. Puis, approuvées par Louis :
+changée. Puis, approuvées par Victor :
 - le relais ne transmet à Jellyfin qu'une liste large de paramètres (`streamQuery.ts`, les inconnus
   écartés et notés une fois, `stream.param-dropped`), et un compte a au plus cinq transcodages en
   même temps (`transcodeBudget.ts`, `transcode-limit`) ; les lectures du fichier brut ne comptent pas ;
@@ -6589,7 +6589,7 @@ changée. Puis, approuvées par Louis :
 - les sauvegardes en 0640, le dossier `data/` en 770, le conteneur de développement durci comme la
   production (et `.git` en lecture seule), les actions GitHub figées par empreinte.
 
-**Laissé, exprès.** Les titres masqués (cosmétiques, voulu par Louis). Les paramètres de débit et de
+**Laissé, exprès.** Les titres masqués (cosmétiques, voulu par Victor). Les paramètres de débit et de
 taille restent permis : la limite porte sur le nombre de transcodages, pas sur leur poids.
 
 ## 114. Fermer le lecteur, passer à l'épisode suivant : une seule suite pour les quatre hôtes
@@ -10796,11 +10796,11 @@ trace : ni `sourceLost`, ni budget, ni saut, ni ligne au journal.
 
 **Pourquoi.** Entre `restart` et le nettoyage de l'effet qui détruit l'ancien pipeline, celui-ci parle encore : son
 chien de garde et ses sauts refusés appellent `onError`, et `onError` lisait `remuxRef.current` — encore lui, déjà
-`lost`. iPhone de mathis (iOS 18.7.5, *Les Gardiens de la Galaxie Vol. 3*, 4K Dolby Vision) : une source fermée par
+`lost`. iPhone de simon (iOS 18.7.5, *Les Gardiens de la Galaxie Vol. 3*, 4K Dolby Vision) : une source fermée par
 iOS pendant 49 s d'arrière-plan, écrite trois fois en 4 ms (« source fermée en arrière-plan », puis deux « Media
 failed to decode » `attempt` 2 et 3) — le budget de trois reconstructions (`MAX_REBUILDS`, 180 s) vidé d'un coup,
 12 s sautées comme « le même endroit deux fois », et le retour suivant, deux minutes plus tard, passé au lecteur
-serveur. Sur deux mois de journaux, les trois replis de ce genre (mathis, nath, lucas) venaient tous de ces rafales.
+serveur. Sur deux mois de journaux, les trois replis de ce genre (simon, joel, cyril) venaient tous de ces rafales.
 Le décodeur d'iOS, lui, lâche parfois au départ en arrière-plan ou à une pause (WebKit, bug 298146 : au retour, un
 rendu « interrompu » de statut inconnu pris pour une panne fatale, non corrigé dans Safari 18) ; une reconstruction
 le répare presque toujours. Ce n'est pas lui qu'on corrige ici, c'est notre comptage.
@@ -10823,7 +10823,7 @@ Une ligne de texte seule (« Sous-titres pour ce passage », 3,5 s) le dit, dans
 croix et du volume, ou juste dessous sur un téléphone debout (10.42.2 ; une pilule au milieu de l'écran puis une ligne
 sous la barre avaient été jugées gênantes) ; la toucher en fait un vrai choix. Tout autre saut,
 un choix au menu, une diffusion qui commence ou le démontage des commandes l'éteignent. Pour tous, sans réglage —
-décision de Louis : rien d'infra, rien de critique.
+décision de Victor : rien d'infra, rien de critique.
 
 **La piste** (`pickReplaySubtitle`) : un complet en texte — jamais une forcée, jamais une piste en images —, dans la
 langue de la forcée à l'écran (VO avec forcés français : l'aide en français), sinon dans celle de l'audio entendu (on
@@ -10865,17 +10865,17 @@ affichées (vers le haut : ouvrir, vers le bas : fermer), et la touche I font de
 comme en pause** ; le choix tient la séance — pause, reconstruction du lecteur natif, passage au lecteur serveur — et
 la suivante repart masquée (`onScreenSession.ts`, fini par la ligne `stop`). Elle **suit toujours les commandes** :
 cachées puis rappelées, elle revient dépliée — mais une minute de commandes cachées (`ONSCREEN_FOLD_HIDDEN_MS`) veut
-dire qu'on regarde le film, et elle se replie sans bruit (choix de Louis). Le bouton de la question n'existe que dans
+dire qu'on regarde le film, et elle se replie sans bruit (choix de Victor). Le bouton de la question n'existe que dans
 la rangée ouverte, **juste après la croix** — à droite des pilules, il laissait au milieu de l'écran une pilule
 tranchée sous le voile, collée à lui (10.41.1) ; les pilules défilent désormais jusqu'au bord de l'écran. Les sous-titres
 passent au-dessus de la rangée ouverte (`onChromeEdges` la compte).
 
-**Pourquoi.** Retour de Louis sur iPhone : affichée avec les commandes à chaque fois, elle chargeait l'écran et
+**Pourquoi.** Retour de Victor sur iPhone : affichée avec les commandes à chaque fois, elle chargeait l'écran et
 cachait la réplique, pour 5 séances où quelqu'un l'a touchée en deux jours (82 où elle était proposée). Sur un
 téléphone, les pilules sont aussi compactes (photo et nom ; le personnage est dans le panneau). Les boutons du centre
-réduits de 15 % en 10.41.0 ont repris leur taille en 10.41.1 (« perturbant », Louis).
+réduits de 15 % en 10.41.0 ont repris leur taille en 10.41.1 (« perturbant », Victor).
 
-**La fiche d'un acteur (10.42.0, Louis).** Plus de bouton de la question dans le lecteur : celui de la fiche du titre
+**La fiche d'un acteur (10.42.0, Victor).** Plus de bouton de la question dans le lecteur : celui de la fiche du titre
 suffit, et poser une question en regardant n'est pas ergonomique. La fiche d'un acteur ne fait plus disparaître la
 rangée : elle reste en place, un toucher sur une autre pilule (vue à travers le fond transparent du panneau,
 `onBackdropTap` d'`AskPanel`) ouvre la fiche de celle-ci, un toucher ailleurs referme la fiche. Le relevé `open` porte
@@ -10883,7 +10883,7 @@ les hauteurs du panneau (`size*`) : en paysage sur l'iPhone, il s'est ouvert hau
 WebKit le reproduise. Le relevé a donné la cause (10.42.1) : `visualViewport` y répondait 932 × 0, la fenêtre faisant
 932 × 430 — une vue vide est désormais remplacée par la fenêtre (`visibleArea`, `src/lib/ask/viewport.ts`).
 
-**Différent exprès.** Pas d'ouverture d'office en pause (proposée, puis écartée par Louis : « par défaut on masque
+**Différent exprès.** Pas d'ouverture d'office en pause (proposée, puis écartée par Victor : « par défaut on masque
 toujours la rangée qui prend trop de place »). Le bouton n'est pas dans la pilule des réglages : à l'endroit de la
 rangée, on comprend ce qu'il ouvre et elle sort de lui.
 
@@ -10903,7 +10903,7 @@ piste, **avec les étiquettes des menus du lecteur** (`labelAudioTracks`, mêmes
 l'audiodescription marquée, et **« Par défaut » sur la piste que le lecteur ouvrira pour ce compte** (voir plus bas).
 **Sous-titres** : regroupés par langue, le type en étiquette (« Complets », « Forcés », « Malentendants », par
 `subtitleKind`, la décision des menus), « générés par Laterna » signalé, deux pistes pareilles comptées (« ×2 »).
-« fichier à part » a été retiré (Louis, 13/11/2026) : où la piste est rangée est de l'infrastructure, pas ce que voit
+« fichier à part » a été retiré (Victor, 13/11/2026) : où la piste est rangée est de l'infrastructure, pas ce que voit
 le spectateur. Rien sur la taille, les images par seconde, l'échantillonnage. Une erreur, une absence se disent
 dans la fenêtre.
 
@@ -10924,7 +10924,7 @@ en tête le logo de la série (son titre écrit à défaut), puis « S1 · É3 �
 ni dans un lien de partage (`ShareTitleSheet` ne passe pas `episodeDetails`). La fenêtre n'est montée qu'au premier
 appui. Au bureau, les flèches traversent la ligne dans l'ordre de l'écran : épisode → « i » → téléchargement.
 
-**Le glisser** (retouche du 13/11/2026). Au téléphone, Louis n'arrivait pas à descendre la fenêtre : elle ne se
+**Le glisser** (retouche du 13/11/2026). Au téléphone, Victor n'arrivait pas à descendre la fenêtre : elle ne se
 tirait que par sa poignée. `ActionSheet` — pour toutes ses feuilles — prend désormais **le geste des fiches**
 (`useSwipeToDismiss`, carte écrite directement sous le doigt, tolérance du premier mouvement retranchée, fermeture
 au-delà d'un peu moins d'un quart de l'écran ou sur un geste vif, retour sinon) **depuis toute la feuille**, sauf ce
@@ -10963,7 +10963,7 @@ pastilles, fenêtre), `CinemaMobileDetail` (film : rond, pastilles, fenêtre ; s
 **Différent exprès.**
 - **L'Atmos tel que le fichier le déclare, sans réserve.** Sous l'étiquette, le profil lu par Jellyfin (« Dolby
   TrueHD + Dolby Atmos »), ou « Dolby Atmos » quand seul le titre de la piste le dit. Aucune phrase sur ce que le
-  lecteur fait du son (Louis, 13/11/2026) : c'est non contractuel, et les informations techniques de la lecture
+  lecteur fait du son (Victor, 13/11/2026) : c'est non contractuel, et les informations techniques de la lecture
   décrivent déjà la lecture réelle. Les pastilles, elles, gardent leur règle (`videoQuality.ts`) : rien sur l'audio.
 - **Le débit conseillé est une marge, pas une condition** : ×1,5 le débit moyen (les scènes chargées d'un encodage à
   débit variable dépassent la moyenne d'autant ; ×2 aurait conseillé 100 Mb/s pour un 4K à 50), arrondi vers le haut
@@ -11240,7 +11240,7 @@ par un autre chemin, et seule une lecture sur un appareil Apple le dira : la pag
 **Ce qui tranchera.** Si `cra` (ou `cra-leading`) joue sur iPhone et Mac sans erreur ni image corrompue après les
 sauts, la règle s'assouplit : `LUMEN_FORMAT_VERSION` monte et la découpe retenue devient la règle (la
 révision des essais disparaît). Sinon, les essais restent dans le code le temps d'un autre essai, puis partent.
-**Tranché le 17/11/2026** : `cra` est passée sans faute au banc de Louis (iPhone, 253 sauts) et devient la règle,
+**Tranché le 17/11/2026** : `cra` est passée sans faute au banc de Victor (iPhone, 253 sauts) et devient la règle,
 construite depuis les Cues (§158) ; `idr` et `cra-leading` restent des essais.
 
 **Porteurs.** `format.ts` (`LumenCutMode`, `lumenFormatTag`, `cutModeOfTag`, `parseCutMode`), `lumenIndex.ts`
@@ -11301,7 +11301,7 @@ cible quand elle n'est pas 4 s (`2t2`, `2i1t2` ; cibles admises 2, 3, 6 s, `LUME
 d'avant) et partent avec l'éviction, l'index en mémoire est rangé par `lumenFormatTag` (`variant`), le cache du
 navigateur suit l'adresse. L'index porte sa cible (`LumenIndex.targetUs`).
 
-**Pourquoi.** Le banc Safari de Louis (16/11/2026, iPhone, application installée, 14 essais, 253 sauts) : 0
+**Pourquoi.** Le banc Safari de Victor (16/11/2026, iPhone, application installée, 14 essais, 253 sauts) : 0
 erreur, 0 gel, 0 image corrompue ; *Ghosted* et *Pearl Harbor*, HEVC à GOP ouvert, passent en `cra` comme en
 `cra-leading` — le HLS natif d'Apple jette lui-même les RASL d'une CRA qui ouvre un accès aléatoire, et
 `is_leading` n'y ajoute rien. Sous `idr`, 57 % de la bibliothèque est servable ; sous `cra`, 88 % (recensement,
@@ -11514,7 +11514,7 @@ reprise de bout en bout), `lumenServer-testReport.test.ts`.
 **convertie en E-AC-3** par un ffmpeg minimal de l'image (FFmpeg 7.1.5, `tools/ffmpeg-lumen/`), quand l'option
 « Conversion du son » (`LUMEN_AUDIO_CONVERT`, une audience, **coupée par défaut**) est ouverte au compte et que
 ffmpeg est détecté conforme. Coupée, ou sans ffmpeg, rien ne change : ces pistes restent `son-codec`, le lecteur
-actuel les convertit dans la page. Décisions de Louis du 16/11/2026 :
+actuel les convertit dans la page. Décisions de Victor du 16/11/2026 :
 - **la cible** (`convertGrid.ts`, `targetFor`) : E-AC-3 640 kb/s 5.1 pour trois canaux et plus, 256 kb/s 2.0 sinon
   (le mono copié dans les deux canaux) ; jamais d'AAC. Un 7.1 est replié en 5.1 par **la règle de `fold`** du lecteur
   actuel (rangs 4+6 et 5+7 à `Math.SQRT1_2`), écrite en `pan` positionnel (`panFor`) ; 4, 5 et 7 canaux gardent L R C
@@ -11595,7 +11595,7 @@ init, segments, cache, relevé, autre conversion = 410, admission), `lumenServer
 
 > Archivé le 17/11/2026 avec Lumen serveur — voir §196.
 
-**Règle** (`convertCache.ts`, décision de Louis du 16/11/2026).
+**Règle** (`convertCache.ts`, décision de Victor du 16/11/2026).
 - **En mémoire** (`MemoryTier`, `LUMEN_AUDIO_RAM_MB`, 512 Mo par défaut) : la fenêtre des séances actives — ce que la
   tête vient de quitter, l'avance convertie devant. Le moins récemment lu part le premier.
 - **Sur le disque** (`DiskTier`, `DATA_DIR/lumen-audio` sur le NVMe, `LUMEN_AUDIO_CACHE_DIR` pour un autre volume,
@@ -11688,7 +11688,7 @@ bêta »), `proxy.ts` (`ADMIN_ONLY_READS`), `instrumentation.ts` (la détection 
   (`openingAudioChoice.ts`), sortie de `preferredAudio` (`remuxPlayback.ts`) telle quelle ; les sous-titres du compte
   par `chooseSubtitleTrack` (forcés compris), en `<track>` par la route existante — la liste vient de
   `subtitleTrackFacts`, sortie de la négociation du lecteur serveur pour servir aussi `/api/lumen/{id}/pistes`.
-- **Les leviers mesurés par Louis** : (1) la fiche ouverte fait préparer le fichier (`lumenSheetPrepare.ts` :
+- **Les leviers mesurés par Victor** : (1) la fiche ouverte fait préparer le fichier (`lumenSheetPrepare.ts` :
   ½ s de fiche, une en vol, une par titre toutes les 2 min, huit par minute, jamais pendant un film), et l'élément
   naît `preload="auto"` ; (2) la reprise par `#t=` dans l'adresse, un saut de secours seulement si Safari l'a
   ignoré. Le son multiplexé (`m1`) : `LUMEN_MUX_AUDIO=1` dans l'environnement, coupé par défaut.
@@ -11705,11 +11705,11 @@ bêta »), `proxy.ts` (`ADMIN_ONLY_READS`), `instrumentation.ts` (la détection 
   (`lumenPlaybackFields`) à `stop`, `stall`, `error`, `fallback`, `rebuild`. L'activité reconnaît le lecteur
   (`seances.ts` : type, relances, `planned` ; `parts.tsx` : étiquette « Remux serveur »).
 
-**Pourquoi.** Les bancs de Louis (iPhone, application installée) : aucune erreur ni image corrompue sur des centaines
+**Pourquoi.** Les bancs de Victor (iPhone, application installée) : aucune erreur ni image corrompue sur des centaines
 de sauts, des sauts à égalité à débit égal, une première image rattrapée par les deux leviers. Un hôte à part laisse
 les empreintes du lecteur serveur et du natif intactes. Le partage avant/après image suit la cause probable : avant,
 un refus ou une panne du chemin neuf ; après, presque toujours un redémarrage du serveur ou une version changée —
-qu'une réouverture répare sans quitter le chemin (Louis : « un déploiement ne doit jamais casser une lecture »).
+qu'une réouverture répare sans quitter le chemin (Victor : « un déploiement ne doit jamais casser une lecture »).
 
 **Porteurs.** `src/lib/lumenServerChoice.ts`, `src/lib/playerRoute.ts`, `src/components/PlayerHost.tsx`,
 `src/components/player/lumen/` (`LumenServerHost.tsx`, `lumenOpening.ts`, `lumenLog.ts`), `src/lib/lumenSheetPrepare.ts`,
@@ -12227,7 +12227,7 @@ le lien mesuré (Mb/s, segments de la lecture ou échantillon de 3 Mo tiré par 
 vaut au moins 1,5 fois le débit moyen du film (`averageBps` du verdict). Sinon les vrais débits : la prudence de Safari
 protège une connexion juste, et la version allégée a besoin de débits honnêtes pour que Safari choisisse la bonne.
 
-**Pourquoi.** Louis (17/11/2026) : « segmenter les déploiements possibles, une catégorie d'option claire dans Lecture… pour
+**Pourquoi.** Victor (17/11/2026) : « segmenter les déploiements possibles, une catégorie d'option claire dans Lecture… pour
 chacune bien définir les prérequis, GPU nécessaire ou pas, et bien définir les gammes de nos lecteurs » — une autre
 installation doit savoir quoi allumer selon son matériel. Pour le débit : le banc « Attente de Safari » du même jour —
 après un saut, image → lecture repartie de 4,1 à 1,2 s (*Ghosted*) et de 2,2 à 1,0 s (*Ted Lasso*) ; les segments de 2 s
@@ -12314,7 +12314,7 @@ et `group_add: ["<gid de render>"]` (993 ici) sur le service de l'application. *
 `config-layout.test.ts` ; les empreintes du lecteur, inchangées. **Banc.** `lumen-light-bench.spec.ts` (sauté sans
 `LIGHT_FILE` ; un conteneur jetable avec le iGPU).
 
-**Complément du 17/11/2026 (soir) — des options sans ambiguïté avec Lumen client.** Louis : « les options doivent être
+**Complément du 17/11/2026 (soir) — des options sans ambiguïté avec Lumen client.** Victor : « les options doivent être
 claires sur leurs usages et leurs prérequis, sinon c'est ambigu avec les capacités côté client ». Le lecteur actuel
 s'appelle désormais **Lumen client** dans la Configuration, et chaque carte de la section dit, dans cet ordre : à quel
 lecteur elle s'applique (« Seulement pour Lumen serveur »), ce qu'elle fait, ce qui se passe coupée, et ce que fait

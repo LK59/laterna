@@ -831,7 +831,7 @@ describe("MseSource", () => {
       for (const end of ends) expect(end).toBeLessThanOrEqual(10.2);
     });
 
-    /** *Forrest Gump* sur l'iPad de Lucas : 4K légère, son à 0,09 Mo/s — 180 ko par segment de 2 s. */
+    /** *Forrest Gump* sur l'iPad de Cyril : 4K légère, son à 0,09 Mo/s — 180 ko par segment de 2 s. */
     function forrestGumpRemuxer(segments: number, keyframeAtOrBefore?: (s: number) => number) {
       const remuxer = fakeRemuxer(segments);
       const next = remuxer.nextSegment.bind(remuxer);
@@ -2450,7 +2450,7 @@ describe("l'échelle des reprises", () => {
   });
 
   describe("la position redemandée 100 ms après l'atterrissage de l'ouverture", () => {
-    // 8.30.9, iPhone de Louis (10/10/2026) : WarGames, La Flamme, Drive ouverts en 14 à 373 ms, puis
+    // 8.30.9, iPhone de Victor (10/10/2026) : WarGames, La Flamme, Drive ouverts en 14 à 373 ms, puis
     // figés sur l'atterrissage jusqu'à la poussée de 400 ms — que le chien de garde ne livrait qu'à 500.
     type Opening = Internals & {
       armOpeningReassert: (at: number) => void;
@@ -2494,7 +2494,7 @@ describe("l'échelle des reprises", () => {
     });
 
     it("ne relance pas un placement que Safari vient d'achever (playing avant la minuterie)", async () => {
-      // Mathis, iPhone, 8.32.9 (10/10/2026) : « repart à 0,27 s » et « position redemandée » à la même
+      // Simon, iPhone, 8.32.9 (10/10/2026) : « repart à 0,27 s » et « position redemandée » à la même
       // milliseconde — le pas relançait le saut et refigeait l'élément jusqu'à la poussée de 400 ms.
       const { video, internals } = await opened();
       const head = video.buffered.start(0) + 0.04;

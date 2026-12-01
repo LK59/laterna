@@ -36,7 +36,7 @@ export function forgetBlockedTags(): void {
  * Avant le 14/10/2026, ce cas rendait « aucun » : un compte jamais vu depuis le démarrage, pendant
  * une panne de Jellyfin, recevait le catalogue entier, titres réservés compris (§92). La première
  * réponse cachait alors *tout titre étiqueté* — mais Jellyfin range les mots-clés de TMDB dans les
- * tags (562 films sur 650 en portent), et le catalogue devenait presque vide. Décidé par Louis le
+ * tags (562 films sur 650 en portent), et le catalogue devenait presque vide. Décidé par Victor le
  * même jour, priorité au catalogue : faute de savoir, on applique les tags que l'installation pose
  * d'office aux nouveaux comptes (`NEW_ACCOUNT_BLOCKED_TAGS`, « prive » ici) ; sans réglage, aucun.
  * La copie gardée par compte (mémoire, puis disque) passe toujours avant.
@@ -281,7 +281,7 @@ function lastKnownIndex(): TaggedIndex | null {
  * Jellyfin en panne (§92) : au plus `HIDDEN_JELLYFIN_WAIT_MS` d'attente, puis les tags gardés du
  * compte et l'index gardé des titres étiquetés. Un tag que l'index ne connaît pas (jamais de calcul
  * réussi sur cette installation, ou un tag bloqué neuf pendant la panne) ne cache rien de plus : le
- * catalogue d'abord (Louis, 14/10/2026). « prive », posé d'office, est toujours dans l'index.
+ * catalogue d'abord (Victor, 14/10/2026). « prive », posé d'office, est toujours dans l'index.
  */
 export async function hiddenTmdbKeysFor(jfId: string | null | undefined, now = Date.now()): Promise<Set<string>> {
   if (!jfId) return new Set();
@@ -325,7 +325,7 @@ export async function hiddenTmdbKeysFor(jfId: string | null | undefined, now = D
 
   // Un tag absent de l'index ne cache rien : cacher toute la bibliothèque à un compte restreint
   // (la règle du premier jet, 14/10/2026) coûtait la recherche et la découverte entières pour un cas
-  // qu'aucune installation ne rencontre en pratique. Choix de Louis : le fonctionnement d'abord.
+  // qu'aucune installation ne rencontre en pratique. Choix de Victor : le fonctionnement d'abord.
   const keys = new Set<string>();
   for (const tag of blocked) for (const key of index?.tags[tag] ?? []) keys.add(key);
   return keys;

@@ -35,7 +35,7 @@ afterEach(() => vi.useRealTimers());
 describe("l'enregistrement d'une ouverture sur l'appareil", () => {
   it("attend la fin du geste avant de lire le fichier", async () => {
     uiQuietForTests.touch(); // un appui sur une affiche, à l'instant
-    void recordTitle("louis", { itemId: "x", startSeconds: 0 }, 32, new AbortController().signal);
+    void recordTitle("victor", { itemId: "x", startSeconds: 0 }, 32, new AbortController().signal);
     await vi.advanceTimersByTimeAsync(UI_QUIET_MS - 200);
     expect(open).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(400);
@@ -43,14 +43,14 @@ describe("l'enregistrement d'une ouverture sur l'appareil", () => {
   });
 
   it("au repos, part tout de suite", async () => {
-    void recordTitle("louis", { itemId: "x", startSeconds: 0 }, 32, new AbortController().signal);
+    void recordTitle("victor", { itemId: "x", startSeconds: 0 }, 32, new AbortController().signal);
     await vi.advanceTimersByTimeAsync(0);
     expect(open).toHaveBeenCalledTimes(1);
   });
 
   it("pendant un film (l'épisode suivant préparé au générique), il n'attend pas de geste", async () => {
     uiQuietForTests.touch();
-    void recordTitle("louis", { itemId: "x", startSeconds: 0 }, 32, new AbortController().signal, true);
+    void recordTitle("victor", { itemId: "x", startSeconds: 0 }, 32, new AbortController().signal, true);
     await vi.advanceTimersByTimeAsync(0);
     expect(open).toHaveBeenCalledTimes(1);
   });

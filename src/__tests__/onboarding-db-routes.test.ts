@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { NextRequest } from "next/server";
 
-// L'écran d'accueil, côté serveur : un marqueur par compte, seul `louis` au départ, éteint par la
+// L'écran d'accueil, côté serveur : un marqueur par compte, seul `victor` au départ, éteint par la
 // fin de l'accueil, rallumé par l'administrateur.
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cine-onboarding-"));
@@ -13,7 +13,7 @@ vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
 const verify = vi.fn();
 vi.mock("@/lib/session", () => ({ verifySessionFull: (...a: unknown[]) => verify(...a) }));
 vi.mock("@/lib/clients/jellyfin", () => ({
-  jellyfin: { getUsers: async () => [{ Id: "1", Name: "louis" }, { Id: "2", Name: "mathis" }] },
+  jellyfin: { getUsers: async () => [{ Id: "1", Name: "victor" }, { Id: "2", Name: "simon" }] },
 }));
 vi.mock("@/lib/config", () => ({ config: { app: { adminUser: "admin" } } }));
 
@@ -26,21 +26,21 @@ beforeEach(() => verify.mockReset());
 
 describe("onboardingDb", () => {
   it("propose l'accueil à tout compte qui ne l'a pas encore fait, nouveaux comptes compris", async () => {
-    // Ouvert à tous le 21/09/2026. Un compte absent de la table — tous sauf celui de Louis, et
+    // Ouvert à tous le 21/09/2026. Un compte absent de la table — tous sauf celui de Victor, et
     // tout compte Jellyfin créé plus tard — le voit ; celui qui l'a fini ne le revoit plus.
     const { onboardingDb } = await import("@/lib/db");
-    expect(onboardingDb.isPending("louis")).toBe(true);
-    expect(onboardingDb.isPending("mathis")).toBe(true);
+    expect(onboardingDb.isPending("victor")).toBe(true);
+    expect(onboardingDb.isPending("simon")).toBe(true);
     expect(onboardingDb.isPending("un-compte-cree-demain")).toBe(true);
-    onboardingDb.setPending("mathis", false);
-    expect(onboardingDb.isPending("mathis")).toBe(false);
-    onboardingDb.setPending("mathis", true);
+    onboardingDb.setPending("simon", false);
+    expect(onboardingDb.isPending("simon")).toBe(false);
+    onboardingDb.setPending("simon", true);
   });
 });
 
 describe("/api/onboarding", () => {
   it("dit au compte connecté s'il a l'accueil à faire, et la fin l'éteint", async () => {
-    verify.mockResolvedValue({ u: "louis", role: "admin" });
+    verify.mockResolvedValue({ u: "victor", role: "admin" });
     const { GET, POST } = await import("@/app/api/onboarding/route");
     expect(await (await GET(req())).json()).toEqual({ pending: true });
     await POST(req());
@@ -57,19 +57,19 @@ describe("/api/onboarding", () => {
 
 describe("/api/admin/onboarding", () => {
   it("est réservée à l'administrateur, lecture comprise", async () => {
-    verify.mockResolvedValue({ u: "mathis", role: "user" });
+    verify.mockResolvedValue({ u: "simon", role: "user" });
     const { GET, PUT } = await import("@/app/api/admin/onboarding/route");
     expect((await GET(req())).status).toBe(403);
     expect((await PUT(req({ all: true, pending: true }))).status).toBe(403);
   });
 
   it("rallume un compte, puis tous, sur la liste de Jellyfin et le compte local", async () => {
-    verify.mockResolvedValue({ u: "louis", role: "admin" });
+    verify.mockResolvedValue({ u: "victor", role: "admin" });
     const { GET, PUT } = await import("@/app/api/admin/onboarding/route");
-    await PUT(req({ user: "mathis", pending: true }));
+    await PUT(req({ user: "simon", pending: true }));
     const one = await (await GET(req())).json();
-    expect(one.accounts).toContainEqual({ name: "mathis", pending: true });
-    expect(one.accounts.map((a: { name: string }) => a.name)).toEqual(["admin", "louis", "mathis"]);
+    expect(one.accounts).toContainEqual({ name: "simon", pending: true });
+    expect(one.accounts.map((a: { name: string }) => a.name)).toEqual(["admin", "simon", "victor"]);
 
     const all = await (await PUT(req({ all: true, pending: true }))).json();
     expect(all.accounts.every((a: { pending: boolean }) => a.pending)).toBe(true);
@@ -80,9 +80,9 @@ describe("/api/admin/onboarding", () => {
   });
 
   it("refuse un compte inconnu et une requête sans état", async () => {
-    verify.mockResolvedValue({ u: "louis", role: "admin" });
+    verify.mockResolvedValue({ u: "victor", role: "admin" });
     const { PUT } = await import("@/app/api/admin/onboarding/route");
     expect((await PUT(req({ user: "personne", pending: true }))).status).toBe(400);
-    expect((await PUT(req({ user: "mathis" }))).status).toBe(400);
+    expect((await PUT(req({ user: "simon" }))).status).toBe(400);
   });
 });

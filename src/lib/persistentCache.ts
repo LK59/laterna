@@ -305,7 +305,7 @@ export interface Hydrator {
  * (`followOnlyOptions`). `useResumeCache`, monté par la page avant que le cinéma n'attende le cache,
  * suit « Reprendre » et « À suivre » de cette façon : l'hydratation, qui testait
  * `cache.get(clé) !== undefined`, croyait ces deux clés déjà demandées et ne les posait jamais. La
- * rangée « Reprendre » restait vide jusqu'à la réponse du réseau — 1,7 à 4,8 s sur l'iPhone de Louis
+ * rangée « Reprendre » restait vide jusqu'à la réponse du réseau — 1,7 à 4,8 s sur l'iPhone de Victor
  * (startup.log, `resumeNetworkMs`), alors que le catalogue, lui, s'affichait du cache (13/10/2026).
  */
 export function swrEntryHolds(entry: unknown): boolean {
@@ -598,7 +598,7 @@ const timing = { ...EMPTY_TIMING };
  * Une mesure prise après ne dit plus ce que la personne a attendu : la PWA lancée puis quittée
  * aussitôt, ou suspendue par iOS pendant son chargement, comptait tout le temps passé ailleurs —
  * 240 s, 310 s, 717 s pour un catalogue arrivé en une ou deux secondes une fois l'application
- * revenue (iPhone de Louis, 29-30/09/2026), et la médiane de la semaine avec. Une mesure qui le
+ * revenue (iPhone de Victor, 29-30/09/2026), et la médiane de la semaine avec. Une mesure qui le
  * suit n'est pas envoyée ; `hiddenAtMs` dit pourquoi elle manque.
  */
 let firstHiddenAt: number | null = null;

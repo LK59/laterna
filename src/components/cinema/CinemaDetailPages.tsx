@@ -18,7 +18,7 @@ import { CAST_CLASS, CAST_SHOWN, TINY_HIDE, SECTION_CLASS, BELOW_SECTION_CLASS, 
  * seule page au lieu de deux, la rangée de visages *dans* la colonne du premier écran. Ce premier
  * écran est `h-full overflow-hidden justify-end` — il tient dans la fenêtre et se cale en bas —,
  * donc une colonne trop haute déborde par le haut : le titre de « Matchbox – Le film » se dessinait
- * sous le bouton Retour (capture de Louis, 14/10/2026). Une seule écriture désormais pour les trois.
+ * sous le bouton Retour (capture de Victor, 14/10/2026). Une seule écriture désormais pour les trois.
  */
 
 /**

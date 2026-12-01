@@ -140,7 +140,7 @@ describe("GET /api/cinema/movies — which Jellyfin view", () => {
   // Mesuré sur l'installation : `/Users/{id}/Items` renvoie 546 films là où la vue serveur en
   // compte 674, pour un compte administrateur ayant accès à tout — le parcours par vues ne
   // descend pas dans tout l'arbre. Cent vingt-huit films manquaient au catalogue, dont un que
-  // Louis regardait : sa reprise ouvrait une fiche introuvable, donc rien.
+  // Victor regardait : sa reprise ouvrait une fiche introuvable, donc rien.
   it("reads the server-wide view, not a per-account one", async () => {
     mockCachedMovies.mockResolvedValue([radarrMovie()]);
     mockCachedJellyfinMoviesAdmin.mockResolvedValue([{ Id: "a".repeat(32), ProviderIds: { Tmdb: "100" } }]);

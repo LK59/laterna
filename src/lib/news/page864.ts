@@ -1,13 +1,13 @@
 import type { NewsContentByLang } from "./content";
 
 /**
- * La page « 8.64 » — texte validé par Louis le 15/10/2026 : les corrections de la passe de test de la
+ * La page « 8.64 » — texte validé par Victor le 15/10/2026 : les corrections de la passe de test de la
  * nuit du 14 au 15/10 (plus de 70 défauts), sans section « Nouveau ». Publiée par le code au démarrage
- * (`seedNewsPage`, db.ts), donc sur toute installation qui passe à cette image : Louis a demandé
- * qu'elle apparaisse partout. Sur l'installation de Louis, publiée à la main le même jour depuis le
+ * (`seedNewsPage`, db.ts), donc sur toute installation qui passe à cette image : Victor a demandé
+ * qu'elle apparaisse partout. Sur l'installation de Victor, publiée à la main le même jour depuis le
  * brouillon : son marqueur y est déjà posé, elle n'est pas recréée.
  *
- * Ne pas y mentionner les titres masqués (voulu par Louis), ni rien de la fabrication interne.
+ * Ne pas y mentionner les titres masqués (voulu par Victor), ni rien de la fabrication interne.
  */
 export const NEWS_864_VERSION = "8.64";
 /** Le marqueur dans `migrations_done` : posé une fois, la page n'est plus jamais réécrite. */

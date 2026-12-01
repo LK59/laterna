@@ -2,7 +2,7 @@ import type { NewsContent, NewsContentByLang, NewsLang } from "@/lib/news/conten
 import { NEWS_LANGS } from "@/lib/news/content";
 
 /**
- * Le registre des corrections livrées (20/10/2026, demande de Louis, DECISIONS.md §73).
+ * Le registre des corrections livrées (20/10/2026, demande de Victor, DECISIONS.md §73).
  *
  * Chaque correction qu'un spectateur peut remarquer — pas l'administration, pas les outils, pas une
  * fonction nouvelle, et jamais un défaut introduit puis corrigé dans la même série de déploiements —

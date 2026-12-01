@@ -64,25 +64,25 @@ describe("passwordAttempts — coût borné (26/09/2026)", () => {
 
 describe("readCredentials", () => {
   it("accepte deux chaînes non vides dans les bornes", () => {
-    expect(readCredentials({ username: "louis", password: "secret " })).toEqual({ username: "louis", password: "secret " });
+    expect(readCredentials({ username: "victor", password: "secret " })).toEqual({ username: "victor", password: "secret " });
   });
 
   it("rogne l'identifiant (l'espace que le clavier de l'iPad ajoute) mais jamais le mot de passe", () => {
-    expect(readCredentials({ username: "mathis ", password: "secret " })).toEqual({ username: "mathis", password: "secret " });
-    expect(readCredentials({ username: "  louis", password: "x" })).toEqual({ username: "louis", password: "x" });
+    expect(readCredentials({ username: "simon ", password: "secret " })).toEqual({ username: "simon", password: "secret " });
+    expect(readCredentials({ username: "  victor", password: "x" })).toEqual({ username: "victor", password: "x" });
     expect(readCredentials({ username: "   ", password: "x" })).toBeNull();
   });
 
   it("refuse ce qui n'est pas une chaîne au lieu de lever plus loin", () => {
-    expect(readCredentials({ username: "louis", password: 1234 })).toBeNull();
-    expect(readCredentials({ username: ["louis"], password: "x" })).toBeNull();
+    expect(readCredentials({ username: "victor", password: 1234 })).toBeNull();
+    expect(readCredentials({ username: ["victor"], password: "x" })).toBeNull();
     expect(readCredentials(null)).toBeNull();
-    expect(readCredentials("louis")).toBeNull();
+    expect(readCredentials("victor")).toBeNull();
   });
 
   it("refuse le vide et l'excessif", () => {
     expect(readCredentials({ username: "", password: "x" })).toBeNull();
-    expect(readCredentials({ username: "louis", password: "x".repeat(1025) })).toBeNull();
+    expect(readCredentials({ username: "victor", password: "x".repeat(1025) })).toBeNull();
     expect(readCredentials({ username: "l".repeat(257), password: "x" })).toBeNull();
     expect(readCredentials({ username: "l".repeat(256), password: "x".repeat(1024) })).not.toBeNull();
   });

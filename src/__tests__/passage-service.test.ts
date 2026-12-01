@@ -32,8 +32,8 @@ beforeEach(async () => {
 async function household(role: "admin" | "user" = "user", device: string | null = "cine-app-origine"): Promise<SessionPayload> {
   const { createSessionToken, verifySessionToken } = await import("@/lib/auth");
   const { sessionDb } = await import("@/lib/db");
-  const { token, jti } = await createSessionToken("mathis", role, "mathis", "jf-mathis", "jeton-jellyfin", "seerr-cookie");
-  sessionDb.create(jti, "jf-mathis", "iPhone · Safari", device);
+  const { token, jti } = await createSessionToken("simon", role, "simon", "jf-simon", "jeton-jellyfin", "seerr-cookie");
+  sessionDb.create(jti, "jf-simon", "iPhone · Safari", device);
   return (await verifySessionToken(token))!;
 }
 
@@ -97,9 +97,9 @@ describe("l'échange", () => {
     const redeemed = await redeemPassage("token", r.token, "Mac · Safari", NOW + 1000);
     expect(redeemed).not.toBeNull();
     const twin = (await verifySessionToken(redeemed!.token))!;
-    expect(twin).toMatchObject({ u: "mathis", role: "admin", jfUser: "mathis", jfId: "jf-mathis", jfToken: "jeton-jellyfin", jsCookie: "seerr-cookie" });
+    expect(twin).toMatchObject({ u: "simon", role: "admin", jfUser: "simon", jfId: "jf-simon", jfToken: "jeton-jellyfin", jsCookie: "seerr-cookie" });
     expect(twin.jti).not.toBe(session.jti);
-    expect(sessionDb.get(twin.jti)).toEqual({ userId: "jf-mathis", jfDevice: "cine-app-origine" });
+    expect(sessionDb.get(twin.jti)).toEqual({ userId: "jf-simon", jfDevice: "cine-app-origine" });
     expect(sessionDb.find(twin.jti)?.device).toBe("Mac · Safari");
   });
 
@@ -181,7 +181,7 @@ describe("l'appareil Jellyfin partagé", () => {
     const r = await createPassage(session, {}, NOW);
     if (!r.ok) throw new Error("refusé");
     await redeemPassage("token", r.token, null, Date.now());
-    const closed = sessionDb.deleteForUser("jf-mathis");
+    const closed = sessionDb.deleteForUser("jf-simon");
     expect(closed).toHaveLength(2);
     expect(closed.map((c) => c.jfDevice).filter(Boolean)).toEqual(["cine-app-origine", "cine-app-origine"]);
   });
@@ -223,11 +223,11 @@ describe("les réglages transportés", () => {
     const { writePassageSettings, readPassageSettings } = await import("@/lib/passage/settings");
     const store = new Map<string, string>();
     const storage = { setItem: (k: string, v: string) => void store.set(k, v), getItem: (k: string) => store.get(k) ?? null };
-    const n = writePassageSettings(storage, { volume: JSON.stringify({ volume: 2 }), interface: "desktop", quality: "original", "cine:unsent-stop:x": "{}" }, "mathis");
+    const n = writePassageSettings(storage, { volume: JSON.stringify({ volume: 2 }), interface: "desktop", quality: "original", "cine:unsent-stop:x": "{}" }, "simon");
     expect(n).toBe(2);
-    expect([...store.keys()].sort()).toEqual(["cine:interface", "cine:quality:mathis"]);
+    expect([...store.keys()].sort()).toEqual(["cine:interface", "cine:quality:simon"]);
     // Relu tel quel par l'aller.
-    expect(readPassageSettings(storage, "mathis")).toEqual({ interface: "desktop", quality: "original" });
+    expect(readPassageSettings(storage, "simon")).toEqual({ interface: "desktop", quality: "original" });
   });
 
   it("un paquet trop gros est refusé en entier", async () => {
@@ -254,33 +254,33 @@ describe("les notifications", () => {
 
   it("l'abonnement de l'ancienne adresse est retiré quand la nouvelle s'abonne — pour ce compte", async () => {
     const { createPassage, redeemPassage, replaceArrivedPushEndpoint, pushDb } = await lib();
-    pushDb.upsert("mathis", OLD, "p", "a");
+    pushDb.upsert("simon", OLD, "p", "a");
     const r = await createPassage(await household(), { pushEndpoint: OLD }, NOW);
     if (!r.ok) throw new Error("refusé");
     const twin = await redeemPassage("token", r.token, null, NOW + 1);
-    pushDb.upsert("mathis", NEW, "p", "a");
-    expect(replaceArrivedPushEndpoint(twin!.jti, "mathis", NEW)).toBe(true);
-    expect(pushDb.getByUser("mathis").map((s) => s.endpoint)).toEqual([NEW]);
+    pushDb.upsert("simon", NEW, "p", "a");
+    expect(replaceArrivedPushEndpoint(twin!.jti, "simon", NEW)).toBe(true);
+    expect(pushDb.getByUser("simon").map((s) => s.endpoint)).toEqual([NEW]);
   });
 
   it("un abonnement d'un autre compte n'est jamais emporté ni retiré", async () => {
     const { createPassage, redeemPassage, replaceArrivedPushEndpoint, pushDb } = await lib();
-    pushDb.upsert("sarah", OLD, "p", "a");
+    pushDb.upsert("nadia", OLD, "p", "a");
     const r = await createPassage(await household(), { pushEndpoint: OLD }, NOW);
     if (!r.ok) throw new Error("refusé");
     const twin = await redeemPassage("token", r.token, null, NOW + 1);
-    expect(replaceArrivedPushEndpoint(twin!.jti, "mathis", NEW)).toBe(false);
-    expect(pushDb.getByUser("sarah").map((s) => s.endpoint)).toEqual([OLD]);
+    expect(replaceArrivedPushEndpoint(twin!.jti, "simon", NEW)).toBe(false);
+    expect(pushDb.getByUser("nadia").map((s) => s.endpoint)).toEqual([OLD]);
   });
 
   it("une arrivée d'un autre compte ne retire rien pour celui-ci", async () => {
     const { createPassage, redeemPassage, replaceArrivedPushEndpoint, pushDb } = await lib();
-    pushDb.upsert("mathis", OLD, "p", "a");
+    pushDb.upsert("simon", OLD, "p", "a");
     const r = await createPassage(await household(), { pushEndpoint: OLD }, NOW);
     if (!r.ok) throw new Error("refusé");
     const twin = await redeemPassage("token", r.token, null, NOW + 1);
-    expect(replaceArrivedPushEndpoint(twin!.jti, "sarah", NEW)).toBe(false);
-    expect(pushDb.getByUser("mathis").map((s) => s.endpoint)).toEqual([OLD]);
+    expect(replaceArrivedPushEndpoint(twin!.jti, "nadia", NEW)).toBe(false);
+    expect(pushDb.getByUser("simon").map((s) => s.endpoint)).toEqual([OLD]);
   });
 });
 

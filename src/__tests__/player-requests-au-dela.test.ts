@@ -31,7 +31,7 @@ describe("getPlayerRequests", () => {
       results: [...recent, request(50, 2, 3), request(51, 2, 5), request(52, 3, 1)].slice(0, take),
     }));
     const { getPlayerRequests } = await import("@/lib/playerRequests");
-    const list = await getPlayerRequests({ u: "lucas", role: "user", jti: "j" } as SessionPayload);
+    const list = await getPlayerRequests({ u: "cyril", role: "user", jti: "j" } as SessionPayload);
     const ids = new Set(list.map((r) => r.id));
     // L'ancienne demande encore en traitement est là, et en tête (« ce qu'on attend d'abord »).
     expect(ids.has(950)).toBe(true);

@@ -206,7 +206,7 @@ describe("WebKit : la bascule natif → serveur recharge la page tout de suite",
     expect(carriedLighter()).toEqual(STEP);
   }, 15_000);
 
-  // Choix de Louis (12/10/2026) : seules les bascules allégées rechargent — un repli ordinaire passe
+  // Choix de Victor (12/10/2026) : seules les bascules allégées rechargent — un repli ordinaire passe
   // la main dans la page, son chemin éprouvé (5 des 6 replis de « Ruby » sur iPhone y ont marché).
   // Safari refuse de reprendre seul dans la page rechargée : le message reste, avec quoi faire, jusqu'à
   // la lecture (12/10/2026 — disparu au bout de 5 s, il laissait une image figée sans explication).

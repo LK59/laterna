@@ -40,7 +40,7 @@ function hang(init?: RequestInit): Promise<Response> {
 }
 
 const jellyfinOk = () =>
-  new Response(JSON.stringify({ User: { Name: "louis", Id: "jf-1", Policy: { IsAdministrator: false } }, AccessToken: "tok" }), {
+  new Response(JSON.stringify({ User: { Name: "victor", Id: "jf-1", Policy: { IsAdministrator: false } }, AccessToken: "tok" }), {
     status: 200,
     headers: { "content-type": "application/json" },
   });
@@ -75,7 +75,7 @@ describe("appels amont bornés", () => {
       String(url).startsWith("http://jellyfin.local") ? Promise.resolve(jellyfinOk()) : hang(init)
     ));
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    const outcome = await settledWithin(POST(fakeReq({ username: "louis", password: "x" })), 6000);
+    const outcome = await settledWithin(POST(fakeReq({ username: "victor", password: "x" })), 6000);
     expect(outcome.done).toBe(true);
     expect(outcome.error).toBeUndefined();
     expect((outcome.value as Response).status).toBe(200);
@@ -84,7 +84,7 @@ describe("appels amont bornés", () => {
   it("la connexion répond 502 quand Jellyfin ne répond jamais", async () => {
     vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => hang(init)));
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    const outcome = await settledWithin(POST(fakeReq({ username: "louis", password: "x" })), 11_000);
+    const outcome = await settledWithin(POST(fakeReq({ username: "victor", password: "x" })), 11_000);
     expect(outcome.done).toBe(true);
     expect((outcome.value as Response).status).toBe(502);
   });

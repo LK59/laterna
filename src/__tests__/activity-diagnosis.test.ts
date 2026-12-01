@@ -30,9 +30,9 @@ describe("le fichier ou l'appareil", () => {
 
   // Love Story, 23/09/2026 : des écrans noirs sur un seul iPhone, l'épisode passait partout ailleurs.
   it("échoue chez un seul et passe ailleurs : cet appareil — et dit s'il peine partout", () => {
-    const records = [...seance("charlotte", "x", IPHONE, true), ...seance("sarah", "x", MAC, false), ...seance("louis", "x", IPHONE, false)];
-    expect(verdictOf(records, "x")).toEqual({ kind: "device", user: "charlotte", device: "iPhone · Safari", everywhere: false });
-    const struggling = [...records, ...["y", "z", "w"].flatMap((id) => seance("charlotte", id, IPHONE, true))];
+    const records = [...seance("rita", "x", IPHONE, true), ...seance("nadia", "x", MAC, false), ...seance("victor", "x", IPHONE, false)];
+    expect(verdictOf(records, "x")).toEqual({ kind: "device", user: "rita", device: "iPhone · Safari", everywhere: false });
+    const struggling = [...records, ...["y", "z", "w"].flatMap((id) => seance("rita", id, IPHONE, true))];
     expect(verdictOf(struggling, "x")).toMatchObject({ kind: "device", everywhere: true });
   });
 
@@ -220,7 +220,7 @@ describe("les motifs du diagnostic (06/10/2026)", () => {
 // 10/11/2026 : « À gérer » listait une diffusion Chromecast et des blocages d'une connexion lente.
 describe("ce que le lecteur a géré n'est pas à gérer", () => {
   it("une relance de l'échelle pendant une diffusion qui a joué ensuite : pas un échec", () => {
-    const records = seance("kab", "tv", MAC, false, [
+    const records = seance("zoe", "tv", MAC, false, [
       { kind: "fallback", reason: "diffusion demandée", cast: true },
       { kind: "cast", player: "serveur", cast: true, target: "chromecast" },
       { kind: "start", player: "serveur", why: "ladder", rung: 1, cast: true, target: "chromecast" },
@@ -230,12 +230,12 @@ describe("ce que le lecteur a géré n'est pas à gérer", () => {
   });
 
   it("la même relance hors diffusion reste un échec", () => {
-    const records = seance("kab", "pc", MAC, false, [{ kind: "start", player: "serveur", why: "ladder", rung: 1 }]);
+    const records = seance("zoe", "pc", MAC, false, [{ kind: "start", player: "serveur", why: "ladder", rung: 1 }]);
     expect(diagnoseTitles(buildSeances(records)).find((d) => d.itemId === "pc")).toBeDefined();
   });
 
   it("un blocage juste avant la bascule pour connexion lente compte avec le réseau", () => {
-    const records = seance("nath", "got", IPHONE, true, [{ kind: "fallback", reason: "connexion trop lente (saccades, version allégée demandée)" }]);
+    const records = seance("joel", "got", IPHONE, true, [{ kind: "fallback", reason: "connexion trop lente (saccades, version allégée demandée)" }]);
     const [s] = buildSeances(records);
     expect(s.stalls).toBe(0);
     expect(s.netStalls).toBe(1);
@@ -243,7 +243,7 @@ describe("ce que le lecteur a géré n'est pas à gérer", () => {
   });
 
   it("un blocage loin de toute bascule reste un blocage", () => {
-    const records = seance("nath", "far", IPHONE, true, [{ kind: "fallback", reason: "connexion trop lente (saccades, version allégée demandée)", _t: 1_790_000_000_000 + 3_600_000_000 }]);
+    const records = seance("joel", "far", IPHONE, true, [{ kind: "fallback", reason: "connexion trop lente (saccades, version allégée demandée)", _t: 1_790_000_000_000 + 3_600_000_000 }]);
     const [s] = buildSeances(records);
     expect(s.stalls).toBe(1);
   });

@@ -1,6 +1,6 @@
 /**
  * Le code des écrans du cinéma chargés à la demande, gardé sur l'appareil dès le premier lancement
- * (15/10/2026, passe de nuit, ROBUSTESSE-4 ; décision de Louis le matin même).
+ * (15/10/2026, passe de nuit, ROBUSTESSE-4 ; décision de Victor le matin même).
  *
  * Recherche, Ma liste, Compte, Signaler, Nouveautés, les fiches découverte et personne : chacun
  * arrive dans son propre morceau de JavaScript, au premier usage. Hors ligne, un écran jamais ouvert

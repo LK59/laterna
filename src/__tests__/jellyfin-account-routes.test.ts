@@ -175,7 +175,7 @@ describe("POST /api/jellyfin/played — cache", () => {
   // minutes. Sans cette invalidation, on coche « vu » et l'onglet continue de dire le contraire
   // pendant deux minutes — juste après le geste censé le changer.
   it("drops the caller's own cached library so Ma liste reflects the change at once", async () => {
-    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-louis" });
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-victor" });
     mockJellyfin.markPlayed.mockResolvedValue(undefined);
 
     const { POST } = await import("@/app/api/jellyfin/played/route");
@@ -185,7 +185,7 @@ describe("POST /api/jellyfin/played — cache", () => {
     } as unknown as NextRequest);
 
     expect(res.status).toBe(200);
-    expect(mockInvalidateKey).toHaveBeenCalledWith("jf:played:jf-louis");
-    expect(mockInvalidateKey).toHaveBeenCalledWith("jf:favorites:jf-louis");
+    expect(mockInvalidateKey).toHaveBeenCalledWith("jf:played:jf-victor");
+    expect(mockInvalidateKey).toHaveBeenCalledWith("jf:favorites:jf-victor");
   });
 });

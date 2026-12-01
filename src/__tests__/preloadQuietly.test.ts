@@ -5,7 +5,7 @@ import path from "node:path";
 
 describe("preloadQuietly", () => {
   it("absorbe un réseau absent au lieu d'en faire un rejet non rattrapé", async () => {
-    // 21/09/2026 : « Load failed » sur `/`, journalisé par l'iPhone de Louis à chaque réouverture
+    // 21/09/2026 : « Load failed » sur `/`, journalisé par l'iPhone de Victor à chaque réouverture
     // juste après un déploiement — le préchargement de « Ma liste » partait sans `.catch`.
     const { preloadQuietly } = await import("@/lib/prefetch");
     const unhandled = vi.fn();

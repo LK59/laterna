@@ -11,7 +11,7 @@ import { pickPrimary } from "@/components/playerControls/menuViewsDual";
 import type { MenuViewContext } from "@/components/playerControls/PlayerSettingsMenu";
 
 /** « Améliorer les dialogues » : les trois choix du sous-menu, avec les mots et dans l'ordre de
- *  l'Apple TV (Désactivé / Améliorer / Améliorer davantage — demande de Louis, 11/10/2026). */
+ *  l'Apple TV (Désactivé / Améliorer / Améliorer davantage — demande de Victor, 11/10/2026). */
 const DIALOGUE_CHOICES: { mode: DialogueMode; label: string }[] = [
   { mode: "off", label: "player.dialogue.off" },
   { mode: "on", label: "player.dialogue.enhance" },

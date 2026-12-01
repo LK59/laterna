@@ -32,7 +32,7 @@ describe("logPlaybackEvent", () => {
   // portait le jeton Jellyfin de la personne, ou le laissez-passer d'un téléviseur.
   it("n'écrit ni jeton Jellyfin ni laissez-passer de diffusion, même dans un champ aplati", async () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "error", {
+    logPlaybackEvent("victor", "error", {
       src: "/api/jellyfin/stream/abc/master.m3u8?MediaSourceId=1&ApiKey=secret1&castToken=secret2",
       takeover: { url: "/stream?api_key=secret3" },
       steps: "+0.1 s ouverture ?castToken=secret4&a=1",
@@ -44,10 +44,10 @@ describe("logPlaybackEvent", () => {
 
   it("écrit une ligne par événement, avec le compte et l'heure", async () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "fallback", { reason: "tampon refusé", path: "remux" });
+    logPlaybackEvent("victor", "fallback", { reason: "tampon refusé", path: "remux" });
 
     expect(lines()).toHaveLength(1);
-    expect(lines()[0]).toMatchObject({ kind: "fallback", user: "louis", reason: "tampon refusé", path: "remux" });
+    expect(lines()[0]).toMatchObject({ kind: "fallback", user: "victor", reason: "tampon refusé", path: "remux" });
     expect(Date.parse(lines()[0].timestamp)).toBeGreaterThan(0);
   });
 
@@ -56,7 +56,7 @@ describe("logPlaybackEvent", () => {
     // et rien dans ses lignes ne le disait. Une ligne `stop` touche déjà les quarante champs.
     const { logPlaybackEvent } = await import("@/lib/playerLog");
     const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}`, i]));
-    logPlaybackEvent("lucas", "stop", { ...many, build: "2026-09-24 08:53 UTC" });
+    logPlaybackEvent("cyril", "stop", { ...many, build: "2026-09-24 08:53 UTC" });
     const line = lines()[0];
     expect(line.build).toBe("2026-09-24 08:53 UTC");
     expect(Object.keys(line).slice(0, 4)).toEqual(["timestamp", "kind", "user", "build"]);
@@ -68,7 +68,7 @@ describe("logPlaybackEvent", () => {
     // 29/09/2026 : la version de package.json nomme la livraison, le build le commit.
     const { logPlaybackEvent } = await import("@/lib/playerLog");
     const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}`, i]));
-    logPlaybackEvent("lucas", "stop", { ...many, build: "5526f39", version: "8.1.0" });
+    logPlaybackEvent("cyril", "stop", { ...many, build: "5526f39", version: "8.1.0" });
     const line = lines()[0];
     expect(Object.keys(line).slice(0, 5)).toEqual(["timestamp", "kind", "user", "build", "version"]);
     expect(line.version).toBe("8.1.0");
@@ -81,7 +81,7 @@ describe("logPlaybackEvent", () => {
     const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`f${i}`, i]));
     // Une séance complète en porte jusqu'à 44 (28/09 au soir), ~55 avec le bilan de la réserve (13/10) : le plafond est à 70.
     const diag = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`m${i}`, i]));
-    logPlaybackEvent("lucas", "stop", { ...many, diag: { verdict: "réseau", ...diag } });
+    logPlaybackEvent("cyril", "stop", { ...many, diag: { verdict: "réseau", ...diag } });
     const line = lines()[0];
     expect(Object.keys(line).filter((k) => k.startsWith("f"))).toHaveLength(40);
     expect(Object.keys(line).filter((k) => k.startsWith("diag."))).toHaveLength(70);
@@ -91,7 +91,7 @@ describe("logPlaybackEvent", () => {
   it("crée son dossier plutôt que d'échouer parce qu'il n'existe pas", async () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
     expect(fs.existsSync(path.join(dir, "logs"))).toBe(false);
-    logPlaybackEvent("louis", "start", {});
+    logPlaybackEvent("victor", "start", {});
     expect(lines()).toHaveLength(1);
   });
 
@@ -99,8 +99,8 @@ describe("logPlaybackEvent", () => {
     // 21/09/2026 : un changement de piste de 4,7 s sur un iPhone, impossible à décomposer depuis le
     // serveur. Coupées à 500 caractères, ses étapes auraient perdu justement la fin.
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "audio", { steps: "e".repeat(3000), reason: "r".repeat(3000) });
-    logPlaybackEvent("louis", "audio", { steps: "e".repeat(9000) });
+    logPlaybackEvent("victor", "audio", { steps: "e".repeat(3000), reason: "r".repeat(3000) });
+    logPlaybackEvent("victor", "audio", { steps: "e".repeat(9000) });
     expect(lines()[0].steps).toHaveLength(3000);
     expect(lines()[0].reason).toHaveLength(500);
     expect(lines()[1].steps).toHaveLength(4000);
@@ -111,7 +111,7 @@ describe("logPlaybackEvent", () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
     const many: Record<string, unknown> = { reason: "x".repeat(5000) };
     for (let i = 0; i < 60; i++) many[`champ${i}`] = i;
-    logPlaybackEvent("louis", "error", many);
+    logPlaybackEvent("victor", "error", many);
 
     const written = lines()[0];
     expect(written.reason.length).toBe(500);
@@ -122,7 +122,7 @@ describe("logPlaybackEvent", () => {
   it("laisse de côté ce qui n'est ni texte, ni nombre, ni booléen", async () => {
     // Une ligne reste un objet plat, sinon elle ne se lit plus à la ligne de commande.
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "start", { ok: true, at: 12.3456, list: [1], nothing: null });
+    logPlaybackEvent("victor", "start", { ok: true, at: 12.3456, list: [1], nothing: null });
 
     const written = lines()[0];
     expect(written).toMatchObject({ ok: true, at: 12.346 });
@@ -135,7 +135,7 @@ describe("logPlaybackEvent", () => {
     // (`audioSync: { sourceMs, encoderMs }`, `frames: { total, dropped }`) et le journal les
     // jetait sans un mot — les premières séances qui devaient la porter n'en avaient rien.
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "stop", {
+    logPlaybackEvent("victor", "stop", {
       audioSync: { sourceMs: 40, encoderMs: 0 },
       frames: { total: 14400, dropped: 12 },
       deep: { inner: { x: 1 } },
@@ -159,7 +159,7 @@ describe("logPlaybackEvent", () => {
     fs.mkdirSync(path.join(dir, "logs"), { recursive: true });
     fs.writeFileSync(file, "x".repeat(6 * 1024 * 1024));
 
-    logPlaybackEvent("louis", "start", {});
+    logPlaybackEvent("victor", "start", {});
     expect(fs.existsSync(`${file}.1`)).toBe(true);
     expect(lines()).toHaveLength(1); // the new file holds only what came after the rotation
   });
@@ -194,7 +194,7 @@ describe("logPlaybackEvent", () => {
     fs.mkdirSync(path.join(dir, "logs"), { recursive: true });
     for (let i = 1; i <= 7; i++) {
       fs.writeFileSync(file, "x".repeat(6 * 1024 * 1024));
-      logPlaybackEvent("louis", "start", {});
+      logPlaybackEvent("victor", "start", {});
     }
     expect(fs.existsSync(`${file}.7`)).toBe(true);
     expect(PLAYER_LOG_KEEP).toBe(120);
@@ -207,8 +207,8 @@ describe("logPlaybackEvent", () => {
     // Une série du banc écrivait ses centaines de sauts dans `player.log`, le faisait tourner, et
     // le plan du banc y relisait ensuite ses propres blocages comme ceux d'un spectateur.
     const { logPlaybackEvent, benchPlayerLogFiles } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "seek", { bench: "banc-1", itemId: "a", steps: "s".repeat(4000) });
-    logPlaybackEvent("louis", "start", { itemId: "b" });
+    logPlaybackEvent("victor", "seek", { bench: "banc-1", itemId: "a", steps: "s".repeat(4000) });
+    logPlaybackEvent("victor", "start", { itemId: "b" });
 
     expect(lines()).toHaveLength(1);
     expect(lines()[0]).toMatchObject({ kind: "start", itemId: "b" });
@@ -216,7 +216,7 @@ describe("logPlaybackEvent", () => {
     const written = fs.readFileSync(bench, "utf8").trim().split("\n").map((l) => JSON.parse(l));
     // Même forme, même nettoyage : seul le fichier change.
     expect(written).toHaveLength(1);
-    expect(written[0]).toMatchObject({ kind: "seek", user: "louis", bench: "banc-1", itemId: "a" });
+    expect(written[0]).toMatchObject({ kind: "seek", user: "victor", bench: "banc-1", itemId: "a" });
     expect(written[0].steps).toHaveLength(4000);
     expect(benchPlayerLogFiles().at(-1)).toBe(bench);
   });
@@ -227,13 +227,13 @@ describe("logPlaybackEvent", () => {
     vi.stubEnv("NODE_ENV", "development");
     try {
       const { logPlaybackEvent } = await import("@/lib/playerLog");
-      logPlaybackEvent("louis", "stop", { why: "unmount", itemId: "a" });
+      logPlaybackEvent("victor", "stop", { why: "unmount", itemId: "a" });
 
       expect(fs.existsSync(path.join(dir, "logs", "player.log"))).toBe(false);
       const dev = path.join(dir, "logs", "dev-player.log");
       const written = fs.readFileSync(dev, "utf8").trim().split("\n").map((l) => JSON.parse(l));
       expect(written).toHaveLength(1);
-      expect(written[0]).toMatchObject({ kind: "stop", user: "louis", why: "unmount", itemId: "a" });
+      expect(written[0]).toMatchObject({ kind: "stop", user: "victor", why: "unmount", itemId: "a" });
     } finally {
       vi.unstubAllEnvs();
     }
@@ -244,7 +244,7 @@ describe("logPlaybackEvent", () => {
     vi.spyOn(fs, "appendFileSync").mockImplementation(() => {
       throw new Error("disque plein");
     });
-    expect(() => logPlaybackEvent("louis", "start", {})).not.toThrow();
+    expect(() => logPlaybackEvent("victor", "start", {})).not.toThrow();
     vi.restoreAllMocks();
   });
 
@@ -253,9 +253,9 @@ describe("logPlaybackEvent", () => {
     // serveur, si bien qu'un compte connecté pouvait écrire une ligne au nom d'un autre, changer
     // son genre ou la dater — dans le journal même qui sert à instruire les pannes.
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("mathis", "start", { user: "louis", kind: "stop", timestamp: "2020-01-01T00:00:00.000Z", path: "remux" });
+    logPlaybackEvent("simon", "start", { user: "victor", kind: "stop", timestamp: "2020-01-01T00:00:00.000Z", path: "remux" });
     const [line] = lines();
-    expect(line.user).toBe("mathis");
+    expect(line.user).toBe("simon");
     expect(line.kind).toBe("start");
     expect(line.timestamp).not.toBe("2020-01-01T00:00:00.000Z");
     expect(line.path).toBe("remux");
@@ -276,7 +276,7 @@ describe("une ligne renvoyée après coup", () => {
   it("garde la date du serveur, sa marque et son retard, même au plafond de champs", async () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
     const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`f${i}`, i]));
-    logPlaybackEvent("louis", "reserve", { ...many, resent: true, lateByMs: 40_000.4, timestamp: "2020-01-01T00:00:00Z" });
+    logPlaybackEvent("victor", "reserve", { ...many, resent: true, lateByMs: 40_000.4, timestamp: "2020-01-01T00:00:00Z" });
     const [line] = lines();
     expect(line).toMatchObject({ resent: true, lateByMs: 40_000 });
     expect(line.timestamp).not.toBe("2020-01-01T00:00:00Z");
@@ -285,9 +285,9 @@ describe("une ligne renvoyée après coup", () => {
 
   it("ne laisse passer ni une marque ni un retard qui n'en sont pas", async () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "seek", { resent: "oui", lateByMs: -5 });
-    logPlaybackEvent("louis", "seek", { lateByMs: 10 * 365 * 24 * 3600_000 });
-    logPlaybackEvent("louis", "seek", { lateByMs: "40000" });
+    logPlaybackEvent("victor", "seek", { resent: "oui", lateByMs: -5 });
+    logPlaybackEvent("victor", "seek", { lateByMs: 10 * 365 * 24 * 3600_000 });
+    logPlaybackEvent("victor", "seek", { lateByMs: "40000" });
     for (const line of lines()) {
       expect(line).not.toHaveProperty("resent");
       expect(line).not.toHaveProperty("lateByMs");
@@ -300,8 +300,8 @@ describe("la minuterie de veille", () => {
     const { logPlaybackEvent, isPlayerEventKind } = await import("@/lib/playerLog");
     expect(isPlayerEventKind("pause")).toBe(true);
     const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`f${i}`, i]));
-    logPlaybackEvent("louis", "stop", { ...many, sleepTimer: "30" });
-    logPlaybackEvent("louis", "pause", { why: "veille", sleepTimer: "episode", at: 1834 });
+    logPlaybackEvent("victor", "stop", { ...many, sleepTimer: "30" });
+    logPlaybackEvent("victor", "pause", { why: "veille", sleepTimer: "episode", at: 1834 });
     const [stop, pause] = lines();
     expect(stop.sleepTimer).toBe("30");
     expect(pause).toMatchObject({ kind: "pause", why: "veille", sleepTimer: "episode", at: 1834 });
@@ -309,8 +309,8 @@ describe("la minuterie de veille", () => {
 
   it("n'écrit qu'une valeur du menu", async () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "stop", { sleepTimer: "toute la nuit" });
-    logPlaybackEvent("louis", "stop", { sleepTimer: 30 });
+    logPlaybackEvent("victor", "stop", { sleepTimer: "toute la nuit" });
+    logPlaybackEvent("victor", "stop", { sleepTimer: 30 });
     for (const line of lines()) expect(line).not.toHaveProperty("sleepTimer");
   });
 });
@@ -325,8 +325,8 @@ describe("l'événement d'un changement de piste audio", () => {
 
   it("s'écrit avec ce qu'il faut pour être exploitable", async () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "audio", { from: 2, to: 3, tookMs: 412, applied: true, processing: "copié tel quel" });
-    expect(lines()[0]).toMatchObject({ kind: "audio", user: "louis", from: 2, to: 3, tookMs: 412, applied: true });
+    logPlaybackEvent("victor", "audio", { from: 2, to: 3, tookMs: 412, applied: true, processing: "copié tel quel" });
+    expect(lines()[0]).toMatchObject({ kind: "audio", user: "victor", from: 2, to: 3, tookMs: 412, applied: true });
   });
 });
 
@@ -339,7 +339,7 @@ describe("le bilan d'une séance", () => {
     // 24/09/2026 : la ligne `stop` atteignait le plafond de 28 champs, et ce qui venait en
     // dernier — les images perdues, `lateByMs` d'un bilan renvoyé après coup — tombait sans un mot.
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "stop", {
+    logPlaybackEvent("victor", "stop", {
       itemId: "x", title: "t", container: "mkv", video: "hevc", range: "SDR", agent: "a", session: "s1", path: "remux",
       why: "lost", at: 812.4, watched: 1800, ended: false, rebuild: 1, audio: "eac3 → aac",
       waits: 3, waitedMs: 2400, longestWaitMs: 1200, seeks: 6, seekWaitMs: 3100, audioSwitches: 1,
@@ -362,7 +362,7 @@ describe("l'événement d'un blocage de lecture", () => {
     // sous le plafond de champs de `clean()`, sinon les derniers — la trace en tête —
     // disparaîtraient sans un mot.
     const steps = Array.from({ length: 40 }, (_, i) => `+${i * 400} ms étape ${i}`).join(" | ");
-    logPlaybackEvent("louis", "stall", {
+    logPlaybackEvent("victor", "stall", {
       itemId: "x", title: "t", container: "mkv", video: "hevc", range: "SDR", agent: "a", bench: "banc-x", path: "remux",
       runaway: true, position: 166.4, stalledMs: 5250, readyState: 2, networkState: 2, seeking: false, source: "open",
       videoBuffered: "150.00–196.00", audioBuffered: "150.00–195.50", lead: 29.6, filling: false,

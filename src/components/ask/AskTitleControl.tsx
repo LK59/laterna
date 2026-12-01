@@ -24,7 +24,7 @@ export function AskTitleControl({ itemId, variant }: { itemId: string | null | u
   return (
     <>
       {variant === "round" ? (
-        // Une légende sous le rond, comme « Vu », « À voir » et « Infos » (Louis, 13/11/2026) : c'était le seul
+        // Une légende sous le rond, comme « Vu », « À voir » et « Infos » (Victor, 13/11/2026) : c'était le seul
         // rond de la rangée sans texte. Un mot court sur une ligne, caché aux lecteurs d'écran qui ont déjà
         // l'`aria-label` — la forme de `TitleToggleRound`.
         <div data-round-toggle="" className="flex min-w-14 flex-col items-center gap-1">

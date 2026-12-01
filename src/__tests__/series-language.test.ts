@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { EMPTY_SERIES_LANGUAGE, nextSeriesLanguage, recordSeriesLanguageChoice, seriesPreferredLanguage } from "@/lib/seriesLanguage";
 import { getDb } from "@/lib/db";
 
-// La langue du son retenue par série (20/10/2026, règle de Louis) : deux épisodes différents passés
+// La langue du son retenue par série (20/10/2026, règle de Victor) : deux épisodes différents passés
 // à la main vers la même langue la retiennent ; deux vers une autre la remplacent.
 
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
@@ -33,7 +33,7 @@ function req(body?: unknown): NextRequest {
 beforeEach(() => {
   vi.clearAllMocks();
   getDb().prepare("DELETE FROM series_audio_language").run();
-  mockVerifySessionFull.mockResolvedValue({ u: "augustine", jfId: "jf-1", jfToken: "jt" });
+  mockVerifySessionFull.mockResolvedValue({ u: "ivan", jfId: "jf-1", jfToken: "jt" });
   mockUserData.mockResolvedValue({ Type: "Episode", SeriesId: SERIES, UserData: { PlaybackPositionTicks: 0 } });
   mockUserConfig.mockResolvedValue({ Configuration: { AudioLanguagePreference: "eng", PlayDefaultAudioTrack: false } });
 });
@@ -76,10 +76,10 @@ describe("la règle", () => {
 
 describe("rangée par compte et par série", () => {
   it("retenue pour ce compte seulement", () => {
-    recordSeriesLanguageChoice("augustine", SERIES, EP1, "fra");
-    recordSeriesLanguageChoice("augustine", SERIES, EP2, "fra");
-    expect(seriesPreferredLanguage("augustine", SERIES)).toBe("fra");
-    expect(seriesPreferredLanguage("louis", SERIES)).toBeNull();
+    recordSeriesLanguageChoice("ivan", SERIES, EP1, "fra");
+    recordSeriesLanguageChoice("ivan", SERIES, EP2, "fra");
+    expect(seriesPreferredLanguage("ivan", SERIES)).toBe("fra");
+    expect(seriesPreferredLanguage("victor", SERIES)).toBeNull();
   });
 });
 
@@ -108,7 +108,7 @@ describe("POST /api/player/series-language", () => {
     mockUserData.mockResolvedValue({ Type: "Episode", SeriesId: SERIES });
     const body = await (await post({ itemId: EP2, language: "FRA" })).json();
     expect(body).toMatchObject({ series: true, preferred: "fra" });
-    expect(seriesPreferredLanguage("augustine", SERIES)).toBe("fra");
+    expect(seriesPreferredLanguage("ivan", SERIES)).toBe("fra");
   });
 });
 
@@ -117,17 +117,17 @@ describe("à l'ouverture (playback-state)", () => {
     (await (await import("@/app/api/jellyfin/playback-state/[itemId]/route")).GET(req(), { params: Promise.resolve({ itemId }) })).json();
 
   it("un épisode s'ouvre dans la langue retenue pour sa série, à la place de celle du compte", async () => {
-    recordSeriesLanguageChoice("augustine", SERIES, EP1, "fra");
-    recordSeriesLanguageChoice("augustine", SERIES, EP2, "fra");
+    recordSeriesLanguageChoice("ivan", SERIES, EP1, "fra");
+    recordSeriesLanguageChoice("ivan", SERIES, EP2, "fra");
     const body = await get();
     expect(body.preferences.audioLanguage).toBe("fra");
     expect(body.preferences.playDefaultAudioTrack).toBe(false);
   });
 
   it("une autre série, un film, ou rien de retenu : la préférence du compte, comme avant", async () => {
-    recordSeriesLanguageChoice("augustine", SERIES, EP1, "fra");
+    recordSeriesLanguageChoice("ivan", SERIES, EP1, "fra");
     expect((await get()).preferences.audioLanguage).toBe("eng");
-    recordSeriesLanguageChoice("augustine", SERIES, EP2, "fra");
+    recordSeriesLanguageChoice("ivan", SERIES, EP2, "fra");
     mockUserData.mockResolvedValue({ Type: "Episode", SeriesId: "z".repeat(32), UserData: {} });
     expect((await get()).preferences.audioLanguage).toBe("eng");
     mockUserData.mockResolvedValue({ Type: "Movie", UserData: {} });

@@ -131,7 +131,7 @@ export function SubtitleLayer({
  * éventuelle (fond, rembourrage, coins) est portée par le texte lui-même, ligne par ligne (13/11/2026).
  *
  * Pourquoi : la ligne s'ajustait à son texte (largeur « de contenu » d'un élément flex), avec une taille de police en
- * unités du conteneur (`cqh`/`cqw`). Sur l'iPhone de Louis, couché, *Mr. Robot* S01E03 : « Elliot, si on ne peut
+ * unités du conteneur (`cqh`/`cqw`). Sur l'iPhone de Victor, couché, *Mr. Robot* S01E03 : « Elliot, si on ne peut
  * pas / parler de ça... » s'affichait sur trois lignes dans une colonne d'un huitième de l'écran — une largeur de
  * contenu restée celle d'une autre taille de zone, le texte dessiné à la bonne. WebKit de bureau et Chromium ne le
  * reproduisent pas. Une ligne à la largeur de sa rangée n'a plus de largeur de contenu à calculer.

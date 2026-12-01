@@ -19,7 +19,7 @@ describe("la page Nouveautés 10.37", () => {
     for (const lang of NEWS_LANGS) {
       const text = JSON.stringify(NEWS_1037_CONTENT[lang]);
       expect(text, lang).not.toMatch(/masqu|dashboard|tableau de bord|\bstack\b|cache|Jellyfin|\bIA\b|\bAI\b|\bKI\b/i);
-      // « À l'écran », les questions, « Jusqu'ici » : annoncés par Louis à leur ouverture ; le chalet est un secret.
+      // « À l'écran », les questions, « Jusqu'ici » : annoncés par Victor à leur ouverture ; le chalet est un secret.
       expect(text, lang).not.toMatch(/Jusqu|So far|Hasta ahora|Bis jetzt|écran »|On screen|question|Chalet|Immersion/i);
     }
     expect(JSON.stringify(NEWS_1037_CONTENT.fr)).not.toMatch(/\b(tu|ton|ta|tes|toi)\b|-toi\b/);

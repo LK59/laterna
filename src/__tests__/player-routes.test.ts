@@ -102,7 +102,7 @@ function jsonReq(body: unknown, cookie: string | null = "t"): NextRequest {
 beforeEach(async () => {
   vi.clearAllMocks();
   (await import("@/lib/jellyseerrIdentity")).resetJellyseerrIdentityCache();
-  mockVerify.mockResolvedValue({ u: "louis", jfId: "jf-louis", jfUser: "louis", role: "user", jsCookie: "s%3Amine" });
+  mockVerify.mockResolvedValue({ u: "victor", jfId: "jf-victor", jfUser: "victor", role: "user", jsCookie: "s%3Amine" });
   // Le cookie de la session est encore accepté par Jellyseerr — le cas courant.
   jellyseerr.getMe.mockResolvedValue({ id: 5 });
   watchlistDb.get.mockReturnValue(undefined);
@@ -355,8 +355,8 @@ describe("POST /api/player/requests", () => {
   // Le 23/09/2026 : une session ouverte avant l'import du compte dans Jellyseerr n'avait pas de
   // cookie, et la demande partait avec la clé seule — signée du propriétaire de la clé.
   it("names the person when the session has no Jellyseerr cookie", async () => {
-    mockVerify.mockResolvedValue({ u: "sarah", jfId: "jf-sarah", jfUser: "sarah", role: "user" });
-    jellyseerr.getUsers.mockResolvedValue({ results: [{ id: 23, displayName: "sarah", jellyfinUserId: "jf-sarah" }] });
+    mockVerify.mockResolvedValue({ u: "nadia", jfId: "jf-nadia", jfUser: "nadia", role: "user" });
+    jellyseerr.getUsers.mockResolvedValue({ results: [{ id: 23, displayName: "nadia", jellyfinUserId: "jf-nadia" }] });
     jellyseerr.createRequest.mockResolvedValue({ id: 12 });
     const { POST } = await import("@/app/api/player/requests/route");
     await POST(jsonReq({ type: "movie", tmdbId: 603 }));
@@ -366,7 +366,7 @@ describe("POST /api/player/requests", () => {
   // Un cookie que Jellyseerr ne reconnaît plus ne doit pas faire échouer la demande.
   it("names the person when the session's cookie is no longer accepted", async () => {
     jellyseerr.getMe.mockRejectedValue(new Error("403"));
-    jellyseerr.getUsers.mockResolvedValue({ results: [{ id: 5, displayName: "louis", jellyfinUserId: "jf-louis" }] });
+    jellyseerr.getUsers.mockResolvedValue({ results: [{ id: 5, displayName: "victor", jellyfinUserId: "jf-victor" }] });
     jellyseerr.createRequest.mockResolvedValue({ id: 13 });
     const { POST } = await import("@/app/api/player/requests/route");
     await POST(jsonReq({ type: "movie", tmdbId: 603 }));
@@ -377,7 +377,7 @@ describe("POST /api/player/requests", () => {
   // pour celle de l'administrateur de Jellyseerr : approuvée d'office, hors quota (08/10/2026).
   // Un compte ordinaire que personne ne peut nommer réessaie plus tard.
   it("refuses, rather than requesting as the key's owner, when nobody can be named", async () => {
-    mockVerify.mockResolvedValue({ u: "sarah", jfId: "jf-sarah", jfUser: "sarah", role: "user" });
+    mockVerify.mockResolvedValue({ u: "nadia", jfId: "jf-nadia", jfUser: "nadia", role: "user" });
     jellyseerr.getUsers.mockResolvedValue({ results: [] });
     jellyseerr.importFromJellyfin.mockRejectedValue(new Error("500"));
     jellyseerr.createRequest.mockResolvedValue({ id: 14 });

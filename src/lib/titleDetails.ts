@@ -110,7 +110,7 @@ export interface OpeningAudioCandidate {
 
 /**
  * La piste que la fenêtre marque « Par défaut » : **celle que le lecteur ouvrira pour ce compte**, et non
- * le drapeau du fichier (Louis, 13/11/2026 — une VO anglaise marquée par défaut dans le fichier était
+ * le drapeau du fichier (Victor, 13/11/2026 — une VO anglaise marquée par défaut dans le fichier était
  * annoncée « Par défaut » à un compte réglé en français, qui ouvrait pourtant sur la VF).
  *
  * La même règle que le lecteur à l'ouverture (`remuxPlayback.preferredAudio`, `ExperimentalPlayerHost`) :

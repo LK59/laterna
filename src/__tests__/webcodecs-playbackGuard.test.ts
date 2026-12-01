@@ -117,7 +117,7 @@ describe("PlaybackGuard", () => {
   });
 
   it("ne retient pas une pause d'un démarrage qui n'a jamais eu lieu", () => {
-    // Le cas décrit par Louis : une lecture fantôme, fermée avant sa première image. L'élément
+    // Le cas décrit par Victor : une lecture fantôme, fermée avant sa première image. L'élément
     // signale une pause à zéro — mais personne n'a rien regardé, et cette position ne décrit rien
     // qu'il faille retrouver.
     const { guard, video, seeks } = build({ at: 0, playable: ranges([1049, 1080]) });

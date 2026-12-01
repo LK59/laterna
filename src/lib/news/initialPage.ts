@@ -1,14 +1,14 @@
 import type { NewsContentByLang } from "./content";
 
 /**
- * La première page de Nouveautés, « 8.44 » — texte validé par Louis le 12/10/2026, en français, et
+ * La première page de Nouveautés, « 8.44 » — texte validé par Victor le 12/10/2026, en français, et
  * traduit ici une fois pour toutes (DECISIONS.md §73).
  *
  * Elle vit dans le code, en quatre langues, et c'est la migration qui la publie (`seedInitialNews`,
  * db.ts) : toute installation — l'image publique comprise — l'a au premier démarrage, sans geste de
  * l'administrateur et sans appel à un fournisseur d'IA. Le démarrage ne la traduit jamais.
  *
- * Ne pas y mentionner les titres masqués : voulu par Louis.
+ * Ne pas y mentionner les titres masqués : voulu par Victor.
  * « Passer le récap » en a été retiré le 15/10 (le bouton est parti en 8.60.3, les segments Recap
  * de Jellyfin commençant tous à 0 s) : une installation neuve ne doit pas chercher un bouton absent.
  * Une base déjà semée garde son texte (le marqueur ne la réécrit pas) : elle se corrige à part.

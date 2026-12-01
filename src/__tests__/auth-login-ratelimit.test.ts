@@ -26,7 +26,7 @@ vi.mock("@/lib/eventLogs", () => ({ logAuthEvent: () => {} }));
 
 function fakeReq(): NextRequest {
   return {
-    json: async () => ({ username: "louis", password: "x" }),
+    json: async () => ({ username: "victor", password: "x" }),
     headers: new Headers({ "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0" }),
   } as unknown as NextRequest;
 }
@@ -41,7 +41,7 @@ describe("POST /api/auth/jellyfin — le compteur", () => {
     const { POST } = await import("@/app/api/auth/jellyfin/route");
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ User: { Name: "louis", Id: "jf-1", Policy: {} }, AccessToken: "jf-token" }),
+      json: async () => ({ User: { Name: "victor", Id: "jf-1", Policy: {} }, AccessToken: "jf-token" }),
     });
     for (let i = 0; i < 12; i++) expect((await POST(fakeReq())).status, `connexion ${i + 1}`).toBe(200);
 

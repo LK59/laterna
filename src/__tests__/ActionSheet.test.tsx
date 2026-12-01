@@ -131,7 +131,7 @@ describe("ActionSheet", () => {
 
 /**
  * Le glisser vers le bas (13/11/2026) : le geste des fiches (`useSwipeToDismiss`), depuis toute la feuille et
- * non plus sa seule poignée — Louis n'arrivait pas à descendre la fenêtre « Détails » au téléphone.
+ * non plus sa seule poignée — Victor n'arrivait pas à descendre la fenêtre « Détails » au téléphone.
  */
 describe("ActionSheet — le glisser vers le bas", () => {
   afterEach(() => vi.restoreAllMocks());

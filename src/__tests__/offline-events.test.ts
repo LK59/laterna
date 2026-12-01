@@ -65,13 +65,13 @@ describe("le journal du téléchargement hors ligne", () => {
   it("la demande : compte, titre, qualité, piste, et si la version existait déjà", async () => {
     process.env.OFFLINE_DOWNLOADS = "false";
     upstream.mockImplementation(async () => json({ Items: [episode] }));
-    await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
-    await requestOfflineJob({ account: "mathis", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc", origin: "auto" });
+    await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc", origin: "auto" });
     await vi.waitFor(() => expect(lines()).toHaveLength(2));
     const [first, second] = lines();
-    expect(first).toMatchObject({ level: "info", event: "requested", user: "louis", title: "Ted Lasso — S01E02", quality: "high", codec: "hevc", audioIndex: 1, audio: "Français - AAC - Stéréo", copy: "new", origin: "manual" });
+    expect(first).toMatchObject({ level: "info", event: "requested", user: "victor", title: "Ted Lasso — S01E02", quality: "high", codec: "hevc", audioIndex: 1, audio: "Français - AAC - Stéréo", copy: "new", origin: "manual" });
     // L'épisode suivant demandé de lui-même le dit : il se déduisait des heures (03/11/2026).
-    expect(second).toMatchObject({ user: "mathis", copy: "preparing", origin: "auto" });
+    expect(second).toMatchObject({ user: "simon", copy: "preparing", origin: "auto" });
   });
 
   it("préparation : commencée puis prête, avec durée, taille, vitesse et les comptes ; récupérée une seule fois", async () => {
@@ -81,26 +81,26 @@ describe("le journal du téléchargement hors ligne", () => {
       if (init?.method === "DELETE") return new Response(null, { status: 204 });
       return json({ Items: [episode] });
     });
-    const job = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264" });
+    const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264" });
     await vi.waitFor(() => expect(events()).toContain("ready"), { timeout: 3000 });
     const ready = lines().find((l) => l.event === "ready")!;
-    expect(ready).toMatchObject({ accounts: ["louis"], bytes: FIXTURE.length, title: "Ted Lasso — S01E02" });
+    expect(ready).toMatchObject({ accounts: ["victor"], bytes: FIXTURE.length, title: "Ted Lasso — S01E02" });
     expect(typeof ready.durationMs).toBe("number");
     expect(events()).toEqual(["requested", "started", "ready"]);
     // La ligne d'une version sans auteur est rangée sous chacun de ses comptes (filtre « Compte »).
-    expect(lineUsers(ready)).toEqual(["louis"]);
+    expect(lineUsers(ready)).toEqual(["victor"]);
 
     // Une plage du milieu n'écrit rien ; la dernière, une fois par compte — pas à chaque reprise.
-    const done = offlineJobFor("louis", job.id)!;
-    noteOfflineServed("louis", done, 1000);
-    noteOfflineServed("louis", done, done.bytes - 1);
-    noteOfflineServed("louis", done, done.bytes - 1);
+    const done = offlineJobFor("victor", job.id)!;
+    noteOfflineServed("victor", done, 1000);
+    noteOfflineServed("victor", done, done.bytes - 1);
+    noteOfflineServed("victor", done, done.bytes - 1);
     await vi.waitFor(() => expect(events().filter((e) => e === "fetched")).toHaveLength(1));
-    expect(lines().find((l) => l.event === "fetched")).toMatchObject({ user: "louis", bytes: done.bytes });
+    expect(lines().find((l) => l.event === "fetched")).toMatchObject({ user: "victor", bytes: done.bytes });
     expect(fs.existsSync(offlineFile(job.id))).toBe(true);
 
     // Retirée de l'appareil : « supprimé », la version reste sur le serveur.
-    forgetOfflineJob("louis", job.id);
+    forgetOfflineJob("victor", job.id);
     await vi.waitFor(() => expect(events()).toContain("removed"));
     expect(listOfflineCopies()).toHaveLength(1);
 
@@ -120,35 +120,35 @@ describe("le journal du téléchargement hors ligne", () => {
       if (init?.method === "DELETE") return new Response(null, { status: 204 });
       return json({ Items: [{ ...episode, RunTimeTicks: 7200e7 }] });
     });
-    await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+    await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
     await vi.waitFor(() => expect(events()).toContain("failed"), { timeout: 3000 });
-    expect(lines().find((l) => l.event === "failed")).toMatchObject({ level: "error", accounts: ["louis"], reason: expect.stringMatching(/interrompu/) });
+    expect(lines().find((l) => l.event === "failed")).toMatchObject({ level: "error", accounts: ["victor"], reason: expect.stringMatching(/interrompu/) });
 
     process.env.OFFLINE_DOWNLOADS = "false";
     getDb().exec("DELETE FROM offline_jobs; DELETE FROM offline_requests;");
-    const job = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
-    forgetOfflineJob("louis", job.id);
+    const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    forgetOfflineJob("victor", job.id);
     await vi.waitFor(() => expect(events()).toContain("cancelled"));
-    expect(lines().find((l) => l.event === "cancelled")).toMatchObject({ user: "louis", status: "queued", stopped: true });
+    expect(lines().find((l) => l.event === "cancelled")).toMatchObject({ user: "victor", status: "queued", stopped: true });
   });
 
   it("l'administrateur efface une version : ligne à son nom, avec les comptes qui l'attendaient", async () => {
     process.env.OFFLINE_DOWNLOADS = "false";
     upstream.mockImplementation(async () => json({ Items: [episode] }));
-    const job = await requestOfflineJob({ account: "mathis", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
-    expect(deleteOfflineCopy(job.id, "louis")).toBe(true);
-    expect(deleteOfflineCopy(job.id, "louis")).toBe(false);
+    const job = await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    expect(deleteOfflineCopy(job.id, "victor")).toBe(true);
+    expect(deleteOfflineCopy(job.id, "victor")).toBe(false);
     await vi.waitFor(() => expect(events()).toContain("deleted"));
-    expect(lines().find((l) => l.event === "deleted")).toMatchObject({ user: "louis", accounts: ["mathis"] });
-    expect(offlineJobFor("mathis", job.id)).toBeNull();
+    expect(lines().find((l) => l.event === "deleted")).toMatchObject({ user: "victor", accounts: ["simon"] });
+    expect(offlineJobFor("simon", job.id)).toBeNull();
   });
 
   it("la liste de l'administrateur : comptes, expiration selon les règles du balayage", async () => {
     process.env.OFFLINE_DOWNLOADS = "false";
     upstream.mockImplementation(async () => json({ Items: [episode] }));
-    const job = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc", now: 1000 });
-    await requestOfflineJob({ account: "mathis", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc", now: 2000 });
-    expect(listOfflineCopies()[0]).toMatchObject({ id: job.id, status: "queued", accounts: ["louis", "mathis"], expiresAt: null });
+    const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc", now: 1000 });
+    await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc", now: 2000 });
+    expect(listOfflineCopies()[0]).toMatchObject({ id: job.id, status: "queued", accounts: ["victor", "simon"], expiresAt: null });
     getDb().prepare("UPDATE offline_jobs SET status = 'done', accessed_at = 5000 WHERE id = ?").run(job.id);
     expect(listOfflineCopies()[0].expiresAt).toBe(5000 + 3 * 24 * 3600_000);
   });

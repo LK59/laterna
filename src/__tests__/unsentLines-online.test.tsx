@@ -4,7 +4,7 @@ import { render, cleanup, act } from "@testing-library/react";
 
 vi.mock("@/lib/persistentCache", async (original) => ({
   ...(await original<typeof import("@/lib/persistentCache")>()),
-  persistedCacheAccount: () => "louis",
+  persistedCacheAccount: () => "victor",
 }));
 import { PlaybackProvider } from "@/components/PlaybackProvider";
 import { keepUnsentLine, unsentLines } from "@/lib/unsentLines";

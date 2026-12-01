@@ -77,7 +77,7 @@ const logoAnim = () => played.find((p) => p.target.contains(screen.queryByAltTex
 describe("PlaybackIntro", () => {
   it("entière dès le premier rendu : le visuel, le logo, la ligne de chargement et la légende", () => {
     // Sous 300 ms, une couverture immobile sans logo se lisait comme une image figée sur les départs
-    // les plus rapides (Louis, iPhone, 8.31.2) : plus de seuil, tout paraît à l'appui.
+    // les plus rapides (Victor, iPhone, 8.31.2) : plus de seuil, tout paraît à l'appui.
     const onShow = vi.fn();
     render(<Intro phase="waiting" onShow={onShow} />);
     expect(layer()?.getAttribute("data-playback-intro")).toBe("intro");

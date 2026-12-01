@@ -14,7 +14,7 @@ function req(method: string, pathname: string, headers: Record<string, string> =
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerify.mockResolvedValue({ u: "mathis", role: "user" });
+  mockVerify.mockResolvedValue({ u: "simon", role: "user" });
 });
 
 describe("proxy — Nouveautés", () => {
@@ -34,7 +34,7 @@ describe("proxy — Nouveautés", () => {
     expect((await proxy(req("POST", "/api/admin/release-notes/3/publish"))).status).toBe(403);
     expect((await proxy(req("POST", "/api/admin/release-notes/translate"))).status).toBe(403);
     expect((await proxy(req("POST", "/api/admin/release-notes/relaunch"))).status).toBe(403);
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
     expect((await proxy(req("GET", "/api/admin/release-notes"))).status).toBe(200);
     expect((await proxy(req("POST", "/api/admin/release-notes/relaunch"))).status).toBe(200);
   });

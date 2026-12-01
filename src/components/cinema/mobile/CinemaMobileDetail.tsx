@@ -261,7 +261,7 @@ export function CinemaMobileDetail({
    * Le visuel de la bannière, gardé tel qu'il était à l'ouverture : des données fraîches qui en
    * changent l'adresse (le catalogue du réseau après celui de l'appareil) remplaçaient l'image
    * affichée par une autre encore à télécharger — au premier lancement, une grande image de série se
-   * peignait alors par bandes sur une bannière noire (Louis, iPhone, 10/10/2026). Une fiche qui
+   * peignait alors par bandes sur une bannière noire (Victor, iPhone, 10/10/2026). Une fiche qui
    * n'avait pas encore de visuel prend le premier qui arrive.
    */
   const [openedBackdrop] = useState(item.backdropUrl);
@@ -342,7 +342,7 @@ export function CinemaMobileDetail({
   const playTargetId = facts.targetId;
   const playTargetTitle = facts.title;
   // Grisé seulement si Jellyfin a répondu que le fichier n'existe plus ; le film, ou l'épisode que
-  // Lire lancerait, téléchargé, passe en tête comme un film (Louis, 19/10/2026) ; la suite de la
+  // Lire lancerait, téléchargé, passe en tête comme un film (Victor, 19/10/2026) ; la suite de la
   // série, relue à la fin d'un épisode — voir `useSheetPlay`.
   const { fileMissing, offlinePlayable, episodeCode: offlineEpisodeCode, getNextEpisode } = sheetPlay;
   // « Détails » (DECISIONS.md §152, 13/11/2026) : les films seulement — une série n'a pas un fichier mais des
@@ -569,7 +569,7 @@ export function CinemaMobileDetail({
           </div>
         )}
         {/* Un téléchargement lisible passe en tête, en blanc, et « Lire » devient « Lire en ligne »
-            (Louis, 19/10/2026). */}
+            (Victor, 19/10/2026). */}
         {/* Même si la bibliothèque a perdu le fichier : la copie de l'appareil est alors la seule lisible (§109).
             Sans garde de lecture intégrée à elle : le hors ligne n'est ouvert que par sa propre décision
             (`useOfflineDownloadsEnabled`, §109), comme au bureau (audit du 23/10/2026). */}
@@ -770,7 +770,7 @@ export function CinemaMobileDetail({
                       {episode.episodeNumber}. {episode.title}
                       {row.isNext && (
                         // D'un bloc : coupée entre « À » et « suivre », l'étiquette se dessinait en deux
-                        // morceaux sur deux lignes (Louis, 19/10/2026).
+                        // morceaux sur deux lignes (Victor, 19/10/2026).
                         <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-accent-600/25 px-2 py-0.5 text-xs font-medium text-accent-400">
                           {t("cinema.nextUpBadge")}
                         </span>

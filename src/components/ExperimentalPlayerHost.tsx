@@ -257,10 +257,10 @@ export function ExperimentalPlayerHost({
    *
    * Entre les deux, l'ancien pipeline, déjà mort, parle encore : son chien de garde et ses sauts
    * refusés appellent `onError`, et `sourceLost` comptait chaque écho comme une perte de plus.
-   * iPhone de mathis, 12/11/2026 : une source fermée par iOS au retour d'arrière-plan écrite trois
+   * iPhone de simon, 12/11/2026 : une source fermée par iOS au retour d'arrière-plan écrite trois
    * fois en 4 ms — budget de trois reconstructions vidé d'un coup, 12 s sautées « au-delà du passage
    * qui vient d'échouer », et le retour suivant passé au lecteur serveur. Les trois seuls replis de ce
-   * genre en deux mois de journaux (mathis, nath, lucas) venaient de ces rafales (point fragile n°3,
+   * genre en deux mois de journaux (simon, joel, cyril) venaient de ces rafales (point fragile n°3,
    * docs/cycle-de-vie-lecteur.md).
    */
   const pipelineGenerationRef = useRef(0);
@@ -1059,7 +1059,7 @@ export function ExperimentalPlayerHost({
     revalidateOnReconnect: false,
     revalidateIfStale: false,
     // Pas de réseau à l'ouverture : l'écran « connexion perdue », comme une coupure en plein film,
-    // et non le lecteur serveur — qui a besoin du même réseau (Mac de kab, 07/10/2026 ; voir
+    // et non le lecteur serveur — qui a besoin du même réseau (Mac de zoe, 07/10/2026 ; voir
     // `asNetworkFailure`). Posé ici, dans le rappel de SWR, plutôt que par un effet qui lirait
     // l'erreur après coup.
     onError: (cause: unknown) => {
@@ -1431,7 +1431,7 @@ export function ExperimentalPlayerHost({
   const [introStartedAt] = useState(() => startIntroClock(thisIntro));
   // `announced` dit le lecteur prêt — en-tête et premier segment posés —, pas la lecture partie :
   // l'horloge attend encore que le navigateur ait de quoi jouer, et l'ouverture effacée là laissait
-  // la roue de l'attente prendre la suite une ou deux secondes (vu par Louis le 10/10/2026 : « la
+  // la roue de l'attente prendre la suite une ou deux secondes (vu par Victor le 10/10/2026 : « la
   // première image, puis le chargement classique »). Elle tient donc jusqu'à ce que l'horloge
   // avance vraiment — ou, la lecture automatique refusée, jusqu'à un élément arrêté sans attente.
   const startingRef = useRef(startingAt !== null);
@@ -2575,7 +2575,7 @@ export function ExperimentalPlayerHost({
         }
         // Un AAC à PCE copié tel quel que ce navigateur refuse PENDANT l'ouverture — avant même que
         // le chemin soit choisi : le segment d'initialisation est envoyé là. C'est ce que montrait
-        // l'iPhone de Louis le 11/10/2026 (« Elle s'appelle Ruby », `path: "non décidé"`) : le refus
+        // l'iPhone de Victor le 11/10/2026 (« Elle s'appelle Ruby », `path: "non décidé"`) : le refus
         // n'arrivait jamais au `onError` du pipeline, et le film partait au lecteur serveur sans la
         // reconstruction prévue. Retenu pour cette forme, reconstruit une fois en décodant
         // (DECISIONS.md §62) ; le lecteur serveur ne vient qu'après.
@@ -2704,7 +2704,7 @@ export function ExperimentalPlayerHost({
   // Sous l'ouverture, la roue de l'attente ne se montre pas non plus : l'une tient lieu de l'autre.
   // Et au tout premier départ, sur une image déjà montrée (l'ouverture partie au bout de
   // `COVER_HOLD_MS`, ou une séance sans ouverture), pas avant une vraie attente : la roue revenait par-
-  // dessus à 120 ms — le « chargement classique après la première image » signalé par Louis
+  // dessus à 120 ms — le « chargement classique après la première image » signalé par Victor
   // (10/10/2026).
   const openingGrace = introEligible && !introPlaying && startingFor !== null && startingFor < OPENING_SPINNER_GRACE_MS;
   const resumeSpinner = startingFor !== null && startingFor >= SPINNER_AFTER_MS && !introCovers && !openingGrace;

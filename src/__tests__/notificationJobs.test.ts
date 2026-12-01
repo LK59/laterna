@@ -91,12 +91,12 @@ describe("checkWatchlistAvailability", () => {
   // liste. Elle va maintenant à la personne qui l'a rangé, et une fois par personne.
   // Rangé le 1er septembre ; les fichiers des doubles arrivent le 10, donc après.
   const listedAt = Date.parse("2026-09-01T00:00:00Z");
-  const dune = { user_id: "jf-louis", media_type: "movie", tmdb_id: 42, title: "Dune", created_at: listedAt };
+  const dune = { user_id: "jf-victor", media_type: "movie", tmdb_id: 42, title: "Dune", created_at: listedAt };
   const arrived = { dateAdded: "2026-09-10T00:00:00Z" };
   beforeEach(() => {
     mockGetUsers.mockResolvedValue([
-      { Id: "jf-louis", Name: "louis" },
-      { Id: "jf-arthur", Name: "arthur" },
+      { Id: "jf-victor", Name: "victor" },
+      { Id: "jf-axel", Name: "axel" },
     ]);
   });
 
@@ -119,23 +119,23 @@ describe("checkWatchlistAvailability", () => {
 
     expect(mockSendPushToUser).toHaveBeenCalledTimes(1);
     expect(mockSendPushToUser).toHaveBeenCalledWith(
-      "louis",
+      "victor",
       expect.objectContaining({ category: "watchlist-available", tag: "watchlist-available" })
     );
     expect(mockSendPushToAll).not.toHaveBeenCalled();
-    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("watchlist:louis:movie", 42);
+    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("watchlist:victor:movie", 42);
   });
 
   it("prévient chacun de ceux qui l'ont rangé, une fois chacun", async () => {
-    prepareReturning([dune, { ...dune, user_id: "jf-arthur" }]);
+    prepareReturning([dune, { ...dune, user_id: "jf-axel" }]);
     mockCachedMovies.mockResolvedValue([{ tmdbId: 42, hasFile: true, movieFile: arrived }]);
     mockCachedSeries.mockResolvedValue([]);
-    mockAvailabilityNotifDb.hasBeenNotified.mockImplementation((key: string) => key === "watchlist:louis:movie");
+    mockAvailabilityNotifDb.hasBeenNotified.mockImplementation((key: string) => key === "watchlist:victor:movie");
 
     const { checkWatchlistAvailability } = await import("@/lib/notificationJobs");
     await checkWatchlistAvailability();
 
-    expect(mockSendPushToUser.mock.calls.map((c) => c[0])).toEqual(["arthur"]);
+    expect(mockSendPushToUser.mock.calls.map((c) => c[0])).toEqual(["axel"]);
   });
 
   it("ne répète pas ce que l'ancienne clé commune avait déjà annoncé", async () => {
@@ -187,7 +187,7 @@ describe("checkWatchlistAvailability", () => {
   });
 
   it("checks series availability via episodeFileCount, and links to the player", async () => {
-    prepareReturning([{ user_id: "jf-louis", media_type: "series", tmdb_id: 7, title: "Severance", created_at: listedAt }]);
+    prepareReturning([{ user_id: "jf-victor", media_type: "series", tmdb_id: 7, title: "Severance", created_at: listedAt }]);
     mockCachedMovies.mockResolvedValue([]);
     mockCachedSeries.mockResolvedValue([{ tmdbId: 7, added: "2026-09-10T00:00:00Z", statistics: { episodeFileCount: 3 } }]);
     mockAvailabilityNotifDb.hasBeenNotified.mockReturnValue(false);
@@ -195,7 +195,7 @@ describe("checkWatchlistAvailability", () => {
     const { checkWatchlistAvailability } = await import("@/lib/notificationJobs");
     await checkWatchlistAvailability();
 
-    expect(mockSendPushToUser).toHaveBeenCalledWith("louis", expect.objectContaining({ url: "/#decouverte=7&type=series" }));
+    expect(mockSendPushToUser).toHaveBeenCalledWith("victor", expect.objectContaining({ url: "/#decouverte=7&type=series" }));
   });
 
   it("swallows cachedMovies/cachedSeries failures instead of throwing", async () => {
@@ -222,8 +222,8 @@ describe("checkNewEpisodes", () => {
     importsInSonarr([severanceImport()]);
     aSeriesEveryoneCouldFollow();
     mockGetUsers.mockResolvedValue([
-      { Id: "u1", Name: "louis" },
-      { Id: "u2", Name: "arthur" },
+      { Id: "u1", Name: "victor" },
+      { Id: "u2", Name: "axel" },
     ]);
     mockNextUp.mockImplementation(async (userId: string) =>
       userId === "u1" ? [{ SeriesId: "jf-severance" }] : [{ SeriesId: "jf-autre-chose" }]
@@ -234,7 +234,7 @@ describe("checkNewEpisodes", () => {
     await checkNewEpisodes();
 
     expect(mockSendPushToUser).toHaveBeenCalledTimes(1);
-    expect(mockSendPushToUser).toHaveBeenCalledWith("louis", expect.objectContaining({ category: "new-episode" }));
+    expect(mockSendPushToUser).toHaveBeenCalledWith("victor", expect.objectContaining({ category: "new-episode" }));
     // Et plus jamais vers tout le monde.
     expect(mockSendPushToAll).not.toHaveBeenCalled();
   });
@@ -245,24 +245,24 @@ describe("checkNewEpisodes", () => {
     importsInSonarr([severanceImport()]);
     aSeriesEveryoneCouldFollow();
     mockGetUsers.mockResolvedValue([
-      { Id: "u1", Name: "louis" },
-      { Id: "u2", Name: "arthur" },
+      { Id: "u1", Name: "victor" },
+      { Id: "u2", Name: "axel" },
     ]);
     mockNextUp.mockResolvedValue([{ SeriesId: "jf-severance" }]);
-    mockAvailabilityNotifDb.hasBeenNotified.mockImplementation((kind: string) => kind === "episode:louis");
+    mockAvailabilityNotifDb.hasBeenNotified.mockImplementation((kind: string) => kind === "episode:victor");
 
     const { checkNewEpisodes } = await import("@/lib/notificationJobs");
     await checkNewEpisodes();
 
     expect(mockSendPushToUser).toHaveBeenCalledTimes(1);
-    expect(mockSendPushToUser).toHaveBeenCalledWith("arthur", expect.anything());
-    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode:arthur", 101);
+    expect(mockSendPushToUser).toHaveBeenCalledWith("axel", expect.anything());
+    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode:axel", 101);
   });
 
   it("says nothing about a series nobody has started", async () => {
     importsInSonarr([severanceImport()]);
     aSeriesEveryoneCouldFollow();
-    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "louis" }]);
+    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "victor" }]);
     mockNextUp.mockResolvedValue([]);
     mockAvailabilityNotifDb.hasBeenNotified.mockReturnValue(false);
 
@@ -304,11 +304,11 @@ describe("checkNewEpisodes", () => {
   it("n'annonce pas une seconde fois un épisode dont le fichier a été remplacé", async () => {
     importsInSonarr([severanceImport({ id: 202, episodeId: 3514 })]);
     aSeriesEveryoneCouldFollow();
-    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "louis" }]);
+    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "victor" }]);
     mockNextUp.mockResolvedValue([{ SeriesId: "jf-severance" }]);
     // L'import de la nuit (enregistrement 101) a été annoncé, et l'épisode 3514 noté avec lui.
     mockAvailabilityNotifDb.hasBeenNotified.mockImplementation((kind: string, id: number) =>
-      (kind === "episode:louis" && id === 101) || (kind === "episode-id:louis" && id === 3514)
+      (kind === "episode:victor" && id === 101) || (kind === "episode-id:victor" && id === 3514)
     );
 
     const { checkNewEpisodes } = await import("@/lib/notificationJobs");
@@ -319,29 +319,29 @@ describe("checkNewEpisodes", () => {
   it("deux imports du même épisode dans la même fenêtre font une notification d'un épisode", async () => {
     importsInSonarr([severanceImport({ id: 301, episodeId: 3514 }), severanceImport({ id: 302, episodeId: 3514 })]);
     aSeriesEveryoneCouldFollow();
-    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "louis" }]);
+    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "victor" }]);
     mockNextUp.mockResolvedValue([{ SeriesId: "jf-severance" }]);
     mockAvailabilityNotifDb.hasBeenNotified.mockReturnValue(false);
 
     const { checkNewEpisodes } = await import("@/lib/notificationJobs");
     await checkNewEpisodes();
     expect(mockSendPushToUser).toHaveBeenCalledTimes(1);
-    expect(mockSendPushToUser).toHaveBeenCalledWith("louis", expect.objectContaining({ body: "Severance — S02E01 est disponible" }));
-    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode:louis", 301);
-    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode:louis", 302);
-    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode-id:louis", 3514);
+    expect(mockSendPushToUser).toHaveBeenCalledWith("victor", expect.objectContaining({ body: "Severance — S02E01 est disponible" }));
+    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode:victor", 301);
+    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode:victor", 302);
+    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode-id:victor", 3514);
   });
 
   it("dit l'épisode dans la notification", async () => {
     importsInSonarr([severanceImport()]);
     aSeriesEveryoneCouldFollow();
-    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "louis" }]);
+    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "victor" }]);
     mockNextUp.mockResolvedValue([{ SeriesId: "jf-severance" }]);
     mockAvailabilityNotifDb.hasBeenNotified.mockReturnValue(false);
     const { checkNewEpisodes } = await import("@/lib/notificationJobs");
     await checkNewEpisodes();
     expect(mockSendPushToUser).toHaveBeenCalledWith(
-      "louis",
+      "victor",
       expect.objectContaining({ body: "Severance — S02E01 est disponible" })
     );
   });
@@ -358,7 +358,7 @@ describe("checkNewEpisodes — plusieurs épisodes d'un coup", () => {
     ]);
     mockCachedSeries.mockResolvedValue([{ tmdbId: 7, tvdbId: 700, title: "Severance", year: 2022 }]);
     mockCachedJellyfinSeries.mockResolvedValue([{ Id: "jf-severance" }]);
-    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "louis" }]);
+    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "victor" }]);
     mockNextUp.mockResolvedValue([{ SeriesId: "jf-severance" }]);
     mockAvailabilityNotifDb.hasBeenNotified.mockReturnValue(false);
 
@@ -367,24 +367,24 @@ describe("checkNewEpisodes — plusieurs épisodes d'un coup", () => {
 
     expect(mockSendPushToUser).toHaveBeenCalledTimes(1);
     expect(mockSendPushToUser).toHaveBeenCalledWith(
-      "louis",
+      "victor",
       expect.objectContaining({ body: "Severance — 3 nouveaux épisodes sont disponibles" }),
     );
     // Chacun reste marqué : aucun ne repartira seul au passage suivant.
-    for (const id of [101, 102, 103]) expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode:louis", id);
+    for (const id of [101, 102, 103]) expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode:victor", id);
   });
 
   it("ne compte pas ce qui a déjà été annoncé", async () => {
     importsInSonarr([severanceImport({ id: 101 }), severanceImport({ id: 102, episode: { seasonNumber: 2, episodeNumber: 2 } })]);
     mockCachedSeries.mockResolvedValue([{ tmdbId: 7, tvdbId: 700, title: "Severance", year: 2022 }]);
     mockCachedJellyfinSeries.mockResolvedValue([{ Id: "jf-severance" }]);
-    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "louis" }]);
+    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "victor" }]);
     mockNextUp.mockResolvedValue([{ SeriesId: "jf-severance" }]);
     mockAvailabilityNotifDb.hasBeenNotified.mockImplementation((_k: string, id: number) => id === 101);
 
     const { checkNewEpisodes } = await import("@/lib/notificationJobs");
     await checkNewEpisodes();
-    expect(mockSendPushToUser).toHaveBeenCalledWith("louis", expect.objectContaining({ body: "Severance — S02E02 est disponible" }));
+    expect(mockSendPushToUser).toHaveBeenCalledWith("victor", expect.objectContaining({ body: "Severance — S02E02 est disponible" }));
   });
 });
 
@@ -426,7 +426,7 @@ describe("isRequestedSeriesAvailable", () => {
 // Radarr ne connaît que le titre anglais.
 describe("checkRequestAvailability — dans la langue de chacun", () => {
   it("écrit le texte et le titre de chaque langue, et retire la demande", async () => {
-    mockPendingRequestDb.getAll.mockReturnValue([{ id: 9, userId: "oscar", mediaType: "movie", tmdbId: 185, seasons: null }]);
+    mockPendingRequestDb.getAll.mockReturnValue([{ id: 9, userId: "ugo", mediaType: "movie", tmdbId: 185, seasons: null }]);
     mockCachedMovies.mockResolvedValue([{ tmdbId: 185, title: "A Clockwork Orange", hasFile: true }]);
     mockCachedSeries.mockResolvedValue([]);
     mockTitleNames.mockReturnValue({ fr: "Orange mécanique", de: "Uhrwerk Orange" });
@@ -434,7 +434,7 @@ describe("checkRequestAvailability — dans la langue de chacun", () => {
     await checkRequestAvailability();
     expect(mockSendPushToUser).toHaveBeenCalledTimes(1);
     const [user, build] = mockSendPushToUser.mock.calls[0] as [string, (l: string) => { title: string; body: string; category: string }];
-    expect(user).toBe("oscar");
+    expect(user).toBe("ugo");
     expect(build("fr")).toMatchObject({ title: "🎬 Votre demande est disponible", body: "Orange mécanique est maintenant disponible", category: "request-available" });
     expect(build("en").body).toBe("A Clockwork Orange is now available");
     expect(build("de")).toMatchObject({ title: "🎬 Ihre Anfrage ist verfügbar", body: "Uhrwerk Orange ist jetzt verfügbar" });

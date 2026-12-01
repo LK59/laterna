@@ -23,7 +23,7 @@ const PAGE = 2;
 let log: Record<string, unknown>[];
 let calls: string[];
 
-const line = (n: number, extra: Record<string, unknown> = {}) => ({ timestamp: new Date(NOW - (100 - n) * 1000).toISOString(), kind: "seek", title: `L${n}`, user: "lucas", ...extra, _file: "player.log", _line: n, _t: NOW - (100 - n) * 1000 });
+const line = (n: number, extra: Record<string, unknown> = {}) => ({ timestamp: new Date(NOW - (100 - n) * 1000).toISOString(), kind: "seek", title: `L${n}`, user: "cyril", ...extra, _file: "player.log", _line: n, _t: NOW - (100 - n) * 1000 });
 
 function page(url: URL) {
   const cursor = url.searchParams.get("cursor");
@@ -35,7 +35,7 @@ function page(url: URL) {
     generations: 1,
     items,
     nextCursor: end - PAGE > 0 ? String(end - PAGE) : null,
-    ...(withFacets && { facets: { users: ["lucas"], types: [{ name: "seek", count: log.length }], recentLines: log.length, partial: false } }),
+    ...(withFacets && { facets: { users: ["cyril"], types: [{ name: "seek", count: log.length }], recentLines: log.length, partial: false } }),
   };
 }
 

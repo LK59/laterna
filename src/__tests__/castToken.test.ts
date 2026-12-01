@@ -12,26 +12,26 @@ const AUTRE = "a2aa7c752cbb8120a6af1149d3e3dd91";
 
 describe("le laissez-passer de diffusion", () => {
   it("ouvre le titre pour lequel il a été signé", async () => {
-    const token = await signCastToken(ITEM, "louis");
-    expect(await verifyCastToken(token, ITEM)).toBe("louis");
+    const token = await signCastToken(ITEM, "victor");
+    expect(await verifyCastToken(token, ITEM)).toBe("victor");
   });
 
   it("n'ouvre aucun autre titre", async () => {
     // Le cœur de la portée : un laissez-passer pour un film, présenté sur le chemin d'un autre,
     // ne vaut rien. L'identifiant est signé *dans* le jeton, pas seulement porté par l'adresse.
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     expect(await verifyCastToken(token, AUTRE)).toBeNull();
   });
 
   it("expire", async () => {
-    const token = await signCastToken(ITEM, "louis", 0);
+    const token = await signCastToken(ITEM, "victor", 0);
     // Juste avant la fin des six heures, puis juste après.
-    expect(await verifyCastToken(token, ITEM, 6 * 60 * 60 * 1000 - 1)).toBe("louis");
+    expect(await verifyCastToken(token, ITEM, 6 * 60 * 60 * 1000 - 1)).toBe("victor");
     expect(await verifyCastToken(token, ITEM, 6 * 60 * 60 * 1000 + 1)).toBeNull();
   });
 
   it("refuse une signature modifiée", async () => {
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     const [payload, signature] = token.split(".");
     // **Pas le dernier caractère.** Une signature HMAC-SHA256 fait 32 octets, soit 43 caractères
     // base64url dont le dernier ne porte que 4 bits utiles : deux caractères différents y
@@ -48,9 +48,9 @@ describe("le laissez-passer de diffusion", () => {
 
   it("refuse une charge utile modifiée", async () => {
     // Réécrire la durée de validité ou le titre sans refaire la signature ne doit rien donner.
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     const signature = token.split(".")[1];
-    const forge = Buffer.from(JSON.stringify({ i: AUTRE, u: "louis", e: Date.now() + 10_000 })).toString("base64url");
+    const forge = Buffer.from(JSON.stringify({ i: AUTRE, u: "victor", e: Date.now() + 10_000 })).toString("base64url");
     expect(await verifyCastToken(`${forge}.${signature}`, AUTRE)).toBeNull();
   });
 
@@ -65,7 +65,7 @@ describe("le laissez-passer de diffusion", () => {
   it("ne se laisse pas remplacer par un jeton signé pour autre chose", async () => {
     // La clé est dérivée avec son propre préfixe de domaine. Un HMAC du même secret brut — ce
     // qu'un autre usage du même `SESSION_SECRET` produirait — ne doit pas passer ici.
-    const payload = Buffer.from(JSON.stringify({ i: ITEM, u: "louis", e: Date.now() + 10_000 })).toString("base64url");
+    const payload = Buffer.from(JSON.stringify({ i: ITEM, u: "victor", e: Date.now() + 10_000 })).toString("base64url");
     const cle = await crypto.subtle.importKey("raw", new TextEncoder().encode("un-secret-de-test"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const brute = Buffer.from(await crypto.subtle.sign("HMAC", cle, new TextEncoder().encode(payload))).toString("base64url");
     expect(await verifyCastToken(`${payload}.${brute}`, ITEM)).toBeNull();
@@ -81,21 +81,21 @@ describe("la portée du laissez-passer", () => {
   });
 
   it("ouvre le flux du titre signé", async () => {
-    const token = await signCastToken(ITEM, "louis");
-    expect(await castPassFor(requete(`/api/jellyfin/stream/${ITEM}/master.m3u8`, token))).toBe("louis");
+    const token = await signCastToken(ITEM, "victor");
+    expect(await castPassFor(requete(`/api/jellyfin/stream/${ITEM}/master.m3u8`, token))).toBe("victor");
     // Et ses segments, qui sont l'essentiel du trafic.
-    expect(await castPassFor(requete(`/api/jellyfin/stream/${ITEM}/hls1/main/3.mp4`, token))).toBe("louis");
+    expect(await castPassFor(requete(`/api/jellyfin/stream/${ITEM}/hls1/main/3.mp4`, token))).toBe("victor");
   });
 
   it("n'ouvre pas le flux d'un autre titre", async () => {
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     expect(await castPassFor(requete(`/api/jellyfin/stream/${AUTRE}/master.m3u8`, token))).toBeNull();
   });
 
   it("n'ouvre rien d'autre que le flux", async () => {
     // Un laissez-passer valable, présenté partout ailleurs, ne vaut rien. C'est la borne qui fait
     // que cette porte n'ouvre pas l'application.
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     for (const ailleurs of [
       "/api/player/lists",
       "/api/auth/me",
@@ -120,24 +120,24 @@ describe("la portée du laissez-passer", () => {
    * Ce qui ne change pas : le jeton nomme un titre, et ne vaut que pour lui.
    */
   it("ouvre les sous-titres du titre qu'il nomme", async () => {
-    const token = await signCastToken(ITEM, "louis");
-    expect(await castPassFor(requete(`/api/jellyfin/stream/subtitle/${ITEM}`, token))).toBe("louis");
+    const token = await signCastToken(ITEM, "victor");
+    expect(await castPassFor(requete(`/api/jellyfin/stream/subtitle/${ITEM}`, token))).toBe("victor");
   });
 
   it("n'ouvre pas les sous-titres d'un autre titre", async () => {
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     expect(await castPassFor(requete(`/api/jellyfin/stream/subtitle/${AUTRE}`, token))).toBeNull();
   });
 
   it("n'ouvre pas un chemin qui commence seulement par le même texte", async () => {
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     expect(await castPassFor(requete(`/api/jellyfin/streaming/${ITEM}/x.m3u8`, token))).toBeNull();
     expect(await castPassFor(requete(`/api/jellyfin/stream/${ITEM}`, token))).toBeNull();
   });
 
   it("refuse tout ce qui n'est pas une lecture", async () => {
     // Rien ne s'écrit avec un laissez-passer, quelle que soit l'adresse.
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     for (const methode of ["POST", "DELETE", "PUT", "PATCH", "HEAD"]) {
       expect(await castPassFor(requete(`/api/jellyfin/stream/${ITEM}/master.m3u8`, token, methode))).toBeNull();
     }
@@ -146,7 +146,7 @@ describe("la portée du laissez-passer", () => {
   it("refuse un identifiant qui n'en est pas un", async () => {
     // La traversée de chemin est déjà refusée plus loin, mais elle ne doit pas non plus arriver
     // jusque-là avec un laissez-passer en main.
-    const token = await signCastToken(ITEM, "louis");
+    const token = await signCastToken(ITEM, "victor");
     expect(await castPassFor(requete("/api/jellyfin/stream/..%2F..%2Fetc/master.m3u8", token))).toBeNull();
     expect(await castPassFor(requete("/api/jellyfin/stream/-/master.m3u8", token))).toBeNull();
   });
@@ -231,14 +231,14 @@ describe("le report du laissez-passer dans le manifeste", () => {
 
 describe("le laissez-passer meurt avec la session qui l'a demandé (26/09/2026)", () => {
   it("vaut tant que la session existe, plus après", async () => {
-    const token = await signCastToken(ITEM, "louis", Date.now(), "jti-1");
-    expect(await verifyCastToken(token, ITEM, Date.now(), (jti) => jti === "jti-1")).toBe("louis");
+    const token = await signCastToken(ITEM, "victor", Date.now(), "jti-1");
+    expect(await verifyCastToken(token, ITEM, Date.now(), (jti) => jti === "jti-1")).toBe("victor");
     expect(await verifyCastToken(token, ITEM, Date.now(), () => false)).toBeNull();
   });
 
   it("un jeton d'avant, sans session, reste valable jusqu'à son expiration", async () => {
-    const token = await signCastToken(ITEM, "louis");
-    expect(await verifyCastToken(token, ITEM, Date.now(), () => false)).toBe("louis");
+    const token = await signCastToken(ITEM, "victor");
+    expect(await verifyCastToken(token, ITEM, Date.now(), () => false)).toBe("victor");
   });
 });
 

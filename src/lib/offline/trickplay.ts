@@ -4,7 +4,7 @@ import { deviceStore } from "./deviceStore";
 import { trickplayTileOrder, type TrickplayInfo } from "@/lib/trickplayTile";
 
 /**
- * Les aperçus de la barre (trickplay) d'un téléchargement hors ligne (Louis, 19/10/2026 : « aperçu
+ * Les aperçus de la barre (trickplay) d'un téléchargement hors ligne (Victor, 19/10/2026 : « aperçu
  * de la barre, faut que tu t'en occupes ») : la description de Jellyfin et chacune de ses planches,
  * gardées à côté du film (`trickplay-<rang>.jpg`) — quelques Mo pour un film, une fraction de la
  * vidéo. Sans elles, le lecteur hors ligne les demandait au serveur : rien sans réseau.

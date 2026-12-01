@@ -338,13 +338,13 @@ export function PlayerSeekBar({
       {downloadedFraction !== undefined && downloadedFraction > 0 && (
         <div
           data-downloaded-range=""
-          // Plus sombre que la partie lue, nettement (Louis, 19/10/2026 : l'écart ne se voyait pas).
+          // Plus sombre que la partie lue, nettement (Victor, 19/10/2026 : l'écart ne se voyait pas).
           className={`pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-white/25 transition-[height] duration-[260ms] ease-[cubic-bezier(0.33,1,0.68,1)] ${scrubbing ? "h-3" : "h-2"}`}
           style={{ width: `${Math.min(100, downloadedFraction * 100)}%`, WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
         />
       )}
       {/* Pas dans le lecteur hors ligne : la partie téléchargée y tient ce rôle, et les deux
-          ensemble faisaient quatre teintes sur une barre qui doit en avoir trois (Louis, 19/10/2026). */}
+          ensemble faisaient quatre teintes sur une barre qui doit en avoir trois (Victor, 19/10/2026). */}
       {downloadedFraction === undefined && duration > 0 && bufferedEnd > 0 && (
         <div
           className={`pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-white/35 transition-[height] duration-[260ms] ease-[cubic-bezier(0.33,1,0.68,1)] ${scrubbing ? "h-3" : "h-2"}`}

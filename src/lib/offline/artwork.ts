@@ -4,7 +4,7 @@ import { deviceStore } from "./deviceStore";
 import type { OfflineDetails } from "@/app/api/offline/details/[itemId]/route";
 
 /**
- * La fiche d'un téléchargement, gardée sur l'appareil (Louis, 19/10/2026) : le résumé, l'année, les
+ * La fiche d'un téléchargement, gardée sur l'appareil (Victor, 19/10/2026) : le résumé, l'année, les
  * genres, le logo et le grand visuel — ce que la fiche hors ligne de la page des téléchargements et
  * l'ouverture de la lecture montrent sans réseau. Le logo et le visuel d'un épisode sont ceux de sa
  * série, rangés avec chaque épisode (quelques centaines de Ko, contre des centaines de Mo de vidéo).

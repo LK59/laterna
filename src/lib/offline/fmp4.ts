@@ -7,7 +7,7 @@ import { avcCodecString, hevcCodecString } from "@/lib/webcodecs/codecConfig";
  * mesuré le 19/10) : `ftyp` + `moov` sans durée, puis des paires `moof` + `mdat` d'environ dix
  * secondes, image et son mêlés dans le même fragment. C'est déjà la forme qu'attend MediaSource :
  * le lecteur des téléchargements (`OfflinePlayerHost`) les lui confie tels quels, sans passer par le
- * remultiplexeur du lecteur en ligne — un chemin à part, voulu par Louis pour que la lecture en
+ * remultiplexeur du lecteur en ligne — un chemin à part, voulu par Victor pour que la lecture en
  * ligne ne dépende en rien de celui-ci (`mp4Demux.ts`, lui, refuse toujours un MP4 fragmenté).
  *
  * Deux retouches, rien d'autre. Sur l'en-tête, l'entrée `hev1` devient `hvc1` (Safari refuse `hev1`

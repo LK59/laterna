@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach, vi, beforeEach } from "vitest";
 
 // Le décodeur AAC de FFmpeg en WebAssembly (aac/aacWasmAudio.ts) : par où passe un AAC à PCE
-// décodé, et comment ses canaux sont rangés. « Elle s'appelle Ruby » sur l'iPhone de Louis
+// décodé, et comment ses canaux sont rangés. « Elle s'appelle Ruby » sur l'iPhone de Victor
 // (11/10/2026) : copie refusée par MediaSource, AudioDecoder de Safari en échec — le décodeur
 // WebAssembly est la dernière marche avant le lecteur serveur, hors Chromium (DECISIONS.md §62).
 

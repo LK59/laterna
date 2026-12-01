@@ -97,7 +97,7 @@ function routeReq(path: string, body?: unknown): NextRequest {
   return { cookies: { get: () => ({ value: "t" }) }, nextUrl: new URL(`https://cine.example${path}`), json: async () => body } as unknown as NextRequest;
 }
 
-const admin = () => mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+const admin = () => mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -247,7 +247,7 @@ describe("la route des sous-titres", () => {
       passJellyfinFetch: async () => new Response("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nBonjour\n", { status: 200 }),
     }));
     vi.doMock("@/lib/subtitleSync/serve", () => ({ syncForSubtitleStream: async () => ({ offset: 2, scale: 1 }) }));
-    mockVerify.mockResolvedValue({ u: "louis", role: "user", jfId: "f".repeat(32) });
+    mockVerify.mockResolvedValue({ u: "victor", role: "user", jfId: "f".repeat(32) });
     const { GET } = await import("@/app/api/jellyfin/stream/subtitle/[itemId]/route");
     const req = (q: string) =>
       ({ cookies: { get: () => ({ value: "t" }) }, nextUrl: new URL(`https://cine.example/api/jellyfin/stream/subtitle/${EP1}?mediaSourceId=${EP1}&index=3${q}`), signal: new AbortController().signal, headers: new Headers() }) as unknown as NextRequest;

@@ -12,7 +12,7 @@
  *   octets eux-mêmes persistent d'un lancement à l'autre par le cache HTTP (les visuels TMDB, et
  *   `/api/jellyfin/image` avec un `tag`, servi `immutable`). Avant (77463aa), seuls le titre affiché
  *   et ses deux voisins étaient demandés, et seulement au repos : le premier lancement ouvrait encore
- *   souvent une fiche sur l'affiche en remplacement (Louis, 10/10/2026).
+ *   souvent une fiche sur l'affiche en remplacement (Victor, 10/10/2026).
  * - `prefetchSheetBannerNow` : la carte qu'un doigt vient de toucher, à l'appui même.
  *
  * Jamais pendant un film : l'appelant suspend la garde (`suspendSheetBanners`), ce qui abandonne ce

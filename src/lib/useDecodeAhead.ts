@@ -36,7 +36,7 @@ const AHEAD_PX = 3000;
  * Tenues, parce qu'une image jetée aussitôt laisse le navigateur libre d'oublier son décodage : sur
  * un iPhone, six cent quatre-vingts affiches décodées pèsent près d'un demi-gigaoctet, et il les
  * oublie. En remontant, elles étaient alors redécodées au moment d'entrer dans le champ — l'à-coup
- * dans les deux sens que Louis décrivait le 21/09/2026, sur « Tous les films » (702 titres) et
+ * dans les deux sens que Victor décrivait le 21/09/2026, sur « Tous les films » (702 titres) et
  * jamais sur les séries (137, qui tiennent en mémoire). Bornées, pour ne pas remplacer un
  * demi-gigaoctet oublié par un demi-gigaoctet retenu : les plus anciennes sont lâchées.
  */

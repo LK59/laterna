@@ -4,7 +4,7 @@ import { NEWS_LANGS, sanitizeContent } from "@/lib/news/content";
 import { NEWS_1025_CONTENT, NEWS_1025_SEED, NEWS_1025_VERSION } from "@/lib/news/page1025";
 import { seedNewsPage } from "@/lib/db";
 
-/** La page « 10.25 » (« Poser une question », 09/11/2026) : en brouillon, que Louis publie après relecture. */
+/** La page « 10.25 » (« Poser une question », 09/11/2026) : en brouillon, que Victor publie après relecture. */
 describe("la page Nouveautés 10.25", () => {
   it("passe telle quelle dans les bornes de l'éditeur, de même forme dans les quatre langues", () => {
     const shape = (lang: (typeof NEWS_LANGS)[number]) => NEWS_1025_CONTENT[lang]!.sections.map((s) => s.entries.map((e) => e.icon));

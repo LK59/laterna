@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 /** Les routes du « vu » (DECISIONS.md §51) : marquer, et ce que la fin d'une lecture a achevé. */
 const s = vi.hoisted(() => ({
-  session: { u: "emma", jfId: "jf-emma", role: "user" } as Record<string, unknown> | null,
+  session: { u: "odile", jfId: "jf-odile", role: "user" } as Record<string, unknown> | null,
   setWatched: vi.fn(async () => ({ watched: true })),
   index: { movies: new Map(), series: new Map(), byJellyfinId: new Map([["s-lasso", { type: "series", tmdbId: 97546 }]]) },
   item: {} as Record<string, unknown>,
@@ -30,7 +30,7 @@ const get = (itemId: string) => ({ cookies: { get: () => ({ value: "t" }) }, nex
 const JF = (n: number) => String(n).padStart(32, "0");
 
 beforeEach(() => {
-  s.session = { u: "emma", jfId: "jf-emma", role: "user" };
+  s.session = { u: "odile", jfId: "jf-odile", role: "user" };
   s.setWatched.mockClear();
   s.upserts = [];
   s.inList = true;
@@ -40,7 +40,7 @@ describe("POST /api/player/watched", () => {
   it("marque un titre désigné par TMDB, pour l'appelant seulement", async () => {
     const res = await POST(post({ type: "movie", tmdbId: 603, watched: true, title: "Matrix" }));
     expect(res.status).toBe(200);
-    expect(s.setWatched).toHaveBeenCalledWith({ userId: "jf-emma", jfId: "jf-emma" }, "movie", 603, true, expect.objectContaining({ title: "Matrix" }));
+    expect(s.setWatched).toHaveBeenCalledWith({ userId: "jf-odile", jfId: "jf-odile" }, "movie", 603, true, expect.objectContaining({ title: "Matrix" }));
   });
 
   it("retrouve le titre d'un élément de la bibliothèque (une série, depuis sa fiche)", async () => {

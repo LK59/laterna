@@ -11,7 +11,7 @@ import type { FileStreamsResponse } from "@/app/api/jellyfin/streams/[itemId]/ro
 
 /**
  * La fenêtre « Détails » d'un film (DECISIONS.md §152, 13/11/2026) : trois blocs — l'image, le son, les
- * sous-titres —, l'Atmos tel que le fichier le déclare et sans aucune phrase de réserve (Louis, 13/11/2026),
+ * sous-titres —, l'Atmos tel que le fichier le déclare et sans aucune phrase de réserve (Victor, 13/11/2026),
  * les données demandées à l'ouverture seulement, une erreur dite proprement. Les mots du vrai dictionnaire.
  */
 const t = createT(fr as Record<string, unknown>, fr as Record<string, unknown>, "fr");
@@ -122,7 +122,7 @@ describe("TitleDetailsSheet", () => {
     draw(true);
     await screen.findByText("4K");
     const rows = [...document.body.querySelectorAll<HTMLElement>("[data-details-subtitle]")].map((r) => r.textContent);
-    // Une piste posée à côté du film ne se dit plus (Louis, 13/11/2026 : de l'infrastructure, pas ce que voit
+    // Une piste posée à côté du film ne se dit plus (Victor, 13/11/2026 : de l'infrastructure, pas ce que voit
     // le spectateur) ; l'anglais SDH et l'anglais externe sont deux pistes, l'une « Complets ».
     expect(rows).toEqual(["FrançaisForcésComplets", "AnglaisMalentendantsComplets", "AllemandComplets · générés par Laterna"]);
     expect(document.body.textContent).not.toContain("fichier à part");

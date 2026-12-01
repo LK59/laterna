@@ -482,7 +482,7 @@ export function PlayerPersonSheet({
      * Une carte posée sur ce qu'on regardait, et non plus une page qui le remplace.
      *
      * C'est la fiche acteur de la gestion (`ActorModal`), transposée le 21/09/2026 à la demande de
-     * Louis : le film reste visible derrière un voile, on lit la personne, on la referme d'un geste
+     * Victor : le film reste visible derrière un voile, on lit la personne, on la referme d'un geste
      * vers le bas et l'on est exactement où l'on était. Sur téléphone elle monte du bas, sur grand
      * écran elle se pose au centre. Tout le reste — l'adresse, la pile, `underneath`, la sortie
      * tenue par la coquille, la filmographie étalée sur deux images — n'a pas bougé : seul le

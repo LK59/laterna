@@ -12,7 +12,7 @@ import { useTweenedNumber } from "@/lib/useTweenedNumber";
 /**
  * Trois détails légers, repris de la gestion le 21/09/2026 — et écrits une fois pour toutes les
  * fiches (film, série, téléphone, découverte), parce que ce sont exactement les petites décisions
- * qui dérivent quand chaque écran les écrit à sa façon. Louis voulait des détails « très légers,
+ * qui dérivent quand chaque écran les écrit à sa façon. Victor voulait des détails « très légers,
  * nécessaires et discrets » : une ligne, un mot, un pourcentage — rien qui fasse une section.
  */
 
@@ -20,7 +20,7 @@ import { useTweenedNumber } from "@/lib/useTweenedNumber";
  * Ce qui n'arrive que par le réseau — l'accroche, la distribution, la bande-annonce — a sa place
  * dès l'ouverture de la fiche, et y apparaît en fondu.
  *
- * 25/09/2026, Louis : la fiche s'ouvrait, puis chaque ligne arrivait à son tour en poussant les
+ * 25/09/2026, Victor : la fiche s'ouvrait, puis chaque ligne arrivait à son tour en poussant les
  * autres. Tout ce qui est gardé sur l'appareil est maintenant là d'emblée (`sheetFacts.ts`) ; ce
  * qui reste à venir tient sa place vide (`ReservedLine`) tant que la réponse n'est pas là, puis
  * s'y dépose en 150 ms — seulement si elle est arrivée après l'ouverture : une fiche dont tout
@@ -126,7 +126,7 @@ export const DOWNLOAD_REFRESH_MS = 15_000;
 /**
  * Les notes critiques, en une ligne de texte — dans la fenêtre « Voir plus », sur grand écran.
  *
- * Le choix de Louis le 21/09/2026 : pas sur la fiche, où tout afficher ferait fouillis, et pas du
+ * Le choix de Victor le 21/09/2026 : pas sur la fiche, où tout afficher ferait fouillis, et pas du
  * tout sur téléphone. Ici, on ne la voit que si on la cherche. Du texte simple, sans logos de
  * couleur : « IMDb 7,8 · Rotten Tomatoes 92 % (public 88 %) · Metacritic 81 · Letterboxd 4,1 ».
  * Une source absente est tue, et rien du tout ne s'affiche quand aucune ne répond.

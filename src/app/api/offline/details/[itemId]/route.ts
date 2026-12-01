@@ -11,7 +11,7 @@ import { playerMarkers, type PlayerMarkers } from "@/lib/episodeMarkers";
 
 /**
  * Ce qu'une fiche montre d'un titre, gardé avec son téléchargement pour la fiche hors ligne et
- * l'ouverture de la lecture sans réseau (Louis, 19/10/2026 : « pas de fiche série en full hors
+ * l'ouverture de la lecture sans réseau (Victor, 19/10/2026 : « pas de fiche série en full hors
  * ligne ? juste les épisodes bruts ? ») : le résumé, l'année, les genres, et quel titre porte le
  * logo et le grand visuel — la série pour un épisode. Les images se téléchargent ensuite par la
  * route d'images (`kind=logo`, `kind=backdrop`).
@@ -37,7 +37,7 @@ export interface OfflineDetails extends OfflineFacts {
   /**
    * Les repères de Jellyfin — générique d'ouverture, récap, générique de fin — pour « Passer l'intro »
    * et la carte « Épisode suivant » dès le générique, sans réseau : le lecteur hors ligne ne la
-   * montrait qu'à la dernière seconde (Louis, 20/10/2026).
+   * montrait qu'à la dernière seconde (Victor, 20/10/2026).
    */
   markers: PlayerMarkers;
 }

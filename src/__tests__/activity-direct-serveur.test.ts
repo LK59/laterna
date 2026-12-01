@@ -24,11 +24,11 @@ const jf = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/clients/jellyfin", () => ({
   jellyfin: {
-    getUsers: async () => [{ Id: "lucas-id", Name: "Lucas", Policy: {} }],
+    getUsers: async () => [{ Id: "cyril-id", Name: "Cyril", Policy: {} }],
     getSessions: async () => jf.sessions,
     getDevices: async () => {
       jf.devicesCalls += 1;
-      return [{ Id: "d1", LastUserId: "lucas-id", DateLastActivity: new Date().toISOString() }];
+      return [{ Id: "d1", LastUserId: "cyril-id", DateLastActivity: new Date().toISOString() }];
     },
   },
 }));
@@ -39,7 +39,7 @@ afterAll(() => fs.rmSync(DIR, { recursive: true, force: true }));
 
 const LOG = path.join(DIR, "logs", "player.log");
 const line = (fields: Record<string, unknown>) =>
-  JSON.stringify({ user: "Lucas", session: "s1", itemId: "ted", title: "Ted Lasso — S01E01 · Pilot", ...fields }) + "\n";
+  JSON.stringify({ user: "Cyril", session: "s1", itemId: "ted", title: "Ted Lasso — S01E01 · Pilot", ...fields }) + "\n";
 
 async function overview() {
   const { GET } = await import("@/app/api/admin/activity/route");
@@ -63,7 +63,7 @@ describe("Activité — la vue d'ensemble reste en direct", () => {
 
     // Démarre : Jellyfin la voit, le lecteur écrit son `start` — le fichier grandit, la lecture
     // reprend où elle s'était arrêtée (`logReader`).
-    jf.sessions = [{ UserId: "lucas-id", NowPlayingItem: { Id: "ted", Name: "Pilot", SeriesName: "Ted Lasso", IndexNumber: 1, ParentIndexNumber: 1 } }];
+    jf.sessions = [{ UserId: "cyril-id", NowPlayingItem: { Id: "ted", Name: "Pilot", SeriesName: "Ted Lasso", IndexNumber: 1, ParentIndexNumber: 1 } }];
     fs.appendFileSync(LOG, line({ timestamp: new Date(t0).toISOString(), kind: "start", openedMs: 900 }));
     const playing = await overview();
     expect(playing.accounts[0].nowPlaying?.title).toContain("Ted Lasso");

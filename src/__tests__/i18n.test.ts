@@ -11,7 +11,7 @@ describe("createT", () => {
   const t = createT(dict, fallback);
 
   it("resolves a key from the primary dict", () => {
-    expect(t("greeting", { name: "Louis" })).toBe("Bonjour Louis");
+    expect(t("greeting", { name: "Victor" })).toBe("Bonjour Victor");
   });
 
   it("resolves a nested key", () => {

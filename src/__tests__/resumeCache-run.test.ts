@@ -38,7 +38,7 @@ beforeEach(async () => {
   setWatchingFullScreen(false);
   resetPersistentCacheForTests();
   // Le compte de la page, comme l'hydratation le pose au démarrage.
-  await hydrateFromDisk("louis", { has: () => true, set: () => {} });
+  await hydrateFromDisk("victor", { has: () => true, set: () => {} });
   fetchedChunks = [];
   // Le « souffle » de 800 ms entre deux titres (`BETWEEN_TITLES_MS`), ramené à un tour de boucle :
   // attendu en temps réel, il faisait de chaque test une seconde d'attente vide, et le premier du
@@ -79,7 +79,7 @@ async function run(targets: { itemId: string; startSeconds: number; positionSeco
 describe("un passage de la reprise instantanée", () => {
   it("garde l'ouverture d'un titre, que le lecteur retrouve ensuite pour ce fichier-là", async () => {
     await run([{ itemId: "a", startSeconds: 20.5 }]);
-    const manifest = await readResumeManifest("louis", "a");
+    const manifest = await readResumeManifest("victor", "a");
     expect(manifest).toMatchObject({ itemId: "a", streamUrl: URL_A, size: FILE.length, fileVersion: "etag-1", partial: false, lastModified: "Tue, 10 Mar 2026 15:14:16 GMT" });
     expect(manifest!.chunks.length).toBeGreaterThan(1);
     const disk = await openDiskChunks({ itemId: "a", streamUrl: URL_A, size: FILE.length, fileVersion: "etag-1" });
@@ -91,34 +91,34 @@ describe("un passage de la reprise instantanée", () => {
     expect(await openDiskChunks({ itemId: "a", streamUrl: URL_A, size: FILE.length, fileVersion: "etag-2" })).toBeNull();
     // L'effacement part en arrière-plan : attendu sur son effet, pas sur une durée — dix
     // millisecondes ne suffisaient pas sous la charge de la suite complète.
-    await vi.waitFor(async () => expect(await readResumeManifest("louis", "a")).toBeNull());
+    await vi.waitFor(async () => expect(await readResumeManifest("victor", "a")).toBeNull());
     // Et le passage suivant le refait, pour le nouveau fichier.
     info = { ...info, fileVersion: "etag-2" };
     await run([{ itemId: "a", startSeconds: 20.5 }]);
-    expect((await readResumeManifest("louis", "a"))?.fileVersion).toBe("etag-2");
+    expect((await readResumeManifest("victor", "a"))?.fileVersion).toBe("etag-2");
   });
 
   it("efface un titre sorti de la liste, et un titre fini", async () => {
     await run([{ itemId: "a", startSeconds: 20.5 }]);
     // Sorti de la liste après le délai de grâce de ce qu'on vient d'arrêter (`RECENT_GRACE_MS`).
     await run([{ itemId: "b", startSeconds: 5 }], Date.now() + 6 * 60_000);
-    expect(await readResumeManifest("louis", "a")).toBeNull();
-    expect(Object.keys(await readResumeIndex("louis"))).toEqual(["b"]);
+    expect(await readResumeManifest("victor", "a")).toBeNull();
+    expect(Object.keys(await readResumeIndex("victor"))).toEqual(["b"]);
     forgetResumeCache("b");
-    await vi.waitFor(async () => expect(await readResumeIndex("louis")).toEqual({}));
+    await vi.waitFor(async () => expect(await readResumeIndex("victor")).toEqual({}));
   });
 
   it("ne fait rien pendant qu'un film tient l'écran", async () => {
     setWatchingFullScreen(true);
     await run([{ itemId: "a", startSeconds: 20.5 }]);
     expect(requests).toBe(0);
-    expect(await readResumeIndex("louis")).toEqual({});
+    expect(await readResumeIndex("victor")).toEqual({});
   });
 
   it("ne garde rien quand Jellyfin ne donne pas la version du fichier", async () => {
     info = { ...info, fileVersion: null };
     await run([{ itemId: "a", startSeconds: 20.5 }]);
-    expect(await readResumeIndex("louis")).toEqual({});
+    expect(await readResumeIndex("victor")).toEqual({});
   });
 
   it("sans OPFS, un passage ne lève pas et ne garde rien", async () => {
@@ -131,12 +131,12 @@ describe("un passage de la reprise instantanée", () => {
     // 28/09/2026 : la position avance sur un autre appareil ; seul le passage change.
     info = { streamUrl: URL_B, sizeBytes: BIG.length, fileVersion: "etag-1" };
     await run([{ itemId: "b", startSeconds: 5 }]);
-    const first = await readResumeManifest("louis", "b");
+    const first = await readResumeManifest("victor", "b");
     const lastChunk = Math.floor((BIG.length - 1) / (1 << 20));
     expect(first!.chunks).toEqual(expect.arrayContaining([0, lastChunk]));
     fetchedChunks = [];
     await run([{ itemId: "b", startSeconds: 120 }]);
-    const second = await readResumeManifest("louis", "b");
+    const second = await readResumeManifest("victor", "b");
     expect(second!.startSeconds).toBe(120);
     expect(second!.coveredFrom).toBeLessThanOrEqual(120);
     expect(fetchedChunks.length).toBeGreaterThan(0);
@@ -160,7 +160,7 @@ describe("un passage de la reprise instantanée", () => {
     const written = await keepOnStop(identity, { size: BIG.length, lastModified: null, chunks: held }, { file, seconds: 55 });
     expect(written).toBeGreaterThan(0);
     expect(written).toBeLessThan(12);
-    const kept = await readResumeManifest("louis", "b");
+    const kept = await readResumeManifest("victor", "b");
     expect(kept!.coveredTo).toBeLessThan(0);
     expect(kept!.chunks).toContain(0);
     expect(kept!.chunks).not.toContain(5);
@@ -168,14 +168,14 @@ describe("un passage de la reprise instantanée", () => {
     await run([{ itemId: "b", startSeconds: 50, started: true }]);
     const at = (50 * 400_000) / (1 << 20);
     expect(fetchedChunks.filter((i) => i >= Math.floor(at) - 1 && i <= Math.floor(at) + 2)).toEqual([]);
-    expect((await readResumeManifest("louis", "b"))!.coveredTo).toBeGreaterThanOrEqual(52);
+    expect((await readResumeManifest("victor", "b"))!.coveredTo).toBeGreaterThanOrEqual(52);
   });
 
   it("sans index du fichier, l'arrêt n'écrit rien", async () => {
     const { keepOnStop } = await import("@/lib/resumeCache/keepOnStop");
     const held = new Map([[3, BIG.slice(3 << 20, 4 << 20)]]);
     expect(await keepOnStop({ itemId: "b", streamUrl: URL_B, size: BIG.length, fileVersion: "etag-1" }, { size: BIG.length, lastModified: null, chunks: held }, null)).toBe(0);
-    expect(await readResumeIndex("louis")).toEqual({});
+    expect(await readResumeIndex("victor")).toEqual({});
   });
 
   it("n'écrit rien à l'arrêt pour un autre fichier que celui décrit", async () => {
@@ -186,15 +186,15 @@ describe("un passage de la reprise instantanée", () => {
     const around = { file: await openMediaFile(new MemoryByteSource(BIG)), seconds: 5 };
     expect(await keepOnStop({ itemId: "b", streamUrl: URL_B, size: BIG.length + 1, fileVersion: "etag-1" }, { size: BIG.length, lastModified: null, chunks: held }, around)).toBe(0);
     expect(await keepOnStop({ itemId: "b", streamUrl: URL_B, size: BIG.length, fileVersion: null }, { size: BIG.length, lastModified: null, chunks: held }, around)).toBe(0);
-    expect(await readResumeIndex("louis")).toEqual({});
+    expect(await readResumeIndex("victor")).toEqual({});
   });
 
   it("« Vider le cache » efface tout ce qui est gardé", async () => {
     const { clearDeviceCache } = await import("@/lib/resumeCache/clearDeviceCache");
     await run([{ itemId: "a", startSeconds: 20.5 }]);
-    expect(Object.keys(await readResumeIndex("louis"))).toEqual(["a"]);
+    expect(Object.keys(await readResumeIndex("victor"))).toEqual(["a"]);
     await clearDeviceCache();
-    expect(await readResumeIndex("louis")).toEqual({});
+    expect(await readResumeIndex("victor")).toEqual({});
     expect(await openDiskChunks({ itemId: "a", streamUrl: URL_A, size: FILE.length, fileVersion: "etag-1" })).toBeNull();
   });
 
@@ -202,7 +202,7 @@ describe("un passage de la reprise instantanée", () => {
     // 28/09/2026 : la version d'avant prenait 128 Mio par titre commencé, d'elle-même, depuis l'accueil.
     info = { streamUrl: URL_B, sizeBytes: BIG.length, fileVersion: "etag-1" };
     await run([{ itemId: "b", startSeconds: 60.5, started: true }]);
-    const manifest = await readResumeManifest("louis", "b");
+    const manifest = await readResumeManifest("victor", "b");
     // L'en-tête, l'index, le groupe de la position et le suivant : quelques mégaoctets, rien d'autre.
     expect(new Set(fetchedChunks).size).toBeLessThanOrEqual(5);
     expect(manifest!.coveredFrom).toBeLessThanOrEqual(60.5);
@@ -218,7 +218,7 @@ describe("un passage de la reprise instantanée", () => {
     // 28/09/2026 : ne gardait que depuis l'une des deux ; l'autre ouvrait « mixte ».
     info = { streamUrl: URL_B, sizeBytes: BIG.length, fileVersion: "etag-1" };
     await run([{ itemId: "b", startSeconds: 55.5, positionSeconds: 60.5, started: true }]);
-    const manifest = await readResumeManifest("louis", "b");
+    const manifest = await readResumeManifest("victor", "b");
     expect(manifest!.coveredFrom).toBeLessThanOrEqual(55.5);
     expect(manifest!.coveredTo).toBeGreaterThanOrEqual(62);
   });
@@ -230,14 +230,14 @@ describe("un passage de la reprise instantanée", () => {
     const { dropResumeChunk, readResumeChunk } = await import("@/lib/resumeCache/store");
     info = { streamUrl: URL_B, sizeBytes: BIG.length, fileVersion: "etag-1" };
     await run([{ itemId: "b", startSeconds: 60.5, started: true }]);
-    const before = await readResumeManifest("louis", "b");
+    const before = await readResumeManifest("victor", "b");
     const lost = before!.chunks.at(-1)!;
-    await dropResumeChunk("louis", "b", lost);
-    const kept = await recordTitle("louis", { itemId: "b", startSeconds: 60.5, started: true }, 1024, new AbortController().signal);
+    await dropResumeChunk("victor", "b", lost);
+    const kept = await recordTitle("victor", { itemId: "b", startSeconds: 60.5, started: true }, 1024, new AbortController().signal);
     expect(kept).toBeGreaterThan(0);
-    const after = await readResumeManifest("louis", "b");
+    const after = await readResumeManifest("victor", "b");
     expect(after!.chunks).toContain(lost);
-    expect(await readResumeChunk("louis", "b", lost)).not.toBeNull();
+    expect(await readResumeChunk("victor", "b", lost)).not.toBeNull();
   });
 
   it("« Vider le cache » pendant un passage : le passage ne recrée rien", async () => {
@@ -253,18 +253,18 @@ describe("un passage de la reprise instantanée", () => {
       return real(url, init);
     });
     await run([{ itemId: "b", startSeconds: 60.5, started: true }]);
-    expect(await readResumeIndex("louis")).toEqual({});
-    expect(await readResumeManifest("louis", "b")).toBeNull();
+    expect(await readResumeIndex("victor")).toEqual({});
+    expect(await readResumeManifest("victor", "b")).toBeNull();
   });
 
   it("ne remplace pas un manifeste qu'un autre a écrit depuis sa lecture", async () => {
     const { commitResumeEntry } = await import("@/lib/resumeCache/store");
     await run([{ itemId: "a", startSeconds: 20.5 }]);
-    const current = await readResumeManifest("louis", "a");
+    const current = await readResumeManifest("victor", "a");
     const stale = { ...current!, chunks: [0], savedAt: current!.savedAt + 1 };
-    expect(await commitResumeEntry("louis", stale, [], current!.savedAt - 1)).toBe(false);
-    expect((await readResumeManifest("louis", "a"))!.chunks).toEqual(current!.chunks);
-    expect(await commitResumeEntry("louis", stale, [], current!.savedAt)).toBe(true);
+    expect(await commitResumeEntry("victor", stale, [], current!.savedAt - 1)).toBe(false);
+    expect((await readResumeManifest("victor", "a"))!.chunks).toEqual(current!.chunks);
+    expect(await commitResumeEntry("victor", stale, [], current!.savedAt)).toBe(true);
   });
 
   it("ramène au minimum une réserve laissée sur l'appareil par la version d'avant", async () => {
@@ -273,11 +273,11 @@ describe("un passage de la reprise instantanée", () => {
     info = { streamUrl: URL_B, sizeBytes: BIG.length, fileVersion: "etag-1" };
     const lastChunk = Math.floor((BIG.length - 1) / (1 << 20));
     const chunks = [0, lastChunk, ...Array.from({ length: 30 }, (_, k) => 10 + k)];
-    for (const i of chunks) await writeResumeChunk("louis", "b", i, BIG.slice(i << 20, Math.min(BIG.length, (i + 1) << 20)));
-    await mergeResumeEntry("louis", { itemId: "b", streamUrl: URL_B, size: BIG.length, fileVersion: "etag-1", lastModified: null }, chunks, []);
+    for (const i of chunks) await writeResumeChunk("victor", "b", i, BIG.slice(i << 20, Math.min(BIG.length, (i + 1) << 20)));
+    await mergeResumeEntry("victor", { itemId: "b", streamUrl: URL_B, size: BIG.length, fileVersion: "etag-1", lastModified: null }, chunks, []);
     fetchedChunks = [];
     await run([{ itemId: "b", startSeconds: 50, started: true }]);
-    const manifest = await readResumeManifest("louis", "b");
+    const manifest = await readResumeManifest("victor", "b");
     expect(fetchedChunks).toEqual([]);
     expect(manifest!.chunks.length).toBeLessThanOrEqual(6);
     expect(manifest!.chunks).toEqual(expect.arrayContaining([0, lastChunk]));

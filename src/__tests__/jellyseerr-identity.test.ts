@@ -23,9 +23,9 @@ import {
   resetJellyseerrIdentityCache,
 } from "@/lib/jellyseerrIdentity";
 
-const SARAH = { id: 23, displayName: "sarah", jellyfinUsername: "sarah", jellyfinUserId: "90625-3c41-4114" };
+const NADIA = { id: 23, displayName: "nadia", jellyfinUsername: "nadia", jellyfinUserId: "90625-3c41-4114" };
 const session = (extra: Record<string, unknown> = {}) =>
-  ({ u: "sarah", role: "user", exp: 0, jti: "j", jfUser: "sarah", jfId: "906253c414114", ...extra }) as never;
+  ({ u: "nadia", role: "user", exp: 0, jti: "j", jfUser: "nadia", jfId: "906253c414114", ...extra }) as never;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -41,20 +41,20 @@ describe("resolveJellyseerrIdentity", () => {
 
   // Le cas du 23/09 : pas de cookie, compte bien présent dans Jellyseerr.
   it("sans cookie, retrouve le compte par son identifiant Jellyfin", async () => {
-    jellyseerr.getUsers.mockResolvedValue({ results: [{ id: 1, displayName: "louis", jellyfinUsername: "louis" }, SARAH] });
+    jellyseerr.getUsers.mockResolvedValue({ results: [{ id: 1, displayName: "victor", jellyfinUsername: "victor" }, NADIA] });
     expect(await resolveJellyseerrIdentity(session())).toEqual({ userId: 23 });
     expect(jellyseerr.importFromJellyfin).not.toHaveBeenCalled();
   });
 
   it("un cookie refusé ne sert plus : on passe au compte nommé", async () => {
     jellyseerr.getMe.mockRejectedValue(new Error("403"));
-    jellyseerr.getUsers.mockResolvedValue({ results: [SARAH] });
+    jellyseerr.getUsers.mockResolvedValue({ results: [NADIA] });
     expect(await resolveJellyseerrIdentity(session({ jsCookie: "s%3Aperime" }))).toEqual({ userId: 23 });
   });
 
   it("l'identifiant prime sur le nom, qui peut avoir changé", async () => {
     jellyseerr.getUsers.mockResolvedValue({
-      results: [{ ...SARAH, jellyfinUsername: "sarah-ancien-nom" }, { id: 99, displayName: "x", jellyfinUsername: "sarah" }],
+      results: [{ ...NADIA, jellyfinUsername: "nadia-ancien-nom" }, { id: 99, displayName: "x", jellyfinUsername: "nadia" }],
     });
     expect(await resolveJellyseerrIdentity(session())).toEqual({ userId: 23 });
   });
@@ -70,24 +70,24 @@ describe("ensureJellyseerrUserId", () => {
     jellyseerr.getUsers
       .mockResolvedValueOnce({ results: [] })
       .mockResolvedValueOnce({ results: [] })
-      .mockResolvedValueOnce({ results: [SARAH] });
-    jellyseerr.importFromJellyfin.mockResolvedValue([SARAH]);
-    expect(await ensureJellyseerrUserId("906253c414114", "sarah")).toBe(23);
+      .mockResolvedValueOnce({ results: [NADIA] });
+    jellyseerr.importFromJellyfin.mockResolvedValue([NADIA]);
+    expect(await ensureJellyseerrUserId("906253c414114", "nadia")).toBe(23);
     expect(jellyseerr.importFromJellyfin).toHaveBeenCalledWith(["906253c414114"]);
   });
 
   // Importé à la main entre deux gestes : la liste en mémoire ne le sait pas encore.
   it("relit la liste avant d'importer", async () => {
-    jellyseerr.getUsers.mockResolvedValueOnce({ results: [] }).mockResolvedValueOnce({ results: [SARAH] });
-    expect(await ensureJellyseerrUserId("906253c414114", "sarah")).toBe(23);
+    jellyseerr.getUsers.mockResolvedValueOnce({ results: [] }).mockResolvedValueOnce({ results: [NADIA] });
+    expect(await ensureJellyseerrUserId("906253c414114", "nadia")).toBe(23);
     expect(jellyseerr.importFromJellyfin).not.toHaveBeenCalled();
   });
 
   it("un import qui échoue est journalisé et n'est pas retenté à chaque geste", async () => {
     jellyseerr.getUsers.mockResolvedValue({ results: [] });
     jellyseerr.importFromJellyfin.mockRejectedValue(new Error("500"));
-    expect(await ensureJellyseerrUserId("906253c414114", "sarah")).toBeNull();
-    expect(await ensureJellyseerrUserId("906253c414114", "sarah")).toBeNull();
+    expect(await ensureJellyseerrUserId("906253c414114", "nadia")).toBeNull();
+    expect(await ensureJellyseerrUserId("906253c414114", "nadia")).toBeNull();
     expect(jellyseerr.importFromJellyfin).toHaveBeenCalledTimes(1);
     expect(logError).toHaveBeenCalledWith("jellyseerr-identity", expect.any(Error), expect.objectContaining({ step: "import" }));
   });
@@ -95,14 +95,14 @@ describe("ensureJellyseerrUserId", () => {
   // Jellyseerr qui ne répond pas : le redemander aussitôt doublait l'attente de « Ma liste ».
   it("ne redemande pas la liste quand Jellyseerr vient d'échouer", async () => {
     jellyseerr.getUsers.mockRejectedValue(new Error("timeout"));
-    expect(await ensureJellyseerrUserId("906253c414114", "sarah")).toBeNull();
+    expect(await ensureJellyseerrUserId("906253c414114", "nadia")).toBeNull();
     expect(jellyseerr.getUsers).toHaveBeenCalledTimes(1);
   });
 
   // Sans liste, on ne sait pas si le compte existe déjà : importer ne dirait rien de plus.
   it("n'importe rien quand Jellyseerr ne répond pas", async () => {
     jellyseerr.getUsers.mockRejectedValue(new Error("down"));
-    expect(await ensureJellyseerrUserId("906253c414114", "sarah")).toBeNull();
+    expect(await ensureJellyseerrUserId("906253c414114", "nadia")).toBeNull();
     expect(jellyseerr.importFromJellyfin).not.toHaveBeenCalled();
   });
 });
@@ -110,7 +110,7 @@ describe("ensureJellyseerrUserId", () => {
 describe("loginToJellyseerr", () => {
   it("se connecte directement quand le compte existe", async () => {
     jellyseerr.login.mockResolvedValue("s%3Aok");
-    expect(await loginToJellyseerr("sarah", "pw", "906253c414114", "sarah")).toBe("s%3Aok");
+    expect(await loginToJellyseerr("nadia", "pw", "906253c414114", "nadia")).toBe("s%3Aok");
     expect(jellyseerr.getUsers).not.toHaveBeenCalled();
   });
 
@@ -120,16 +120,16 @@ describe("loginToJellyseerr", () => {
     jellyseerr.getUsers
       .mockResolvedValueOnce({ results: [] })
       .mockResolvedValueOnce({ results: [] })
-      .mockResolvedValueOnce({ results: [SARAH] });
-    jellyseerr.importFromJellyfin.mockResolvedValue([SARAH]);
-    expect(await loginToJellyseerr("sarah", "pw", "906253c414114", "sarah")).toBe("s%3Aapres-import");
+      .mockResolvedValueOnce({ results: [NADIA] });
+    jellyseerr.importFromJellyfin.mockResolvedValue([NADIA]);
+    expect(await loginToJellyseerr("nadia", "pw", "906253c414114", "nadia")).toBe("s%3Aapres-import");
     expect(jellyseerr.login).toHaveBeenCalledTimes(2);
   });
 
   it("ne réessaie pas quand le compte reste introuvable", async () => {
     jellyseerr.login.mockResolvedValue(null);
     jellyseerr.getUsers.mockRejectedValue(new Error("down"));
-    expect(await loginToJellyseerr("sarah", "pw", "906253c414114", "sarah")).toBeNull();
+    expect(await loginToJellyseerr("nadia", "pw", "906253c414114", "nadia")).toBeNull();
     expect(jellyseerr.login).toHaveBeenCalledTimes(1);
   });
 });

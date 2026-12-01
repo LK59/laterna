@@ -11,7 +11,7 @@ import type { LogRecord } from "@/lib/activity/logReader";
 
 let line = 0;
 const rec = (session: string, t: number, fields: Record<string, unknown>): LogRecord =>
-  ({ user: "lucas", session, itemId: "a", title: "Ted Lasso — S01E01 · Pilot", agent: "Mozilla/5.0 (iPhone)", ...fields, _file: "player.log", _line: line++, _t: t }) as LogRecord;
+  ({ user: "cyril", session, itemId: "a", title: "Ted Lasso — S01E01 · Pilot", agent: "Mozilla/5.0 (iPhone)", ...fields, _file: "player.log", _line: line++, _t: t }) as LogRecord;
 
 describe("ce qui est géré, ce qui ne l'est pas", () => {
   it("un refus d'emblée du chemin natif est un passage prévu ; une zone illisible, non", () => {
@@ -85,8 +85,8 @@ describe("les chiffres d'une période", () => {
       rec("ok", 2000, { kind: "stop", why: "close", watched: 3600 }),
       rec("srv", 3000, { kind: "fallback", reason: "Aucun chemin de lecture disponible pour ce fichier. remux : Vidéo non prise en charge" }),
       rec("srv", 3500, { kind: "start", player: "serveur" }),
-      rec("bad", 5000, { kind: "start", openedInMs: 2000, user: "nath" }),
-      rec("bad", 6000, { kind: "error", reason: "pas de première image en 20 s", user: "nath" }),
+      rec("bad", 5000, { kind: "start", openedInMs: 2000, user: "joel" }),
+      rec("bad", 6000, { kind: "error", reason: "pas de première image en 20 s", user: "joel" }),
     ]);
     const s = periodStats(seances);
     expect(s.seances).toBe(3);
@@ -112,7 +112,7 @@ describe("ce que le tableau de bord ajoute (07/11/2026)", () => {
     const s = periodStats(seances);
     expect(s.openDeviceMs).toBe(200);
     expect(s.openNetworkMs).toBe(1200);
-    expect(s.people[0]).toMatchObject({ user: "lucas", linkMbps: 6, needMbps: 8 });
+    expect(s.people[0]).toMatchObject({ user: "cyril", linkMbps: 6, needMbps: 8 });
   });
 
   it("retrouve le chemin d'une lecture en cours dans sa séance", () => {
@@ -142,7 +142,7 @@ describe("les habitudes (07/11/2026)", () => {
     const s = periodStats(seances);
     expect(s.completion).toMatchObject({ finished: 2, closed: 4 });
     expect(s.completion.abandoned).toEqual([expect.objectContaining({ title: "Navet", count: 2 })]);
-    expect(s.series).toEqual([expect.objectContaining({ user: "lucas", series: "Lost", last: "S01E02", episodes: 2 })]);
+    expect(s.series).toEqual([expect.objectContaining({ user: "cyril", series: "Lost", last: "S01E02", episodes: 2 })]);
     expect(s.reads).toEqual({ reserveMB: 300, deviceMB: 10, networkMB: 100, withReserve: 1 });
   });
 });

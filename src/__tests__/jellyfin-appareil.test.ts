@@ -52,7 +52,7 @@ describe("deviceLabel et l'indice tactile", () => {
 });
 
 describe("deviceLabel — la Fire TV et Silk", () => {
-  // La clé de Timothé, nommée « Android · Chrome » dans l'activité (10/10/2026).
+  // La clé de Basile, nommée « Android · Chrome » dans l'activité (10/10/2026).
   const FIRE_TV_STICK =
     "Mozilla/5.0 (Linux; Android 11; AFTT) AppleWebKit/537.36 (KHTML, like Gecko) Silk/152.4.7 like Chrome/152.0.7977.140 Safari/537.36";
 

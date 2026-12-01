@@ -34,7 +34,7 @@ import type { CinemaSeriesPayload } from "@/app/api/cinema/series/route";
  * avait choisi la langue de l'application. Tout le choix de piste (langue, puis la plus riche,
  * puis les forcés) ne sert à rien tant qu'un compte n'a rien demandé.
  *
- * Les règles de Louis, qui sont le contrat de cet écran :
+ * Les règles de Victor, qui sont le contrat de cet écran :
  *  - il se propose tant que le marqueur du compte est allumé (voir `onboardingDb`) ;
  *  - « Passer » le cache jusqu'au prochain lancement seulement — `sessionStorage`, que ferme la
  *    fermeture de l'application, et au plus `SKIP_HOLD_MS` (voir là) ; une déconnexion en cours
@@ -305,7 +305,7 @@ export function PlayerOnboarding({
   if (typeof document === "undefined") return null;
 
   // La majuscule, pour l'affichage seulement : les noms de compte sont souvent tout en minuscules
-  // (« louis »), et « Bienvenue, louis » a l'air d'une erreur. Le nom lui-même ne change pas.
+  // (« victor »), et « Bienvenue, victor » a l'air d'une erreur. Le nom lui-même ne change pas.
   const rawName = me?.jfUser || me?.username || "";
   const name = rawName ? rawName.charAt(0).toLocaleUpperCase(locale) + rawName.slice(1) : "";
   const position = Math.min(index, steps.length - 1);

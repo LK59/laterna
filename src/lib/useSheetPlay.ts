@@ -93,7 +93,7 @@ export function useSheetPlay(
   const playPending = isSeries && !facts.targetId && episodesData === undefined && episodesError === undefined;
   // Grisé seulement si Jellyfin a répondu que le fichier n'existe plus — voir `missingFiles.ts`.
   const fileMissing = useFileMissing(facts.targetId);
-  // Le film, ou l'épisode que Lire lancerait : téléchargé, il passe en tête (Louis, 19/10/2026).
+  // Le film, ou l'épisode que Lire lancerait : téléchargé, il passe en tête (Victor, 19/10/2026).
   const offlinePlayable = useOfflinePlayable(offline ? facts.targetId : null, offline);
   // Ce que Lire va demander, demandé dès l'ouverture de la fiche — le titre du bouton principal
   // seulement, pas chaque ligne d'épisode. Voir `usePlaybackPrefetch`.

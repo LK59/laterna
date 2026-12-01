@@ -146,7 +146,7 @@ export interface PlaybackInfoSummary extends JellyfinPlayback {
 
 /**
  * Une coupure du lecteur serveur (hls.js) : l'écran « La lecture a été interrompue » au plus tard
- * 48 s après son premier signe — comme avec hls.js 1.5.17 (décision de Louis du 15/10/2026).
+ * 48 s après son premier signe — comme avec hls.js 1.5.17 (décision de Victor du 15/10/2026).
  *
  * hls.js 1.7 attend lui-même le réseau : une requête sans réponse alors que `navigator.onLine` est
  * faux met le chargement en attente **sans fin** (`retryDate = Infinity`, « Waiting for connection
@@ -2586,7 +2586,7 @@ function ActivePlayer({
             </div>
           )}
           {/* Sous l'ouverture, la pastille n'a pas de place : posée à mi-écran, elle tombait sur la
-              ligne de chargement (iPhone de Louis, 10/10/2026). L'ouverture dit le même mot, sous sa
+              ligne de chargement (iPhone de Victor, 10/10/2026). L'ouverture dit le même mot, sous sa
               ligne — voir `note` ci-dessous. */}
           {!error && !isMini && !introCovering && (isOffline || reconnecting || (loading && loadingLong) || seekSignal?.hint || compatPrep || castSubtitlePrep) && (
             <ServerWaitPill isOffline={isOffline} seekHint={seekSignal?.hint} compatPrep={compatPrep} castSubtitlePrep={castSubtitlePrep} loadingLong={loadingLong} hlsJs={hlsJs} />

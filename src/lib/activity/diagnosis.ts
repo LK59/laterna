@@ -5,7 +5,7 @@
 // accroc sur les autres appareils, et nos octets étaient identiques des deux côtés. Ce module fait
 // ce croisement pour chaque titre qui a échoué : qui l'a ouvert, sur quoi, et avec quel succès.
 //
-// Un « spectateur » est une personne sur un type d'appareil (« charlotte · iPhone · Safari ») : le
+// Un « spectateur » est une personne sur un type d'appareil (« rita · iPhone · Safari ») : le
 // journal ne distingue pas deux iPhone d'un même compte, et un compte sur deux appareils en fait
 // deux témoins. Seuls comptent les échecs — erreurs, replis, blocages, reconstructions hors retour
 // d'arrière-plan. Un saut lent tient au réseau, pas au fichier ni au décodeur : il n'entre pas ici.

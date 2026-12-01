@@ -8,7 +8,7 @@
 // de leur côté finissent par ne plus dire la même chose (CLAUDE.md, « The same decision is made in
 // several places »).
 //
-// Règles de Louis (12/10/2026) : jamais de chiffres de débit à l'écran (ils vont au journal et au
+// Règles de Victor (12/10/2026) : jamais de chiffres de débit à l'écran (ils vont au journal et au
 // panneau technique) ; jamais d'erreur tant que la lecture continue ; jamais de « version allégée »
 // pour une coupure nette — seulement pour un débit faible, mesuré.
 //
@@ -20,7 +20,7 @@ import { pushSlowLinkEvent } from "@/lib/slowLinkMonitor";
 
 // --- l'ouverture (avant la première image), ou un saut traité comme elle ---------------------------
 
-/** Préchauffer dès 8 s si la mesure est mauvaise (§78, Louis) — assez tôt pour qu'à 10 s tout soit prêt. */
+/** Préchauffer dès 8 s si la mesure est mauvaise (§78, Victor) — assez tôt pour qu'à 10 s tout soit prêt. */
 export const PREWARM_AFTER_MS = 8_000;
 /** Très lente (< 25 % du besoin) : bascule à 10 s, ou dès que le préchauffage est prêt s'il l'est plus tard. */
 export const SWITCH_VERY_SLOW_MS = 10_000;
@@ -46,7 +46,7 @@ const NOTHING: OpeningAdvice = { hint: false, prewarm: false, switchNow: false, 
  * qualité « Automatique » : préchauffer, puis basculer sur la version allégée.
  *
  * Le débit est la **moyenne** de toute la réception de l'ouverture (union des requêtes, des en-têtes
- * au dernier octet) : Louis préfère la moyenne au minimum, et une ouverture dure au plus 35 s — sa
+ * au dernier octet) : Victor préfère la moyenne au minimum, et une ouverture dure au plus 35 s — sa
  * moyenne *est* la moyenne récente. Une fenêtre glissante de dix secondes aurait oscillé : le lecteur
  * natif compte ses morceaux de 1 Mio une fois arrivés (le corps se lit d'un bloc, §77), et à 0,3
  * Mbit/s un morceau met vingt-huit secondes — une fenêtre courte n'en voit aucun, puis un seul.
@@ -183,7 +183,7 @@ export function decidePlayback(tick: {
 
 // --- la version allégée -----------------------------------------------------------------------
 
-/** Un saut sans image depuis dix secondes est traité comme une ouverture (§78, choix de Louis), dans les deux lecteurs. */
+/** Un saut sans image depuis dix secondes est traité comme une ouverture (§78, choix de Victor), dans les deux lecteurs. */
 export const SEEK_AS_OPENING_MS = 10_000;
 /** Et son renoncement, celui de l'ouverture du natif : 35 s, et seulement sur une lenteur prouvée. */
 export const SEEK_GIVE_UP_MS = 35_000;
@@ -205,7 +205,7 @@ export interface LighterStep {
  *
  * Premier palier : la moitié du débit mesuré (la marge : un tampon qui se remplit tout juste au
  * rythme de la lecture ne se remplit jamais), jamais sous le plancher de 1,5 Mbit/s — même quand le
- * lien mesure moins, c'est voulu (Louis : on demande alors 1,5). Fichier 30 Mbit/s, mesuré 5 → 2,5 ;
+ * lien mesure moins, c'est voulu (Victor : on demande alors 1,5). Fichier 30 Mbit/s, mesuré 5 → 2,5 ;
  * fichier 16, mesuré 10 → 5 ; mesuré 0,3 → 1,5.
  *
  * Paliers suivants (la version allégée n'a pas suffi) : `max(1,5, min(précédent / 2, mesuré / 2))`.
@@ -235,7 +235,7 @@ export function nextLighter(measuredBps: number | null | undefined, needBps: num
 }
 
 /**
- * La version allégée en HEVC quand l'appareil le lit (Louis, 12/10/2026), sinon en H.264 ; en SDR
+ * La version allégée en HEVC quand l'appareil le lit (Victor, 12/10/2026), sinon en H.264 ; en SDR
  * (le HDR est ramené par mappage de tons) ; jamais au-delà du 1080p. Mesuré sur la prod le même jour
  * (i7-8700, QSV) : Jellyfin encode le HEVC par `hevc_qsv` en Main 8 bits, balise `hvc1`, mappage
  * `tonemap_opencl` ; premier segment en 1,35 à 1,75 s, comme en H.264 (1,31 à 1,84 s).

@@ -11,12 +11,12 @@ vi.hoisted(() => {
 });
 
 vi.mock("@/lib/clients/jellyfin", () => ({
-  jellyfin: { getUsers: async () => [{ Id: "id-lucas", Name: "lucas" }], getItemRunTimeTicks: async () => 0 },
+  jellyfin: { getUsers: async () => [{ Id: "id-cyril", Name: "cyril" }], getItemRunTimeTicks: async () => 0 },
 }));
 vi.mock("@/lib/push", () => ({ sendPushToAdmins: async () => {}, sendPushToUser: async () => {} }));
 
 const SESSIONS: Record<string, unknown> = {
-  lucas: { u: "lucas", jfUser: "lucas", jfId: "id-lucas", role: "user", jti: "j1" },
+  cyril: { u: "cyril", jfUser: "cyril", jfId: "id-cyril", role: "user", jti: "j1" },
 };
 vi.mock("@/lib/session", () => ({ verifySessionFull: async (token?: string) => (token ? SESSIONS[token] ?? null : null) }));
 
@@ -95,7 +95,7 @@ describe("signalements hors du proxy — A2", () => {
   it("une écriture venue d'une autre page est refusée par la route elle-même, corps non lu", async () => {
     for (const w of await writes()) {
       for (const headers of [{ "sec-fetch-site": "same-site" }, { origin: "https://autre.example" }] as Record<string, string>[]) {
-        const { r, read } = req(w.method, w.url, { who: "lucas", headers });
+        const { r, read } = req(w.method, w.url, { who: "cyril", headers });
         const res = await w.run(r);
         expect(res.status, `${w.name} ${JSON.stringify(headers)}`).toBe(403);
         expect(read.count, w.name).toBe(0);
@@ -116,7 +116,7 @@ describe("signalements hors du proxy — A2", () => {
   it("un corps annoncé plus lourd que ce que le téléphone peut envoyer est refusé avant d'être lu", async () => {
     const { REPORT_BODY_LIMIT } = await import("@/lib/reportLimits");
     const { POST } = await import("@/app/api/reports/route");
-    const { r, read } = req("POST", "/api/reports", { who: "lucas", headers: { "content-length": String(REPORT_BODY_LIMIT + 1) } });
+    const { r, read } = req("POST", "/api/reports", { who: "cyril", headers: { "content-length": String(REPORT_BODY_LIMIT + 1) } });
     const res = await POST(r);
     expect(res.status).toBe(413);
     expect(read.count).toBe(0);
@@ -125,7 +125,7 @@ describe("signalements hors du proxy — A2", () => {
   // Sans longueur annoncée, la limite ci-dessus ne voyait rien et le corps était lu en entier.
   it("un corps sans longueur annoncée est refusé avant d'être lu", async () => {
     const { POST } = await import("@/app/api/reports/route");
-    const { r, read } = req("POST", "/api/reports", { who: "lucas", headers: { "transfer-encoding": "chunked" } });
+    const { r, read } = req("POST", "/api/reports", { who: "cyril", headers: { "transfer-encoding": "chunked" } });
     const res = await POST(r);
     expect(res.status).toBe(411);
     expect(read.count).toBe(0);

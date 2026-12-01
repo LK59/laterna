@@ -40,7 +40,7 @@ export interface OfflineEpisodeFacts {
   /** Le titre de l'épisode seul ; `title` porte « Série — S01E02 · Titre » pour le lecteur. */
   episodeTitle: string;
   /**
-   * Le téléchargement automatique (carte blanche de Louis, 19/10/2026) : à mi-épisode lu depuis
+   * Le téléchargement automatique (carte blanche de Victor, 19/10/2026) : à mi-épisode lu depuis
    * l'appareil, le suivant se télécharge avec la même langue et la même qualité ; un épisode vu
    * jusqu'au bout s'efface une fois le suivant arrivé.
    */
@@ -350,7 +350,7 @@ export async function startOfflineDownload(request: OfflineRequest): Promise<voi
     emit();
   }
   await saveMeta(download);
-  // Les sous-titres texte, rangés à côté du film (Louis, 19/10/2026).
+  // Les sous-titres texte, rangés à côté du film (Victor, 19/10/2026).
   void storeOfflineSubtitles(owner, job.id, request.itemId).then(async (subtitles) => {
     if (!(await stillThere(owner, job.id))) return;
     const updated = patch(job.id, { subtitles });
@@ -412,7 +412,7 @@ export function removeOfflineDownload(id: string, options: { server?: boolean } 
   // Le retrait de la demande d'abord, et retenu : un nouveau téléchargement du même titre l'attend
   // (`startOfflineDownload`). Envoyé après le ménage de l'appareil, il arrivait après la nouvelle
   // demande — même version, même identifiant — et l'effaçait : « Préparation » sans fin, puis
-  // « Échec » (Louis, 19/10/2026).
+  // « Échec » (Victor, 19/10/2026).
   const removal = (async () => {
     // Sans réseau, le retrait attend : sinon la préparation continuait sur le serveur pour personne.
     const sent = await fetch(`/api/offline/jobs/${id}`, { method: "DELETE" })
@@ -574,7 +574,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
   });
 
 /**
- * Plusieurs téléchargements à la fois (Louis, 19/10/2026 : un seul à la fois laissait les autres sur
+ * Plusieurs téléchargements à la fois (Victor, 19/10/2026 : un seul à la fois laissait les autres sur
  * « Préparation » alors que leur version était parfois déjà prête) : jusqu'à `PARALLEL` fils, chacun
  * prenant le téléchargement le plus avancé côté serveur — prêt d'abord, puis le plus ancien. Un
  * téléchargement n'est tenu que par un fil de cette page, et par une seule page (`navigator.locks`,
@@ -677,7 +677,7 @@ async function worker(owner: string): Promise<void> {
 
 /** Un pas : relire l'état de la préparation, puis télécharger au plus une plage. */
 /**
- * Mettre en pause (Louis, 19/10/2026 : garder sa 4G, laisser passer un autre téléchargement) : plus
+ * Mettre en pause (Victor, 19/10/2026 : garder sa 4G, laisser passer un autre téléchargement) : plus
  * rien n'arrive sur l'appareil ; la préparation du serveur continue — elle ne coûte rien à l'appareil,
  * et à la reprise le téléchargement repart à pleine vitesse. Ce qui est déjà là reste lisible.
  */
@@ -820,7 +820,7 @@ export async function offlineDownloadCount(owner: string | null): Promise<number
 
 /**
  * Effacer tous les téléchargements de ce compte sur cet appareil — proposé à la déconnexion
- * (Louis, 20/10/2026). Le serveur apprend d'abord que ce compte n'en veut plus (la session est encore
+ * (Victor, 20/10/2026). Le serveur apprend d'abord que ce compte n'en veut plus (la session est encore
  * là), puis le dossier du compte part en entier. Borné : la déconnexion n'attend pas un réseau lent.
  */
 export async function removeAccountDownloads(owner: string | null): Promise<void> {

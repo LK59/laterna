@@ -58,7 +58,7 @@ describe("Lumen serveur archivé — le proxy", () => {
       expect((await proxy(proxyReq("GET", path, false))).status, path).toBe(200);
       expect((await proxy(proxyReq("OPTIONS", path, false))).status, path).toBe(200);
     }
-    verify.mockResolvedValue({ u: "mathis", role: "user", jti: "j", exp: Date.now() / 1000 + 3600 });
+    verify.mockResolvedValue({ u: "simon", role: "user", jti: "j", exp: Date.now() / 1000 + 3600 });
     expect((await proxy(proxyReq("GET", "/api/lumen/film-1/eligibility", true))).status).toBe(200);
     expect((await proxy(proxyReq("POST", "/api/lumen/film-1/prepare", true))).status).toBe(200);
   });

@@ -11,7 +11,7 @@ import { isFireTv } from "@/lib/fireTv";
 /**
  * Le bouton « Tous les films » occupe toujours le coin (13/10/2026) — la légende se range à sa gauche,
  * dans la même rangée que lui (`CinemaClient`) : posée à une distance fixe du bord, elle recouvrait le
- * bouton des téléchargements arrivé à côté de lui le 19/10/2026 (relevé par Louis le même jour).
+ * bouton des téléchargements arrivé à côté de lui le 19/10/2026 (relevé par Victor le même jour).
  */
 export function CinemaShortcutsGuide() {
   const t = useT();

@@ -28,7 +28,7 @@ import { expectedBytes, OFFLINE_AUDIO_BPS, OFFLINE_QUALITIES, type OfflineCodec,
  * Jellyfin. Une même version (titre, fichier, piste, qualité, codec) sert tous les comptes qui la
  * demandent.
  *
- * Plusieurs préparations à la fois (Louis ne voulait pas d'une seule) : `MAX_RUNNING`, à mesurer.
+ * Plusieurs préparations à la fois (Victor ne voulait pas d'une seule) : `MAX_RUNNING`, à mesurer.
  * Un redémarrage du serveur pendant une préparation la reprend de zéro sous une nouvelle
  * `generation` — Jellyfin ne sait pas reprendre un transcodage progressif là où il s'était arrêté,
  * et ses octets ne seraient pas les mêmes ; l'appareil qui gardait l'ancien début recommence.
@@ -51,7 +51,7 @@ const STALL_MS = 120_000;
  * Combien de versions un compte peut avoir « en vol » sur le serveur : en file, en préparation, ou
  * prêtes mais pas encore récupérées entières par lui (revue de sécurité du 20/10/2026). Chaque
  * demande est un transcodage complet, et rien ne bornait leur nombre — chaque titre × piste ×
- * qualité × codec. Louis : « une limite haute… si on télécharge une série ou plusieurs films genre
+ * qualité × codec. Victor : « une limite haute… si on télécharge une série ou plusieurs films genre
  * une saga faut pas se sentir limité, genre 50 downloads simultanés ». Ce qui est récupéré sort du
  * compte et libère sa place (`releaseFetchedCopies`).
  */
@@ -615,7 +615,7 @@ async function lastFragmentTime(file: string, size: number): Promise<number | nu
  * téléchargement en cours (`/api/offline/jobs/<id>/index`). L'appareil le construisait lui-même en
  * lisant l'en-tête de chaque fragment, par le réseau tant qu'il n'était pas arrivé : des centaines de
  * petites requêtes en file, et l'ouverture tombait sur « bloqué à l'étape index des fragments »
- * (Chrome de Louis, 19/10/2026). Ici, quelques millisecondes ; gardé en mémoire et prolongé au fil de
+ * (Chrome de Victor, 19/10/2026). Ici, quelques millisecondes ; gardé en mémoire et prolongé au fil de
  * la préparation, à partir de là où on s'était arrêté.
  */
 export async function offlineIndex(job: OfflineJob, from: number): Promise<{ fragments: { offset: number; size: number; time: number }[]; next: number }> {
@@ -683,7 +683,7 @@ export function markOfflineFetched(account: string, id: string, now = Date.now()
 }
 
 /**
- * Libère le serveur des versions que tous leurs demandeurs ont récupérées entières (Louis, 20/10/2026 :
+ * Libère le serveur des versions que tous leurs demandeurs ont récupérées entières (Victor, 20/10/2026 :
  * « dès que le client a fini le téléchargement on supprime du serveur », « on libère automatiquement dès
  * que possible dès que le client l'a »). Elles attendaient jusque-là trois jours, ou que le quota
  * l'exige. `RELEASE_GRACE_MS` après la dernière plage servie (`accessed_at`), pour que l'appareil
@@ -719,7 +719,7 @@ function scheduleRelease(): void {
 }
 
 /**
- * La place des versions sur le serveur (`OFFLINE_SERVER_QUOTA_GB`, 50 Go par défaut — Louis,
+ * La place des versions sur le serveur (`OFFLINE_SERVER_QUOTA_GB`, 50 Go par défaut — Victor,
  * 20/10/2026). Au-delà, les versions finies que **tous** leurs demandeurs ont entièrement récupérées
  * s'effacent, la moins récemment servie d'abord, jusqu'à repasser sous la limite. Une version en
  * préparation, en file, ou qu'un appareil télécharge encore n'est jamais effacée : plusieurs gros

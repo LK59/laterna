@@ -61,7 +61,7 @@ const WITH_PGS = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", mockFetch);
-  mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1", jfToken: "tok", jti: undefined });
+  mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1", jfToken: "tok", jti: undefined });
   mockJellyfin.reportPlaybackStart.mockResolvedValue(undefined);
   mockJellyfin.getEpisodeTimestamps.mockResolvedValue(null);
   mockJellyfin.getItemNaming.mockResolvedValue(null);
@@ -84,7 +84,7 @@ describe("POST /api/jellyfin/playback/start — castTarget « chromecast »", ()
     const body = await (await POST(req({ itemId: validId, castTarget: "chromecast" }))).json();
     expect(body.castUrl).toMatch(new RegExp(`^https://cine\\.example/api/jellyfin/stream/${validId}/master\\.m3u8\\?DeviceId=x&castToken=`));
     const { CAST_TOKEN_PARAM, verifyCastToken } = await import("@/lib/castToken");
-    expect(await verifyCastToken(new URL(body.castUrl).searchParams.get(CAST_TOKEN_PARAM), validId)).toBe("louis");
+    expect(await verifyCastToken(new URL(body.castUrl).searchParams.get(CAST_TOKEN_PARAM), validId)).toBe("victor");
   });
 
   it("ne refuse pas un sous-titre en images : il sera incrusté, au contraire d'AirPlay", async () => {

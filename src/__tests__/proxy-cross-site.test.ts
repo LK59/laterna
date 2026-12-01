@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
-vi.mock("@/lib/session", () => ({ verifySessionFull: vi.fn(async () => ({ u: "louis", role: "admin", jti: "j" })) }));
+vi.mock("@/lib/session", () => ({ verifySessionFull: vi.fn(async () => ({ u: "victor", role: "admin", jti: "j" })) }));
 
 import { crossSiteWrite, proxy } from "@/proxy";
 

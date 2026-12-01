@@ -5,7 +5,7 @@ import { simulateSpring } from "@/lib/liquidGlass/spring";
  * Le mouvement de l'ouverture des fiches (DECISIONS.md §61) : les fonctions pures, sans DOM.
  *
  * Mis au point sur la page « Tests animations » (lot H, neuf passes, 10/10/2026) et validé tel quel
- * par Louis sur l'iPhone et le Mac. Les vraies fiches (`useSheetMorph`) et la maquette du banc
+ * par Victor sur l'iPhone et le Mac. Les vraies fiches (`useSheetMorph`) et la maquette du banc
  * importent ces mêmes fonctions : ce qui a été réglé là-bas est ce qui tourne ici, et les deux ne
  * peuvent plus diverger.
  *
@@ -111,7 +111,7 @@ export const CONTENT_OUT_MS = 100;
  * la carte rétrécissait déjà, puis la croix seule, à côté de l'affiche posée (Mr. Robot, 06/11/2026).
  * Indexé sur `q`, l'effacement suit la carte quelle que soit son allure, et finit avant elle.
  *
- * **Puis le contenu part avec la carte** (second film, 06/11/2026, choix de Louis). Immobile et
+ * **Puis le contenu part avec la carte** (second film, 06/11/2026, choix de Victor). Immobile et
  * effacé en « ease-in », il restait opaque pendant que la fenêtre le quittait : deux à quatre images
  * du grand logo de « her » et de sa ligne d'infos pleine taille au-dessus des rangées, la carte déjà
  * dans l'affiche. Il est maintenant emporté avec le coin haut gauche de la fenêtre, à l'échelle de sa
@@ -316,7 +316,7 @@ export function sampleMotion(m: Motion): Sample[] {
 }
 
 /**
- * L'allure d'une fermeture au doigt suit le geste (10/10/2026, demandé par Louis) : lancée vite, la
+ * L'allure d'une fermeture au doigt suit le geste (10/10/2026, demandé par Victor) : lancée vite, la
  * fiche rentre vite dans son affiche ; lâchée doucement, elle y rentre posément. Le ressort lancé à
  * la vitesse du doigt démarrait bien sans cassure, mais sa durée restait celle de la croix (~0,35 s) :
  * un geste vif finissait au même rythme qu'un geste lent. Comme iOS, la réponse est donc mise à
@@ -347,7 +347,7 @@ export function flickResponse(base: number, fingerVy: number): number {
 export function closeResponse(from: Box, to: Box, stage: Stage, profile: MotionProfile): number {
   const open = appleResponse(from, to, stage, profile);
   if (profile === "desktop") return CLOSE_RESPONSE_RATIO * open;
-  // Jamais plus lente que l'ouverture du même trajet : Louis veut la fermeture « plus courte »
+  // Jamais plus lente que l'ouverture du même trajet : Victor veut la fermeture « plus courte »
   // (10/10/2026) — le plancher ne joue que sur les trajets assez longs pour le permettre.
   return Math.min(PHONE_CLOSE_CAP_RATIO * open, Math.max(PHONE_CLOSE_MIN_RESPONSE, PHONE_CLOSE_RESPONSE_RATIO * open));
 }

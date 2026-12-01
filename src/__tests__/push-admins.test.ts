@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Les annonces de téléchargement partaient à tous les abonnés jusqu'au 21/09/2026.
 
 const subs = [
-  { userId: "louis", endpoint: "e1", p256dh: "p", auth: "a" },
-  { userId: "mathis", endpoint: "e2", p256dh: "p", auth: "a" },
+  { userId: "victor", endpoint: "e1", p256dh: "p", auth: "a" },
+  { userId: "simon", endpoint: "e2", p256dh: "p", auth: "a" },
   { userId: "admin", endpoint: "e3", p256dh: "p", auth: "a" },
 ];
 const sendWebPush = vi.fn(async () => {});
@@ -20,8 +20,8 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/clients/jellyfin", () => ({
   jellyfin: {
     getUsers: async () => [
-      { Id: "1", Name: "louis", Policy: { IsAdministrator: true } },
-      { Id: "2", Name: "mathis", Policy: { IsAdministrator: false } },
+      { Id: "1", Name: "victor", Policy: { IsAdministrator: true } },
+      { Id: "2", Name: "simon", Policy: { IsAdministrator: false } },
     ],
   },
 }));

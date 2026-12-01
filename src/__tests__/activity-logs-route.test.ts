@@ -12,7 +12,7 @@ import path from "node:path";
 import type { NextRequest } from "next/server";
 import { LOG_DIR } from "@/lib/logFile";
 
-vi.mock("@/lib/activity/adminOnly", () => ({ adminOnly: async () => ({ u: "louis", role: "admin", jti: "a" }) }));
+vi.mock("@/lib/activity/adminOnly", () => ({ adminOnly: async () => ({ u: "victor", role: "admin", jti: "a" }) }));
 
 const req = (query: string) => ({ nextUrl: new URL(`https://cine.example/api/admin/activity/logs?${query}`) }) as unknown as NextRequest;
 
@@ -21,7 +21,7 @@ beforeEach(async () => {
   fs.mkdirSync(LOG_DIR, { recursive: true });
   for (const f of fs.readdirSync(LOG_DIR)) if (f.startsWith("player.log")) fs.rmSync(path.join(LOG_DIR, f));
   const lines = (from: number, n: number) =>
-    Array.from({ length: n }, (_, i) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 8, 24, 0, 0, from + i)).toISOString(), kind: "seek", n: from + i, user: (from + i) % 2 ? "lucas" : "sarah" }) + "\n").join("");
+    Array.from({ length: n }, (_, i) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 8, 24, 0, 0, from + i)).toISOString(), kind: "seek", n: from + i, user: (from + i) % 2 ? "cyril" : "nadia" }) + "\n").join("");
   fs.writeFileSync(path.join(LOG_DIR, "player.log.1"), lines(0, 150));
   fs.writeFileSync(path.join(LOG_DIR, "player.log"), lines(150, 80));
 });
@@ -42,9 +42,9 @@ describe("GET /api/admin/activity/logs — pages à travers les archives", () =>
 
   it("filtre par compte à travers les archives", async () => {
     const { GET } = await import("@/app/api/admin/activity/logs/route");
-    const body = (await (await GET(req("source=player&user=sarah"))).json()) as { items: { user: string }[] };
+    const body = (await (await GET(req("source=player&user=nadia"))).json()) as { items: { user: string }[] };
     expect(body.items).toHaveLength(100);
-    expect(body.items.every((i) => i.user === "sarah")).toBe(true);
+    expect(body.items.every((i) => i.user === "nadia")).toBe(true);
   });
 });
 
@@ -66,13 +66,13 @@ describe("GET /api/admin/activity/logs — le journal des ouvertures (14/10/2026
 
   it("`startup` est une source : ouvertures, télécommande, nouveautés", async () => {
     writeLog("startup.log", [
-      { timestamp: ago(3000), kind: "ouverture", user: "louis", cacheUsed: true, cacheMs: 743, networkMs: 1692 },
-      { timestamp: ago(2000), kind: "télécommande", user: "timothe", keys: [], pointerMoves: 258 },
-      { timestamp: ago(1000), kind: "nouveautés", event: "fenêtre", user: "emma", shownMs: 1554 },
+      { timestamp: ago(3000), kind: "ouverture", user: "victor", cacheUsed: true, cacheMs: 743, networkMs: 1692 },
+      { timestamp: ago(2000), kind: "télécommande", user: "basile", keys: [], pointerMoves: 258 },
+      { timestamp: ago(1000), kind: "nouveautés", event: "fenêtre", user: "odile", shownMs: 1554 },
     ]);
     const body = await get("source=startup");
     expect(body.items.map((i) => i.kind)).toEqual(["nouveautés", "télécommande", "ouverture"]);
-    expect(body.facets?.users).toEqual(["emma", "louis", "timothe"]);
+    expect(body.facets?.users).toEqual(["basile", "odile", "victor"]);
     // La ligne entière se relit aussi par la route du détail.
     const { GET: line } = await import("@/app/api/admin/activity/logs/line/route");
     const res = await line({ nextUrl: new URL(`https://cine.example/api/admin/activity/logs/line?source=startup&file=startup.log&line=0`) } as unknown as NextRequest);
@@ -83,10 +83,10 @@ describe("GET /api/admin/activity/logs — le journal des ouvertures (14/10/2026
 describe("GET /api/admin/activity/logs — la recherche voit aussi les traces", () => {
   beforeEach(() => {
     writeLog("player.log", [
-      { timestamp: ago(3000), kind: "opening", user: "lucas", steps: `+0 ms ouverture | ${"x".repeat(4000)} | +501 ms saut de l'élément vers 16.4 s` },
-      { timestamp: ago(2000), kind: "error", user: "sarah", stack: "TypeError: boom\n    at appendSegment (remux.ts:12)" },
-      { timestamp: ago(1000), kind: "error", user: "sarah", reason: `${"y".repeat(300)} fin-de-raison-coupée` },
-      { timestamp: ago(500), kind: "seek", user: "lucas" },
+      { timestamp: ago(3000), kind: "opening", user: "cyril", steps: `+0 ms ouverture | ${"x".repeat(4000)} | +501 ms saut de l'élément vers 16.4 s` },
+      { timestamp: ago(2000), kind: "error", user: "nadia", stack: "TypeError: boom\n    at appendSegment (remux.ts:12)" },
+      { timestamp: ago(1000), kind: "error", user: "nadia", reason: `${"y".repeat(300)} fin-de-raison-coupée` },
+      { timestamp: ago(500), kind: "seek", user: "cyril" },
     ]);
     fs.rmSync(path.join(LOG_DIR, "player.log.1"));
   });
@@ -114,19 +114,19 @@ describe("GET /api/admin/activity/logs — filtres comptés sur la période", ()
     ]);
     fs.utimesSync(path.join(LOG_DIR, "player.log.1"), new Date(Date.now() - 10 * 864e5), new Date(Date.now() - 10 * 864e5));
     writeLog("player.log", [
-      { timestamp: ago(3 * 864e5), kind: "seek", user: "lucas" },
-      { timestamp: ago(2000), kind: "seek", user: "sarah" },
-      { timestamp: ago(1000), kind: "stop", user: "sarah" },
+      { timestamp: ago(3 * 864e5), kind: "seek", user: "cyril" },
+      { timestamp: ago(2000), kind: "seek", user: "nadia" },
+      { timestamp: ago(1000), kind: "stop", user: "nadia" },
     ]);
   });
 
   it("« 1 jour » ne compte que le jour ; « 30 jours » compte l'archive aussi", async () => {
     const day = await get("source=player&days=1");
     expect(day.facets?.types.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([{ name: "seek", count: 1 }, { name: "stop", count: 1 }]);
-    expect(day.facets?.users).toEqual(["sarah"]);
+    expect(day.facets?.users).toEqual(["nadia"]);
     const month = await get("source=player&days=30");
     expect(month.facets?.types.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([{ name: "seek", count: 3 }, { name: "stall", count: 1 }, { name: "stop", count: 1 }]);
-    expect(month.facets?.users).toEqual(["ancien", "lucas", "sarah"]);
+    expect(month.facets?.users).toEqual(["ancien", "cyril", "nadia"]);
     expect(month.facets?.partial).toBe(false);
   });
 
@@ -139,15 +139,15 @@ describe("GET /api/admin/activity/logs — filtres comptés sur la période", ()
 describe("GET /api/admin/activity/logs — notifications filtrées par destinataire", () => {
   beforeEach(() => {
     writeLog("notifications.log", [
-      { timestamp: ago(2000), kind: "torrent-complete", title: "Terminé", body: "a.mkv", recipients: [{ user: "louis", sent: 1, failed: 0, removed: 0, muted: false }] },
-      { timestamp: ago(1000), kind: "request-available", title: "Disponible", body: "b", recipients: [{ user: "louis", sent: 1, failed: 0, removed: 0, muted: false }, { user: "lucas", sent: 1, failed: 0, removed: 0, muted: false }] },
+      { timestamp: ago(2000), kind: "torrent-complete", title: "Terminé", body: "a.mkv", recipients: [{ user: "victor", sent: 1, failed: 0, removed: 0, muted: false }] },
+      { timestamp: ago(1000), kind: "request-available", title: "Disponible", body: "b", recipients: [{ user: "victor", sent: 1, failed: 0, removed: 0, muted: false }, { user: "cyril", sent: 1, failed: 0, removed: 0, muted: false }] },
     ]);
   });
 
   it("le filtre « Compte » propose et trouve les destinataires", async () => {
     const all = await get("source=notifications");
-    expect(all.facets?.users).toEqual(["louis", "lucas"]);
-    expect((await get("source=notifications&user=lucas")).items.map((i) => i.body)).toEqual(["b"]);
-    expect((await get("source=notifications&user=louis")).items).toHaveLength(2);
+    expect(all.facets?.users).toEqual(["cyril", "victor"]);
+    expect((await get("source=notifications&user=cyril")).items.map((i) => i.body)).toEqual(["b"]);
+    expect((await get("source=notifications&user=victor")).items).toHaveLength(2);
   });
 });

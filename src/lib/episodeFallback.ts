@@ -16,7 +16,7 @@ import { isSonarrPending } from "@/lib/sonarrPending";
  * 23/09/2026 sur la saison 3 de *The Creep Tapes*, dont les titres et résumés existaient bien en
  * anglais.
  *
- * L'ordre, décidé par Louis : ce que Jellyfin a, puis TMDB dans la langue de qui regarde, puis
+ * L'ordre, décidé par Victor : ce que Jellyfin a, puis TMDB dans la langue de qui regarde, puis
  * TMDB en anglais. Chaque réponse de TMDB est gardée une semaine (étalée, voir `spreadTtl`) : au
  * bout d'une semaine, la langue de qui regarde est redemandée — une traduction arrivée entre-temps
  * remplace alors l'anglais. Et ce que Jellyfin sait passe toujours en premier : dès qu'il a

@@ -21,7 +21,7 @@ beforeEach(() => {
 
 describe("POST /api/admin/notifications/check", () => {
   it("returns 401 for a non-admin session", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "user" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "user" });
     const { POST } = await import("@/app/api/admin/notifications/check/route");
     const res = await POST(fakeReq());
     expect(res.status).toBe(401);
@@ -36,7 +36,7 @@ describe("POST /api/admin/notifications/check", () => {
   });
 
   it("runs both notification checks for an admin session", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     const { POST } = await import("@/app/api/admin/notifications/check/route");
     const res = await POST(fakeReq());
     expect(res.status).toBe(200);

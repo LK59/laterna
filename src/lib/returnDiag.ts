@@ -4,7 +4,7 @@ import { isAppleTouchDevice } from "@/lib/iosInstall";
 /**
  * Ce que coûte un retour au premier plan sur iPhone et iPad (07/11/2026) — **relevé, rien d'autre**.
  *
- * Louis voit parfois, en revenant dans l'app, l'interface figée un instant (la barre du bas, dessinée
+ * Victor voit parfois, en revenant dans l'app, l'interface figée un instant (la barre du bas, dessinée
  * à part, répond encore). Trois suspects dans le code, aucun mesuré : le rechargement vers une version
  * neuve (`BuildRefresh`), le catalogue relu passé quinze minutes (`useCatalogueRefresh`), les listes
  * revérifiées toutes ensemble (`ForegroundReplay`). Safari n'a pas l'API des longues tâches ; ce qu'on

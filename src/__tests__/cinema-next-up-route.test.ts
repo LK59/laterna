@@ -50,7 +50,7 @@ beforeEach(async () => {
 
 describe("GET /api/cinema/next-up", () => {
   it("returns an empty list when the session has no Jellyfin account linked", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { GET } = await import("@/app/api/cinema/next-up/route");
     const body = await (await GET(fakeReq())).json();
     expect(body.items).toEqual([]);

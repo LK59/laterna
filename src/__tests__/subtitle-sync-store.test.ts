@@ -85,17 +85,17 @@ describe("les mesures et les décisions", () => {
 
   it("une décision survit à la même mesure, pas à une autre", () => {
     recordMeasurement(ITEM, "v1", meta, "voix", 1, [track()]);
-    decide(rowsForItems([ITEM]), "apply", "louis", { strict: true, currentEtag: () => "v1" });
+    decide(rowsForItems([ITEM]), "apply", "victor", { strict: true, currentEtag: () => "v1" });
     recordMeasurement(ITEM, "v1", meta, "voix", 1, [track()]);
-    expect(rowsForItems([ITEM])[0]).toMatchObject({ status: "applied", decided_by: "louis" });
+    expect(rowsForItems([ITEM])[0]).toMatchObject({ status: "applied", decided_by: "victor" });
     recordMeasurement(ITEM, "v1", meta, "voix", 1, [track({ offset: 3.1 })]);
     expect(rowsForItems([ITEM])[0]).toMatchObject({ status: "measured", decided_by: null });
-    decide(rowsForItems([ITEM]), "reject", "louis", { strict: true, currentEtag: () => "v1" });
+    decide(rowsForItems([ITEM]), "reject", "victor", { strict: true, currentEtag: () => "v1" });
     expect(rowsForItems([ITEM])[0].status).toBe("rejected");
     // Un autre fichier : redécidé.
     recordMeasurement(ITEM, "v2", meta, "voix", 1, [track({ offset: 3.1 })]);
     expect(rowsForItems([ITEM])[0].status).toBe("measured");
-    decide(rowsForItems([ITEM]), "reset", "louis", { strict: true, currentEtag: () => "v2" });
+    decide(rowsForItems([ITEM]), "reset", "victor", { strict: true, currentEtag: () => "v2" });
     expect(rowsForItems([ITEM])[0].status).toBe("measured");
   });
 

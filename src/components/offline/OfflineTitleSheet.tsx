@@ -33,7 +33,7 @@ import { releaseOfflineSheetEntry, useOfflineSheetBack } from "@/lib/offline/off
 import type { OfflineOpenTarget } from "./OfflineDownloadsView";
 
 /**
- * La fiche hors ligne d'un film ou d'une série (Louis, 19/10/2026 : « pas de fiche série en full hors
+ * La fiche hors ligne d'un film ou d'une série (Victor, 19/10/2026 : « pas de fiche série en full hors
  * ligne ? », puis « aligner le design sur l'app standard ») : **les fiches du cinéma, à l'identique**,
  * faites de ce que l'appareil garde avec le téléchargement (`artwork.ts`) et de rien d'autre.
  *

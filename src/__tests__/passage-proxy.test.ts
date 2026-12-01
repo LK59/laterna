@@ -60,7 +60,7 @@ describe("les chemins publics", () => {
 
 describe("la demande", () => {
   it("un compte ordinaire peut demander et accuser ses réglages", async () => {
-    mockVerify.mockResolvedValue({ u: "mathis", role: "user", jti: "j" });
+    mockVerify.mockResolvedValue({ u: "simon", role: "user", jti: "j" });
     const { proxy } = await import("@/proxy");
     expect((await proxy(req("POST", "/api/passage", { "sec-fetch-site": "same-origin" }))).status).toBe(200);
     expect((await proxy(req("POST", "/api/passage/arrival", { "sec-fetch-site": "same-origin" }))).status).toBe(200);

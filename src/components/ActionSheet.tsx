@@ -36,7 +36,7 @@ interface Props {
   role?: "dialog" | "alertdialog";
   /**
    * Sur grand écran, une petite fenêtre centrée plutôt qu'une feuille posée en bas (15/10/2026,
-   * confirmation de « Demander », décision de Louis : feuille d'actions au téléphone, petite fenêtre
+   * confirmation de « Demander », décision de Victor : feuille d'actions au téléphone, petite fenêtre
    * à l'ordinateur). Au téléphone, rien ne change. Les autres feuilles gardent leur forme.
    */
   centerOnWide?: boolean;
@@ -65,7 +65,7 @@ const NOT_A_GRAB =
  * Cet appui commence-t-il un glissement de la feuille ? (13/11/2026)
  *
  * La feuille ne se tirait que par sa poignée — une barre de 20 px —, et par son en-tête écrit quand elle en
- * avait un. Sur la fenêtre « Détails », qui dessine le sien, Louis n'arrivait pas à la descendre. Désormais
+ * avait un. Sur la fenêtre « Détails », qui dessine le sien, Victor n'arrivait pas à la descendre. Désormais
  * **toute la feuille** se tire, comme les fiches (`useSwipeToDismiss`), sauf :
  *
  *  - ce qu'on touche pour s'en servir (`NOT_A_GRAB`) ;

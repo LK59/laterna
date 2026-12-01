@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, waitFor, act } from "@testing-library/react";
 import { useEffect } from "react";
 
-// Le panneau d'infos techniques fidèle en version allégée (§78, relevé de Louis du 12/10/2026) : la
+// Le panneau d'infos techniques fidèle en version allégée (§78, relevé de Victor du 12/10/2026) : la
 // section « Fichier » décrivait la source (4K HEVC Dolby Vision 30 Mbit/s) pendant que l'appareil
 // recevait du HEVC 720p SDR à 1,5 Mbit/s ; le titre disait « Transcodage » sans la cause ; et après le
 // rechargement direct WebKit, la note « a cédé la main » disparaissait. Le panneau montre désormais ce

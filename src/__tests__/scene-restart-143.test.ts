@@ -249,11 +249,11 @@ describe("le journal", () => {
     const { logPlaybackEvent, isPlayerEventKind } = await import("@/lib/playerLog");
     expect(isPlayerEventKind("debut-scene")).toBe(true);
     const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`f${i}`, i]));
-    logPlaybackEvent("louis", "stop", { ...many, sceneRestart: "aurait-proposé" });
-    logPlaybackEvent("louis", "stop", { sceneRestart: "non:coupe-parole" });
-    logPlaybackEvent("louis", "stop", { sceneRestart: "proposé:utilisé" });
-    logPlaybackEvent("louis", "debut-scene", { outcome: "ignoré", target: 131.923, back: 68 });
-    logPlaybackEvent("louis", "stop", { sceneRestart: "non:trop-loin:142" });
+    logPlaybackEvent("victor", "stop", { ...many, sceneRestart: "aurait-proposé" });
+    logPlaybackEvent("victor", "stop", { sceneRestart: "non:coupe-parole" });
+    logPlaybackEvent("victor", "stop", { sceneRestart: "proposé:utilisé" });
+    logPlaybackEvent("victor", "debut-scene", { outcome: "ignoré", target: 131.923, back: 68 });
+    logPlaybackEvent("victor", "stop", { sceneRestart: "non:trop-loin:142" });
     const [full, refused, used, line, far] = lines();
     expect(full.sceneRestart).toBe("aurait-proposé");
     expect(refused.sceneRestart).toBe("non:coupe-parole");
@@ -264,11 +264,11 @@ describe("le journal", () => {
 
   it("n'écrit qu'une valeur de la forme attendue", async () => {
     const { logPlaybackEvent } = await import("@/lib/playerLog");
-    logPlaybackEvent("louis", "stop", { sceneRestart: "<script>" });
-    logPlaybackEvent("louis", "stop", { sceneRestart: "proposé:peut-être" });
-    logPlaybackEvent("louis", "stop", { sceneRestart: 3 });
-    logPlaybackEvent("louis", "stop", { sceneRestart: "non:trop-loin:abc" });
-    logPlaybackEvent("louis", "stop", { sceneRestart: "aurait-proposé:12" });
+    logPlaybackEvent("victor", "stop", { sceneRestart: "<script>" });
+    logPlaybackEvent("victor", "stop", { sceneRestart: "proposé:peut-être" });
+    logPlaybackEvent("victor", "stop", { sceneRestart: 3 });
+    logPlaybackEvent("victor", "stop", { sceneRestart: "non:trop-loin:abc" });
+    logPlaybackEvent("victor", "stop", { sceneRestart: "aurait-proposé:12" });
     for (const line of lines()) expect(line).not.toHaveProperty("sceneRestart");
   });
 });

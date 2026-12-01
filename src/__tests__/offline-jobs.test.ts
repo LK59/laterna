@@ -57,36 +57,36 @@ describe("requestOfflineJob", () => {
   it("la même version sert deux comptes ; une autre qualité est une autre version", async () => {
     process.env.OFFLINE_DOWNLOADS = "false"; // la file ne démarre pas : on ne teste que la demande
     upstream.mockImplementation(async () => json(itemJson()));
-    const a = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
-    const b = await requestOfflineJob({ account: "mathis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
-    const c = await requestOfflineJob({ account: "mathis", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    const a = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+    const b = await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+    const c = await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
     expect(b.id).toBe(a.id);
     expect(c.id).not.toBe(a.id);
     expect(a.status).toBe("queued");
     // 3 s à 2 Mb/s + 128 kb/s, plus 5 %.
     expect(a.expectedBytes).toBe(Math.round(((3 * 2_128_000) / 8) * 1.05));
     // Chacun ne voit que ce qu'il a demandé.
-    expect(offlineJobFor("louis", c.id)).toBeNull();
-    expect(offlineJobFor("mathis", a.id)?.id).toBe(a.id);
+    expect(offlineJobFor("victor", c.id)).toBeNull();
+    expect(offlineJobFor("simon", a.id)?.id).toBe(a.id);
   });
 
   it("une piste son qui n'existe pas dans le fichier est refusée", async () => {
     process.env.OFFLINE_DOWNLOADS = "false";
     upstream.mockImplementation(async () => json(itemJson()));
-    await expect(requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 7, quality: "standard", codec: "hevc" })).rejects.toThrow(/Piste/);
+    await expect(requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 7, quality: "standard", codec: "hevc" })).rejects.toThrow(/Piste/);
   });
 
   it("une préparation que plus personne n'attend disparaît ; tant qu'un compte l'attend, elle reste", async () => {
     process.env.OFFLINE_DOWNLOADS = "false";
     upstream.mockImplementation(async () => json(itemJson()));
-    const job = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
-    await requestOfflineJob({ account: "mathis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
-    expect(forgetOfflineJob("louis", job.id)).toBe(true);
-    expect(offlineJobFor("mathis", job.id)).not.toBeNull();
-    expect(forgetOfflineJob("mathis", job.id)).toBe(true);
+    const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+    await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+    expect(forgetOfflineJob("victor", job.id)).toBe(true);
+    expect(offlineJobFor("simon", job.id)).not.toBeNull();
+    expect(forgetOfflineJob("simon", job.id)).toBe(true);
     expect(getDb().prepare("SELECT COUNT(*) AS n FROM offline_jobs").get()).toEqual({ n: 0 });
     // Ce qu'on n'a pas demandé ne se retire pas.
-    expect(forgetOfflineJob("louis", job.id)).toBe(false);
+    expect(forgetOfflineJob("victor", job.id)).toBe(false);
   });
 });
 
@@ -100,9 +100,9 @@ describe("la préparation", () => {
       if (init?.method === "DELETE") return new Response(null, { status: 204 });
       return json(itemJson());
     });
-    const job = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 2, quality: "high", codec: "h264" });
-    await vi.waitFor(() => expect(offlineJobFor("louis", job.id)?.status).toBe("done"), { timeout: 3000 });
-    const done = offlineJobFor("louis", job.id)!;
+    const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 2, quality: "high", codec: "h264" });
+    await vi.waitFor(() => expect(offlineJobFor("victor", job.id)?.status).toBe("done"), { timeout: 3000 });
+    const done = offlineJobFor("victor", job.id)!;
     expect(done.bytes).toBe(FIXTURE.length);
     expect(fs.readFileSync(offlineFile(job.id)).equals(FIXTURE)).toBe(true);
     const stream = asked.find((a) => a.includes("/stream.mp4"))!;
@@ -121,9 +121,9 @@ describe("la préparation", () => {
       // Un film de deux heures : le fichier de trois secondes est un transcodage interrompu.
       return json({ Items: [{ ...itemJson().Items[0], RunTimeTicks: 7200e7 }] });
     });
-    const job = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
-    await vi.waitFor(() => expect(offlineJobFor("louis", job.id)?.status).toBe("failed"), { timeout: 3000 });
-    expect(offlineJobFor("louis", job.id)?.error).toMatch(/interrompu/);
+    const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+    await vi.waitFor(() => expect(offlineJobFor("victor", job.id)?.status).toBe("failed"), { timeout: 3000 });
+    expect(offlineJobFor("victor", job.id)?.error).toMatch(/interrompu/);
   });
 });
 
@@ -151,10 +151,10 @@ describe("les défauts du 19/10 (relecture du serveur)", () => {
         if (init?.method === "DELETE") return new Response(null, { status: 204 });
         return json(itemJson());
       });
-      const job = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
-      await vi.waitFor(() => expect(offlineJobFor("louis", job.id)?.bytes).toBe(1000), { timeout: 3000 });
+      const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+      await vi.waitFor(() => expect(offlineJobFor("victor", job.id)?.bytes).toBe(1000), { timeout: 3000 });
       expect(written?.closed).toBe(false);
-      forgetOfflineJob("louis", job.id);
+      forgetOfflineJob("victor", job.id);
       await vi.waitFor(() => expect(written?.closed).toBe(true), { timeout: 3000 });
     } finally {
       spy.mockRestore();
@@ -182,13 +182,13 @@ describe("les défauts du 19/10 (relecture du serveur)", () => {
         if (init?.method === "DELETE") return new Response(null, { status: 204 });
         return json(itemJson());
       });
-      const job = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+      const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
       await vi.waitFor(() => expect(held.length).toBe(1), { timeout: 3000 });
       // L'écriture n'a pas encore eu lieu : rien n'est à lire.
-      expect(offlineJobFor("louis", job.id)?.bytes).toBe(0);
+      expect(offlineJobFor("victor", job.id)?.bytes).toBe(0);
       held.splice(0).forEach((release) => release());
-      await vi.waitFor(() => expect(offlineJobFor("louis", job.id)?.status).toBe("done"), { timeout: 3000 });
-      expect(offlineJobFor("louis", job.id)?.bytes).toBe(FIXTURE.length);
+      await vi.waitFor(() => expect(offlineJobFor("victor", job.id)?.status).toBe("done"), { timeout: 3000 });
+      expect(offlineJobFor("victor", job.id)?.bytes).toBe(FIXTURE.length);
     } finally {
       spy.mockRestore();
     }
@@ -199,9 +199,9 @@ describe("les défauts du 19/10 (relecture du serveur)", () => {
     const spy = vi.spyOn(fs, "statfsSync").mockReturnValue({ bavail: DISK_MARGIN + 1.5 * STANDARD_3S, bsize: 1 } as fs.StatsFs);
     try {
       upstream.mockImplementation(async () => json(itemJson()));
-      await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+      await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
       // Un deuxième épisode de la même taille : chacun tient seul, pas les deux.
-      await expect(requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264" })).rejects.toMatchObject({ status: 507 });
+      await expect(requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264" })).rejects.toMatchObject({ status: 507 });
       expect(getDb().prepare("SELECT COUNT(*) AS n FROM offline_jobs").get()).toEqual({ n: 1 });
     } finally {
       spy.mockRestore();
@@ -216,18 +216,18 @@ describe("les défauts du 19/10 (relecture du serveur)", () => {
       return json(itemJson());
     });
     // Deux versions demandées quand il y avait la place…
-    const a = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc", now: 1 });
-    const b = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264", now: 2 });
+    const a = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc", now: 1 });
+    const b = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264", now: 2 });
     // …puis le disque s'est rempli : il n'en reste que pour une.
     const spy = vi.spyOn(fs, "statfsSync").mockReturnValue({ bavail: DISK_MARGIN + 1.5 * STANDARD_3S, bsize: 1 } as fs.StatsFs);
     try {
       process.env.OFFLINE_DOWNLOADS = "true";
-      await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
-      expect(offlineJobFor("louis", a.id)?.status).toBe("running");
-      expect(offlineJobFor("louis", b.id)).toMatchObject({ status: "failed", error: expect.stringMatching(/place/) });
-      await expect(requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264" })).rejects.toMatchObject({ status: 507 });
-      expect(offlineJobFor("louis", b.id)?.status).toBe("failed");
-      forgetOfflineJob("louis", a.id);
+      await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+      expect(offlineJobFor("victor", a.id)?.status).toBe("running");
+      expect(offlineJobFor("victor", b.id)).toMatchObject({ status: "failed", error: expect.stringMatching(/place/) });
+      await expect(requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264" })).rejects.toMatchObject({ status: 507 });
+      expect(offlineJobFor("victor", b.id)?.status).toBe("failed");
+      forgetOfflineJob("victor", a.id);
       await vi.waitFor(
         () => expect(upstream.mock.calls.some(([url, init]) => (init as RequestInit | undefined)?.method === "DELETE" && String(url).includes("ActiveEncodings"))).toBe(true),
         { timeout: 3000 }
@@ -293,34 +293,34 @@ describe("la place des versions sur le serveur (quota, 20/10/2026)", () => {
     put("b", "done", 20 * GB, 2); // récupérée par l'un, pas par l'autre : gardée
     put("c", "done", 20 * GB, 3); // récupérée, plus récente
     put("d", "running", 20 * GB, 4); // en préparation : jamais
-    ask("louis", "a");
-    ask("louis", "b");
-    ask("mathis", "b");
-    ask("louis", "c");
-    ask("louis", "d");
-    markOfflineFetched("louis", "a");
-    markOfflineFetched("louis", "b");
-    markOfflineFetched("louis", "c");
+    ask("victor", "a");
+    ask("victor", "b");
+    ask("simon", "b");
+    ask("victor", "c");
+    ask("victor", "d");
+    markOfflineFetched("victor", "a");
+    markOfflineFetched("victor", "b");
+    markOfflineFetched("victor", "c");
     // 80 Go pour 50 : « a » puis « c » partent ; « b » et « d » restent, au-dessus de la limite.
     enforceOfflineQuota(50 * GB);
     expect(left()).toEqual(["b", "d"]);
     // Le second appareil finit : « b » devient effaçable, et part dès que la limite l'exige.
-    markOfflineFetched("mathis", "b");
+    markOfflineFetched("simon", "b");
     enforceOfflineQuota(30 * GB);
     expect(left()).toEqual(["d"]);
   });
 
   it("sous la limite, rien ne bouge — les trois jours de garde font le reste", () => {
     put("a", "done", 10 * GB, 1);
-    ask("louis", "a");
-    markOfflineFetched("louis", "a");
+    ask("victor", "a");
+    markOfflineFetched("victor", "a");
     enforceOfflineQuota(50 * GB);
     expect(left()).toEqual(["a"]);
   });
 });
 
 /**
- * Revue de sécurité du 20/10/2026 : au plus cinquante versions en vol par compte (Louis : « genre 50
+ * Revue de sécurité du 20/10/2026 : au plus cinquante versions en vol par compte (Victor : « genre 50
  * downloads simultanés »), et une version que tous ont récupérée quitte le serveur peu après (« on
  * libère automatiquement dès que possible dès que le client l'a »).
  */
@@ -346,46 +346,46 @@ describe("cinquante en vol, libérées dès que récupérées", () => {
   it("la cinquante et unième est refusée (429 offline-limit), sans appel à Jellyfin", async () => {
     process.env.OFFLINE_DOWNLOADS = "false";
     upstream.mockImplementation(async () => json(itemJson()));
-    fill("louis", OFFLINE_MAX_IN_FLIGHT);
-    expect(offlineInFlight("louis")).toBe(50);
-    const refused = await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" }).catch((e: unknown) => e);
+    fill("victor", OFFLINE_MAX_IN_FLIGHT);
+    expect(offlineInFlight("victor")).toBe(50);
+    const refused = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" }).catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(OfflineRefusal);
     expect(refused).toMatchObject({ status: 429, code: "offline-limit", extra: { max: 50 } });
     expect(upstream).not.toHaveBeenCalled();
     // Un autre compte n'en est pas gêné, même pour la même version.
-    expect((await requestOfflineJob({ account: "mathis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" })).id).toBe("job0");
+    expect((await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" })).id).toBe("job0");
   });
 
   it("redemander une version déjà en vol n'en est pas une de plus ; une récupérée libère sa place", async () => {
     process.env.OFFLINE_DOWNLOADS = "false";
     upstream.mockImplementation(async () => json(itemJson()));
-    fill("louis", OFFLINE_MAX_IN_FLIGHT);
+    fill("victor", OFFLINE_MAX_IN_FLIGHT);
     // La même version (titre, fichier, piste, qualité, codec) : acceptée, rien de neuf.
-    expect((await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" })).id).toBe("job0");
-    expect(offlineInFlight("louis")).toBe(50);
+    expect((await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" })).id).toBe("job0");
+    expect(offlineInFlight("victor")).toBe(50);
     // Une version prête qu'il a récupérée entière ne compte plus : une nouvelle demande passe.
-    markOfflineFetched("louis", "job2");
-    expect(offlineInFlight("louis")).toBe(49);
-    await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" });
-    expect(offlineInFlight("louis")).toBe(50);
+    markOfflineFetched("victor", "job2");
+    expect(offlineInFlight("victor")).toBe(49);
+    await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" });
+    expect(offlineInFlight("victor")).toBe(50);
     // Un échec ne compte pas non plus.
     getDb().prepare("UPDATE offline_jobs SET status = 'failed' WHERE id = 'job1'").run();
-    expect(offlineInFlight("louis")).toBe(49);
+    expect(offlineInFlight("victor")).toBe(49);
   });
 
   it("une version récupérée par tous ses demandeurs quitte le serveur après le délai de grâce — pas avant, pas sans les autres", () => {
     const GRACE = 5 * 60_000;
     put("a", "done", 1000);
-    ask("louis", "a");
-    ask("mathis", "a");
+    ask("victor", "a");
+    ask("simon", "a");
     put("b", "done", 1000); // retirée par tous avant la fin : gardée pour qui la redemanderait
     put("c", "running", 1000);
-    ask("louis", "c");
-    markOfflineFetched("louis", "a");
-    markOfflineFetched("louis", "c"); // sans effet sur une version en préparation
+    ask("victor", "c");
+    markOfflineFetched("victor", "a");
+    markOfflineFetched("victor", "c"); // sans effet sur une version en préparation
     releaseFetchedCopies(1000 + GRACE * 100);
     expect(left()).toEqual(["a", "b", "c"]);
-    markOfflineFetched("mathis", "a");
+    markOfflineFetched("simon", "a");
     // Pendant la grâce : l'appareil relit l'état juste après la dernière plage, il ne doit pas trouver 404.
     releaseFetchedCopies(1000 + GRACE - 1);
     expect(left()).toEqual(["a", "b", "c"]);
@@ -397,10 +397,10 @@ describe("cinquante en vol, libérées dès que récupérées", () => {
 
   it("le dernier qui ne l'avait pas entière la retire : les autres l'ont, elle peut partir", () => {
     put("a", "done", 1000);
-    ask("louis", "a");
-    ask("mathis", "a");
-    markOfflineFetched("louis", "a");
-    forgetOfflineJob("mathis", "a");
+    ask("victor", "a");
+    ask("simon", "a");
+    markOfflineFetched("victor", "a");
+    forgetOfflineJob("simon", "a");
     releaseFetchedCopies(1000 + 5 * 60_000);
     expect(left()).toEqual([]);
   });
@@ -409,11 +409,11 @@ describe("cinquante en vol, libérées dès que récupérées", () => {
     process.env.OFFLINE_DOWNLOADS = "false";
     upstream.mockImplementation(async () => json(itemJson()));
     put("job0", "done", 1000);
-    ask("louis", "job0");
-    markOfflineFetched("louis", "job0");
-    expect(offlineInFlight("louis")).toBe(0);
-    expect((await requestOfflineJob({ account: "louis", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc", now: 2000 })).id).toBe("job0");
-    expect(offlineInFlight("louis")).toBe(1);
+    ask("victor", "job0");
+    markOfflineFetched("victor", "job0");
+    expect(offlineInFlight("victor")).toBe(0);
+    expect((await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc", now: 2000 })).id).toBe("job0");
+    expect(offlineInFlight("victor")).toBe(1);
     // Il la télécharge de nouveau : elle reste.
     releaseFetchedCopies(10 ** 12);
     expect(left()).toEqual(["job0"]);

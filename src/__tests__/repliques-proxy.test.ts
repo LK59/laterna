@@ -14,7 +14,7 @@ function req(method: string, pathname: string, body?: unknown): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerify.mockResolvedValue({ u: "mathis", role: "user" });
+  mockVerify.mockResolvedValue({ u: "simon", role: "user" });
 });
 
 describe("proxy — répliques", () => {
@@ -24,7 +24,7 @@ describe("proxy — répliques", () => {
     expect((await proxy(req("POST", "/api/repliques/admin"))).status).toBe(403);
     // « Forcer l'indexation » est une écriture comme les autres : refusée à un compte `user`.
     expect((await proxy(req("POST", "/api/repliques/admin", { action: "force" }))).status).toBe(403);
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
     expect((await proxy(req("POST", "/api/repliques/admin", { action: "force" }))).status).toBe(200);
     expect((await proxy(req("GET", "/api/repliques/admin"))).status).toBe(200);
     expect((await proxy(req("POST", "/api/repliques/admin"))).status).toBe(200);
@@ -32,7 +32,7 @@ describe("proxy — répliques", () => {
 
   it("refuse « Forcer » envoyé depuis une autre page, même par l'administrateur", async () => {
     const { proxy } = await import("@/proxy");
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
     const r = req("POST", "/api/repliques/admin", { action: "force" });
     r.headers.set("sec-fetch-site", "cross-site");
     expect((await proxy(r)).status).toBe(403);

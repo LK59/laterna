@@ -16,7 +16,7 @@ import { sheetTimeout, clearSheetTimeout } from "@/lib/sheetMorph/dom";
 /**
  * Le lot H au bureau, version continuité (DECISIONS.md §61) : la maquette d'un accueil dont l'aperçu
  * suit l'affiche survolée, et une fiche qui le relaie avec le crochet de production lui-même
- * (`useDesktopContinuity`) — ce que Louis règle ici est ce qui tourne dans l'app.
+ * (`useDesktopContinuity`) — ce que Victor règle ici est ce qui tourne dans l'app.
  *
  * L'accueil de la maquette ne porte pas `data-sheet-home` : derrière la page des tests, le vrai
  * accueil est monté, et c'est lui que le crochet trouverait. La maquette lui passe le sien.

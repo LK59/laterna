@@ -43,8 +43,8 @@ afterEach(() => {
 describe("le compte retenu sur l'appareil", () => {
   it("se retient avec le nombre de ses téléchargements, et s'oublie", () => {
     expect(rememberedOfflineAccount()).toBeNull();
-    rememberOfflineAccount("louis", 3);
-    expect(rememberedOfflineAccount()).toEqual({ account: "louis", downloads: 3 });
+    rememberOfflineAccount("victor", 3);
+    expect(rememberedOfflineAccount()).toEqual({ account: "victor", downloads: 3 });
     forgetOfflineAccount();
     expect(rememberedOfflineAccount()).toBeNull();
   });
@@ -67,14 +67,14 @@ describe("/hors-ligne", () => {
   });
 
   it("montre le dossier du compte retenu, sans rien demander d'autre", async () => {
-    rememberOfflineAccount("louis", 2);
+    rememberOfflineAccount("victor", 2);
     init.mockImplementation(async () => {
-      account = "louis";
+      account = "victor";
     });
     await act(async () => {
       render(<OfflineEntryScreen />);
     });
-    expect(adopt).toHaveBeenCalledWith("louis");
+    expect(adopt).toHaveBeenCalledWith("victor");
     expect(screen.getByText("liste des téléchargements")).toBeTruthy();
   });
 
@@ -99,7 +99,7 @@ describe("/hors-ligne", () => {
 describe("« Accéder aux téléchargements » sur l'écran de chargement", () => {
   it("apparaît au bout de cinq secondes, seulement si ce compte a des téléchargements", () => {
     vi.useFakeTimers();
-    rememberOfflineAccount("louis", 1);
+    rememberOfflineAccount("victor", 1);
     render(<SlowLaunchDownloads />);
     act(() => vi.advanceTimersByTime(SLOW_LAUNCH_MS - 1));
     expect(screen.queryByRole("button")).toBeNull();
@@ -115,7 +115,7 @@ describe("« Accéder aux téléchargements » sur l'écran de chargement", () =
 
   it("rien pour un appareil sans téléchargement : ce serait une page vide", () => {
     vi.useFakeTimers();
-    rememberOfflineAccount("louis", 0);
+    rememberOfflineAccount("victor", 0);
     render(<SlowLaunchDownloads />);
     act(() => vi.advanceTimersByTime(SLOW_LAUNCH_MS * 3));
     expect(screen.queryByRole("button")).toBeNull();
@@ -125,7 +125,7 @@ describe("« Accéder aux téléchargements » sur l'écran de chargement", () =
   // téléchargements — la décision ne lisait que le nombre de films.
   it("apparaît aussi quand l'appareil ne garde qu'un livre", () => {
     vi.useFakeTimers();
-    rememberOfflineAccount("louis", 0);
+    rememberOfflineAccount("victor", 0);
     localStorage.setItem(OFFLINE_BOOKS_COUNT_KEY, "1");
     render(<SlowLaunchDownloads />);
     act(() => vi.advanceTimersByTime(SLOW_LAUNCH_MS));
@@ -137,7 +137,7 @@ describe("« Accéder aux téléchargements » sur l'écran de chargement", () =
     localStorage.setItem(OFFLINE_BOOKS_COUNT_KEY, "2");
     expect(deviceKeepsDownloads()).toBe(true);
     localStorage.setItem(OFFLINE_BOOKS_COUNT_KEY, "0");
-    rememberOfflineAccount("louis", 3);
+    rememberOfflineAccount("victor", 3);
     expect(deviceKeepsDownloads()).toBe(true);
   });
 

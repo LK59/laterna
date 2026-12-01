@@ -44,19 +44,19 @@ beforeEach(() => {
   vi.clearAllMocks();
   xr.configured = true;
   xr.audience = "tous";
-  mockVerify.mockResolvedValue({ u: "louis", jfId: "f".repeat(32), role: "user" });
+  mockVerify.mockResolvedValue({ u: "victor", jfId: "f".repeat(32), role: "user" });
 });
 
 describe("POST /api/player/log → acteurs à l'écran", () => {
   it("une ligne `start` commande l'analyse de l'élément, à sa position, au nom du compte", async () => {
     expect((await post("start", { itemId: ITEM, at: 812.4, path: "remux" })).status).toBe(200);
-    await vi.waitFor(() => expect(mockNote).toHaveBeenCalledWith(ITEM, 812.4, "louis"));
+    await vi.waitFor(() => expect(mockNote).toHaveBeenCalledWith(ITEM, 812.4, "victor"));
     expect(mockLog).toHaveBeenCalledTimes(1);
   });
 
   it("le lecteur du serveur aussi (sa ligne porte `at` = la reprise)", async () => {
     await post("start", { itemId: ITEM, at: 0, path: "serveur", why: "open" });
-    await vi.waitFor(() => expect(mockNote).toHaveBeenCalledWith(ITEM, 0, "louis"));
+    await vi.waitFor(() => expect(mockNote).toHaveBeenCalledWith(ITEM, 0, "victor"));
   });
 
   it("ni les autres lignes, ni un banc, ni le lecteur hors ligne, ni l'option coupée", async () => {
@@ -92,6 +92,6 @@ describe("POST /api/player/log → acteurs à l'écran", () => {
     await post("start", { itemId: HIDDEN, at: 1 });
     await post("start", { itemId: ITEM, at: 1 });
     await vi.waitFor(() => expect(mockNote).toHaveBeenCalledTimes(1));
-    expect(mockNote).toHaveBeenCalledWith(ITEM, 1, "louis");
+    expect(mockNote).toHaveBeenCalledWith(ITEM, 1, "victor");
   });
 });

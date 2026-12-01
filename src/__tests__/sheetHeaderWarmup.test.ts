@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   openMediaFile: vi.fn(async () => ({ tracks: [] })),
   info: vi.fn(async (id: string) => ({ streamUrl: `/api/jellyfin/stream/${id}/stream.mkv?static=true`, sizeBytes: 5000, fileVersion: "etag-1" as string | undefined })),
   openDisk: vi.fn(async () => null as unknown),
-  account: "louis" as string | null,
+  account: "victor" as string | null,
   held: null as string | null,
   prepared: new Set<string>(),
   state: null as Promise<{ resumeSeconds: number; positionUnknown?: true } | null> | null,
@@ -58,7 +58,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   forgetSheetHeaderWarmups();
-  h.account = "louis";
+  h.account = "victor";
   h.held = null;
   h.prepared = new Set();
   h.state = Promise.resolve(null);

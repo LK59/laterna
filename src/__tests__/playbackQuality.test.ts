@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Le réglage « Qualité » et la seule mémoire de la version allégée, la règle des deux minutes
 // (DECISIONS.md §78).
 
-let account: string | null = "louis";
+let account: string | null = "victor";
 vi.mock("@/lib/persistentCache", () => ({ persistedCacheAccount: () => account }));
 
 import { LIGHTER_CARRY_MS, carriedLighter, forgetLighterCarry, readPlaybackQuality, rememberLighter, writePlaybackQuality } from "@/lib/playbackQuality";
@@ -12,7 +12,7 @@ import { LIGHTER_CARRY_MS, carriedLighter, forgetLighterCarry, readPlaybackQuali
 const STEP = { targetBps: 2_500_000, tier: 1 };
 
 beforeEach(() => {
-  account = "louis";
+  account = "victor";
   writePlaybackQuality("auto");
   forgetLighterCarry();
 });
@@ -38,9 +38,9 @@ describe("la règle des deux minutes", () => {
 
   it("liée au compte : un appareil partagé ne passe pas le palier de l'un à l'autre", () => {
     rememberLighter(STEP, 1000);
-    account = "sarah";
+    account = "nadia";
     expect(carriedLighter(2000)).toBeNull();
-    account = "louis";
+    account = "victor";
     expect(carriedLighter(2000)).toEqual(STEP);
   });
 });
@@ -53,7 +53,7 @@ describe("le réglage", () => {
       for (let i = 0; i < 5; i++) expect(readPlaybackQuality()).toBe("original");
       expect(get).not.toHaveBeenCalled();
       // Un autre compte : sa propre clé, relue une fois.
-      account = "sarah";
+      account = "nadia";
       expect(readPlaybackQuality()).toBe("auto");
       expect(readPlaybackQuality()).toBe("auto");
       expect(get).toHaveBeenCalledTimes(1);
@@ -70,11 +70,11 @@ describe("deux onglets", () => {
     // (13/10/2026). L'événement `storage` du navigateur le lui apprend.
     expect(readPlaybackQuality()).toBe("auto");
     const seen: string[] = [];
-    localStorage.setItem("cine:quality:louis", "original");
-    window.dispatchEvent(new StorageEvent("storage", { key: "cine:quality:louis", newValue: "original", storageArea: localStorage }));
+    localStorage.setItem("cine:quality:victor", "original");
+    window.dispatchEvent(new StorageEvent("storage", { key: "cine:quality:victor", newValue: "original", storageArea: localStorage }));
     seen.push(readPlaybackQuality());
-    localStorage.removeItem("cine:quality:louis");
-    window.dispatchEvent(new StorageEvent("storage", { key: "cine:quality:louis", newValue: null, storageArea: localStorage }));
+    localStorage.removeItem("cine:quality:victor");
+    window.dispatchEvent(new StorageEvent("storage", { key: "cine:quality:victor", newValue: null, storageArea: localStorage }));
     seen.push(readPlaybackQuality());
     expect(seen).toEqual(["original", "auto"]);
   });

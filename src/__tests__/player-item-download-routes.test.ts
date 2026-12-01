@@ -35,7 +35,7 @@ const params = (id: string) => ({ params: Promise.resolve({ itemId: id }) });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  verify.mockResolvedValue({ u: "mathis", jfId: "cccccccccccccccccccccccccccccccc", jti: "j", role: "user" });
+  verify.mockResolvedValue({ u: "simon", jfId: "cccccccccccccccccccccccccccccccc", jti: "j", role: "user" });
   visible.mockResolvedValue(null);
   getItemNaming.mockResolvedValue({ Type: "Episode", SeriesName: "Série", ParentIndexNumber: 1, IndexNumber: 2, Name: "Deux" });
 });
@@ -100,7 +100,7 @@ describe("/api/player/download", () => {
     expect(res.headers.get("content-disposition")).toContain("S01E02.mkv");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     await vi.waitFor(() => expect(logDownload).toHaveBeenCalledTimes(1));
-    expect(logDownload).toHaveBeenCalledWith("mathis", { itemId: EP, title: "Série — S01E02 · Deux", sizeBytes: 1_100_000_000 });
+    expect(logDownload).toHaveBeenCalledWith("simon", { itemId: EP, title: "Série — S01E02 · Deux", sizeBytes: 1_100_000_000 });
   });
 
   it("une plage depuis zéro : une ligne, avec la taille du fichier entier", async () => {

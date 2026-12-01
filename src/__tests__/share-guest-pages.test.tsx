@@ -66,7 +66,7 @@ describe("/partage/<code>, côté serveur", () => {
   });
 
   it("un compte du foyer : le mot de passe, avec l'avertissement", async () => {
-    mockVerify.mockResolvedValue({ role: "user", u: "mathis" });
+    mockVerify.mockResolvedValue({ role: "user", u: "simon" });
     const el = await page(CODE);
     expect(el.type).toBe(ShareRedeemForm);
     expect(el.props).toEqual({ code: CODE, household: true });
@@ -79,7 +79,7 @@ describe("/partage/<code>, côté serveur", () => {
   });
 
   it("/partage : toujours le formulaire avec le champ du code", async () => {
-    mockVerify.mockResolvedValue({ role: "admin", u: "louis" });
+    mockVerify.mockResolvedValue({ role: "admin", u: "victor" });
     const el = await ShareEntryPage();
     expect(el.type).toBe(ShareRedeemForm);
     expect(el.props).toEqual({ code: null, household: true });

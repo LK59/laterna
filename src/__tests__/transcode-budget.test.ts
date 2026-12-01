@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 // le module lui-même, et la route d'arrêt qui libère une place.
 
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
-vi.mock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "louis", jfId: "jf-1", jfToken: "tok" }) }));
+vi.mock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "victor", jfId: "jf-1", jfToken: "tok" }) }));
 vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: { reportPlaybackStopped: vi.fn(async () => {}), stopTranscode: vi.fn(async () => {}) } }));
 vi.mock("@/lib/db", () => ({ sessionDb: { jfDevice: () => null }, maintenanceDb: { get: () => null } }));
 vi.mock("@/lib/config", () => ({ config: { get player() { return { enabled: true }; } } }));

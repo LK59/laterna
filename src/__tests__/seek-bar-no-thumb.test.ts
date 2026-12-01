@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
 /**
- * Pas de pastille sur la barre de progression (19/10/2026, Louis — DECISIONS.md §108) : comme l'app TV
+ * Pas de pastille sur la barre de progression (19/10/2026, Victor — DECISIONS.md §108) : comme l'app TV
  * d'Apple, rien de dessiné sur la tête de lecture, au doigt, à la souris ni au clavier. Le pouce natif
  * reste (la souris l'attrape), transparent et invisible dans tous les états.
  */

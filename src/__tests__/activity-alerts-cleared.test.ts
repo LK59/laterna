@@ -56,19 +56,19 @@ function writeLog(name: string, lines: Record<string, unknown>[]) {
 /** Deux séances à incidents : une avant l'effacement (−5 h), une après (−1 h). */
 function writeWeek() {
   const seance = (id: string, t: number) => [
-    { timestamp: iso(t), kind: "start", session: id, user: "lucas", itemId: "a", title: "Ted Lasso", agent: "Mozilla/5.0 (iPhone)" },
-    { timestamp: iso(t + 60_000), kind: "stall", session: id, user: "lucas" },
+    { timestamp: iso(t), kind: "start", session: id, user: "cyril", itemId: "a", title: "Ted Lasso", agent: "Mozilla/5.0 (iPhone)" },
+    { timestamp: iso(t + 60_000), kind: "stall", session: id, user: "cyril" },
     // Trois reconstructions : au-delà de deux, elles ne sont plus « rattrapées » (`RECOVERED_MAX`).
-    ...[0, 1, 2].map((k) => ({ timestamp: iso(t + 120_000 + k * 1000), kind: "rebuild", session: id, user: "lucas", reason: "décodeur" })),
-    { timestamp: iso(t + 180_000), kind: "stop", session: id, user: "lucas", why: "close", watched: 100, waits: 4, waitedMs: 2000 },
+    ...[0, 1, 2].map((k) => ({ timestamp: iso(t + 120_000 + k * 1000), kind: "rebuild", session: id, user: "cyril", reason: "décodeur" })),
+    { timestamp: iso(t + 180_000), kind: "stop", session: id, user: "cyril", why: "close", watched: 100, waits: 4, waitedMs: 2000 },
   ];
   writeLog("player.log", [...seance("avant", NOW - 5 * H), ...seance("apres", NOW - 1 * H)]);
   writeLog("server.log", [
-    { timestamp: iso(NOW - 5 * H), level: "error", scope: "jellyfin-token", user: "lucas", message: "refusé" },
-    { timestamp: iso(NOW - 5 * H), level: "error", scope: "client", user: "lucas", message: "TypeError: x" },
+    { timestamp: iso(NOW - 5 * H), level: "error", scope: "jellyfin-token", user: "cyril", message: "refusé" },
+    { timestamp: iso(NOW - 5 * H), level: "error", scope: "client", user: "cyril", message: "TypeError: x" },
     { timestamp: iso(NOW - 5 * H), level: "error", scope: "catalogue", message: "boom" },
   ]);
-  writeLog("auth.log", [{ timestamp: iso(NOW - 5 * H), kind: "login-failed", user: "lucas", reason: "mot de passe refusé" }]);
+  writeLog("auth.log", [{ timestamp: iso(NOW - 5 * H), kind: "login-failed", user: "cyril", reason: "mot de passe refusé" }]);
   reader.reset();
 }
 
@@ -114,7 +114,7 @@ describe("la semaine en chiffres", () => {
 describe("les alertes des comptes", () => {
   it("un jeton refusé effacé disparaît, et revient avec un nouveau refus", async () => {
     writeWeek();
-    jf.users = [{ Id: "u1", Name: "lucas", Policy: {}, LastActivityDate: iso(NOW - 2 * H) }];
+    jf.users = [{ Id: "u1", Name: "cyril", Policy: {}, LastActivityDate: iso(NOW - 2 * H) }];
     const { listAccounts } = await import("@/lib/activity/accounts");
     expect((await listAccounts(NOW, 0))[0].alerts.map((a) => a.kind).sort()).toEqual(["clientErrors", "tokenRefused"]);
     const [cleared] = await listAccounts(NOW, NOW - 3 * H);
@@ -126,7 +126,7 @@ describe("les alertes des comptes", () => {
     const server = fs.readFileSync(path.join(DIR, "logs", "server.log"), "utf8");
     fs.writeFileSync(
       path.join(DIR, "logs", "server.log"),
-      server + JSON.stringify({ timestamp: iso(NOW - 30 * 60_000), level: "error", scope: "jellyfin-token", user: "lucas", message: "refusé" }) + "\n"
+      server + JSON.stringify({ timestamp: iso(NOW - 30 * 60_000), level: "error", scope: "jellyfin-token", user: "cyril", message: "refusé" }) + "\n"
     );
     reader.reset();
     expect((await listAccounts(NOW, NOW - 3 * H))[0].alerts.map((a) => a.kind)).toEqual(["tokenRefused"]);
@@ -140,12 +140,12 @@ describe("un compte que Jellyfin ne voit plus", () => {
     writeLog("server.log", []);
     reader.reset();
     appSeen.map = new Map([["u1", { count: 1, lastSeenAt: NOW - 10 * 60_000 }]]);
-    jf.users = [{ Id: "u1", Name: "lucas", Policy: {}, LastActivityDate: iso(NOW - 3 * 24 * H) }];
+    jf.users = [{ Id: "u1", Name: "cyril", Policy: {}, LastActivityDate: iso(NOW - 3 * 24 * H) }];
     const { listAccounts } = await import("@/lib/activity/accounts");
     expect((await listAccounts(NOW, 0))[0].alerts.map((a) => a.kind)).toEqual(["tokenStale"]);
     expect((await listAccounts(NOW, NOW - 1 * H))[0].alerts).toEqual([]);
     // Jellyfin l'a revu après l'effacement, puis plus rien depuis plus d'un jour : l'alerte revient.
-    jf.users = [{ Id: "u1", Name: "lucas", Policy: {}, LastActivityDate: iso(NOW - 2 * 24 * H) }];
+    jf.users = [{ Id: "u1", Name: "cyril", Policy: {}, LastActivityDate: iso(NOW - 2 * 24 * H) }];
     appSeen.map = new Map([["u1", { count: 1, lastSeenAt: NOW }]]);
     expect((await listAccounts(NOW, NOW - 3 * 24 * H))[0].alerts.map((a) => a.kind)).toEqual(["tokenStale"]);
     appSeen.map = new Map();

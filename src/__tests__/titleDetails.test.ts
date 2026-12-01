@@ -79,7 +79,7 @@ describe("videoCodecLabel", () => {
 
 /**
  * « Par défaut » = la piste que le lecteur ouvrira pour ce compte, par sa règle (`chooseAudioTrack`), et non le
- * drapeau du fichier (Louis, 13/11/2026).
+ * drapeau du fichier (Victor, 13/11/2026).
  */
 describe("openingAudioIndex — la piste qu'ouvrira le lecteur", () => {
   const track = (language: string | null, channels: number, isDefault = false, name: string | null = null) => ({ language, channels, isDefault, name, title: null });

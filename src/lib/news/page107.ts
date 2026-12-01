@@ -4,14 +4,14 @@ import { laternaAddress } from "./pageLaterna";
 
 /**
  * La page « 10.7 » — les livres (option, DECISIONS.md §127), et ce que la 10.5.6 et la 10.6 ont
- * rendu plus rapide (28/10/2026). Texte voulu par Louis : tout regroupé en une page, pour sa seule
+ * rendu plus rapide (28/10/2026). Texte voulu par Victor : tout regroupé en une page, pour sa seule
  * installation.
  *
  * **Une seule installation la reçoit**, comme la page du renommage : celle qui annonce sa nouvelle
  * adresse (`NEWS_LATERNA_ADDRESS`). Les livres sont une option coupée par défaut ; une autre
  * installation de l'image publique n'en a pas, et ses comptes liraient une nouveauté qu'ils n'ont pas.
  *
- * **En brouillon** : Louis la publie depuis Activité → Nouveautés le soir où il allume l'option.
+ * **En brouillon** : Victor la publie depuis Activité → Nouveautés le soir où il allume l'option.
  * « Demander un livre » y figure : à retirer dans l'éditeur si les demandes restent coupées.
  *
  * Ne cite ni les titres masqués, ni rien de la fabrication (index, métadonnées, formats internes).

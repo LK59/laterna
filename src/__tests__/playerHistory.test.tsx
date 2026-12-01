@@ -4,7 +4,7 @@ import { render, cleanup, act, waitFor } from "@testing-library/react";
 import { useEffect, useRef } from "react";
 
 /**
- * Retour ferme le lecteur (passe de nuit du 15/10/2026, LECTEUR-11 ; décision de Louis le 15/10 au
+ * Retour ferme le lecteur (passe de nuit du 15/10/2026, LECTEUR-11 ; décision de Victor le 15/10 au
  * matin). Le vrai `PlaybackProvider`, le vrai historique de jsdom, et un lecteur réduit à sa croix :
  * `close()` qui écrit son bilan, puis ferme la séance après son fondu — ce que font les trois lecteurs.
  */

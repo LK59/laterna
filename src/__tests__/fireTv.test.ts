@@ -6,7 +6,7 @@ const SILK = "Mozilla/5.0 (Linux; Android 11; AFTT) AppleWebKit/537.36 (KHTML, l
 const PIXEL = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36";
 
 describe("isFireTv", () => {
-  it("reconnaît la Fire TV Stick de Timothé, pas un téléphone Android", () => {
+  it("reconnaît la Fire TV Stick de Basile, pas un téléphone Android", () => {
     expect(isFireTv(SILK)).toBe(true);
     expect(isFireTv(PIXEL)).toBe(false);
   });
@@ -44,7 +44,7 @@ describe("installRemoteDiag", () => {
   });
 
   /**
-   * Le seul relevé de Timothé était celui du curseur (`keys: []`) : envoyé une fois par onglet, il
+   * Le seul relevé de Basile était celui du curseur (`keys: []`) : envoyé une fois par onglet, il
    * empêchait d'observer le mode immersif, celui qui ne marchait pas.
    */
   it("un relevé par mode : le curseur d'abord, puis les touches en ouvrent un second", () => {

@@ -31,7 +31,7 @@ describe("proxy — /login avec une session valide", () => {
   // Le symptôme : revenir de la page d'état des services affichait un formulaire de connexion à
   // quelqu'un qui n'avait jamais cessé d'être connecté.
   it("renvoie une session Jellyfin vers la racine", async () => {
-    mockVerify.mockResolvedValue({ u: "louis", role: "user", jti: "a", jfId: "abc" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "user", jti: "a", jfId: "abc" });
     const { proxy } = await import("@/proxy");
     const res = await proxy(req("/login"));
     expect(res.status).toBe(307);
@@ -42,7 +42,7 @@ describe("proxy — /login avec une session valide", () => {
   // bouton « Lire » qui répond 401. C'est le raisonnement que l'écran de connexion tient déjà
   // pour sa propre redirection après identification.
   it("renvoie une session locale vers la gestion", async () => {
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin", jti: "a" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin", jti: "a" });
     const { proxy } = await import("@/proxy");
     const res = await proxy(req("/login"));
     expect(res.headers.get("location")).toBe("https://cine.example/gestion");
@@ -68,7 +68,7 @@ describe("proxy — /login avec une session valide", () => {
   // La route d'identification porte le même préfixe et ne doit surtout pas être redirigée : c'est
   // elle qui pose le cookie.
   it("ne touche pas à POST /api/auth/login", async () => {
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin", jti: "a", jfId: "abc" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin", jti: "a", jfId: "abc" });
     const { proxy } = await import("@/proxy");
     const res = await proxy(req("/api/auth/login"));
     expect(res.status).toBe(200);

@@ -13,7 +13,7 @@ const TOP_ZONE = 32;
  *
  * Chaque onglet du cinéma retrouve sa propre hauteur (`useTabScrollMemory`) : passer de Séries,
  * en haut, à Films, plus bas, déplaçait le conteneur d'un coup — lu comme une descente, la barre
- * disparaissait sur Films et restait sur Séries (Louis, 25/09/2026). Une seule règle désormais :
+ * disparaissait sur Films et restait sur Séries (Victor, 25/09/2026). Une seule règle désormais :
  * elle se cache quand on descend, revient dès qu'on remonte, et revient toujours à un changement
  * d'onglet, quelle que soit la hauteur de l'onglet d'arrivée.
  */

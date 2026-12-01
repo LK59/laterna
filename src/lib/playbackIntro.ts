@@ -35,7 +35,7 @@ export interface PlaybackIntroSettings {
 /**
  * Les réglages validés le 10/10/2026 : fond net, voile d'origine. Plus de seuil depuis le même soir :
  * l'ouverture entière paraît dès l'appui — sous 300 ms, une couverture immobile (le visuel sans logo)
- * se lisait comme une image figée sur les départs les plus rapides (Louis, iPhone, 8.31.2).
+ * se lisait comme une image figée sur les départs les plus rapides (Victor, iPhone, 8.31.2).
  */
 export const PLAYBACK_INTRO: PlaybackIntroSettings = {
   zoom: 1.08,

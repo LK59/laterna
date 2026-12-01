@@ -487,7 +487,7 @@ export function SheetOpenLot({ movies }: { movies: readonly CinemaMovie[] }) {
   // D'un seul bloc par défaut (cinquième passe) ; la cascade, resserrée, reste à comparer.
   const [stagger, setStagger] = useState(false);
   const [layout, setLayout] = useState<Layout>("auto");
-  // Au bureau, la fiche relaie l'aperçu (validé par Louis le 10/10/2026, DECISIONS.md §61) ;
+  // Au bureau, la fiche relaie l'aperçu (validé par Victor le 10/10/2026, DECISIONS.md §61) ;
   // l'affiche qui grandit reste à comparer.
   const [desktopMode, setDesktopMode] = useState<"continuity" | "morph">("continuity");
   const [reduced, setReduced] = useState(prefersReduced);
@@ -646,7 +646,7 @@ function SheetStage({
   /*
    * Les fiches qui se referment. Jusqu'à la septième passe, un appui pendant l'une d'elles n'ouvrait
    * rien, le temps que le retour se pose — « je ne peux pas ouvrir une autre fiche tant que
-   * l'animation n'est pas finie » (Louis, 10/10/2026). Comme sur iOS, une fermeture n'est plus
+   * l'animation n'est pas finie » (Victor, 10/10/2026). Comme sur iOS, une fermeture n'est plus
    * qu'un calque qui finit son chemin : elle ne couvre plus rien, et une ouverture la coupe.
    */
   const [closing, setClosing] = useState<ReadonlySet<number>>(() => new Set());

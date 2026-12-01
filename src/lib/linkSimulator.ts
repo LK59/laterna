@@ -138,7 +138,7 @@ export function simulateRequestGate(): void {
 /**
  * L'instant où le lien simulé sera libre. Un seul lien pour toutes les requêtes : bridée requête par
  * requête, chaque réponse avait le débit choisi pour elle seule, et les quatre à six lectures en
- * parallèle du lecteur natif cumulaient quatre à six fois ce débit (« à 1 Mbit/s tout se lit », Louis,
+ * parallèle du lecteur natif cumulaient quatre à six fois ce débit (« à 1 Mbit/s tout se lit », Victor,
  * 12/10/2026 — mesuré 4,2 Mbit/s reçus pour 1 réglé).
  */
 let linkFreeAt = 0;

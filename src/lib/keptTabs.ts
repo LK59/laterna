@@ -67,7 +67,7 @@ export function inHiddenTab(element: Element): boolean {
  *
  * Les deux onglets gardés (`useKeptTabs`) vivent dans le même conteneur qui défile : depuis qu'on
  * ne les démonte plus, descendre dans les films faisait arriver les séries à la même hauteur, et
- * inversement (Louis, 25/09/2026). Le bureau, lui, remettait tout en haut à chaque changement
+ * inversement (Victor, 25/09/2026). Le bureau, lui, remettait tout en haut à chaque changement
  * d'onglet. Désormais chaque onglet retrouve l'endroit où on l'avait laissé ; sa première visite
  * commence en haut.
  *

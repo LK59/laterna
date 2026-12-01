@@ -6,7 +6,7 @@ import type { NextRequest } from "next/server";
 
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
 let account = "jf-1";
-vi.mock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "louis", jfId: account, jfToken: "tok" }) }));
+vi.mock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "victor", jfId: account, jfToken: "tok" }) }));
 const reportPlaybackStopped = vi.fn(async () => {});
 const stopTranscode = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: { reportPlaybackStopped, stopTranscode: (...args: unknown[]) => stopTranscode(...args) } }));

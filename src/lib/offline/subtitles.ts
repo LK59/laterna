@@ -3,7 +3,7 @@
 import { deviceStore } from "./deviceStore";
 
 /**
- * Les sous-titres d'un téléchargement hors ligne (Louis, 19/10/2026) : chaque piste texte du titre,
+ * Les sous-titres d'un téléchargement hors ligne (Victor, 19/10/2026) : chaque piste texte du titre,
  * convertie en WebVTT par Jellyfin, gardée sur l'appareil à côté du film (`sub-<index>.vtt`), et
  * décrite dans ses métadonnées pour le menu du lecteur — nommée à l'affichage par `trackLabel.ts`,
  * comme partout ailleurs.

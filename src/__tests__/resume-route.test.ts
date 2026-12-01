@@ -47,7 +47,7 @@ describe("GET /api/jellyfin/resume", () => {
   });
 
   it("links a resumed movie to its Radarr sheet by its folder", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.getResumeItems.mockResolvedValue({
       Items: [{ Id: "m1", Type: "Movie", Name: "Dune", ProviderIds: { Tmdb: "42" }, RunTimeTicks: 100, UserData: { PlaybackPositionTicks: 50 } }],
     });
@@ -63,7 +63,7 @@ describe("GET /api/jellyfin/resume", () => {
   // *Aliens* (14/10/2026) : Jellyfin avait posé le TMDB d'*Alien³* sur l'élément du dossier
   // « Aliens (1986) ». La carte ouvre la fiche du titre que Radarr range dans ce dossier.
   it("opens the film Radarr keeps in that folder, whatever Jellyfin's TMDB says", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.getResumeItems.mockResolvedValue({
       Items: [{ Id: "m1", Type: "Movie", Name: "Alien³", ProviderIds: { Tmdb: "8077" }, RunTimeTicks: 100, UserData: { PlaybackPositionTicks: 50 } }],
     });
@@ -80,7 +80,7 @@ describe("GET /api/jellyfin/resume", () => {
   // Un film dont Radarr n'a plus le fichier n'est pas dans le catalogue du cinéma : son lien menait
   // à une fiche introuvable, et le clic ne faisait rien. Sans lien, la carte lance la lecture.
   it("does not link a film Radarr has no file for", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.getResumeItems.mockResolvedValue({
       Items: [{ Id: "m1", Type: "Movie", Name: "Dune", ProviderIds: { Tmdb: "42" }, RunTimeTicks: 100, UserData: { PlaybackPositionTicks: 50 } }],
     });
@@ -94,7 +94,7 @@ describe("GET /api/jellyfin/resume", () => {
   // carte d'un épisode ouvre la série que Sonarr range dans ce dossier — sans rien redemander à
   // Jellyfin sur la série.
   it("links an episode to the series Sonarr keeps in its folder, without asking Jellyfin for ids", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.getResumeItems.mockResolvedValue({
       Items: [{
         Id: "e1", Type: "Episode", Name: "Anjin", SeriesId: "series-1", SeriesName: "Shōgun",
@@ -112,7 +112,7 @@ describe("GET /api/jellyfin/resume", () => {
 
   // *La casa de papel* : une série que Jellyfin a seule a sa fiche (identifiant réservé, §89).
   it("links an episode of a series Jellyfin has alone to its reserved sheet", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.getResumeItems.mockResolvedValue({
       Items: [{ Id: "e1", Type: "Episode", Name: "Épisode 1", SeriesId: "lcdp", SeriesName: "La casa de papel", RunTimeTicks: 1, UserData: {} }],
     });
@@ -124,7 +124,7 @@ describe("GET /api/jellyfin/resume", () => {
   });
 
   it("caps progress at 99% even when position exceeds runtime", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.getResumeItems.mockResolvedValue({
       Items: [{ Id: "m1", Type: "Movie", Name: "X", RunTimeTicks: 100, UserData: { PlaybackPositionTicks: 500 } }],
     });
@@ -135,7 +135,7 @@ describe("GET /api/jellyfin/resume", () => {
   });
 
   it("leaves cinemaHref null when nothing in the resume item matches the library", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.getResumeItems.mockResolvedValue({
       Items: [{ Id: "m1", Type: "Movie", Name: "X", ProviderIds: { Tmdb: "1" }, RunTimeTicks: 1, UserData: {} }],
     });
@@ -161,7 +161,7 @@ describe("DELETE /api/jellyfin/resume", () => {
   };
 
   it("oublie la position, sur le compte de la session", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.resetPlaybackPosition.mockResolvedValue({});
     const res = await del({ itemId: ITEM });
     expect(res.status).toBe(200);
@@ -175,13 +175,13 @@ describe("DELETE /api/jellyfin/resume", () => {
   });
 
   it.each([[{}], [{ itemId: "../x" }], [{ itemId: 42 }], [null]])("refuse un identifiant invalide (%j)", async (body) => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     expect((await del(body)).status).toBe(400);
     expect(mockJellyfin.resetPlaybackPosition).not.toHaveBeenCalled();
   });
 
   it("dit l'échec de Jellyfin au lieu de le taire", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.resetPlaybackPosition.mockRejectedValue(new Error("Jellyfin injoignable"));
     expect((await del({ itemId: ITEM })).status).toBe(502);
   });
@@ -192,7 +192,7 @@ describe("DELETE /api/jellyfin/resume", () => {
 // tenait — SWR garde sa donnée quand une relecture échoue.
 describe("GET /api/jellyfin/resume pendant une panne de Jellyfin", () => {
   it("répond 502 upstream_unreachable, jamais une liste vide", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     const { UpstreamUnreachableError } = await import("@/lib/http");
     mockJellyfin.getResumeItems.mockRejectedValue(new UpstreamUnreachableError("jellyfin ne répond pas (ENOTFOUND)", "ENOTFOUND", "jellyfin"));
     const { GET } = await import("@/app/api/jellyfin/resume/route");

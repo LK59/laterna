@@ -275,7 +275,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ itemId: s
    * IPT-PQ comme si elle était en BT.2020. L'image sort avec des couleurs fausses — pas ternes,
    * fausses.
    *
-   * Prédit en lisant le code, puis **confirmé à l'écran par Louis** le 19/09/2026 sur
+   * Prédit en lisant le code, puis **confirmé à l'écran par Victor** le 19/09/2026 sur
    * « Disclosure Day » (profil 5.6, compatibilité 0). Deux fichiers sur 691 sont dans ce cas ;
    * les 188 autres titres Dolby Vision de cette bibliothèque sont en profil 8 avec une couche de
    * base HDR10, que ce même chemin rend correctement — en HDR10, faute de porter la

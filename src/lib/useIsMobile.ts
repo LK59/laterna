@@ -55,7 +55,7 @@ function useMediaQuery(query: string): boolean {
  *
  * L'interface ordinateur supposait une souris : une bannière qui suit le survol, une navigation aux
  * flèches. Sur iPad, Safari simule un survol à chaque toucher, la bannière change, et il avale
- * parfois le clic (les touchers perdus de Lucas) ; Louis, au simulateur, l'a jugée inadaptée au
+ * parfois le clic (les touchers perdus de Cyril) ; Victor, au simulateur, l'a jugée inadaptée au
  * doigt. Un appareil touché (`hover: none` + `pointer: coarse`) reçoit donc l'interface tactile,
  * quelle que soit sa taille — elle s'élargit d'elle-même (`tablet:` dans `globals.css`).
  *

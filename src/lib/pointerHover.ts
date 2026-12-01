@@ -7,7 +7,7 @@
  * carte qui passe sous la souris posée là prend la bannière à la place de celle qui a le focus. La
  * bannière montre alors un film, Entrée en ouvre un autre — deux sélections pour un seul écran.
  *
- * Sur la Fire TV de Timothé c'est la règle plutôt que l'exception : en mode immersif de Silk (la
+ * Sur la Fire TV de Basile c'est la règle plutôt que l'exception : en mode immersif de Silk (la
  * navigation spatiale), le curseur reste là où on l'avait laissé en mode curseur — souvent posé au
  * bord, justement pour faire défiler —, invisible, et chaque défilement fait passer des affiches
  * dessous. Au bureau, une souris posée sur les rangées pendant qu'on navigue au clavier fait pareil.

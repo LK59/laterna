@@ -96,7 +96,7 @@ function fromRow(r: Row): Share {
   };
 }
 
-/** Trois lectures en même temps par lien (décision de Louis, 20/10/2026). */
+/** Trois lectures en même temps par lien (décision de Victor, 20/10/2026). */
 export const SHARE_MAX_STREAMS = 3;
 /** Les durées proposées à la création, en jours. */
 export const SHARE_DURATIONS_DAYS = [1, 3, 7, 14, 30] as const;

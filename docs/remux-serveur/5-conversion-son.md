@@ -661,7 +661,7 @@ Les étapes 2 et 6 sont les plus délicates : une erreur de placement ou de basc
 7. **La bascule en cours de lecture** : préparée avec deux `<video>` (moins de coupure, plus de risques sur
    iPhone), ou brute (1 à 2 s de coupure, rien de neuf).
 
-**Tranché par Louis le 16/11/2026** : (1) E-AC-3 partout, 256 kb/s en 2.0 pour la stéréo ; (2) le 7.1 replié en 5.1, le
+**Tranché par Victor le 16/11/2026** : (1) E-AC-3 partout, 256 kb/s en 2.0 pour la stéréo ; (2) le 7.1 replié en 5.1, le
 FLAC sans perte plus tard ; (3) le cache en deux étages, en mémoire (512 Mo) et sur le disque (`DATA_DIR/lumen-audio`,
 10 Go, LRU) ; (4) ffmpeg toujours dans l'image, l'option coupée par défaut ; (5) les plafonds mesurés ; (6) des zéros
 devant et derrière une piste convertie qui ne couvre pas l'image ; (7) le repli au départ (`son-serveur-occupe`), la

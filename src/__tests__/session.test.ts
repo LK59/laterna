@@ -36,16 +36,16 @@ describe("verifySessionFull", () => {
   });
 
   it("accepts a token whose jti is registered in the session store", async () => {
-    const { token, jti } = await auth.createSessionToken("louis", "admin");
-    db.sessionDb.create(jti, "louis");
+    const { token, jti } = await auth.createSessionToken("victor", "admin");
+    db.sessionDb.create(jti, "victor");
     const payload = await session.verifySessionFull(token);
-    expect(payload?.u).toBe("louis");
+    expect(payload?.u).toBe("victor");
     expect(payload?.role).toBe("admin");
   });
 
   it("rejects a token whose jti has been revoked server-side", async () => {
-    const { token, jti } = await auth.createSessionToken("louis", "admin");
-    db.sessionDb.create(jti, "louis");
+    const { token, jti } = await auth.createSessionToken("victor", "admin");
+    db.sessionDb.create(jti, "victor");
     db.sessionDb.delete(jti);
     expect(await session.verifySessionFull(token)).toBeNull();
   });

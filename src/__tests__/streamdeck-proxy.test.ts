@@ -34,7 +34,7 @@ describe("proxy — Stream Deck", () => {
   });
 
   it("un compte ordinaire ne crée ni ne révoque de jeton", async () => {
-    verify.mockResolvedValue({ u: "mathis", role: "user", jti: "j", exp: Date.now() / 1000 + 3600 });
+    verify.mockResolvedValue({ u: "simon", role: "user", jti: "j", exp: Date.now() / 1000 + 3600 });
     const { proxy } = await import("@/proxy");
     expect((await proxy(proxyReq("POST", "/api/admin/streamdeck/tokens"))).status).toBe(403);
     expect((await proxy(proxyReq("DELETE", "/api/admin/streamdeck/tokens?id=0123456789abcdef"))).status).toBe(403);

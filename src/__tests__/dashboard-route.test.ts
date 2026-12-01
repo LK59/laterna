@@ -79,7 +79,7 @@ describe("GET /api/dashboard", () => {
   it("ne porte plus la bannière, Reprendre ni les ajouts récents (DECISIONS.md §81)", async () => {
     // L'accueil de la gestion est un tableau de bord d'administrateur : ces rangées sont au cinéma,
     // et coûtaient ici un logo TMDB et une note IMDb par titre à chaque rafraîchissement.
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     const { GET } = await import("@/app/api/dashboard/route");
     const body = await (await GET(fakeReq())).json();
     expect(Object.keys(body).sort()).toEqual(["activity", "disk", "services", "torrents"]);
@@ -92,7 +92,7 @@ describe("GET /api/dashboard", () => {
     // n'en tirer qu'un nombre. L'état du service, lui, reste demandé à chaque fois.
     mockConfig.radarr.apiKey = "k";
     mockConfig.sonarr.apiKey = "k";
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockRadarr.getSystemStatus.mockResolvedValue({ version: "5" });
     mockSonarr.getSystemStatus.mockResolvedValue({ version: "4" });
     mockRadarr.getMissingCount.mockResolvedValue(0);
@@ -114,7 +114,7 @@ describe("GET /api/dashboard", () => {
   // Un service non configuré n'est pas une panne (13/10/2026) : une installation neuve lisait
   // « 9 sur 9 hors ligne » et un encart jaune « qBittorrent indisponible ».
   it("dit « non configuré » sans rien interroger, et sépare ce cas d'une panne", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1", role: "admin" });
     mockConfig.radarr.apiKey = "k";
     mockRadarr.getSystemStatus.mockRejectedValue(new Error("fetch failed"));
     const { GET } = await import("@/app/api/dashboard/route");
@@ -150,7 +150,7 @@ describe("GET /api/dashboard", () => {
 
   it("envoie le genre d'un événement, pas un libellé français", async () => {
     // L'écran le traduit (`activity.*`) ; « Importé » s'affichait tel quel dans les quatre langues.
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     mockConfig.radarr.apiKey = "k";
     mockRadarr.getHistory.mockResolvedValue({
       records: [

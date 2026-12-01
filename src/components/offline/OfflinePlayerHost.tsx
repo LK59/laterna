@@ -37,7 +37,7 @@ import { useNextEpisodeFromCache } from "@/lib/useNextEpisodeFromCache";
 import { useOfflineSessionLog } from "./useOfflineSessionLog";
 
 /**
- * Le lecteur des téléchargements hors ligne (bêta, 19/10/2026) — un hôte à part, voulu par Louis :
+ * Le lecteur des téléchargements hors ligne (bêta, 19/10/2026) — un hôte à part, voulu par Victor :
  * il ne partage avec le lecteur en ligne que ses commandes (`PlayerControls`) et le mini-lecteur, et
  * rien de son chemin de lecture (`OfflineEngine` au lieu du remultiplexeur). Il ne demande rien au
  * serveur : le fichier, la piste, les affiches sont sur l'appareil.
@@ -50,7 +50,7 @@ import { useOfflineSessionLog } from "./useOfflineSessionLog";
 /**
  * Le fichier tel que le lecteur le lit : ce qui est sur l'appareil d'abord, et pendant le
  * téléchargement, avec du réseau, la suite depuis la copie du serveur — les mêmes octets
- * (`/api/offline/jobs/<id>/file`, bornés à ce qui est écrit). Demandé par Louis le 19/10/2026 : lire
+ * (`/api/offline/jobs/<id>/file`, bornés à ce qui est écrit). Demandé par Victor le 19/10/2026 : lire
  * le fichier téléchargé avant qu'il soit fini. Sans réseau, seulement ce qui est arrivé.
  */
 function offlineSourceFor(account: string, id: string, counts: { device: number; server: number }) {
@@ -273,7 +273,7 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
 
   // La lecture rapportée à Jellyfin comme par le lecteur en ligne, sous le même nom (« engine ») :
   // annonce, battements, arrêt — Jellyfin applique lui-même ses seuils de reprise, et la position est
-  // la même des deux côtés, à la seconde (Louis, 19/10/2026). Sans réseau, chaque rapport manqué garde
+  // la même des deux côtés, à la seconde (Victor, 19/10/2026). Sans réseau, chaque rapport manqué garde
   // la position sur l'appareil et part au retour du réseau (`unsentPosition.ts`).
   const positionRef = useRef(session.resumeAt ?? 0);
   const getPosition = useCallback(() => positionRef.current, []);
@@ -336,7 +336,7 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
 
   /**
    * Hors ligne, au bout de ce qui est sur l'appareil : un message clair plutôt qu'une roue sans fin
-   * (Louis, 19/10/2026). La lecture reprend d'elle-même au retour du réseau — la suite est alors lue
+   * (Victor, 19/10/2026). La lecture reprend d'elle-même au retour du réseau — la suite est alors lue
    * sur le serveur.
    */
   const [starved, setStarved] = useState(false);
@@ -384,7 +384,7 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
   usePlayerFocus(containerRef, !isMini);
 
   // L'ouverture du lecteur en ligne, à l'identique : visuel, logo, ligne de chargement, croix en verre
-  // en haut à gauche — plus « Lecture du fichier téléchargé » sous le texte habituel (Louis, 19/10/2026).
+  // en haut à gauche — plus « Lecture du fichier téléchargé » sous le texte habituel (Victor, 19/10/2026).
   const thisIntro = introKey(session.openId, itemId);
   const [introEligible] = useState(() => introAllowedFor(session) && !introFinished(thisIntro));
   const [introStartedAt] = useState(() => startIntroClock(thisIntro));
@@ -395,7 +395,7 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
   }, [introPlaying, thisIntro]);
   const introPhase: IntroPhase = !introEligible || isMini ? "gone" : introPlaying ? "picture" : error ? "gone" : "waiting";
   // Le logo et le visuel gardés sur l'appareil (`artwork.ts`) : sans réseau, ceux du catalogue ne
-  // viennent pas, et l'ouverture écrivait « Ted Lasso — S01E05 · … » en toutes lettres (Louis,
+  // viennent pas, et l'ouverture écrivait « Ted Lasso — S01E05 · … » en toutes lettres (Victor,
   // 19/10/2026). L'ouverture fige ce qu'elle montre à son montage : elle attend leur lecture, déjà
   // faite d'ordinaire au chargement des téléchargements, 400 ms au plus.
   const [deviceArt, setDeviceArt] = useState<PlaybackIntroArt | null | undefined>(() => offlineIntroArt(opened, true));
@@ -516,7 +516,7 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
               onClose={handleClose}
               onMinimize={() => playback.minimize()}
               onTogglePlaybackInfo={() => setShowInfo((open) => !open)}
-              // Une seule piste son dans un téléchargement : pas de menu (Louis, 19/10/2026 — un bouton
+              // Une seule piste son dans un téléchargement : pas de menu (Victor, 19/10/2026 — un bouton
               // qui ne fait rien n'a pas sa place).
               audioTracks={[]}
               currentAudioId={null}

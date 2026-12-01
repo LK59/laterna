@@ -54,7 +54,7 @@ function prefersReducedMotion(): boolean {
  * en mouvement, le logo (ou le titre écrit) qui paraît en 250 ms, la ligne de chargement et la légende
  * avec lui. Pendant quelques heures, sous 300 ms, seule une couverture immobile paraissait — le visuel
  * sans logo —, et sur les départs les plus rapides (reprises lues depuis l'appareil, 25 à 115 ms) elle
- * se lisait comme une image figée (Louis, iPhone, 8.31.2). Un logo posé en 250 ms donne au départ le
+ * se lisait comme une image figée (Victor, iPhone, 8.31.2). Un logo posé en 250 ms donne au départ le
  * plus bref l'air voulu ; la lueur ne passe qu'une fois le logo posé, et pas du tout si le film part
  * avant.
  *

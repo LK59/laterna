@@ -16,7 +16,7 @@ import { applyResumeRules } from "./resumeRules";
  * Les épisodes hors ligne (bêta, 19/10/2026) — ce que les lignes d'épisode, « Télécharger la saison »
  * et le lecteur hors ligne décident, écrit une fois (DECISIONS.md §109).
  *
- * Louis a voulu un bouton par épisode, à la Netflix, plutôt qu'un sélecteur global ; une saison entière
+ * Victor a voulu un bouton par épisode, à la Netflix, plutôt qu'un sélecteur global ; une saison entière
  * d'un geste, avec une seule question — la **langue**, puisque les pistes diffèrent d'un épisode à
  * l'autre — ; et le téléchargement automatique de l'épisode suivant (carte blanche) : à la moitié d'un
  * épisode lu depuis l'appareil, le suivant se demande aux mêmes choix, et un épisode vu jusqu'au bout

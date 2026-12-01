@@ -6,7 +6,7 @@ import { prefetchLogo } from "@/lib/logoRatios";
  * Un préchargement SWR dont l'échec ne va nulle part — le seul `preload` du dépôt.
  *
  * `preload` rend la promesse de la requête, et personne ne l'attend : sans `.catch`, un réseau
- * absent devient un rejet non rattrapé. C'est ce que journalisait l'iPhone de Louis le 21/09/2026,
+ * absent devient un rejet non rattrapé. C'est ce que journalisait l'iPhone de Victor le 21/09/2026,
  * « Load failed » sur `/`, à chaque réouverture de l'application juste après un déploiement :
  * « Ma liste » était préchargée au démarrage alors que le réseau n'était pas encore revenu. Ce
  * n'est qu'une avance prise ; l'écran qui a vraiment besoin des données refera la demande.

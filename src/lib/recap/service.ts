@@ -46,7 +46,7 @@ const SERIES_RECENT_MS = 30 * 24 * 60 * 60 * 1000;
 const PER_PASS = 12;
 const PRUNE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 const STARTUP_DELAY_MS = 60 * 1000;
-/** Réactif (Louis, 08/11/2026) : dix minutes après l'arrêt, le texte est prêt dans les cinq qui suivent. */
+/** Réactif (Victor, 08/11/2026) : dix minutes après l'arrêt, le texte est prêt dans les cinq qui suivent. */
 const INTERVAL_MS = 5 * 60 * 1000;
 const MODEL_TIMEOUT_MS = 90_000;
 const SUBTITLE_TIMEOUT_MS = 90_000;
@@ -308,7 +308,7 @@ export function resetRecapMemoryForTests(): void {
 type Outcome = "préparé" | "gardé" | "officiel" | "rejeté" | "vide" | "déjà" | "pas encore" | "aucun";
 
 /**
- * Préparer le « Précédemment » d'une série pour un compte, s'il y a lieu (règles de Louis, 08/11/2026) :
+ * Préparer le « Précédemment » d'une série pour un compte, s'il y a lieu (règles de Victor, 08/11/2026) :
  * - rien regardé de la série depuis dix minutes (et, vérifié par le passage, aucune lecture en cours) ;
  * - aucun épisode fini : rien (`aucun`) — sans résumé officiel où s'appuyer, des dialogues seuls sont
  *   trop risqués, la fiche garde le synopsis ; jamais écrit sous la clé partagée (11/11/2026) ;

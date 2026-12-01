@@ -7,7 +7,7 @@ import type { NextRequest } from "next/server";
  */
 
 const state = vi.hoisted(() => ({
-  session: { jfId: "u1", u: "louis", role: "user" } as Record<string, unknown> | null,
+  session: { jfId: "u1", u: "victor", role: "user" } as Record<string, unknown> | null,
   hasLines: true,
   blocked: [] as string[],
   search: vi.fn(),
@@ -40,7 +40,7 @@ function req(params: Record<string, string>): NextRequest {
 }
 
 beforeEach(() => {
-  state.session = { jfId: "u1", u: "louis", role: "user" };
+  state.session = { jfId: "u1", u: "victor", role: "user" };
   state.hasLines = true;
   state.blocked = [];
   state.search.mockReset();

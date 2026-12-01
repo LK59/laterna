@@ -25,15 +25,15 @@ const post = async (body: unknown, cookie?: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerifySessionFull.mockResolvedValue({ u: "mathis", role: "user" });
+  mockVerifySessionFull.mockResolvedValue({ u: "simon", role: "user" });
 });
 
 describe("POST /api/client-error", () => {
   it("écrit l'erreur au nom du compte de la session, avec le navigateur", async () => {
-    const res = await post({ source: "window", message: "x is undefined", user: "louis" });
+    const res = await post({ source: "window", message: "x is undefined", user: "victor" });
     expect(res.status).toBe(200);
     expect(mockLog).toHaveBeenCalledWith(
-      "mathis",
+      "simon",
       expect.objectContaining({ source: "window", message: "x is undefined", agent: "iPhone Safari" })
     );
   });

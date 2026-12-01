@@ -292,7 +292,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   }, [mode, cache, mutate]);
 
   /**
-   * Toute l'app tourne, films et listes (Louis, 19/10/2026 : l'interface est utilisable en paysage).
+   * Toute l'app tourne, films et listes (Victor, 19/10/2026 : l'interface est utilisable en paysage).
    * Le manifeste ne demande plus d'orientation, et rien ne verrouille plus le portrait.
    *
    * Reste une demande, `lock("any")`, une fois au démarrage, pour les PWA Android installées quand le

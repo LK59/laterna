@@ -67,7 +67,7 @@ beforeEach(async () => {
 
 async function create(days = 7, kind: "movie" | "series" = "movie") {
   const { createShare } = await import("@/lib/share/service");
-  return createShare({ kind, itemId: kind === "movie" ? MOVIE : SERIES, radarrId: 12, sonarrId: 7, label: "  Paul  ", days, createdBy: "louis", creatorJfId: null });
+  return createShare({ kind, itemId: kind === "movie" ? MOVIE : SERIES, radarrId: 12, sonarrId: 7, label: "  Paul  ", days, createdBy: "victor", creatorJfId: null });
 }
 
 describe("le jeton de session", () => {
@@ -128,7 +128,7 @@ describe("la vie d'un lien", () => {
 
   it("refuse un titre absent, un mauvais type, une durée ou un nom invalides — sans créer de compte", async () => {
     const { createShare, ShareError } = await import("@/lib/share/service");
-    const base = { kind: "movie" as const, itemId: MOVIE, radarrId: null, sonarrId: null, label: "Paul", days: 7, createdBy: "louis", creatorJfId: null };
+    const base = { kind: "movie" as const, itemId: MOVIE, radarrId: null, sonarrId: null, label: "Paul", days: 7, createdBy: "victor", creatorJfId: null };
     await expect(createShare({ ...base, itemId: "c".repeat(32) })).rejects.toBeInstanceOf(ShareError);
     await expect(createShare({ ...base, kind: "series" })).rejects.toBeInstanceOf(ShareError);
     await expect(createShare({ ...base, days: 0 })).rejects.toBeInstanceOf(ShareError);
@@ -150,7 +150,7 @@ describe("la vie d'un lien", () => {
     expect(session).toMatchObject({ role: "share", sh: share.id, exp: share.expiresAt, jfToken: "jeton-jellyfin" });
 
     // Révoqué : la session tombe à la requête suivante, et l'entrée est refusée.
-    await revokeShare(share.id, "louis");
+    await revokeShare(share.id, "victor");
     expect(await verifySessionFull(ok!.token)).toBeNull();
     expect(await redeemShare(share.code, password, ctx)).toBeNull();
     expect(account.disabled).toEqual([[share.jfUserId, true]]);
@@ -168,7 +168,7 @@ describe("la vie d'un lien", () => {
     const later = share.expiresAt + DAY;
     await sweepShares(later);
     expect(account.disabled).toEqual([[share.jfUserId, true]]);
-    const extended = await extendShare(share.id, 7, "louis", later);
+    const extended = await extendShare(share.id, 7, "victor", later);
     expect(extended.expiresAt).toBe(later + 7 * DAY);
     expect(account.disabled.at(-1)).toEqual([share.jfUserId, false]);
     expect(extended.jfDisabledAt).toBeNull();
@@ -177,8 +177,8 @@ describe("la vie d'un lien", () => {
   it("un lien révoqué ne se prolonge pas", async () => {
     const { share } = await create();
     const { extendShare, revokeShare, ShareError } = await import("@/lib/share/service");
-    await revokeShare(share.id, "louis");
-    await expect(extendShare(share.id, 7, "louis")).rejects.toBeInstanceOf(ShareError);
+    await revokeShare(share.id, "victor");
+    await expect(extendShare(share.id, 7, "victor")).rejects.toBeInstanceOf(ShareError);
   });
 
   it("le passage régulier : désactivé à la fin, effacé un mois plus tard, jamais avant", async () => {
@@ -213,7 +213,7 @@ describe("la vie d'un lien", () => {
     const { share } = await create();
     const { deleteShare } = await import("@/lib/share/service");
     const { sharesDb } = await import("@/lib/share/store");
-    expect(await deleteShare(share.id, "louis")).toBe(true);
+    expect(await deleteShare(share.id, "victor")).toBe(true);
     expect(account.deleted).toEqual([share.jfUserId]);
     expect(sharesDb.get(share.id)).toBeNull();
   });
@@ -241,8 +241,8 @@ describe("le compte Jellyfin du lien", () => {
   it("n'apparaît dans aucune liste de comptes du foyer", async () => {
     const { share } = await create();
     const { withoutShareAccounts } = await import("@/lib/share/accounts");
-    const kept = withoutShareAccounts([{ Id: share.jfUserId, Name: "renommé" }, { Id: "1".repeat(32), Name: "partage-0a1b2c3d" }, { Id: "2".repeat(32), Name: "augustine" }]);
-    expect(kept.map((u) => u.Name)).toEqual(["augustine"]);
+    const kept = withoutShareAccounts([{ Id: share.jfUserId, Name: "renommé" }, { Id: "1".repeat(32), Name: "partage-0a1b2c3d" }, { Id: "2".repeat(32), Name: "ivan" }]);
+    expect(kept.map((u) => u.Name)).toEqual(["ivan"]);
   });
 });
 
@@ -261,6 +261,6 @@ describe("trois lectures en même temps", () => {
     // Deux minutes et demie sans battement : ces lectures ne comptent plus.
     expect(shareStreamRefusal({ ...session, jti: "d" }, now + 151_000)).toBeNull();
     // Un compte du foyer ne passe jamais par là.
-    expect(shareStreamRefusal({ role: "user", jti: "z", u: "louis" }, now)).toBeNull();
+    expect(shareStreamRefusal({ role: "user", jti: "z", u: "victor" }, now)).toBeNull();
   });
 });

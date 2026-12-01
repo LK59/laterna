@@ -13,7 +13,7 @@
  *   plus de piste à donner (une diffusion commence), et au démontage des commandes (une reconstruction, la
  *   fermeture) : `show(null)` rend l'affichage d'avant, rien n'a jamais été choisi.
  * - Le message (`notice`) : une ligne de texte, le temps de la lire (`REPLAY_NOTICE_MS`), pas toute la durée de
- *   l'aide — retour de Louis sur iPhone le 13/11/2026 : en pilule, posé sur la rangée « À l'écran » et resté tout
+ *   l'aide — retour de Victor sur iPhone le 13/11/2026 : en pilule, posé sur la rangée « À l'écran » et resté tout
  *   le passage, il chargeait l'écran. Le toucher garde les sous-titres pour de bon (`onChangeSubtitle`, un vrai
  *   choix, compté comme tel), et l'aide se ferme.
  */

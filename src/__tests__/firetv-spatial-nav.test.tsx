@@ -8,7 +8,7 @@ import { CinemaCard } from "@/components/cinema/CinemaCard";
 import type { CinemaMovie } from "@/app/api/cinema/movies/route";
 
 /**
- * La Fire TV de Timothé en mode immersif de Silk (11/10/2026), rejouée dans jsdom.
+ * La Fire TV de Basile en mode immersif de Silk (11/10/2026), rejouée dans jsdom.
  *
  * Ce qu'il a dit : « je ne peux pas aller vers le haut » ; « tu vas à gauche, après tu ne peux plus
  * revenir à droite… au 3e film ça ne fonctionne plus » ; « si tu switches entre les 2 modes, ça

@@ -231,7 +231,7 @@ describe("GET /api/cinema/series/[id]/episodes — la règle de vérité", () =>
     seasons.set("fr-FR:62104:2", { episodes: [{ episode_number: 1, name: "Nom TMDB au numéro de Sonarr", overview: "TMDB." }] });
     const { GET } = await import("@/app/api/cinema/series/[jellyfinId]/episodes/route");
 
-    episodeTextTrustDb.set(12, true, { title: "The Seven Deadly Sins", by: "louis" });
+    episodeTextTrustDb.set(12, true, { title: "The Seven Deadly Sins", by: "victor" });
     const trusted = await (await GET(req, params)).json();
     expect(trusted.seasons[0].episodes[0]).toMatchObject({ seasonNumber: 1, episodeNumber: 2, title: "Le nom verrouillé dans Jellyfin", overview: "Résumé de Jellyfin." });
     expect(mockAttached).not.toHaveBeenCalled();

@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 /**
  * La grille complète, découpée en paquets de rangées (13/10/2026).
  *
- * Mesure de Louis sur son iPhone (ligne `fluidite` du 13/10/2026, 8.53.3, « Tous les films »,
+ * Mesure de Victor sur son iPhone (ligne `fluidite` du 13/10/2026, 8.53.3, « Tous les films »,
  * 800 cartes, trois colonnes) : 978 images en 20 s, 95e centile à 30 ms, mais neuf images de 120 à
  * 133 ms — toutes **en remontant près du haut**, et sept fois sur dix avec un
  * `contentvisibilityautostatechange` « mise de côté » de trois cartes (une rangée) dans la même

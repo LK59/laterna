@@ -204,10 +204,10 @@ describe("PushToggle", () => {
     vi.stubGlobal("fetch", fetchMock);
     const posts = () => fetchMock.mock.calls.filter(([url, init]) => url === "/api/push/subscribe" && init?.method === "POST").length;
 
-    pageAccount = "louis";
+    pageAccount = "victor";
     render(<PushToggle />);
     await waitFor(() => expect(posts()).toBe(1));
-    await waitFor(() => expect(localStorage.getItem("cine-push-sent:louis")).not.toBeNull());
+    await waitFor(() => expect(localStorage.getItem("cine-push-sent:victor")).not.toBeNull());
     cleanup();
 
     // Le même compte, le même jour : rien à redire.
@@ -218,7 +218,7 @@ describe("PushToggle", () => {
     cleanup();
 
     // Un autre compte : il réenregistre le point de terminaison sous lui.
-    pageAccount = "lucas";
+    pageAccount = "cyril";
     render(<PushToggle />);
     await waitFor(() => expect(posts()).toBe(2));
     pageAccount = null;

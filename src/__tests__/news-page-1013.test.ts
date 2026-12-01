@@ -4,7 +4,7 @@ import { NEWS_LANGS, sanitizeContent } from "@/lib/news/content";
 import { NEWS_1013_CONTENT, NEWS_1013_SEED, NEWS_1013_VERSION } from "@/lib/news/page1013";
 import { seedNewsPage } from "@/lib/db";
 
-/** La page « 10.13 » (les animations, 06/11/2026) : en brouillon, que Louis publie après relecture. */
+/** La page « 10.13 » (les animations, 06/11/2026) : en brouillon, que Victor publie après relecture. */
 describe("la page Nouveautés 10.13", () => {
   it("passe telle quelle dans les bornes de l'éditeur, de même forme dans les quatre langues", () => {
     const shape = (lang: (typeof NEWS_LANGS)[number]) => NEWS_1013_CONTENT[lang]!.sections.map((s) => s.entries.map((e) => e.icon));

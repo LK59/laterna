@@ -65,7 +65,7 @@ export function tmdbResize(url: string | null | undefined, size: string): string
  * « Le Prénom » apparaissait sous ce nom dans une rangée et sous « What's in a Name? » dans la
  * suivante. Signalé le 19/09/2026, capture à l'appui.
  *
- * L'ordre est celui que Louis a demandé, et c'est aussi celui de TMDB lui-même : la langue de
+ * L'ordre est celui que Victor a demandé, et c'est aussi celui de TMDB lui-même : la langue de
  * l'application si elle existe, l'affiche d'origine sinon. Cette dernière est justement celle que
  * Radarr porte déjà — il n'y a donc aucun repli à aller chercher, et un titre sans affiche
  * localisée s'affiche exactement comme aujourd'hui.

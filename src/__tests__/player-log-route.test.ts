@@ -42,7 +42,7 @@ const post = async (body: unknown, cookie?: string) => {
 beforeEach(() => {
   vi.clearAllMocks();
   playerEnabled = true;
-  mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+  mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
 });
 
 describe("POST /api/player/log", () => {
@@ -51,7 +51,7 @@ describe("POST /api/player/log", () => {
     // be the one field anybody can forge.
     const res = await post({ kind: "fallback", fields: { reason: "tampon", user: "quelqu-un-dautre" } });
     expect(res.status).toBe(200);
-    expect(mockLog).toHaveBeenCalledWith("louis", "fallback", expect.objectContaining({ reason: "tampon" }));
+    expect(mockLog).toHaveBeenCalledWith("victor", "fallback", expect.objectContaining({ reason: "tampon" }));
   });
 
   it("refuse un type d'événement inventé", async () => {
@@ -61,7 +61,7 @@ describe("POST /api/player/log", () => {
 
   it("accepte un événement sans détails", async () => {
     expect((await post({ kind: "start" })).status).toBe(200);
-    expect(mockLog).toHaveBeenCalledWith("louis", "start", {});
+    expect(mockLog).toHaveBeenCalledWith("victor", "start", {});
   });
 
   it("n'écoute ni un visiteur sans session ni un lecteur désactivé", async () => {
@@ -76,11 +76,11 @@ describe("POST /api/player/log", () => {
   it("ne laisse que l'administrateur marquer une ligne comme venant du banc", async () => {
     // Une ligne `bench` part dans bench-player.log : ouvert à tous, n'importe quel compte pouvait
     // sortir ses propres lignes du journal des spectateurs.
-    mockVerifySessionFull.mockResolvedValue({ u: "mathis", role: "user", jfId: "jf-2" });
+    mockVerifySessionFull.mockResolvedValue({ u: "simon", role: "user", jfId: "jf-2" });
     await post({ kind: "stop", fields: { bench: "banc-x", at: 12 } });
     expect(mockLog.mock.calls[0][2]).not.toHaveProperty("bench");
 
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jfId: "jf-1" });
     await post({ kind: "stop", fields: { bench: "banc-x", at: 12 } });
     expect(mockLog.mock.calls[1][2]).toMatchObject({ bench: "banc-x" });
   });
@@ -103,12 +103,12 @@ describe("une ligne renvoyée", () => {
 
   it("l'est si elle n'était jamais arrivée, marquée et avec son retard", async () => {
     await post({ kind: "audio", fields: { lineId: "aaaabbbbcccc", resent: true, lateByMs: 40_000 } });
-    expect(mockLog).toHaveBeenCalledWith("louis", "audio", { resent: true, lateByMs: 40_000 });
+    expect(mockLog).toHaveBeenCalledWith("victor", "audio", { resent: true, lateByMs: 40_000 });
   });
 
   it("l'identifiant d'un compte ne fait pas taire les lignes d'un autre", async () => {
     await post({ kind: "audio", fields: { lineId: "aaaabbbbcccc" } });
-    mockVerifySessionFull.mockResolvedValue({ u: "timeo", jfId: "jf-3" });
+    mockVerifySessionFull.mockResolvedValue({ u: "yves", jfId: "jf-3" });
     await post({ kind: "audio", fields: { lineId: "aaaabbbbcccc" } });
     expect(mockLog).toHaveBeenCalledTimes(2);
   });
@@ -135,7 +135,7 @@ describe("un bilan perdu rend sa position à Jellyfin", () => {
   it("avance la position, et le dit dans la ligne", async () => {
     await post(lost());
     expect(jf.saved).toEqual([["jf-1", "0123456789abcdef0123456789abcdef", 2448 * 10_000_000]]);
-    expect(mockLog).toHaveBeenCalledWith("louis", "stop", expect.objectContaining({ resumeFix: "avancée de 27 s" }));
+    expect(mockLog).toHaveBeenCalledWith("victor", "stop", expect.objectContaining({ resumeFix: "avancée de 27 s" }));
   });
 
   it("ne touche à rien si le titre a été lu depuis, s'il est en cours, ou si Jellyfin est déjà plus loin", async () => {

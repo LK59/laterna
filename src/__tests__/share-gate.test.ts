@@ -199,7 +199,7 @@ describe("dans le titre partagé", () => {
   });
 
   it("une session de compte du foyer ne passe jamais par cette porte", async () => {
-    mockVerify.mockResolvedValue({ u: "mathis", role: "user", jti: "k", exp: EXPIRES });
+    mockVerify.mockResolvedValue({ u: "simon", role: "user", jti: "k", exp: EXPIRES });
     const { proxy } = await import("@/proxy");
     expect((await proxy(req("GET", "/api/cinema/movies"))).status).toBe(200);
   });

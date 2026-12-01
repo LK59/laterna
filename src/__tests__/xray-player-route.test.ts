@@ -60,7 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(svc, { configured: true, audience: "tous", scenes: null, status: null, scenesError: null });
   target.etag = "v1";
-  mockVerify.mockResolvedValue({ u: "louis", jfId: "f".repeat(32), jti: "j", role: "user" });
+  mockVerify.mockResolvedValue({ u: "victor", jfId: "f".repeat(32), jti: "j", role: "user" });
   mockVisible.mockResolvedValue(null);
 });
 
@@ -71,7 +71,7 @@ describe("GET /api/player/xray/[itemId]", () => {
     const user = await get();
     expect(user.body).toMatchObject({ status: "off", scenes: [] });
     expect(mockVisible).not.toHaveBeenCalled();
-    mockVerify.mockResolvedValue({ u: "louis", jfId: "f".repeat(32), jti: "j", role: "admin" });
+    mockVerify.mockResolvedValue({ u: "victor", jfId: "f".repeat(32), jti: "j", role: "admin" });
     expect((await get()).body.status).not.toBe("off");
   });
 

@@ -105,7 +105,7 @@ export interface SeriesFreshnessInput {
  *   quoi qu'il soit arrivé depuis — elle reste nouvelle tout son premier mois.
  * - Sinon, **un épisode** entré dans la fenêtre et que ce compte n'a pas vu la date, et dit
  *   « Nouvelle saison » s'il en ouvre une, « Nouvel épisode » sinon. Une série jamais commencée remonte
- *   aussi : elle n'a pas vu cet épisode (choix de Louis, 12/10/2026).
+ *   aussi : elle n'a pas vu cet épisode (choix de Victor, 12/10/2026).
  * - **Déjà vu**, ou arrivé hors de la fenêtre : la série garde sa propre date, comme avant.
  *
  * `arrival` est absent quand la date n'est pas récente : il n'y a rien à dire.

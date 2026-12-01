@@ -270,7 +270,7 @@ export class PlayerLifecycle {
    *
    * Sauf avant la toute première image de la lecture (`sawPicture` faux, 20/10/2026) : là, ce n'est
    * pas un passage abîmé mais un appareil qui ne démarre pas — un vieil iPad sur de la 4K Dolby
-   * Vision, deux fermetures avant une seule image décodée, et le concert d'Augustine reparti à
+   * Vision, deux fermetures avant une seule image décodée, et le concert d'Ivan reparti à
    * 0:12. On rouvre au même endroit ; si ça échoue encore, le budget passe le film au lecteur
    * serveur, comme pour toute perte qui se répète. Le saut reste pour les pertes en cours de film,
    * celles pour lesquelles il existe (trois reconstructions mortes sur le même segment de 5,5 Mo).

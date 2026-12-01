@@ -39,7 +39,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("/api/player/bench", () => {
   it("refuse un compte ordinaire, en lecture comme en écriture", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "mathis", role: "user" });
+    mockVerifySessionFull.mockResolvedValue({ u: "simon", role: "user" });
     const { GET, POST } = await import("@/app/api/player/bench/route");
     const plan = await import("@/app/api/player/bench/plan/route");
     expect((await POST(req({ kind: "item", runId: "r" }))).status).toBe(403);
@@ -67,7 +67,7 @@ describe("/api/player/bench", () => {
     // Chasse aux défauts du 22/09/2026 : le corps était étalé après les champs du serveur, et un
     // rapport pouvait donc se dire d'un autre compte, d'un autre navigateur ou d'un autre jour.
     const { POST } = await import("@/app/api/player/bench/route");
-    await POST(req({ kind: "item", runId: "r1", title: "Film", user: "mathis", agent: "Faux", timestamp: "2020-01-01T00:00:00.000Z" }));
+    await POST(req({ kind: "item", runId: "r1", title: "Film", user: "simon", agent: "Faux", timestamp: "2020-01-01T00:00:00.000Z" }));
     const [line] = fs
       .readFileSync(path.join(dir, "bench.log"), "utf8")
       .trim()

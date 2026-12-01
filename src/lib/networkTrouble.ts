@@ -5,7 +5,7 @@
 // ligne, et l'échéance de 25 s par requête) avant que l'écran « connexion perdue » ne prenne la
 // main. Pendant ces tentatives, rien ne le disait : l'image figée ou la ligne de chargement
 // ressemblaient à une lenteur — et une lenteur appelle la « version allégée », qu'une coupure nette
-// ne doit jamais proposer (Louis, 12/10/2026). Ce module le dit à l'hôte : une tentative a échoué
+// ne doit jamais proposer (Victor, 12/10/2026). Ce module le dit à l'hôte : une tentative a échoué
 // et une autre suit ; ou une requête vient d'aboutir, et le lien est vivant.
 //
 // Global, comme `playbackDiagnosis` : un lecteur natif à la fois. Une notification seulement — rien

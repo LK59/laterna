@@ -3,7 +3,7 @@
 // 14/10/2026) : `hiddenTmdbKeysFor` lisait les listes Jellyfin de l'administrateur, et sans elles
 // rendait un ensemble vide — le titre réapparaissait. Il garde désormais sur disque l'index des titres
 // étiquetés et n'attend pas un hôte figé plus de 1,5 s. Un tag que l'index ne connaît pas ne cache
-// rien de plus (choix de Louis, 14/10/2026 : le catalogue d'abord — la première règle cachait toute la
+// rien de plus (choix de Victor, 14/10/2026 : le catalogue d'abord — la première règle cachait toute la
 // bibliothèque).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 

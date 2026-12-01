@@ -6,7 +6,7 @@ import type { NextRequest } from "next/server";
  * des réponses et refus nommés. Le moteur est doublé — il a sa propre suite.
  */
 const s = vi.hoisted(() => ({
-  session: { u: "emma", jfUser: "emma", jfId: "jf-emma", role: "user", jti: "j" } as Record<string, unknown> | null,
+  session: { u: "odile", jfUser: "odile", jfId: "jf-odile", role: "user", jti: "j" } as Record<string, unknown> | null,
   visible: true,
   create: vi.fn(),
   poll: vi.fn(),
@@ -40,7 +40,7 @@ const req = (url: string, body?: unknown) =>
 const params = <T,>(p: T) => ({ params: Promise.resolve(p) });
 
 beforeEach(() => {
-  s.session = { u: "emma", jfUser: "emma", jfId: "jf-emma", role: "user", jti: "j" };
+  s.session = { u: "odile", jfUser: "odile", jfId: "jf-odile", role: "user", jti: "j" };
   s.visible = true;
   s.job = null;
   s.file = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nBonjour\n";
@@ -54,7 +54,7 @@ describe("GET /api/subtitle-gen/options", () => {
     const res = await OPTIONS(req(`/api/subtitle-gen/options?itemId=${ITEM}`));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(payload);
-    expect(s.options).toHaveBeenCalledWith({ user: "emma", jfId: "jf-emma", locale: "fr" }, ITEM);
+    expect(s.options).toHaveBeenCalledWith({ user: "odile", jfId: "jf-odile", locale: "fr" }, ITEM);
   });
   it("refuse un identifiant mal formé et un titre caché au compte", async () => {
     expect((await OPTIONS(req("/api/subtitle-gen/options?itemId=../x"))).status).toBe(400);
@@ -68,7 +68,7 @@ describe("POST /api/subtitle-gen/jobs", () => {
     s.create.mockResolvedValue({ ok: true, jobId: JOB, status: "preparing" });
     const res = await JOBS(req("/api/subtitle-gen/jobs", { itemId: ITEM, target: "fr", position: 12.5, sessionId: "s1" }));
     expect(await res.json()).toEqual({ jobId: JOB, status: "preparing" });
-    expect(s.create).toHaveBeenCalledWith(expect.anything(), { itemId: ITEM, mediaSourceId: undefined, target: "fr", position: 12.5 }, "emma:s1");
+    expect(s.create).toHaveBeenCalledWith(expect.anything(), { itemId: ITEM, mediaSourceId: undefined, target: "fr", position: 12.5 }, "odile:s1");
   });
   it.each([
     [429, "quota"],
@@ -93,7 +93,7 @@ describe("POST /api/subtitle-gen/jobs/<id>/poll", () => {
     s.poll.mockReturnValue(reply);
     const res = await POLL(req(`/api/subtitle-gen/jobs/${JOB}/poll`, { since: 2, position: 1500, sessionId: "s1" }), params({ jobId: JOB }));
     expect(await res.json()).toEqual(reply);
-    expect(s.poll).toHaveBeenCalledWith(JOB, 2, 1500, "emma:s1");
+    expect(s.poll).toHaveBeenCalledWith(JOB, 2, 1500, "odile:s1");
   });
   it("404 pour une tâche inconnue, 400 pour un identifiant mal formé", async () => {
     s.poll.mockReturnValue(null);
@@ -107,17 +107,17 @@ describe("POST /api/subtitle-gen/jobs/<id>/resume", () => {
     s.resume.mockReturnValue({ id: JOB, status: "paused", reason: "budget" });
     expect(await (await RESUME(req(`/api/subtitle-gen/jobs/${JOB}/resume`), params({ jobId: JOB }))).json()).toEqual({ jobId: JOB, status: "paused", reason: "budget" });
     // Le moteur reçoit qui demande : c'est lui qui refuse la tâche d'un autre compte.
-    expect(s.resume).toHaveBeenCalledWith(JOB, { user: "emma", admin: false });
+    expect(s.resume).toHaveBeenCalledWith(JOB, { user: "odile", admin: false });
   });
   it("la tâche d'un autre compte n'existe pas (404) ; un administrateur est annoncé comme tel", async () => {
     s.resume.mockReturnValue(null);
     const refused = await RESUME(req(`/api/subtitle-gen/jobs/${JOB}/resume`), params({ jobId: JOB }));
     expect(refused.status).toBe(404);
     expect(await refused.json()).toEqual({ error: "not-found" });
-    s.session = { u: "louis", jfUser: "louis", jfId: "jf-louis", role: "admin", jti: "j" };
+    s.session = { u: "victor", jfUser: "victor", jfId: "jf-victor", role: "admin", jti: "j" };
     s.resume.mockReturnValue({ id: JOB, status: "running", reason: null });
     expect((await RESUME(req(`/api/subtitle-gen/jobs/${JOB}/resume`), params({ jobId: JOB }))).status).toBe(200);
-    expect(s.resume).toHaveBeenLastCalledWith(JOB, { user: "louis", admin: true });
+    expect(s.resume).toHaveBeenLastCalledWith(JOB, { user: "victor", admin: true });
   });
 });
 

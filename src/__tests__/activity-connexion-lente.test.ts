@@ -25,7 +25,7 @@ const slowFallback = { ...slowError, kind: "fallback", serverCanCarry: true };
 
 describe("une connexion trop lente, au panneau Activité", () => {
   it("comptée à part, jamais comme un échec du fichier", () => {
-    const [s] = buildSeances(lines("augustine", EDGE, [slowError]));
+    const [s] = buildSeances(lines("ivan", EDGE, [slowError]));
     expect(s.slowLinks).toBe(1);
     expect(s.errors).toBe(0);
     expect(s.fallbacks).toBe(0);
@@ -35,14 +35,14 @@ describe("une connexion trop lente, au panneau Activité", () => {
     expect(problemsOf(s)).toBe(0);
     expect(handledOf(s)).toBe(1);
     expect(s.incidents).toEqual([expect.objectContaining({ kind: "slowLink", reason: "connexion trop lente" })]);
-    const [r] = buildSeances(lines("augustine", EDGE, [slowFallback]));
+    const [r] = buildSeances(lines("ivan", EDGE, [slowFallback]));
     expect(r.slowLinks).toBe(1);
     expect(r.fallbacks).toBe(0);
   });
 
   it("« Version allégée » demandée depuis le message de l'ouverture : rangée de même, raison lisible", () => {
     const reason = "connexion trop lente (version allégée demandée)";
-    const [s] = buildSeances(lines("augustine", EDGE, [{ ...slowFallback, reason, slowChoice: "allégée", slowNoticeAt: 10_400 }]));
+    const [s] = buildSeances(lines("ivan", EDGE, [{ ...slowFallback, reason, slowChoice: "allégée", slowNoticeAt: 10_400 }]));
     expect(s.slowLinks).toBe(1);
     expect(s.fallbacks).toBe(0);
     expect(failuresOf(s)).toBe(0);
@@ -51,28 +51,28 @@ describe("une connexion trop lente, au panneau Activité", () => {
 
   it("§78 : la version allégée choisie sur des saccades, et l'écran de lenteur après un saut — rangés de même", () => {
     const stutter = "connexion trop lente (saccades, version allégée demandée)";
-    const [s] = buildSeances(lines("augustine", EDGE, [{ ...slowFallback, reason: stutter, slowChoice: "allégée", lighterTier: 1, lighterMbps: 1.5 }]));
+    const [s] = buildSeances(lines("ivan", EDGE, [{ ...slowFallback, reason: stutter, slowChoice: "allégée", lighterTier: 1, lighterMbps: 1.5 }]));
     expect(s.slowLinks).toBe(1);
     expect(failuresOf(s)).toBe(0);
-    const [r] = buildSeances(lines("augustine", EDGE, [{ ...slowError, afterSeek: true }]));
+    const [r] = buildSeances(lines("ivan", EDGE, [{ ...slowError, afterSeek: true }]));
     expect(r.slowLinks).toBe(1);
     expect(failuresOf(r)).toBe(0);
   });
 
   it("n'accuse pas le titre : chez un seul et lente, le titre ne figure pas au diagnostic", () => {
-    const records = [...lines("augustine", EDGE, [slowError]), ...lines("louis", IPHONE, [])];
+    const records = [...lines("ivan", EDGE, [slowError]), ...lines("victor", IPHONE, [])];
     expect(diagnoseTitles(buildSeances(records)).find((d) => d.itemId === "rookie")).toBeUndefined();
   });
 
   it("l'ancien motif reste un échec, comme avant", () => {
-    const [s] = buildSeances(lines("augustine", EDGE, [{ kind: "fallback", reason: "aucune image après 35 s", path: "non décidé" }]));
+    const [s] = buildSeances(lines("ivan", EDGE, [{ kind: "fallback", reason: "aucune image après 35 s", path: "non décidé" }]));
     expect(s.fallbacks).toBe(1);
     expect(s.slowLinks).toBe(0);
     expect(failuresOf(s)).toBe(1);
   });
 
   it("la frise montre la raison telle quelle", () => {
-    const records = lines("augustine", EDGE, [slowError]);
+    const records = lines("ivan", EDGE, [slowError]);
     const model = friseModel(records.map((r) => ({ ...r, timestamp: new Date(r._t).toISOString() })), records[0]._t);
     expect(model.marks.some((m) => m.label === "connexion trop lente")).toBe(true);
   });

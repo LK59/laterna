@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useOfflineSheetBack, __resetOfflineSheetHistory } from "@/lib/offline/offlineSheetHistory";
 
 /**
- * Retour ferme la fiche hors ligne, pas la page des téléchargements (Louis, 19/10/2026) : la fiche a
+ * Retour ferme la fiche hors ligne, pas la page des téléchargements (Victor, 19/10/2026) : la fiche a
  * son entrée d'historique, comme le lecteur ; la fermer autrement rend cette entrée.
  */
 

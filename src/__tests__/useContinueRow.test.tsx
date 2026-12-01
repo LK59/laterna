@@ -174,8 +174,8 @@ async function cached(account: string, resumeItems: unknown[], nextUpItems: unkn
 
 describe("« Reprendre » à l'ouverture", () => {
   it("se dessine tout de suite depuis le cache, même quand un crochet qui ne demande rien suit déjà la clé", async () => {
-    await cached("louis", [movie("a", 30, 3), movie("b", 20, 2)]);
-    app("louis");
+    await cached("victor", [movie("a", 30, 3), movie("b", 20, 2)]);
+    app("victor");
     await waitFor(() => expect(shownKeys()).toEqual(["a", "b"]));
     expect(screen.queryByTestId("squelette")).toBeNull();
     // Et la réponse fraîche est demandée aussitôt — rien n'en est encore revenu.
@@ -192,21 +192,21 @@ describe("« Reprendre » à l'ouverture", () => {
   });
 
   it("ne montre jamais le cache d'un autre compte", async () => {
-    await cached("lucas", [movie("chez-lucas", 30, 3)]);
-    app("louis");
+    await cached("cyril", [movie("chez-cyril", 30, 3)]);
+    app("victor");
     await waitFor(() => expect(network.get(RESUME_KEY)).toBeDefined());
     expect(shownKeys()).toEqual([]);
     expect(screen.getByTestId("squelette")).toBeTruthy();
     await act(async () => {
       answer(NEXT_UP_KEY).resolve({ items: [] });
-      answer(RESUME_KEY).resolve({ items: [movie("chez-louis", 5, 1)] });
+      answer(RESUME_KEY).resolve({ items: [movie("chez-victor", 5, 1)] });
     });
-    await waitFor(() => expect(shownKeys()).toEqual(["chez-louis"]));
+    await waitFor(() => expect(shownKeys()).toEqual(["chez-victor"]));
   });
 
   it("se corrige à la réponse fraîche : déplacement et arrivée animés, départ effacé puis retiré, et le compte rendu part avec la ligne d'ouverture", async () => {
-    await cached("louis", [movie("a", 30, 3), movie("b", 20, 2), movie("c", 10, 1)]);
-    app("louis");
+    await cached("victor", [movie("a", 30, 3), movie("b", 20, 2), movie("c", 10, 1)]);
+    app("victor");
     await waitFor(() => expect(shownKeys()).toEqual(["a", "b", "c"]));
     expect(animations).toEqual([]);
 
@@ -238,8 +238,8 @@ describe("« Reprendre » à l'ouverture", () => {
 
   it("« Réduire les animations » : la rangée est remplacée, sans carte qui s'efface ni glissement", async () => {
     reducedMotion = true;
-    await cached("louis", [movie("a", 30, 3), movie("b", 20, 2)]);
-    app("louis");
+    await cached("victor", [movie("a", 30, 3), movie("b", 20, 2)]);
+    app("victor");
     await waitFor(() => expect(shownKeys()).toEqual(["a", "b"]));
     await act(async () => {
       answer(NEXT_UP_KEY).resolve({ items: [] });
@@ -253,9 +253,9 @@ describe("« Reprendre » à l'ouverture", () => {
 
 describe("un appui sur une carte dessinée depuis le cache", () => {
   it("attend la réponse du serveur et part à la position fraîche — jamais à celle du cache", async () => {
-    await cached("louis", [movie("a", 30, 3)]);
+    await cached("victor", [movie("a", 30, 3)]);
     const onPlay = vi.fn();
-    app("louis", onPlay);
+    app("victor", onPlay);
     await waitFor(() => expect(shownKeys()).toEqual(["a"]));
     fireEvent.click(screen.getByText("a"));
     expect(onPlay).not.toHaveBeenCalled();
@@ -269,9 +269,9 @@ describe("un appui sur une carte dessinée depuis le cache", () => {
   });
 
   it("un titre sorti de la liste fraîche part sans position : le serveur décide", async () => {
-    await cached("louis", [movie("a", 30, 3)]);
+    await cached("victor", [movie("a", 30, 3)]);
     const onPlay = vi.fn();
-    app("louis", onPlay);
+    app("victor", onPlay);
     await waitFor(() => expect(shownKeys()).toEqual(["a"]));
     fireEvent.click(screen.getByText("a"));
     await act(async () => {
@@ -283,9 +283,9 @@ describe("un appui sur une carte dessinée depuis le cache", () => {
   });
 
   it("une réponse qui échoue libère l'appui, sans position", async () => {
-    await cached("louis", [movie("a", 30, 3)]);
+    await cached("victor", [movie("a", 30, 3)]);
     const onPlay = vi.fn();
-    app("louis", onPlay);
+    app("victor", onPlay);
     await waitFor(() => expect(shownKeys()).toEqual(["a"]));
     fireEvent.click(screen.getByText("a"));
     await act(async () => {
@@ -300,8 +300,8 @@ describe("un appui sur une carte dessinée depuis le cache", () => {
   // d'une liste vide. La rangée tenue reste, et l'appareil garde sa copie — une liste vide les aurait
   // remplacées toutes les deux.
   it("pendant une panne, la rangée connue reste à l'écran et sur l'appareil", async () => {
-    await cached("louis", [movie("a", 30, 3), movie("b", 20, 2)]);
-    app("louis");
+    await cached("victor", [movie("a", 30, 3), movie("b", 20, 2)]);
+    app("victor");
     await waitFor(() => expect(shownKeys()).toEqual(["a", "b"]));
     const outage = { __status: 502, body: { error: "jellyfin ne répond pas", code: "upstream_unreachable" } };
     await act(async () => {
@@ -312,14 +312,14 @@ describe("un appui sur une carte dessinée depuis le cache", () => {
     expect(shownKeys()).toEqual(["a", "b"]);
     flushPersistentWritesForTests();
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
-    const kept = (await readAccountCache("louis")).find((e) => e.key === RESUME_KEY);
+    const kept = (await readAccountCache("victor")).find((e) => e.key === RESUME_KEY);
     expect((kept?.data as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["a", "b"]);
   });
 
   it("une fois la liste fraîche, part tout de suite", async () => {
-    await cached("louis", [movie("a", 30, 3)]);
+    await cached("victor", [movie("a", 30, 3)]);
     const onPlay = vi.fn();
-    app("louis", onPlay);
+    app("victor", onPlay);
     await act(async () => {
       answer(NEXT_UP_KEY).resolve({ items: [] });
       answer(RESUME_KEY).resolve({ items: [movie("a", 31, 3)] });

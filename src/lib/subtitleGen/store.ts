@@ -302,7 +302,7 @@ export const spendDb = {
 };
 
 /**
- * Les générations qu'un compte peut **lancer** par jour (50 depuis le 12/10/2026, décidé par Louis ;
+ * Les générations qu'un compte peut **lancer** par jour (50 depuis le 12/10/2026, décidé par Victor ;
  * 30 au départ). Rejoindre une tâche qui court, la reprendre ou la refaire ne compte pas.
  */
 export const DAILY_LIMIT = 50;

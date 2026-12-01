@@ -97,7 +97,7 @@ describe("POST /api/jellyfin/playback/start", () => {
   it("renégocie aussitôt un AAC à PCE, ré-encodé en 5.1 standard — « Elle s'appelle Ruby », Fire TV", async () => {
     // Jellyfin copiait le son (`-codec:a copy`), hls.js le refusait, et quatre essais finissaient
     // en « pas de première image en 20 s » (10/10/2026).
-    mockVerifySessionFull.mockResolvedValue({ u: "timothe", jfId: "jf-1", jfToken: "tok" });
+    mockVerifySessionFull.mockResolvedValue({ u: "basile", jfId: "jf-1", jfToken: "tok" });
     const ruby = {
       PlaySessionId: "play-1",
       MediaSources: [{
@@ -121,7 +121,7 @@ describe("POST /api/jellyfin/playback/start", () => {
   });
 
   it("ne renégocie pas un AAC 5.1 ordinaire", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "timothe", jfId: "jf-1", jfToken: "tok" });
+    mockVerifySessionFull.mockResolvedValue({ u: "basile", jfId: "jf-1", jfToken: "tok" });
     mockJellyfin.getPlaybackInfo.mockResolvedValue({
       PlaySessionId: "play-1",
       MediaSources: [{
@@ -137,7 +137,7 @@ describe("POST /api/jellyfin/playback/start", () => {
   });
 
   it("le dernier échelon du client ré-encode le son d'emblée, sans seconde demande", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "timothe", jfId: "jf-1", jfToken: "tok" });
+    mockVerifySessionFull.mockResolvedValue({ u: "basile", jfId: "jf-1", jfToken: "tok" });
     mockJellyfin.getPlaybackInfo.mockResolvedValue({
       PlaySessionId: "play-1",
       MediaSources: [{ Id: "src-1", TranscodingUrl: "/videos/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/master.m3u8?DeviceId=x", MediaStreams: [] }],
@@ -152,7 +152,7 @@ describe("POST /api/jellyfin/playback/start", () => {
   it("donne une adresse absolue et signée à toute lecture, pas seulement à une diffusion demandée", async () => {
     // 24/09/2026 : un film ouvert sur le téléphone puis envoyé à la télé par le bouton AirPlay de
     // la vidéo — la télé recevait l'adresse relative, sans jeton, et 624 refus en une heure.
-    mockVerifySessionFull.mockResolvedValue({ u: "timeo", jfId: "jf-1", jfToken: "tok" });
+    mockVerifySessionFull.mockResolvedValue({ u: "yves", jfId: "jf-1", jfToken: "tok" });
     mockJellyfin.getPlaybackInfo.mockResolvedValue({
       PlaySessionId: "play-1",
       MediaSources: [{ Id: "src-1", TranscodingUrl: "/videos/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/master.m3u8?DeviceId=x", MediaStreams: [] }],
@@ -165,11 +165,11 @@ describe("POST /api/jellyfin/playback/start", () => {
     expect(body.castUrl).toMatch(new RegExp(`^https://cine\\.example/api/jellyfin/stream/${validId}/master\\.m3u8\\?DeviceId=x&`));
     const { CAST_TOKEN_PARAM, verifyCastToken } = await import("@/lib/castToken");
     const token = new URL(body.castUrl).searchParams.get(CAST_TOKEN_PARAM);
-    expect(await verifyCastToken(token, validId)).toBe("timeo");
+    expect(await verifyCastToken(token, validId)).toBe("yves");
   });
 
   it("joue quand même si l'adresse signée ne peut pas être faite", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "timeo", jfId: "jf-1", jfToken: "tok" });
+    mockVerifySessionFull.mockResolvedValue({ u: "yves", jfId: "jf-1", jfToken: "tok" });
     mockJellyfin.getPlaybackInfo.mockResolvedValue({
       PlaySessionId: "play-1",
       MediaSources: [{ Id: "src-1", TranscodingUrl: "/videos/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/master.m3u8", MediaStreams: [] }],
@@ -648,7 +648,7 @@ describe("ce que la route dit des pistes", () => {
  */
 describe("POST /api/jellyfin/playback/start — jeton de Jellyfin", () => {
   it("retire ApiKey de manifestUrl et de castUrl, et garde le reste", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "timeo", jfId: "jf-1", jfToken: "tok" });
+    mockVerifySessionFull.mockResolvedValue({ u: "yves", jfId: "jf-1", jfToken: "tok" });
     mockJellyfin.getPlaybackInfo.mockResolvedValue({
       PlaySessionId: "play-1",
       MediaSources: [{

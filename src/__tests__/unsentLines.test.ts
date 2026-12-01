@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-let account: string | null = "louis";
+let account: string | null = "victor";
 vi.mock("@/lib/persistentCache", () => ({ persistedCacheAccount: () => account }));
 import { reportPlayback } from "@/lib/reportPlayback";
 import { flushUnsentLines, keepUnsentLine, unsentLines, MAX_LINES, MAX_BYTES } from "@/lib/unsentLines";
@@ -21,7 +21,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   localStorage.clear();
-  account = "louis";
+  account = "victor";
   Object.defineProperty(navigator, "sendBeacon", { value: undefined, configurable: true });
 });
 afterEach(() => {
@@ -35,7 +35,7 @@ describe("une ligne qui n'a pas pu partir", () => {
     reportPlayback("reserve", { event: "point", session: "08ec5ca3" });
     await settle();
     const [line] = unsentLines();
-    expect(line).toMatchObject({ kind: "reserve", account: "louis", fields: { event: "point", session: "08ec5ca3", build: expect.any(String) } });
+    expect(line).toMatchObject({ kind: "reserve", account: "victor", fields: { event: "point", session: "08ec5ca3", build: expect.any(String) } });
     // L'identifiant n'est pas un champ de la ligne : il ne voyage qu'à l'envoi.
     expect(line.fields).not.toHaveProperty("lineId");
   });
@@ -100,7 +100,7 @@ describe("une ligne qui n'a pas pu partir", () => {
 
   it("n'est envoyée qu'au nom du compte qui l'a écrite", async () => {
     keepUnsentLine("aaaaaaaaaaaa", "seek", { n: 1 }, 1000);
-    account = "timeo";
+    account = "yves";
     const fetchMock = vi.fn(async () => ({ ok: true, status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     await flushUnsentLines(2000);
@@ -116,7 +116,7 @@ describe("une ligne qui n'a pas pu partir", () => {
       "cine:unsent-lines",
       JSON.stringify([
         { id: "orpheline0000000", kind: "seek", fields: { n: 0 }, at: 1000, account: null },
-        { id: "louis00000000000", kind: "seek", fields: { n: 1 }, at: 1000, account: "louis" },
+        { id: "victor00000000000", kind: "seek", fields: { n: 1 }, at: 1000, account: "victor" },
       ])
     );
     const fetchMock = vi.fn(async () => ({ ok: true, status: 200 }));

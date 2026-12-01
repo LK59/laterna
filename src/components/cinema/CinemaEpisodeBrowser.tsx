@@ -263,7 +263,7 @@ export function CinemaEpisodeBrowser({
             trois-quarts de rem, comme la fenêtre des panneaux ; opaque, parce que la liste d'à côté
             défile. Le fond seul est arrondi, et c'est une zone intérieure, retirée des coins, qui
             défile : un arrondi qui découpe ce qui défile se recalcule à chaque image (même leçon
-            que la fenêtre des panneaux). À la hauteur de ses saisons (Louis, 19/10/2026) : étirée sur
+            que la fenêtre des panneaux). À la hauteur de ses saisons (Victor, 19/10/2026) : étirée sur
             toute la page, elle laissait un grand cadre vide sous quatre saisons ; plafonnée à la page,
             elle défile au-delà. */}
         <div className="float-surface mb-3 ml-3 flex max-h-[calc(100%-0.75rem)] w-56 shrink-0 self-start rounded-2xl sm:w-64">

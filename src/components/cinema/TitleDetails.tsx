@@ -26,7 +26,7 @@ type Translate = ReturnType<typeof useT>;
  * **Pas dans l'adresse**, comme les autres fenêtres posées sur une fiche (Partager, Télécharger, Poser
  * une question) : l'adresse dit quel écran est ouvert, pas ce qu'on regarde dessus. C'est une feuille
  * (`ActionSheet`) : Échap, un appui sur le fond, sa croix ou le glisser vers le bas — depuis n'importe où
- * hors du contenu qui défile, l'en-tête et l'image toujours (Louis, 13/11/2026) — la referment, et la
+ * hors du contenu qui défile, l'en-tête et l'image toujours (Victor, 13/11/2026) — la referment, et la
  * fiche dessous se tait tant qu'elle est là (`sheetKeyBelongsElsewhere`, §117.1). Refermée, elle n'écoute
  * plus rien pendant qu'elle redescend (règle 2 des fiches).
  *
@@ -97,7 +97,7 @@ export function TitleDetailsSheet({
         )}
         {/* `data-sheet-action` : c'est elle qui reçoit le focus à l'ouverture (`ActionSheet`), comme la
             première action d'une feuille — sans quoi il restait sur le rond « i », derrière. En grand (fenêtre
-            centrée, sans poignée), à la même distance du bord haut que du bord droit (Louis, 13/11/2026) : elle
+            centrée, sans poignée), à la même distance du bord haut que du bord droit (Victor, 13/11/2026) : elle
             touchait le haut. */}
         <button
           type="button"
@@ -252,7 +252,7 @@ function PictureBlock({ data, locale, t }: { data: FileStreamsResponse; locale: 
 
 /**
  * « Dolby TrueHD + Dolby Atmos », tel que Jellyfin l'a lu dans le fichier — ou, sans profil, tel que le
- * titre de la piste le dit. Affiché sous l'étiquette, sans réserve ni promesse (Louis, 13/11/2026) : c'est
+ * titre de la piste le dit. Affiché sous l'étiquette, sans réserve ni promesse (Victor, 13/11/2026) : c'est
  * ce que le fichier déclare ; ce que la lecture fait du son, le panneau technique du lecteur le dit.
  */
 function declaredAtmos(track: FileStreamTrack): string | null {
@@ -328,7 +328,7 @@ function SoundBlock({ data, locale, t, opening }: { data: FileStreamsResponse; l
 /**
  * Les sous-titres regroupés par langue, dans l'ordre du fichier, le type en étiquette — « Complets »,
  * « Forcés », « Malentendants », par la décision des menus (`subtitleKind`). Une piste que Laterna a fait
- * générer le dit ; une piste posée à côté du film, non (« fichier à part » retiré le 13/11/2026, Louis :
+ * générer le dit ; une piste posée à côté du film, non (« fichier à part » retiré le 13/11/2026, Victor :
  * c'est de l'infrastructure, pas ce que voit le spectateur). Deux pistes de même étiquette se comptent
  * (« Complets ×2 ») au lieu de se répéter. Exportée pour ses tests.
  */
@@ -407,7 +407,7 @@ export function TitleDetailsRound({ onOpen }: { onOpen: () => void }) {
 }
 
 /**
- * Le petit « i » d'une ligne d'épisode, juste à côté de son téléchargement (Louis, 13/11/2026) : la même
+ * Le petit « i » d'une ligne d'épisode, juste à côté de son téléchargement (Victor, 13/11/2026) : la même
  * fenêtre « Détails », pour le fichier de cet épisode — en tête le logo de la série (son titre écrit à
  * défaut), puis « S1 · É3 — Son titre ». Une pièce pour les deux listes qui la portent, la fiche du
  * téléphone (`CinemaMobileDetail`) et « Plus d'épisodes » du bureau (`CinemaEpisodeBrowser`) : elles ne

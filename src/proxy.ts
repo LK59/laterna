@@ -247,7 +247,7 @@ const ADMIN_ONLY_READS: RegExp[] = [
   /^\/api\/sse\/?$/,
   /^\/api\/status\/?$/,
   /^\/api\/jellyfin\/items\/?$/,
-  // Ce que seules les pages de la gestion lisent encore, fermé quand Louis a confirmé qu'un compte
+  // Ce que seules les pages de la gestion lisent encore, fermé quand Victor a confirmé qu'un compte
   // ordinaire n'accède à rien de la gestion, « ni aux pages ni à leurs données » (15/10/2026) —
   // appelants vérifiés un par un ce jour-là : l'état des services (`/api/health` : versions exactes
   // et sept sondes amont à chaque appel, ROBUSTESSE-16 ; `/api/discover/movies`, sa sonde TMDB), les

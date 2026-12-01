@@ -119,13 +119,13 @@ interface PlayerControlsProps {
   lab?: boolean;
   /**
    * La part du film déjà téléchargée sur l'appareil (0 à 1), pour le lecteur des téléchargements
-   * hors ligne : la barre la montre en gris clair entre la partie lue (blanche) et le reste (Louis,
+   * hors ligne : la barre la montre en gris clair entre la partie lue (blanche) et le reste (Victor,
    * 19/10/2026). Absente partout ailleurs.
    */
   downloadedFraction?: number;
   /**
    * Les aperçus de la barre gardés sur l'appareil avec un téléchargement hors ligne : la description
-   * et une adresse `blob:` par planche. Présents, rien n'est demandé au serveur (Louis, 19/10/2026 :
+   * et une adresse `blob:` par planche. Présents, rien n'est demandé au serveur (Victor, 19/10/2026 :
    * chercher un passage sans réseau). Absents, ceux du serveur, comme partout ailleurs.
    */
   offlineTrickplay?: { info: TrickplayInfo; urls: string[] } | null;
@@ -799,7 +799,7 @@ export function PlayerControls({
    * La rangée « À l'écran » et le bouton de la question : jamais panneau ouvert, pendant une reprise, l'ouverture
    * du film ou une diffusion. La scène de l'instant se cherche en mémoire à chaque rendu — aucune requête.
    *
-   * **Masquée par défaut, ouverte à la demande** (13/11/2026, retour de Louis sur iPhone) : affichée avec les
+   * **Masquée par défaut, ouverte à la demande** (13/11/2026, retour de Victor sur iPhone) : affichée avec les
    * commandes à chaque fois (10.27), elle chargeait l'écran et cachait les sous-titres, pour 5 séances où quelqu'un
    * l'a touchée en deux jours. Un bouton rond, à gauche juste au-dessus du titre — là où la rangée paraît —, l'ouvre
    * et devient une croix ; un glissement au doigt (haut : ouvrir, bas : fermer) et la touche I font de même. Le
@@ -814,7 +814,7 @@ export function PlayerControls({
   const scenePeople = onScreenPeople(sceneNow);
   // Le relevé `xray-ui` de cette séance (10.29.1, `xrayUiDiag.ts`) : la rangée, les touchers, le panneau.
   const xrayDiag = useXrayUiDiag(itemId);
-  // Le bouton de la question n'est plus dans le lecteur (13/11/2026, Louis : celui de la fiche du titre suffit, et
+  // Le bouton de la question n'est plus dans le lecteur (13/11/2026, Victor : celui de la fiche du titre suffit, et
   // poser une question en regardant n'est pas ergonomique) : la rangée n'existe que par les personnes à l'écran.
   const rowShown = rowAllowed && scenePeople.length > 0;
   const onScreenAvailable = rowAllowed && xrayOffered && (xrayPayload?.scenes.length ?? 0) > 0;
@@ -828,7 +828,7 @@ export function PlayerControls({
   };
   const toggleOnScreen = () => openOnScreen(!onScreenOpen);
   // Dépliée, elle suit les commandes : cachées puis rappelées, elle revient avec elles. Mais **une minute sans
-  // commandes** (Louis, 13/11/2026) veut dire qu'on regarde le film, pas « À l'écran » : elle se replie sans bruit,
+  // commandes** (Victor, 13/11/2026) veut dire qu'on regarde le film, pas « À l'écran » : elle se replie sans bruit,
   // et les commandes rappelées ensuite reviennent sans elle. Le minuteur vit dans un effet ; l'état change dans son
   // rappel, jamais dans le corps de l'effet.
   useEffect(() => {
@@ -1535,7 +1535,7 @@ export function PlayerControls({
                   <UsersRound size={20} aria-hidden className="player-onscreen-toggle-people" />
                   <X size={20} aria-hidden className="player-onscreen-toggle-close" />
                 </button>
-                {/* Les pilules jusqu'au bord de l'écran (Louis, 13/11/2026) : au bout de la rangée, le bouton de la
+                {/* Les pilules jusqu'au bord de l'écran (Victor, 13/11/2026) : au bout de la rangée, le bouton de la
                     question laissait au milieu de l'écran une pilule tranchée sous le voile. */}
                 <div data-onscreen-body="" inert={!rowOpen} className="flex min-w-0 flex-1 items-end gap-2">
                   {rowShown && (

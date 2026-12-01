@@ -21,26 +21,26 @@ const CFI = "epubcfi(/6/4!/4/2/1:0)";
 
 describe("retirer un livre de « Continuer la lecture »", () => {
   it("garde la position, sort le livre de la rangée, et la page suivante l'y remet", async () => {
-    saveProgress("louis", ID, CFI, 0.4, false, 1000);
+    saveProgress("victor", ID, CFI, 0.4, false, 1000);
     const index = await buildIndex([{ Id: ID, Name: "Arizona Max", Type: "Book", People: [{ Name: "Robert Muchamore", Type: "Author" }], library: "l" } as LibraryItem]);
-    expect(resumeFrom(index, progressByBook("louis")).map((b) => b.id)).toEqual([ID]);
+    expect(resumeFrom(index, progressByBook("victor")).map((b) => b.id)).toEqual([ID]);
 
-    expect(dismissProgress("louis", ID, 2000)).toBe(2000);
-    expect(readProgress("louis", ID)).toMatchObject({ cfi: CFI, fraction: 0.4, dismissed: true });
-    expect(resumeFrom(index, progressByBook("louis"))).toEqual([]);
-    expect(dismissedAt("louis", ID)).toBe(2000);
+    expect(dismissProgress("victor", ID, 2000)).toBe(2000);
+    expect(readProgress("victor", ID)).toMatchObject({ cfi: CFI, fraction: 0.4, dismissed: true });
+    expect(resumeFrom(index, progressByBook("victor"))).toEqual([]);
+    expect(dismissedAt("victor", ID)).toBe(2000);
 
-    saveProgress("louis", ID, CFI, 0.45, false, 3000);
-    expect(readProgress("louis", ID)?.dismissed).toBe(false);
-    expect(resumeFrom(index, progressByBook("louis")).map((b) => b.id)).toEqual([ID]);
+    saveProgress("victor", ID, CFI, 0.45, false, 3000);
+    expect(readProgress("victor", ID)?.dismissed).toBe(false);
+    expect(resumeFrom(index, progressByBook("victor")).map((b) => b.id)).toEqual([ID]);
   });
 
   it("ne touche qu'au compte qui retire, et rien sans position", () => {
-    saveProgress("louis", "b".repeat(32), CFI, 0.2, false, 1000);
-    saveProgress("kab", "b".repeat(32), CFI, 0.3, false, 1000);
-    dismissProgress("louis", "b".repeat(32), 2000);
-    expect(readProgress("kab", "b".repeat(32))?.dismissed).toBe(false);
-    expect(dismissProgress("louis", "c".repeat(32), 2000)).toBeNull();
+    saveProgress("victor", "b".repeat(32), CFI, 0.2, false, 1000);
+    saveProgress("zoe", "b".repeat(32), CFI, 0.3, false, 1000);
+    dismissProgress("victor", "b".repeat(32), 2000);
+    expect(readProgress("zoe", "b".repeat(32))?.dismissed).toBe(false);
+    expect(dismissProgress("victor", "c".repeat(32), 2000)).toBeNull();
   });
 });
 

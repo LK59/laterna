@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
  *
  * Le geste retour d'iOS, le bouton Retour d'Android et la touche Précédent du navigateur fermaient
  * la fiche *cachée sous* le film, qui continuait de jouer ; le Retour suivant quittait l'application
- * en plein film (passe de nuit du 15/10/2026, LECTEUR-11). Louis a tranché le 15/10 au matin :
+ * en plein film (passe de nuit du 15/10/2026, LECTEUR-11). Victor a tranché le 15/10 au matin :
  * Retour ferme le lecteur, exactement comme la croix.
  *
  * - **À l'ouverture plein écran** (`play`, `expand` depuis le mini-lecteur), une entrée est empilée :

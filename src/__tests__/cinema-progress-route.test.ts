@@ -21,7 +21,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("GET /api/cinema/progress/[itemId]", () => {
   it("returns nulls when the session has no Jellyfin account linked", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { GET } = await import("@/app/api/cinema/progress/[itemId]/route");
     const body = await (await GET(fakeReq(), { params: Promise.resolve({ itemId: validId }) })).json();
     // `known: false` : sans identité Jellyfin, on ne sait rien — et « pas vu » serait une

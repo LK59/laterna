@@ -760,7 +760,7 @@ let backPending = false;
  *
  * Fermer une fiche puis toucher aussitôt « Séries » : le `replace` de l'onglet réécrivait l'entrée
  * de la fiche — celle dont on sortait —, puis le `popstate` du retour ramenait l'entrée d'en dessous
- * avec l'ancien onglet. L'appui était perdu, il fallait recliquer (relevé par Louis sur iPhone, à
+ * avec l'ancien onglet. L'appui était perdu, il fallait recliquer (relevé par Victor sur iPhone, à
  * condition d'aller vite). Un `push` dans la même fenêtre s'empilait sur la fiche, que le retour
  * retrouvait ensuite. Fermer est une demande, pas un fait : ce qui vient après attend qu'elle soit
  * faite, et s'applique à l'adresse où l'on est vraiment.

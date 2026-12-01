@@ -41,7 +41,7 @@ const ITEM = "a".repeat(32);
 const VIDEO = "/media/movies/Film (2020)/Film (2020).mkv";
 const OUR_PATH = "/media/movies/Film (2020)/Film (2020).fra.srt";
 const N = 120;
-const caller = { user: "emma", jfId: "jf-emma", locale: "fr" };
+const caller = { user: "odile", jfId: "jf-odile", locale: "fr" };
 
 // 120 répliques, une toutes les 25 s, sur 50 minutes : un sous-titre complet.
 const fixtureCues = Array.from({ length: N }, (_, i) => ({ start: i * 25, end: i * 25 + 4, text: `Line ${i} source here` }));
@@ -178,7 +178,7 @@ afterAll(() => {
 });
 
 async function runJob(position = 1500): Promise<string> {
-  const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position }, "emma:s1");
+  const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position }, "odile:s1");
   expect(created.ok).toBe(true);
   if (!created.ok) throw new Error("création refusée");
   await settle();
@@ -206,10 +206,10 @@ describe("une tâche complète", () => {
     let jobId = "";
     let seen = 0;
     behavior = async (call) => {
-      if (call.schemaName === "subtitle_batch" && ++seen === 3) noteViewer(jobId, "emma:s1", 2900);
+      if (call.schemaName === "subtitle_batch" && ++seen === 3) noteViewer(jobId, "odile:s1", 2900);
       return translateAll(call);
     };
-    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 100 }, "emma:s1");
+    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 100 }, "odile:s1");
     if (!created.ok) throw new Error("refus");
     jobId = created.jobId;
     await settle();
@@ -262,7 +262,7 @@ describe("le premier lot et le flux", () => {
       } else if (!glossaryResolved) batchesDuringGlossary++;
       return translateAll(call);
     };
-    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 1500 }, "emma:s1");
+    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 1500 }, "odile:s1");
     if (!created.ok) throw new Error("refus");
     for (let k = 0; k < 400 && !(glossaryPending && cuesDb.all(created.jobId).some((c) => c.text !== null && !c.provisional)); k++) await new Promise((r) => setTimeout(r, 5));
     // Le premier lot est fait, glossaire toujours en attente — et rien d'autre n'est parti.
@@ -289,13 +289,13 @@ describe("le premier lot et le flux", () => {
       if (call.schemaName !== "subtitle_batch" || seenMidStream.length > 0) return translateAll(call);
       const ids = idsOf(call);
       call.onText!(`${ids[0]}|Ligne ${ids[0]} traduite\n${ids[1]}|Ligne`);
-      const poll = pollJob(jobId, 0, undefined, "emma:s1")!;
+      const poll = pollJob(jobId, 0, undefined, "odile:s1")!;
       seenMidStream.push({ rev: poll.rev, texts: poll.cues.map((c) => c.text), provisional: cuesDb.all(jobId).filter((c) => c.provisional).map((c) => c.idx) });
       call.onText!(` ${ids[1]} traduite\n`);
       for (const i of ids.slice(2)) call.onText!(`${i}|Ligne ${i} traduite\n`);
       return { text: ids.map((i) => `${i}|Ligne ${i} traduite`).join("\n"), usage: usageFor(call) };
     };
-    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 1500 }, "emma:s1");
+    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 1500 }, "odile:s1");
     if (!created.ok) throw new Error("refus");
     jobId = created.jobId;
     await settle();
@@ -323,12 +323,12 @@ describe("le premier lot et le flux", () => {
       if (attempt === 2) revAfterRejected = jobsDb.get(jobId)!.rev;
       return translateAll(call);
     };
-    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 1500 }, "emma:s1");
+    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 1500 }, "odile:s1");
     if (!created.ok) throw new Error("refus");
     jobId = created.jobId;
     await settle();
     // Le lecteur qui avait reçu les lignes refusées (révision ≤ revAfterRejected) reçoit leurs remplaçantes.
-    const later = pollJob(jobId, revAfterRejected, undefined, "emma:s1")!;
+    const later = pollJob(jobId, revAfterRejected, undefined, "odile:s1")!;
     for (const i of [60, 61, 62]) expect(later.cues.find((c) => c.i === i)?.text).toBe(`Ligne ${i} traduite`);
     expect(cuesDb.all(jobId).some((c) => (c.text ?? "").startsWith("Mauvaise"))).toBe(false);
     expect(jobsDb.get(jobId)!.status).toBe("done");
@@ -362,7 +362,7 @@ describe("reprise après un redémarrage", () => {
       candidates: "[]",
       provider: "anthropic",
       model: "claude-haiku-5-5",
-      created_by: "emma",
+      created_by: "odile",
       last_position: null,
     });
     cuesDb.replaceAll(id, fixtureCues);
@@ -415,9 +415,9 @@ describe("les pauses", () => {
     expect(logText()).toContain('"kind":"retry"');
     behavior = translateAll;
     // Un autre compte ne la relance pas : pour lui, elle n'existe pas (revue de sécurité du 20/10/2026).
-    expect(resume(id, { user: "lucas", admin: false })).toBeNull();
+    expect(resume(id, { user: "cyril", admin: false })).toBeNull();
     expect(jobsDb.get(id)).toMatchObject({ status: "paused", reason: "unavailable" });
-    expect(resume(id, { user: "emma", admin: false })?.status).toBe("running");
+    expect(resume(id, { user: "odile", admin: false })?.status).toBe("running");
     await settle();
     expect(jobsDb.get(id)!.status).toBe("done");
   });
@@ -447,7 +447,7 @@ describe("les pauses", () => {
     const id = await runJob();
     expect(jobsDb.get(id)).toMatchObject({ status: "paused", reason: "unavailable" });
     behavior = translateAll;
-    expect(resume(id, { user: "louis", admin: true })?.status).toBe("running");
+    expect(resume(id, { user: "victor", admin: true })?.status).toBe("running");
     await settle();
     expect(jobsDb.get(id)!.status).toBe("done");
   });
@@ -457,10 +457,10 @@ describe("les pauses", () => {
     const id = await runJob();
     expect(jobsDb.get(id)).toMatchObject({ status: "paused", reason: "budget" });
     jf.name = "Autre";
-    const other = await createOrJoin(caller, { itemId: "d".repeat(32), target: "de" }, "emma:s1");
+    const other = await createOrJoin(caller, { itemId: "d".repeat(32), target: "de" }, "odile:s1");
     expect(other).toMatchObject({ ok: false, status: 402, error: "budget" });
     // Reprendre ne passe pas outre.
-    expect(resume(id, { user: "emma", admin: false })).toMatchObject({ status: "paused", reason: "budget" });
+    expect(resume(id, { user: "odile", admin: false })).toMatchObject({ status: "paused", reason: "budget" });
     jf.name = "Film";
   });
 
@@ -498,16 +498,16 @@ describe("le quota quotidien", () => {
     };
     const hex = (n: number) => n.toString(16).padStart(32, "0");
     for (let n = 1; n <= 50; n++) {
-      expect((await createOrJoin(caller, { itemId: hex(n), target: "fr" }, "emma:s1")).ok).toBe(true);
+      expect((await createOrJoin(caller, { itemId: hex(n), target: "fr" }, "odile:s1")).ok).toBe(true);
     }
     await settle();
-    expect(quotaDb.used("emma")).toBe(50);
-    expect(await createOrJoin(caller, { itemId: hex(51), target: "fr" }, "emma:s1")).toMatchObject({ ok: false, status: 429, error: "quota" });
+    expect(quotaDb.used("odile")).toBe(50);
+    expect(await createOrJoin(caller, { itemId: hex(51), target: "fr" }, "odile:s1")).toMatchObject({ ok: false, status: 429, error: "quota" });
     // Rejoindre une tâche existante : accepté, sans compter.
-    expect((await createOrJoin(caller, { itemId: hex(1), target: "fr" }, "emma:s2")).ok).toBe(true);
-    expect(quotaDb.used("emma")).toBe(50);
+    expect((await createOrJoin(caller, { itemId: hex(1), target: "fr" }, "odile:s2")).ok).toBe(true);
+    expect(quotaDb.used("odile")).toBe(50);
     // Un autre compte a son propre quota.
-    expect((await createOrJoin({ ...caller, user: "lucas" }, { itemId: hex(51), target: "fr" }, "lucas:s1")).ok).toBe(true);
+    expect((await createOrJoin({ ...caller, user: "cyril" }, { itemId: hex(51), target: "fr" }, "cyril:s1")).ok).toBe(true);
     await settle();
   });
 });
@@ -525,22 +525,22 @@ describe("le contrat des options et du sondage", () => {
   it("n'existe pas sans clé", async () => {
     process.env.SUBTITLE_GEN_API_KEY = "";
     expect(await genOptions(caller, ITEM)).toMatchObject({ enabled: false, targets: [], jobs: [] });
-    expect(await createOrJoin(caller, { itemId: ITEM, target: "fr" }, "emma:s1")).toMatchObject({ ok: false, status: 404 });
+    expect(await createOrJoin(caller, { itemId: ITEM, target: "fr" }, "odile:s1")).toMatchObject({ ok: false, status: 404 });
   });
 
   it("refuse une langue déjà présente (409) et un titre sans source texte (422)", async () => {
-    expect(await createOrJoin(caller, { itemId: ITEM, target: "en" }, "emma:s1")).toMatchObject({ ok: false, status: 409, error: "exists" });
+    expect(await createOrJoin(caller, { itemId: ITEM, target: "en" }, "odile:s1")).toMatchObject({ ok: false, status: 409, error: "exists" });
     streams = [{ Type: "Audio", Index: 1, Language: "eng" }, { Type: "Subtitle", Index: 2, Language: "eng", Codec: "PGSSUB" }];
-    expect(await createOrJoin(caller, { itemId: ITEM, target: "fr" }, "emma:s1")).toMatchObject({ ok: false, status: 422, error: "no-source" });
+    expect(await createOrJoin(caller, { itemId: ITEM, target: "fr" }, "odile:s1")).toMatchObject({ ok: false, status: 422, error: "no-source" });
   });
 
   it("rend les lignes depuis une révision, et l'adresse du fichier une fois fini", async () => {
     const id = await runJob(0);
-    const first = pollJob(id, 0, 10, "emma:s1")!;
+    const first = pollJob(id, 0, 10, "odile:s1")!;
     expect(first).toMatchObject({ status: "done", done: N, total: N, fileUrl: `/api/subtitle-gen/files/${id}.vtt` });
     expect(first.cues).toHaveLength(N);
     expect(first.cues[0]).toEqual({ i: 0, start: 0, end: 4, text: "Ligne 0 traduite" });
-    expect(pollJob(id, first.rev, 10, "emma:s1")!.cues).toEqual([]);
+    expect(pollJob(id, first.rev, 10, "odile:s1")!.cues).toEqual([]);
     const options = await genOptions(caller, ITEM);
     expect(options.jobs).toEqual([{ jobId: id, target: "fr", status: "done", done: N, total: N, presented: false }]);
   });
@@ -567,13 +567,13 @@ describe("la présentation à Jellyfin", () => {
     expect(Buffer.from(String(uploads[0].Data), "base64").toString("utf8")).toContain("Ligne 0 traduite");
     expect(jobsDb.get(id)!.present_state).toBe("uploaded");
     // Pas encore listé : ni marqué, ni remplacé par la copie de data/.
-    expect(pollJob(id, 0, undefined, "emma:s1")!.presented).toBe(false);
+    expect(pollJob(id, 0, undefined, "odile:s1")!.presented).toBe(false);
     expect(generatedForDirect(ITEM, currentSource(), streams)).toEqual({ ours: new Set(), fallbacks: [] });
 
     streams = [...streams, { Type: "Subtitle", Index: 9, Language: "fra", Codec: "subrip", IsExternal: true, Path: OUR_PATH }];
     await presentTick();
     expect(jobsDb.get(id)).toMatchObject({ present_state: "presented", present_path: OUR_PATH, present_index: 9 });
-    expect(pollJob(id, 0, undefined, "emma:s1")!.presented).toBe(true);
+    expect(pollJob(id, 0, undefined, "odile:s1")!.presented).toBe(true);
     expect(generatedForDirect(ITEM, currentSource(), streams).ours).toEqual(new Set([9]));
     // Désormais présente en complet : plus proposée.
     expect((await genOptions(caller, ITEM)).targets).not.toContain("fr");
@@ -645,7 +645,7 @@ describe("le lot de saut", () => {
       }
       return translateAll(call);
     };
-    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 100 }, "emma:s1");
+    const created = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 100 }, "odile:s1");
     if (!created.ok) throw new Error("refus");
     await until(() => batchStarting(12).length === 1);
     return { jobId: created.jobId, release: (i: number) => releases.get(i)!() };
@@ -654,7 +654,7 @@ describe("le lot de saut", () => {
   it("part tout de suite, en parallèle du lot en cours, au même préfixe, sans rien traduire deux fois", async () => {
     setSeekSettleForTests(20);
     const { jobId, release } = await jobWithHeldBatch();
-    noteViewer(jobId, "emma:s1", 2000);
+    noteViewer(jobId, "odile:s1", 2000);
     // 2000 s − 10 s → réplique 80 ; 8 répliques, pendant que 12-51 est toujours en vol.
     await until(() => batchStarting(80).length === 1);
     expect(idsOf(batchStarting(80)[0])).toEqual([80, 81, 82, 83, 84, 85, 86, 87]);
@@ -685,11 +685,11 @@ describe("le lot de saut", () => {
   it("un seul lot de saut à la fois par tâche : le suivant attend, et le dernier saut l'emporte", async () => {
     setSeekSettleForTests(20);
     const { jobId, release } = await jobWithHeldBatch([80]);
-    noteViewer(jobId, "emma:s1", 2000);
+    noteViewer(jobId, "odile:s1", 2000);
     await until(() => batchStarting(80).length === 1);
-    noteViewer(jobId, "emma:s1", 2800);
+    noteViewer(jobId, "odile:s1", 2800);
     await until(() => logLines().filter((l) => l.kind === "seek" && l.job === jobId).length === 2);
-    noteViewer(jobId, "emma:s1", 2400);
+    noteViewer(jobId, "odile:s1", 2400);
     await until(() => logLines().filter((l) => l.kind === "seek" && l.job === jobId).length === 3);
     const seeks = logLines().filter((l) => l.kind === "seek" && l.job === jobId);
     expect(seeks[1]).toMatchObject({ fastLane: true, queued: true, to: 2800 });
@@ -718,7 +718,7 @@ describe("le lot de saut", () => {
       // Cinq appuis espacés de 300 ms : 1500, 1700, 1900, 2100, 2300 s.
       for (let k = 0; k < 5; k++) {
         if (k > 0) await vi.advanceTimersByTimeAsync(300);
-        noteViewer(jobId, "emma:s1", 1500 + 200 * k, base + 300 * k);
+        noteViewer(jobId, "odile:s1", 1500 + 200 * k, base + 300 * k);
       }
       await vi.advanceTimersByTimeAsync(999);
       expect(batchCalls()).toHaveLength(2);
@@ -744,14 +744,14 @@ describe("le lot de saut", () => {
     setSeekSettleForTests(20);
     const { jobId, release } = await jobWithHeldBatch();
     // 160 s − 10 s → réplique 6, faite par le premier lot.
-    noteViewer(jobId, "emma:s1", 160);
+    noteViewer(jobId, "odile:s1", 160);
     await until(() => logLines().some((l) => l.kind === "seek" && l.job === jobId));
     // 700 s − 10 s → réplique 28, dans le lot 12-51 en vol.
-    noteViewer(jobId, "emma:s1", 700);
+    noteViewer(jobId, "odile:s1", 700);
     await until(() => logLines().filter((l) => l.kind === "seek" && l.job === jobId).length === 2);
     // Deux appuis sur +10 s vers une zone en vol : ni lot, ni ligne `seek`.
-    noteViewer(jobId, "emma:s1", 710);
-    noteViewer(jobId, "emma:s1", 720);
+    noteViewer(jobId, "odile:s1", 710);
+    noteViewer(jobId, "odile:s1", 720);
     await new Promise((r) => setTimeout(r, 60));
     const seeks = logLines().filter((l) => l.kind === "seek" && l.job === jobId);
     expect(seeks).toHaveLength(2);

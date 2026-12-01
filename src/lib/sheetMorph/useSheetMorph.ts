@@ -344,7 +344,7 @@ function finishCopy(copy: HTMLElement, layer: HTMLElement): void {
  * La copie *légère* de la fiche du téléphone pour sa sortie : seulement ce qui est à l'écran.
  *
  * Copier toute la fiche — la liste des épisodes, les rangées de titres similaires et toutes leurs
- * images — coûtait une longue image sur l'iPhone juste au départ du retour (Louis, 8.31.4). Ici,
+ * images — coûtait une longue image sur l'iPhone juste au départ du retour (Victor, 8.31.4). Ici,
  * chaque bloc entièrement hors de l'écran devient un simple bloc vide de la même hauteur (le
  * défilement reste exact), et seuls les blocs visibles sont copiés en entier. Les mesures se font sur
  * l'original pendant qu'on assemble des nœuds détachés : aucune mise en page forcée entre deux lectures.
@@ -391,7 +391,7 @@ function cloneVisible(root: HTMLElement, layer: HTMLElement, H: number): HTMLEle
 
 /**
  * La croix et le partage de la copie, emportés avec le coin haut droit de la carte à la fermeture du
- * téléphone (06/11/2026, choix de Louis) : immobiles à leur place pendant que la carte rétrécissait,
+ * téléphone (06/11/2026, choix de Victor) : immobiles à leur place pendant que la carte rétrécissait,
  * ils restaient seuls à l'écran à côté de la vignette posée — deux « boutons fantômes ».
  *
  * Dans la copie, les boutons d'un même parent passent dans une enveloppe qui le couvre exactement
@@ -492,7 +492,7 @@ const MIDFLIGHT_FADE_MS = 140;
  *
  * Trois façons d'avoir montré du noir, chacune vue : un visuel encore en chargement rendu opaque à
  * l'arrivée (un JPEG progressif lourd se peint par bandes — la fine bande d'image en haut d'une
- * bannière noire, au premier lancement, sur une fiche de série : Louis, iPhone, 10/10/2026) ; un
+ * bannière noire, au premier lancement, sur une fiche de série : Victor, iPhone, 10/10/2026) ; un
  * visuel dont l'adresse change après l'arrivée (les données fraîches qui remplacent celles du cache) ;
  * un visuel monté seulement après l'arrivée. La garde suit donc l'image *présente* dans la bannière
  * (`MutationObserver`), pas celle du départ, et ne la rend opaque qu'une fois chargée. Un visuel qui
@@ -1378,7 +1378,7 @@ export function useSheetMorph(opts: SheetMorphOptions): SheetMorph {
     const ghost = trackAnims(w, poseAt, motion, base, stage, samples);
     const riders: HTMLElement[] = [];
     if (phone) {
-      // Le contenu part avec la carte (choix de Louis, 06/11/2026, second film) : emporté avec le coin
+      // Le contenu part avec la carte (choix de Victor, 06/11/2026, second film) : emporté avec le coin
       // haut gauche de la fenêtre et rétréci à sa largeur, il s'efface en tête du trajet
       // (`fadeOutEarly`, parti à mi-chemin), aux instants mêmes de la fenêtre — jamais après elle.
       // Immobile et effacé en « ease-in » sur 70 % du chemin (10.13.23), il restait encore deux à
@@ -1397,7 +1397,7 @@ export function useSheetMorph(opts: SheetMorphOptions): SheetMorph {
       });
       // La croix et le partage voyagent avec le coin haut droit de la carte, rétrécis comme elle, et
       // s'effacent en route (`GLASS_OUT_Q`) : restés à leur place, ils demeuraient seuls à côté de
-      // l'affiche posée (06/11/2026, choix de Louis). Un seul élément animé par parent — l'enveloppe
+      // l'affiche posée (06/11/2026, choix de Victor). Un seul élément animé par parent — l'enveloppe
       // qui les reçoit dans la copie —, sur les poses mêmes de la fenêtre.
       for (const ride of glassRide(copyGlass, glassEls, glassNow, glassParentBox, poseAt, samples, d)) {
         others.push(paused(ride.wrapper.animate(ride.frames, LINEAR(ride.duration))));

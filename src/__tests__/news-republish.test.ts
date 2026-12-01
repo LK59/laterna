@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterAll } from "vitest";
 import fs from "node:fs";
 
 /**
- * La page 8.67.2 complétée puis republiée (Louis, 19/10/2026) : sur une installation qui l'avait
+ * La page 8.67.2 complétée puis republiée (Victor, 19/10/2026) : sur une installation qui l'avait
  * déjà, vue par un compte, elle prend la version 8.68, son nouveau contenu et un nouveau rang —
  * chacun la revoit, une seule fois. Une base à part : la republication change l'ordre des pages
  * dont dépendent les tests de `news-store-routes`.

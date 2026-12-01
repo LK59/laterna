@@ -1,7 +1,7 @@
 import type { DirectPlayInfo } from "@/app/api/jellyfin/direct/[itemId]/route";
 
 /**
- * Les extraits du test de qualité du téléchargement hors ligne (19/10/2026, Louis) — « Tests divers »,
+ * Les extraits du test de qualité du téléchargement hors ligne (19/10/2026, Victor) — « Tests divers »,
  * lot « Qualité hors ligne ».
  *
  * Le même passage de *Seven* — 8:00 à 9:00 (nuit, pluie, appartement sombre, grain fort) puis 1:08:40

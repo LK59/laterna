@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   token.dead = false;
   token.checks = 0;
-  mockVerify.mockResolvedValue({ u: "mathis", role: "user", jti: "j", jfToken: "jt", exp: Date.now() + 1e9 });
+  mockVerify.mockResolvedValue({ u: "simon", role: "user", jti: "j", jfToken: "jt", exp: Date.now() + 1e9 });
 });
 
 describe("l'adresse décodée", () => {
@@ -91,7 +91,7 @@ describe("un jeton Jellyfin mort, sur l'API", () => {
 
   it("un administrateur perd ses droits aussitôt", async () => {
     token.dead = true;
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin", jti: "k", jfToken: "jt", exp: Date.now() + 1e9 });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin", jti: "k", jfToken: "jt", exp: Date.now() + 1e9 });
     const { proxy } = await import("@/proxy");
     const res = await proxy(req("DELETE", "/api/radarr/movies/12"));
     expect(res.status).toBe(401);
@@ -118,10 +118,10 @@ describe("le freinage des connexions", () => {
   it("vingt échecs par heure pour un même compte, d'où qu'ils viennent ; un succès rend sa place", async () => {
     const { checkAccountRateLimit, refundAccountRateLimit } = await import("@/lib/rateLimiter");
     const now = Date.now();
-    for (let i = 0; i < 20; i++) expect(checkAccountRateLimit("Augustine", now)).toBe(true);
-    expect(checkAccountRateLimit("augustine", now)).toBe(false);
-    refundAccountRateLimit("AUGUSTINE");
-    expect(checkAccountRateLimit("augustine", now)).toBe(true);
-    expect(checkAccountRateLimit("augustine", now + 3_600_001)).toBe(true);
+    for (let i = 0; i < 20; i++) expect(checkAccountRateLimit("Ivan", now)).toBe(true);
+    expect(checkAccountRateLimit("ivan", now)).toBe(false);
+    refundAccountRateLimit("IVAN");
+    expect(checkAccountRateLimit("ivan", now)).toBe(true);
+    expect(checkAccountRateLimit("ivan", now + 3_600_001)).toBe(true);
   });
 });

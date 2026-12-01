@@ -11,7 +11,7 @@ import de from "@/locales/de.json";
  * La signature « Laterna 8.1 par LK59 · propulsé par Lumen · laterna.fr · GitHub » (DECISIONS.md §41).
  *
  * La langue est celle du vrai dictionnaire, pas une clé renvoyée telle quelle : c'est la valeur de
- * `signature.by` dans chaque langue que Louis a choisie (29/09/2026), et c'est elle qu'on vérifie.
+ * `signature.by` dans chaque langue que Victor a choisie (29/09/2026), et c'est elle qu'on vérifie.
  */
 const DICTS: Record<Locale, Record<string, unknown>> = { fr, en, es, de };
 const lang = vi.hoisted(() => ({ current: "fr" as Locale }));

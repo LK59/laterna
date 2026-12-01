@@ -39,7 +39,7 @@ afterEach(() => {
 let households = 0;
 /** Un compte neuf à chaque appel : la limite de dix demandes par heure vit dans le module de la route. */
 async function household(role: "admin" | "user" = "user"): Promise<{ cookie: string; jti: string; user: string }> {
-  const user = `mathis-${++households}`;
+  const user = `simon-${++households}`;
   const { createSessionToken } = await import("@/lib/auth");
   const { sessionDb } = await import("@/lib/db");
   const { token, jti } = await createSessionToken(user, role, user, `jf-${user}`, "jeton-jellyfin");
@@ -239,11 +239,11 @@ describe("POST /api/passage/redeem — l'entrée", () => {
     const { url } = (await (await create(cookie)).json()) as { url: string };
     const { createSessionToken } = await import("@/lib/auth");
     const { sessionDb } = await import("@/lib/db");
-    const other = await createSessionToken("sarah", "user", "sarah", "jf-sarah", "jt-sarah");
-    sessionDb.create(other.jti, "jf-sarah", null, "cine-app-sarah");
+    const other = await createSessionToken("nadia", "user", "nadia", "jf-nadia", "jt-nadia");
+    sessionDb.create(other.jti, "jf-nadia", null, "cine-app-nadia");
     expect((await redeem({ token: url.split("#t=")[1], replace: true }, { cookie: other.token })).status).toBe(200);
     expect(sessionDb.exists(other.jti)).toBe(false);
-    expect(revoked).toContainEqual(["cine-app-sarah"]);
+    expect(revoked).toContainEqual(["cine-app-nadia"]);
   });
 
   // Relecture de sécurité du 23/10/2026 : un lien `/passage#t=<jeton d'un autre compte>` connectait un
@@ -254,8 +254,8 @@ describe("POST /api/passage/redeem — l'entrée", () => {
     const token = url.split("#t=")[1];
     const { createSessionToken } = await import("@/lib/auth");
     const { sessionDb } = await import("@/lib/db");
-    const victim = await createSessionToken("sarah", "user", "sarah", "jf-sarah", "jt-sarah");
-    sessionDb.create(victim.jti, "jf-sarah", null, "cine-app-sarah");
+    const victim = await createSessionToken("nadia", "user", "nadia", "jf-nadia", "jt-nadia");
+    sessionDb.create(victim.jti, "jf-nadia", null, "cine-app-nadia");
     for (const body of [{ token }, { code }, { token, replace: "oui" }]) {
       const res = await redeem(body, { cookie: victim.token });
       expect(res.status).toBe(409);
@@ -273,7 +273,7 @@ describe("POST /api/passage/redeem — l'entrée", () => {
     const { cookie } = await household();
     const { url } = (await (await create(cookie)).json()) as { url: string };
     const { createSessionToken } = await import("@/lib/auth");
-    const gone = await createSessionToken("sarah", "user", "sarah", "jf-sarah", "jt-sarah");
+    const gone = await createSessionToken("nadia", "user", "nadia", "jf-nadia", "jt-nadia");
     expect((await redeem({ token: url.split("#t=")[1] }, { cookie: gone.token })).status).toBe(200);
   });
 });

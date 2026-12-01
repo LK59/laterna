@@ -56,16 +56,16 @@ describe("pushDb — abonnements d'un compte", () => {
     const now = vi.spyOn(Date, "now");
     // Un appareil fidèle, enregistré il y a longtemps, puis douze autres.
     now.mockReturnValue(1_000);
-    pushDb.upsert("lucas", "https://web.push.apple.com/fidele", "p", "a");
+    pushDb.upsert("cyril", "https://web.push.apple.com/fidele", "p", "a");
     for (let i = 0; i < 12; i++) {
       now.mockReturnValue(2_000 + i);
-      pushDb.upsert("lucas", `https://web.push.apple.com/n${i}`, "p", "a");
+      pushDb.upsert("cyril", `https://web.push.apple.com/n${i}`, "p", "a");
     }
     now.mockRestore();
     // Le panneau Compte le renvoie : il reste, et les plus anciens des autres partent.
-    pushDb.upsert("lucas", "https://web.push.apple.com/fidele", "p", "a");
-    pushDb.trimForUser("lucas", 10, "https://web.push.apple.com/fidele");
-    const kept = pushDb.getByUser("lucas").map((s) => s.endpoint);
+    pushDb.upsert("cyril", "https://web.push.apple.com/fidele", "p", "a");
+    pushDb.trimForUser("cyril", 10, "https://web.push.apple.com/fidele");
+    const kept = pushDb.getByUser("cyril").map((s) => s.endpoint);
     expect(kept).toHaveLength(10);
     expect(kept).toContain("https://web.push.apple.com/fidele");
     expect(kept).toContain("https://web.push.apple.com/n11");
@@ -74,10 +74,10 @@ describe("pushDb — abonnements d'un compte", () => {
 
   it("ne touche pas aux abonnements des autres comptes", async () => {
     const { pushDb } = await import("@/lib/db");
-    pushDb.upsert("sarah", "https://web.push.apple.com/sarah", "p", "a");
-    pushDb.trimForUser("lucas", 1, "https://web.push.apple.com/fidele");
-    pushDb.removeForUser("lucas", "https://web.push.apple.com/sarah");
-    expect(pushDb.getByUser("sarah").map((s) => s.endpoint)).toEqual(["https://web.push.apple.com/sarah"]);
-    expect(pushDb.getByUser("lucas").map((s) => s.endpoint)).toEqual(["https://web.push.apple.com/fidele"]);
+    pushDb.upsert("nadia", "https://web.push.apple.com/nadia", "p", "a");
+    pushDb.trimForUser("cyril", 1, "https://web.push.apple.com/fidele");
+    pushDb.removeForUser("cyril", "https://web.push.apple.com/nadia");
+    expect(pushDb.getByUser("nadia").map((s) => s.endpoint)).toEqual(["https://web.push.apple.com/nadia"]);
+    expect(pushDb.getByUser("cyril").map((s) => s.endpoint)).toEqual(["https://web.push.apple.com/fidele"]);
   });
 });

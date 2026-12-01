@@ -58,7 +58,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   cfg.offline = true;
   cfg.everyone = true;
-  verify.mockResolvedValue({ u: "mathis", role: "user", jfId: "x", jti: "j" });
+  verify.mockResolvedValue({ u: "simon", role: "user", jfId: "x", jti: "j" });
   visible.mockResolvedValue(null);
   jobs.request.mockResolvedValue({ id: JOB });
   downloading.mockResolvedValue(true);
@@ -68,7 +68,7 @@ describe("POST /api/offline/jobs", () => {
   it("un compte ordinaire demande pour lui-même, avec ses choix", async () => {
     const res = await POST(req({ itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" }));
     expect(res.status).toBe(200);
-    expect(jobs.request).toHaveBeenCalledWith({ account: "mathis", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    expect(jobs.request).toHaveBeenCalledWith({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
   });
   it("réglage coupé, titre caché, demande mal formée : refusés", async () => {
     cfg.offline = false;
@@ -84,7 +84,7 @@ describe("POST /api/offline/jobs", () => {
 });
 
 describe("revue de sécurité du 20/10/2026", () => {
-  // Louis, 20/10/2026 : le téléchargement dans l'application est ouvert à tous ; le droit Jellyfin
+  // Victor, 20/10/2026 : le téléchargement dans l'application est ouvert à tous ; le droit Jellyfin
   // « Autoriser les téléchargements » ne règle que le fichier d'origine (`/api/player/download`).
   it("le droit Jellyfin de télécharger n'est pas demandé : un compte qui ne l'a pas télécharge quand même", async () => {
     downloading.mockResolvedValue(false);
@@ -108,7 +108,7 @@ describe("bêta réservée aux administrateurs", () => {
   it("non ouvert à tous : un compte ordinaire est refusé, un administrateur passe", async () => {
     cfg.everyone = false;
     expect((await POST(req({ itemId: ITEM, audioIndex: 1, quality: "high" }))).status).toBe(403);
-    verify.mockResolvedValue({ u: "louis", role: "admin", jfId: "x", jti: "j" });
+    verify.mockResolvedValue({ u: "victor", role: "admin", jfId: "x", jti: "j" });
     expect((await POST(req({ itemId: ITEM, audioIndex: 1, quality: "high" }))).status).toBe(200);
   });
 });
@@ -129,7 +129,7 @@ describe("GET /api/offline/jobs/:id/file", () => {
 describe("DELETE /api/offline/jobs/:id", () => {
   it("retire la demande de ce compte-là", async () => {
     expect((await DELETE(req(), params)).status).toBe(204);
-    expect(jobs.forget).toHaveBeenCalledWith("mathis", JOB);
+    expect(jobs.forget).toHaveBeenCalledWith("simon", JOB);
   });
 });
 

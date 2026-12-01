@@ -27,7 +27,7 @@ export const PAUSED_PICTURE_MS = 2500;
  * rien n'est encore sous la tête — une reprise dont le média arrive (`pendingStart`), un démarrage qui
  * renonce faute de média et que la garde relancera. L'ouverture s'effaçait alors au bout d'une seconde
  * et demie sur un écran noir, sans roue (l'attente n'étant pas armée), jusqu'à ce que le film parte de
- * lui-même — sur une reprise en réseau lent, le cas de Louis en itinérance. Un refus, lui, laisse un
+ * lui-même — sur une reprise en réseau lent, le cas de Victor en itinérance. Un refus, lui, laisse un
  * élément arrêté *sur une image* : `readyState` ≥ 2, aucun saut en cours.
  */
 export function playbackRefused(media: IntroMedia, waitArmed: boolean): boolean {

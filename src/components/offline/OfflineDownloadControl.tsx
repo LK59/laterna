@@ -36,7 +36,7 @@ import type { CinemaEpisode, CinemaSeason } from "@/app/api/cinema/series/[jelly
  * Le téléchargement hors ligne sur la fiche d'un film (bêta, 19/10/2026) — une seule décision pour
  * les deux fiches (bureau et téléphone), qui ne diffèrent que par la forme du bouton.
  *
- * Toujours une question avant de télécharger (Louis) : la piste son — préchoisie dans la langue du
+ * Toujours une question avant de télécharger (Victor) : la piste son — préchoisie dans la langue du
  * compte — et la qualité — Standard préchoisie —, validées par « Télécharger ». Pendant la préparation
  * et le téléchargement, le bouton dit où on en est et se touche pour annuler ; une fois fini, il
  * devient « Lire le fichier téléchargé ». La suppression se fait dans le gestionnaire.
@@ -58,7 +58,7 @@ export function offlineCodec(): OfflineCodec {
 /**
  * Un téléphone ou une tablette, iPhone comme Android : le téléchargement tourne dans la page, et le
  * système la met en pause dès qu'elle passe en arrière-plan — d'où le conseil de garder l'app ouverte
- * (Louis, 19/10/2026 : il ne s'affichait que sur iPhone et iPad, alors qu'Android fait de même).
+ * (Victor, 19/10/2026 : il ne s'affichait que sur iPhone et iPad, alors qu'Android fait de même).
  */
 export const touchDevice = () =>
   typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)").matches === true || (isWebKitEngine(navigator.userAgent) && navigator.maxTouchPoints > 1));
@@ -104,7 +104,7 @@ export function offlinePlayable(d: OfflineDownload, online = typeof navigator ==
 
 /**
  * Le téléchargement lisible d'un titre, s'il y en a un — ce qui fait passer « Lire » à « Lire en
- * ligne » et met « Lire le fichier téléchargé » en tête de la fiche (Louis, 19/10/2026).
+ * ligne » et met « Lire le fichier téléchargé » en tête de la fiche (Victor, 19/10/2026).
  */
 export function useOfflinePlayable(
   itemId: string | null | undefined,
@@ -122,7 +122,7 @@ export function useOfflinePlayable(
  * peint en blanc, elle est la première), le bouton blanc pleine largeur au téléphone.
  */
 /**
- * La reprise partagée entre « Lire le fichier téléchargé » et « Lire en ligne » (Louis, 19/10/2026 :
+ * La reprise partagée entre « Lire le fichier téléchargé » et « Lire en ligne » (Victor, 19/10/2026 :
  * « sync à la seconde ») : une seule position. Le lecteur hors ligne rapporte sa lecture à Jellyfin
  * comme le lecteur en ligne ; Jellyfin fait donc foi dès qu'il est joignable et que rien n'attend
  * d'être envoyé. Hors ligne, ou tant qu'une position lue hors ligne n'est pas partie, celle de
@@ -190,12 +190,12 @@ export function OfflinePlayButton({
     if (findUnsentPositions().some((p) => p.itemId === download.itemId)) return;
     adoptOnlinePosition(download.id, onlineResumeTicks / 1e7);
   }, [download.id, download.itemId, onlineKnown, onlineResumeTicks]);
-  // Deux lignes, plus courtes qu'une phrase (Louis, 19/10/2026) : le geste en grand — Lire ou
+  // Deux lignes, plus courtes qu'une phrase (Victor, 19/10/2026) : le geste en grand — Lire ou
   // Reprendre —, et en petit d'où il lit et ce qu'il reste.
   const resumes = resume >= 30 && download.runtimeSeconds > 0;
   const main = t(resumes ? "common.resume" : "common.play");
   // Pas fini, sur une série : où en est le téléchargement (« Téléchargement · 34 % », « En pause ·
-  // 34 % »…) — sa fiche n'a pas d'autre ligne pour le dire (Louis, 19/10/2026). Celle d'un film a la
+  // 34 % »…) — sa fiche n'a pas d'autre ligne pour le dire (Victor, 19/10/2026). Celle d'un film a la
   // sienne juste en dessous (`OfflineDownloadControl`), qu'il ne faut pas répéter.
   const detail = [
     episodeCode,
@@ -246,7 +246,7 @@ export function offlineStatusLabel(d: OfflineDownload, t: ReturnType<typeof useT
   if (d.state === "done") return t("player.downloads.done");
   if (d.state === "failed") return t("player.downloads.failed");
   // En file : le serveur prépare d'autres versions avant celle-ci — le dire, plutôt qu'une
-  // « Préparation » qui n'avance pas (Louis, 19/10/2026).
+  // « Préparation » qui n'avance pas (Victor, 19/10/2026).
   if (d.state === "paused") return t("player.downloads.paused", { pct: offlineProgress(d) });
   if (d.serverStatus === "queued") return t("player.downloads.queued");
   if (d.state === "preparing" || d.bytes === 0) return t("player.downloads.preparing");
@@ -428,14 +428,14 @@ export function QualityPicker({ quality, onChange, bytesFor }: { quality: Offlin
 
 /**
  * « Télécharger automatiquement l'épisode suivant » — un interrupteur, ouvert par défaut (carte
- * blanche de Louis, 19/10/2026) : à la moitié d'un épisode lu hors ligne, le suivant se télécharge ;
+ * blanche de Victor, 19/10/2026) : à la moitié d'un épisode lu hors ligne, le suivant se télécharge ;
  * un épisode vu jusqu'au bout s'efface une fois le suivant arrivé.
  */
 export function AutoNextToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const t = useT();
   // L'interrupteur de l'app (`Toggle`), dans une ligne à la façon du Compte : l'intitulé et son
   // explication à gauche, l'interrupteur à droite. Il en avait un à lui, qui ne se lisait pas une fois
-  // ouvert — une pastille blanche sur une piste blanche (Louis, iPhone, 19/10/2026).
+  // ouvert — une pastille blanche sur une piste blanche (Victor, iPhone, 19/10/2026).
   return (
     <div className="flex w-full items-center justify-between gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
       <span className="min-w-0">

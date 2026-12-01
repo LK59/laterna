@@ -48,9 +48,9 @@ describe("storageFacts", () => {
   });
 
   it("dit ce que la reprise instantanée garde pour ce compte", async () => {
-    await saveResumeEntry("louis", manifest("a", 24 << 20), new Map([[0, new Uint8Array(1 << 20)]]));
-    await saveResumeEntry("louis", manifest("b", 8 << 20), new Map([[0, new Uint8Array(1 << 20)]]));
-    const facts = await storageFacts(undefined, "louis");
+    await saveResumeEntry("victor", manifest("a", 24 << 20), new Map([[0, new Uint8Array(1 << 20)]]));
+    await saveResumeEntry("victor", manifest("b", 8 << 20), new Map([[0, new Uint8Array(1 << 20)]]));
+    const facts = await storageFacts(undefined, "victor");
     expect(facts.resumeTitles).toBe(2);
     expect(facts.resumeMB).toBe(33.6);
   });
@@ -66,7 +66,7 @@ describe("storageFacts", () => {
     // Chasse aux défauts du 28/09 : l'index de la reprise, lu en dernier, emportait le quota avec lui.
     setResumeStoreForTests(() => new Promise(() => {}));
     const storage = { persisted: async () => true, estimate: async () => ({ quota: 10_000_000_000, usage: 100_000_000 }) };
-    const facts = await storageFacts(storage as unknown as StorageManager, "louis", 20);
+    const facts = await storageFacts(storage as unknown as StorageManager, "victor", 20);
     expect(facts).toMatchObject({ storageTimedOut: true, persisted: true, quotaMB: 10000, usageMB: 100 });
   });
 

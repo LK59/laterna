@@ -20,7 +20,7 @@ vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
 const verify = vi.fn();
 vi.mock("@/lib/session", () => ({ verifySessionFull: (...a: unknown[]) => verify(...a) }));
 vi.mock("@/lib/clients/jellyfin", () => ({
-  jellyfin: { getUsers: async () => [{ Id: "1", Name: "louis" }, { Id: "2", Name: "mathis" }, { Id: "3", Name: "emma" }] },
+  jellyfin: { getUsers: async () => [{ Id: "1", Name: "victor" }, { Id: "2", Name: "simon" }, { Id: "3", Name: "odile" }] },
 }));
 
 import Database from "better-sqlite3";
@@ -53,7 +53,7 @@ const req = (body?: unknown, headers: Record<string, string> = {}) =>
   ({ cookies: { get: () => ({ value: "t" }) }, json: async () => body, headers: new Headers(headers), signal: undefined }) as unknown as NextRequest;
 const params = (id: number | string) => ({ params: Promise.resolve({ id: String(id) }) });
 const asUser = (u: string) => verify.mockResolvedValue({ u, jfUser: u, role: "user" });
-const asAdmin = () => verify.mockResolvedValue({ u: "louis", jfUser: "louis", role: "admin" });
+const asAdmin = () => verify.mockResolvedValue({ u: "victor", jfUser: "victor", role: "admin" });
 
 function logLines(): Record<string, unknown>[] {
   if (!fs.existsSync(STARTUP_LOG())) return [];
@@ -71,8 +71,8 @@ describe("la page initiale, publiée par la migration", () => {
   it("base vide : la 8.44, la 8.64 et la 8.68 (ex-8.67.2) sont publiées, la 8.48 attend en brouillon ; publiée, un compte qui n'a rien vu a les trois dernières fusionnées", () => {
     getDb();
     const pages = newsDb.published();
-    // La 8.64 est publiée d'office sur toute installation qui prend l'image (Louis, 15/10/2026).
-    // La 8.67.2 aussi (Louis, 18/10/2026).
+    // La 8.64 est publiée d'office sur toute installation qui prend l'image (Victor, 15/10/2026).
+    // La 8.67.2 aussi (Victor, 18/10/2026).
     // La 9.0 (téléchargements hors ligne) aussi, publiée pour tous le 20/10/2026 (`publishNewsDraft`).
     // La 10.5 aussi, mais sans fenêtre (`seedQuietNewsPage`, 27/10/2026) : aucun compte n'existe encore ici.
     // La 10.37 de même (11/11/2026), puis la 10.40 et la 10.43 (13/11/2026), puis la 10.58 et la 10.59 (18/11/2026), et la 10.60 publiée pour tous le même jour.
@@ -135,7 +135,7 @@ describe("la page initiale, publiée par la migration", () => {
     db.close();
   });
 
-  it("le contenu initial est celui validé par Louis, et ne parle pas des titres masqués", () => {
+  it("le contenu initial est celui validé par Victor, et ne parle pas des titres masqués", () => {
     const text = JSON.stringify(INITIAL_NEWS_CONTENT).toLowerCase();
     // « bloquer une fiche » est un bug corrigé, pas un titre masqué : on cherche les titres eux-mêmes.
     expect(text).not.toMatch(/titres? masqu|tags? bloqu|hidden title|blocked tag|títulos? ocult|ausgeblendete titel|gesperrte titel/);
@@ -158,12 +158,12 @@ describe("le drapeau par compte", () => {
   it("s'éteint à l'affichage (route `seen`), et seulement pour l'appelant", async () => {
     const { GET } = await import("@/app/api/release-notes/route");
     const seen = await import("@/app/api/release-notes/seen/route");
-    asUser("mathis");
+    asUser("simon");
     const before = (await (await GET(req())).json()) as { unseen: number[]; pages: { id: number }[] };
     expect(before.unseen).toHaveLength(3);
     expect((await seen.POST(req({ ids: before.unseen }))).status).toBe(204);
     expect(((await (await GET(req())).json()) as { unseen: number[] }).unseen).toEqual([]);
-    expect(newsFor("emma").unseen).toHaveLength(3);
+    expect(newsFor("odile").unseen).toHaveLength(3);
   });
 
   it("refuse un visiteur sans session", async () => {
@@ -175,9 +175,9 @@ describe("le drapeau par compte", () => {
   });
 
   it("deux pages de retard : les deux restent à voir, la plus récente d'abord ; un compte neuf voit au plus les trois dernières", () => {
-    newsDb.stateOf("lucas");
+    newsDb.stateOf("cyril");
     const first = newsDb.published()[0].id;
-    newsDb.markSeen("lucas", [first]);
+    newsDb.markSeen("cyril", [first]);
     const a = newsDb.create("8.45", { fr: sanitizeContent({ sections: [{ title: "Nouveau", entries: [{ icon: "tv", title: "A", text: "a" }] }] }) });
     const b = newsDb.create("8.46", { fr: sanitizeContent({ sections: [{ title: "Nouveau", entries: [{ icon: "tv", title: "B", text: "b" }] }] }) });
     // Arrivé quand la 8.44 était la dernière, et l'a vue.
@@ -196,44 +196,44 @@ describe("le drapeau par compte", () => {
 
   it("« Relancer » : un compte, puis tous — jamais plus bas que la dernière page", async () => {
     const latest = newsDb.published()[0];
-    newsDb.markSeen("emma", [latest.id]);
-    newsDb.markSeen("mathis", [latest.id]);
+    newsDb.markSeen("odile", [latest.id]);
+    newsDb.markSeen("simon", [latest.id]);
     const relaunch = await import("@/app/api/admin/release-notes/relaunch/route");
-    asUser("mathis");
+    asUser("simon");
     expect((await relaunch.POST(req({ all: true }))).status).toBe(403);
     asAdmin();
-    expect((await relaunch.POST(req({ user: "emma" }))).status).toBe(200);
-    expect(newsFor("emma")).toMatchObject({ unseen: [latest.id], relaunched: true });
-    expect(newsFor("mathis").unseen).toEqual([]);
+    expect((await relaunch.POST(req({ user: "odile" }))).status).toBe(200);
+    expect(newsFor("odile")).toMatchObject({ unseen: [latest.id], relaunched: true });
+    expect(newsFor("simon").unseen).toEqual([]);
     expect((await relaunch.POST(req({ user: "inconnu" }))).status).toBe(404);
     expect((await relaunch.POST(req({ all: true }))).status).toBe(200);
-    expect(newsFor("mathis").unseen).toEqual([latest.id]);
+    expect(newsFor("simon").unseen).toEqual([latest.id]);
     // Une relance n'est plus une relance une fois la fenêtre montrée.
-    newsDb.markSeen("mathis", [latest.id], Date.now() + 10);
-    expect(newsFor("mathis").relaunched).toBe(false);
+    newsDb.markSeen("simon", [latest.id], Date.now() + 10);
+    expect(newsFor("simon").relaunched).toBe(false);
   });
 });
 
 describe("les mesures", () => {
   it("écrit une ligne `nouveautés` au journal des ouvertures et retient le dernier affichage", async () => {
     const { POST } = await import("@/app/api/release-notes/event/route");
-    asUser("emma");
+    asUser("odile");
     const ua = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" };
     expect((await POST(req({ event: "fenêtre", noteIds: [1], shownMs: 4321.4, closedBy: "voir-plus", scrolled: true, auto: false, build: "abc", version: "8.44.9" }, ua))).status).toBe(204);
     expect((await POST(req({ event: "voir-plus", noteIds: [1] }, ua))).status).toBe(204);
     expect((await POST(req({ event: "page", shownMs: 12000, section: "corrections" }, ua))).status).toBe(204);
-    const lines = logLines().filter((l) => l.user === "emma");
+    const lines = logLines().filter((l) => l.user === "odile");
     expect(lines.map((l) => l.event)).toEqual(["fenêtre", "voir-plus", "page"]);
     expect(lines[0]).toMatchObject({ shownMs: 4321, closedBy: "voir-plus", scrolled: true, auto: false, build: "abc", version: "8.44.9", noteIds: [1] });
     expect(lines[2]).toMatchObject({ section: "corrections", shownMs: 12000 });
-    const state = newsDb.states().get("emma")!;
+    const state = newsDb.states().get("odile")!;
     expect(state).toMatchObject({ shownMs: 4321, closedBy: "voir-plus", scrolled: true, auto: false, pageSection: "corrections" });
     expect(state.seeMoreAt).not.toBeNull();
   });
 
   it("refuse ce qu'il ne connaît pas", async () => {
     const { POST } = await import("@/app/api/release-notes/event/route");
-    asUser("emma");
+    asUser("odile");
     expect((await POST(req({ event: "autre" }))).status).toBe(400);
     expect((await POST(req({ event: "fenêtre", shownMs: 10, closedBy: "n'importe" }))).status).toBe(400);
     expect((await POST(req({ event: "page", shownMs: -3, section: "corrections" }))).status).toBe(400);
@@ -268,7 +268,7 @@ describe("l'éditeur de l'administrateur", () => {
   it("réserve tout à l'administrateur, lecture comprise", async () => {
     const admin = await import("@/app/api/admin/release-notes/route");
     const translate = await import("@/app/api/admin/release-notes/translate/route");
-    asUser("mathis");
+    asUser("simon");
     expect((await admin.GET(req())).status).toBe(403);
     expect((await admin.POST(req({ version: "9", content: { fr } }))).status).toBe(403);
     expect((await translate.POST(req({ fr }))).status).toBe(403);
@@ -296,8 +296,8 @@ describe("l'éditeur de l'administrateur", () => {
     const { id } = (await created.json()) as { id: number };
     expect(newsDb.get(id)?.status).toBe("draft");
     // Un brouillon ne s'annonce à personne.
-    newsDb.markSeen("emma", newsDb.published().map((p) => p.id));
-    expect(newsFor("emma").unseen).toEqual([]);
+    newsDb.markSeen("odile", newsDb.published().map((p) => p.id));
+    expect(newsFor("odile").unseen).toEqual([]);
 
     const tr = await translate.POST(req({ fr }));
     expect(tr.status).toBe(200);
@@ -315,12 +315,12 @@ describe("l'éditeur de l'administrateur", () => {
     expect(contentFor(saved.content, "de").fixesSummary).toBe("DE Faster.");
 
     expect((await publish.POST(req(), params(id))).status).toBe(200);
-    expect(newsFor("emma").unseen).toEqual([id]);
-    expect(newsFor("mathis").unseen[0]).toBe(id);
+    expect(newsFor("odile").unseen).toEqual([id]);
+    expect(newsFor("simon").unseen[0]).toBe(id);
 
     const listed = (await (await admin.GET(req())).json()) as { pages: { id: number }[]; accounts: { name: string }[]; translateAvailable: boolean };
     expect(listed.pages[0].id).toBe(id);
-    expect(listed.accounts.map((a) => a.name)).toEqual(expect.arrayContaining(["louis", "mathis", "emma"]));
+    expect(listed.accounts.map((a) => a.name)).toEqual(expect.arrayContaining(["victor", "simon", "odile"]));
     expect(listed.translateAvailable).toBe(true);
   });
 

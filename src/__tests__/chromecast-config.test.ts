@@ -49,7 +49,7 @@ describe("les réglages", () => {
 describe("GET /api/player/cast", () => {
   it("ouvert à tous par défaut (11/10/2026) : administrateur et compte ordinaire voient le bouton", async () => {
     const { GET } = await import("@/app/api/player/cast/route");
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     expect(await (await GET(req())).json()).toEqual({ allowed: true, receiverAppId: "CC1AD845" });
     mockVerifySessionFull.mockResolvedValue({ u: "ami", role: "user" });
     expect(await (await GET(req())).json()).toEqual({ allowed: true, receiverAppId: "CC1AD845" });
@@ -58,7 +58,7 @@ describe("GET /api/player/cast", () => {
   it("refermé aux administrateurs par le réglage", async () => {
     process.env.CHROMECAST_FOR_EVERYONE = "false";
     const { GET } = await import("@/app/api/player/cast/route");
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     expect((await (await GET(req())).json()).allowed).toBe(true);
     mockVerifySessionFull.mockResolvedValue({ u: "ami", role: "user" });
     expect((await (await GET(req())).json()).allowed).toBe(false);

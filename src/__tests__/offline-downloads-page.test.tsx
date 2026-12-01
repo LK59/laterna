@@ -20,7 +20,7 @@ vi.mock("@/components/PlaybackProvider", () => ({ usePlayback: () => ({ play }) 
 vi.mock("@/lib/offline/deviceStore", () => ({ deviceStore: { readPoster: async () => null }, deviceStoreSupported: () => true }));
 vi.mock("@/lib/offline/downloads", () => ({
   useOfflineDownloads: () => list,
-  offlineAccount: () => "louis",
+  offlineAccount: () => "victor",
   removeOfflineDownload: (id: string) => remove(id),
   useOfflineDownloadFor: () => null,
   initOfflineDownloads: async () => {},

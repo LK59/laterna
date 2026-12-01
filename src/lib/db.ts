@@ -344,7 +344,7 @@ function migrate(db: Database.Database): void {
    * jusqu'au prochain lancement, et une déconnexion en cours de route le laisse allumé.
    * L'administrateur le rallume depuis la gestion. Un compte sans ligne n'a rien à voir.
    *
-   * Au départ, le seul compte de Louis : il a validé l'accueil avant de le proposer à tous. Depuis
+   * Au départ, le seul compte de Victor : il a validé l'accueil avant de le proposer à tous. Depuis
    * le 21/09/2026, un compte absent de la table le voit (voir `onboardingDb.isPending`) ; une ligne
    * ne sert plus qu'à dire « fait » ou « à refaire ».
    */
@@ -1017,27 +1017,27 @@ function migrate(db: Database.Database): void {
     );
   `);
   seedInitialNews(db);
-  // En brouillon : Louis la publie depuis Activité → Nouveautés une fois la fonction testée (12/10/2026).
+  // En brouillon : Victor la publie depuis Activité → Nouveautés une fois la fonction testée (12/10/2026).
   seedNewsPage(db, NEWS_848_SEED, NEWS_848_VERSION, NEWS_848_CONTENT, Date.now(), "draft");
-  // Publiée d'office sur toute installation qui prend cette image (Louis, 15/10/2026).
+  // Publiée d'office sur toute installation qui prend cette image (Victor, 15/10/2026).
   seedNewsPage(db, NEWS_864_SEED, NEWS_864_VERSION, NEWS_864_CONTENT);
-  // Publiée d'office elle aussi, pour tous les comptes de toute installation (Louis, 18/10/2026).
+  // Publiée d'office elle aussi, pour tous les comptes de toute installation (Victor, 18/10/2026).
   seedNewsPage(db, NEWS_8672_SEED, NEWS_8672_VERSION, NEWS_8672_CONTENT);
-  // Complétée le lendemain (la rotation en paysage) et montrée de nouveau à tous (Louis, 19/10/2026).
+  // Complétée le lendemain (la rotation en paysage) et montrée de nouveau à tous (Victor, 19/10/2026).
   republishNewsPage(db, NEWS_8672_REPUBLISH, NEWS_8672_FIRST_VERSION, NEWS_8672_VERSION, NEWS_8672_CONTENT);
   // Le téléchargement hors ligne (§109) : semée en brouillon le 19/10/2026, publiée pour toutes les
   // installations et tous les comptes le 20/10, le jour où la fonction s'ouvre à tous.
   seedNewsPage(db, NEWS_90_SEED, NEWS_90_VERSION, NEWS_90_CONTENT, Date.now(), "draft");
   publishNewsDraft(db, NEWS_90_PUBLISH, NEWS_90_VERSION, NEWS_90_CONTENT);
-  // En brouillon : Louis la publie depuis Activité → Nouveautés (20/10/2026).
+  // En brouillon : Victor la publie depuis Activité → Nouveautés (20/10/2026).
   seedNewsPage(db, NEWS_91_SEED, NEWS_91_VERSION, NEWS_91_CONTENT, Date.now(), "draft");
   // Le renommage en Laterna (23/10/2026, §118) : seulement sur l'installation qui annonce sa nouvelle
-  // adresse (`NEWS_LATERNA_ADDRESS`), publiée avec la 10.0 sur le signal de Louis (23/10/2026). Semée
+  // adresse (`NEWS_LATERNA_ADDRESS`), publiée avec la 10.0 sur le signal de Victor (23/10/2026). Semée
   // avant le registre : les corrections de la 10.0 s'y ajoutent (`ledgerTarget`).
   // `?.` : une configuration partielle (doublures de test) ne doit pas faire échouer `migrate()`.
   const laterna = laternaNewsPage(config.news?.laternaAddress);
   if (laterna) seedNewsPage(db, laterna.seed, laterna.version, laterna.content);
-  // Les livres et la 10.6 (28/10/2026, §127) : la même seule installation, en brouillon — Louis la
+  // Les livres et la 10.6 (28/10/2026, §127) : la même seule installation, en brouillon — Victor la
   // publie depuis Activité → Nouveautés le soir où il allume l'option.
   const books = booksNewsPage(config.news?.laternaAddress);
   if (books) {
@@ -1045,22 +1045,22 @@ function migrate(db: Database.Database): void {
     // Signets, recherche dans le livre et lecture hors ligne ajoutés le soir même, avant publication.
     refreshNewsDraft(db, books.refresh, books.version, books.content);
     // Publiée le 29/10, puis complétée des réglages par compte et de la liste de lecture (§129) : mise à
-    // jour, pas republiée (Louis) — personne ne revoit la fenêtre.
+    // jour, pas republiée (Victor) — personne ne revoit la fenêtre.
     amendNewsPage(db, books.amend, books.version, books.content);
   }
   // Les versions 10.1 à 10.5 (27/10/2026) : publiée partout, consultable dans Compte → Nouveautés, sans
-  // ouvrir la fenêtre (Louis : mettre à jour, ne pas republier). Avant le registre, qui la complète.
+  // ouvrir la fenêtre (Victor : mettre à jour, ne pas republier). Avant le registre, qui la complète.
   seedQuietNewsPage(db, NEWS_105_SEED, NEWS_105_VERSION, NEWS_105_CONTENT);
-  // Les animations reprises image par image (06/11/2026) : en brouillon — Louis la relit et la publie
+  // Les animations reprises image par image (06/11/2026) : en brouillon — Victor la relit et la publie
   // depuis Activité → Nouveautés.
   seedNewsPage(db, NEWS_1013_SEED, NEWS_1013_VERSION, NEWS_1013_CONTENT, Date.now(), "draft");
-  // Complétée des fiches de titres absents de la bibliothèque avant publication (Louis, 06/11/2026).
+  // Complétée des fiches de titres absents de la bibliothèque avant publication (Victor, 06/11/2026).
   refreshNewsDraft(db, NEWS_1013_REFRESH, NEWS_1013_VERSION, NEWS_1013_CONTENT);
-  // « Poser une question » (09/11/2026, §139) : en brouillon — Louis la relit et la publie depuis
+  // « Poser une question » (09/11/2026, §139) : en brouillon — Victor la relit et la publie depuis
   // Activité → Nouveautés ; ailleurs, l'option coupée, elle reste un brouillon.
   seedNewsPage(db, NEWS_1025_SEED, NEWS_1025_VERSION, NEWS_1025_CONTENT, Date.now(), "draft");
   // Les versions 10.14 à 10.37 (11/11/2026) : discrète, comme la 10.5 — l'historique se remplit sans
-  // fenêtre (Louis : « sans faire d'annonce »). Seulement ce que tout compte a déjà (`page1037.ts`).
+  // fenêtre (Victor : « sans faire d'annonce »). Seulement ce que tout compte a déjà (`page1037.ts`).
   // « Précédemment » seulement là où l'option est allumée : coupée par défaut, l'image publique ne l'a pas.
   seedQuietNewsPage(db, NEWS_1037_SEED, NEWS_1037_VERSION, news1037Content(config.recap?.enabled === true));
   // Les sous-titres d'un passage rejoué (13/11/2026, §150) : discrète aussi, pour tous — sans réglage, rien à filtrer.
@@ -1078,11 +1078,8 @@ function migrate(db: Database.Database): void {
   // Les corrections livrées, ajoutées à l'historique des pages publiées (`fixesLedger.ts`).
   applyFixesLedger(db);
   retireLedgerItems(db);
-  if (!db.prepare("SELECT 1 FROM migrations_done WHERE name = 'onboarding-seed-louis'").get()) {
-    const now = Date.now();
-    db.prepare("INSERT OR IGNORE INTO onboarding (user_name, pending, updated_at) VALUES ('louis', 1, ?)").run(now);
-    db.prepare("INSERT OR IGNORE INTO migrations_done (name, done_at) VALUES ('onboarding-seed-louis', ?)").run(now);
-  }
+  // Retiré le 01/12/2026 : une migration de septembre 2026 inscrivait ici l'écran d'accueil d'un compte nommé
+  // en dur. Elle a tourné sur l'installation qui la voulait ; ailleurs elle ne créait qu'une ligne orpheline.
 }
 
 /**
@@ -1261,7 +1258,7 @@ export function republishNewsPage(
 }
 
 /**
- * Une page publiée, complétée dans le code après sa publication (Louis : mettre à jour, ne pas
+ * Une page publiée, complétée dans le code après sa publication (Victor : mettre à jour, ne pas
  * republier) : son contenu est remplacé, son rang, sa date et ce que chaque compte a vu ne bougent pas —
  * la fenêtre ne se rouvre pour personne. Le contenu du code doit reprendre ce que le registre des
  * corrections y a déjà versé (la page 10.7 le relit, `ledgerFixes`), et le registre repasse ensuite sans
@@ -2002,7 +1999,7 @@ export interface StoredSession {
 export const onboardingDb = {
   isPending(userName: string): boolean {
     const row = getDb().prepare("SELECT pending FROM onboarding WHERE user_name = ?").get(userName) as { pending: number } | undefined;
-    // Un compte sans ligne ne l'a jamais fait : il le voit. Depuis le 21/09/2026, où Louis l'a
+    // Un compte sans ligne ne l'a jamais fait : il le voit. Depuis le 21/09/2026, où Victor l'a
     // ouvert à tous après l'avoir validé sur son compte — l'inverse ne le montrait qu'aux comptes
     // qu'on avait pensé à cocher, et à aucun compte Jellyfin créé ensuite.
     return row ? row.pending === 1 : true;

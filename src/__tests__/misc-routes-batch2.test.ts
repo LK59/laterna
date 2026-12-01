@@ -79,29 +79,29 @@ describe("/api/notifications/settings", () => {
   });
 
   it("PUT only applies known notification categories, ignoring unknown keys", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     mockNotificationPrefsDb.getForUser.mockReturnValue({});
     const { PUT } = await import("@/app/api/notifications/settings/route");
     await PUT(fakeReq({ body: { preferences: { "push-torrent": false, "not-a-real-category": true } } }));
-    expect(mockNotificationPrefsDb.set).toHaveBeenCalledWith("louis", "push-torrent", false);
+    expect(mockNotificationPrefsDb.set).toHaveBeenCalledWith("victor", "push-torrent", false);
     expect(mockNotificationPrefsDb.set).toHaveBeenCalledTimes(1);
   });
 
   // Depuis le panneau Compte du cinéma : un spectateur règle ce qu'il peut recevoir, pas les
   // annonces de téléchargement, qui ne partent qu'aux administrateurs.
   it("PUT d'un compte ordinaire n'écrit que les annonces d'un spectateur", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "mathis", role: "user" });
+    mockVerifySessionFull.mockResolvedValue({ u: "simon", role: "user" });
     mockNotificationPrefsDb.getForUser.mockReturnValue({});
     const { PUT } = await import("@/app/api/notifications/settings/route");
     await PUT(fakeReq({ body: { preferences: { "push-torrent": true, "watchlist-available": false } } }));
     expect(mockNotificationPrefsDb.set).toHaveBeenCalledTimes(1);
-    expect(mockNotificationPrefsDb.set).toHaveBeenCalledWith("mathis", "watchlist-available", false);
+    expect(mockNotificationPrefsDb.set).toHaveBeenCalledWith("simon", "watchlist-available", false);
   });
 });
 
 describe("POST /api/push/test", () => {
   it("returns 503 when VAPID isn't configured", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     mockIsWebPushConfigured.mockReturnValue(false);
     const { POST } = await import("@/app/api/push/test/route");
     const res = await POST(fakeReq());
@@ -109,7 +109,7 @@ describe("POST /api/push/test", () => {
   });
 
   it("returns 404 when the user has no push subscriptions", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     mockIsWebPushConfigured.mockReturnValue(true);
     mockPushDb.getByUser.mockReturnValue([]);
     const { POST } = await import("@/app/api/push/test/route");
@@ -118,7 +118,7 @@ describe("POST /api/push/test", () => {
   });
 
   it("removes a subscription that Jellyfin/the browser reports as gone", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     mockIsWebPushConfigured.mockReturnValue(true);
     mockPushDb.getByUser.mockReturnValue([{ endpoint: "https://push.example/abc", p256dh: "x", auth: "y" }]);
     mockSendWebPush.mockRejectedValue({ statusCode: 410 });
@@ -133,7 +133,7 @@ describe("POST /api/push/test", () => {
   it("ne renvoie jamais le corps de la réponse de l'adresse abonnée (26/09/2026)", async () => {
     // C'était lire, depuis le navigateur, ce que répondait une adresse interne enregistrée comme
     // abonnement.
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     mockIsWebPushConfigured.mockReturnValue(true);
     mockPushDb.getByUser.mockReturnValue([{ endpoint: "https://push.example/abc", p256dh: "x", auth: "y" }]);
     mockSendWebPush.mockRejectedValue({ statusCode: 500, body: "SECRET-INTERNE", message: "getaddrinfo radarr" });
@@ -164,7 +164,7 @@ describe("GET /api/push/vapid-key", () => {
 
 describe("/api/user/preferences", () => {
   it("GET prefers jfId over username for lookup", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockUserPrefsDb.getLang.mockReturnValue("en");
     const { GET } = await import("@/app/api/user/preferences/route");
     const res = await GET(fakeReq());
@@ -176,7 +176,7 @@ describe("/api/user/preferences", () => {
   // for administrators.
   // Le défilement guidé (DECISIONS.md §50) : une préférence du compte, activée par défaut.
   it("GET dit le défilement guidé du compte, et PUT le coupe", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "emma", jfId: "jf-3", role: "user" });
+    mockVerifySessionFull.mockResolvedValue({ u: "odile", jfId: "jf-3", role: "user" });
     const { GET, PUT } = await import("@/app/api/user/preferences/route");
     expect((await (await GET(fakeReq())).json()).guidedScroll).toBe(true);
     const res = await PUT(fakeReq({ body: { guidedScroll: false } }));
@@ -188,7 +188,7 @@ describe("/api/user/preferences", () => {
   // « Afficher les livres » (DECISIONS.md §127) : une préférence du compte, oui par défaut, suivie
   // d'un appareil à l'autre.
   it("GET dit « Afficher les livres » du compte, et PUT le coupe seul", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "emma", jfId: "jf-3", role: "user" });
+    mockVerifySessionFull.mockResolvedValue({ u: "odile", jfId: "jf-3", role: "user" });
     const { GET, PUT } = await import("@/app/api/user/preferences/route");
     expect((await (await GET(fakeReq())).json()).showBooks).toBe(true);
     const res = await PUT(fakeReq({ body: { showBooks: false } }));
@@ -200,7 +200,7 @@ describe("/api/user/preferences", () => {
 
   // « Précédemment » (DECISIONS.md §137) : une préférence du compte, oui par défaut, comme les livres.
   it("GET dit « Précédemment » du compte, et PUT le coupe seul", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "emma", jfId: "jf-3", role: "user" });
+    mockVerifySessionFull.mockResolvedValue({ u: "odile", jfId: "jf-3", role: "user" });
     const { GET, PUT } = await import("@/app/api/user/preferences/route");
     expect((await (await GET(fakeReq())).json()).showRecap).toBe(true);
     const res = await PUT(fakeReq({ body: { showRecap: false } }));
@@ -213,7 +213,7 @@ describe("/api/user/preferences", () => {
   // La disposition de l'accueil (DECISIONS.md §52) : le choix du compte et le défaut du serveur,
   // et un `null` qui rend la main au serveur.
   it("GET dit le choix du compte et le défaut du serveur ; PUT choisit ou rend la main", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "emma", jfId: "jf-4", role: "user" });
+    mockVerifySessionFull.mockResolvedValue({ u: "odile", jfId: "jf-4", role: "user" });
     const { GET, PUT } = await import("@/app/api/user/preferences/route");
     const body = await (await GET(fakeReq())).json();
     expect(body.homeOwn).toEqual({ continueHero: true });
@@ -242,7 +242,7 @@ describe("/api/user/preferences", () => {
   });
 
   it("PUT keeps handling a plain language change", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     const { PUT } = await import("@/app/api/user/preferences/route");
     const res = await PUT(fakeReq({ body: { lang: "en" } }));
     expect(res.status).toBe(200);
@@ -250,17 +250,17 @@ describe("/api/user/preferences", () => {
   });
 
   it("PUT rejects an unsupported locale", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { PUT } = await import("@/app/api/user/preferences/route");
     const res = await PUT(fakeReq({ body: { lang: "zz" } }));
     expect(res.status).toBe(400);
   });
 
   it("PUT sets the language and the locale cookie", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { PUT } = await import("@/app/api/user/preferences/route");
     const res = await PUT(fakeReq({ body: { lang: "es" } }));
-    expect(mockUserPrefsDb.setLang).toHaveBeenCalledWith("louis", "es");
+    expect(mockUserPrefsDb.setLang).toHaveBeenCalledWith("victor", "es");
     expect(res.cookies.get("cine-lang")?.value).toBe("es");
   });
 });
@@ -345,17 +345,17 @@ describe("/api/auth/me", () => {
   });
 
   it("returns the session's identity fields", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jfId: "jf-1" });
     const { GET } = await import("@/app/api/auth/me/route");
     const res = await GET(fakeReq());
     const body = await res.json();
-    expect(body).toEqual({ username: "louis", role: "admin", jfId: "jf-1", jfUser: null });
+    expect(body).toEqual({ username: "victor", role: "admin", jfId: "jf-1", jfUser: null });
   });
 });
 
 describe("/api/auth/sessions", () => {
   it("GET lists the other sessions with their dates, keyed on jfId over username", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1", jti: "current-jti" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1", jti: "current-jti" });
     mockSessionDb.listOthers.mockReturnValue([
       { jti: "a", createdAt: 111, lastSeenAt: 222 },
       { jti: "b", createdAt: 333, lastSeenAt: 444 },
@@ -376,7 +376,7 @@ describe("/api/auth/sessions", () => {
   // BUREAU-27 (15/10/2026), DECISIONS.md §102 : la route dit laquelle est celle de l'appelant —
   // à part, pour que `sessions` reste « les autres », celles que le bouton ferme.
   it("GET says which session is the caller's, without its jti", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1", jti: "current-jti" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1", jti: "current-jti" });
     mockSessionDb.listOthers.mockReturnValue([{ jti: "a", createdAt: 111, lastSeenAt: 222, device: "Linux · Chrome" }] as never);
     mockSessionDb.find.mockReturnValue({ jti: "current-jti", createdAt: 500, lastSeenAt: 900, device: "iPhone · Safari" } as never);
     const { GET } = await import("@/app/api/auth/sessions/route");
@@ -389,7 +389,7 @@ describe("/api/auth/sessions", () => {
 
   // « Cet appareil » ne doit jamais faire échouer la liste.
   it("GET still lists the others when the caller's row cannot be read", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jti: "current-jti" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jti: "current-jti" });
     mockSessionDb.listOthers.mockReturnValue([] as never);
     mockSessionDb.find.mockImplementationOnce(() => {
       throw new Error("base indisponible");
@@ -402,11 +402,11 @@ describe("/api/auth/sessions", () => {
 
   // Cine App et rien d'autre : le bouton ne doit jamais vouloir dire « coupe-moi Jellyfin ».
   it("DELETE revokes the other cine-app sessions and reports how many", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jti: "current-jti" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jti: "current-jti" });
     mockSessionDb.deleteOthers.mockReturnValue(3);
     const { DELETE } = await import("@/app/api/auth/sessions/route");
     const res = await DELETE(fakeReq());
     expect(await res.json()).toEqual({ ok: true, revoked: 3 });
-    expect(mockSessionDb.deleteOthers).toHaveBeenCalledWith("louis", "current-jti");
+    expect(mockSessionDb.deleteOthers).toHaveBeenCalledWith("victor", "current-jti");
   });
 });

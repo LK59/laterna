@@ -11,7 +11,7 @@ import { Suspense, lazy, createElement, type ComponentType } from "react";
 /**
  * Rouvrir une fiche déjà dans la pile (DECISIONS.md §74).
  *
- * Le blocage signalé par Louis sur iPhone en 8.45.0 : série → actrice → un de ses films → la même
+ * Le blocage signalé par Victor sur iPhone en 8.45.0 : série → actrice → un de ses films → la même
  * actrice → fermer l'actrice, fermer le film. L'écran restait sombre, la fiche de l'actrice
  * semblait attendue et n'était pas là, et plus rien ne répondait au doigt.
  *

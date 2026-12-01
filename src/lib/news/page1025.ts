@@ -4,7 +4,7 @@ import type { NewsContentByLang } from "./content";
  * La page « 10.25 » — « Poser une question » (09/11/2026, DECISIONS.md §139) et « À l'écran » (§138, ajouté
  * en 10.26 : la page déjà semée en base n'est pas réécrite — l'entrée s'y ajoute à la main, à la relecture).
  *
- * Semée **en brouillon**, comme la 10.13 : rien ne s'affiche tant que Louis ne l'a pas relue et publiée
+ * Semée **en brouillon**, comme la 10.13 : rien ne s'affiche tant que Victor ne l'a pas relue et publiée
  * depuis Activité → Nouveautés (une installation où l'option est coupée la laisse en brouillon). Même
  * manière que la 10.13 : une entrée générique, des phrases sujet-verbe, vouvoiement, ni « IA » ni
  * vocabulaire de fabrication. Pas de corrections : elles vont au registre (`fixesLedger.ts`).

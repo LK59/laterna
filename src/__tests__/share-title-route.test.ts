@@ -91,7 +91,7 @@ describe("GET /api/share/title", () => {
 
   it("refuse tout compte du foyer — administrateur compris — et toute requête sans session", async () => {
     for (const role of ["user", "admin"]) {
-      mockVerify.mockResolvedValue({ u: "mathis", role, jti: "k", exp: EXPIRES });
+      mockVerify.mockResolvedValue({ u: "simon", role, jti: "k", exp: EXPIRES });
       const res = await get();
       expect(res.status, role).toBe(403);
       expect((await res.json()).code).toBe("share-scope");

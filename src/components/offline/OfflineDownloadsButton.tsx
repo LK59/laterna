@@ -13,7 +13,7 @@ import { afterForegroundCheck } from "@/lib/foregroundGate";
 
 /**
  * Le rond des téléchargements hors ligne (bêta, 19/10/2026), à côté de « Tous les films / Toutes les
- * séries » (Louis, pour le dessin) : il ouvre la page des téléchargements (`#telechargements=1`,
+ * séries » (Victor, pour le dessin) : il ouvre la page des téléchargements (`#telechargements=1`,
  * `PlayerDownloadsPanel`) et montre l'avancement de celui en cours. C'est aussi lui qui relance les
  * téléchargements à l'ouverture de l'accueil — il y est toujours monté —, retient le compte dont
  * l'entrée hors ligne montrera le dossier, et demande au service worker de garder cette entrée pour

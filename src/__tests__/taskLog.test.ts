@@ -13,8 +13,8 @@ describe("taskLine", () => {
   });
 
   it("tait les détails vides, résume les listes et coupe les valeurs longues", () => {
-    const line = taskLine("notifications", "envoyée", { pour: ["louis", "oscar"], vide: null, rien: "", objet: { a: 1 }, long: "x".repeat(200) });
-    expect(line).toContain("pour=louis, oscar");
+    const line = taskLine("notifications", "envoyée", { pour: ["victor", "ugo"], vide: null, rien: "", objet: { a: 1 }, long: "x".repeat(200) });
+    expect(line).toContain("pour=victor, ugo");
     expect(line).not.toContain("vide=");
     expect(line).not.toContain("objet=");
     expect(line).toMatch(/long=x{79}…$/);

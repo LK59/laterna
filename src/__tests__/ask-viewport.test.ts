@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { askPanelLayout, visibleArea } from "@/lib/ask/viewport";
 
-// 13/11/2026 : l'iPhone de Louis, couché dans l'application installée, mesurait sa vue visuelle 932 × 0 — le panneau
+// 13/11/2026 : l'iPhone de Victor, couché dans l'application installée, mesurait sa vue visuelle 932 × 0 — le panneau
 // d'une personne s'ouvrait haut de 0. Une vue vide n'est pas une mesure : la fenêtre la remplace.
 describe("la vue visible du panneau", () => {
   const win = { innerWidth: 932, innerHeight: 430 };

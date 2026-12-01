@@ -88,7 +88,7 @@ const BrowseGrid = memo(function BrowseGrid<T extends BrowsableTitle>({
   const kind = mediaType === "series" ? "series" : "movie";
   const open = useCallback((id: number) => openLibraryTitle(kind, id), [kind]);
   // Des paquets de rangées entières, chacun sa propre grille : voir `gridChunks.ts` (13/10/2026,
-  // neuf images de 120 à 133 ms en remontant « Tous les films » sur l'iPhone de Louis).
+  // neuf images de 120 à 133 ms en remontant « Tous les films » sur l'iPhone de Victor).
   const columns = useGridColumns(gridRef);
   const chunks = useMemo(() => chunkList(items, columns), [items, columns]);
   const template = `repeat(${columns}, minmax(0, 1fr))`;

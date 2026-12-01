@@ -248,7 +248,7 @@ describe("PlayerControls — la barre de progression", () => {
   });
 
   it("au doigt, un toucher sans glisser ne fait jamais aller la partie lue jusqu'au doigt (8.70.1)", async () => {
-    // Retour de Louis sur iPhone (8.70.0) : la lecture ne sautait pas, mais la partie blanche allait un
+    // Retour de Victor sur iPhone (8.70.0) : la lecture ne sautait pas, mais la partie blanche allait un
     // instant jusqu'au doigt puis revenait. L'input natif pose sa valeur au point touché — au pointerdown
     // sur Chromium, sur la souris rejouée après le touchend sur iOS — et son `change` passait par
     // `previewSeek`. Au toucher, la valeur affichée ne vient que de la position relative (§108).

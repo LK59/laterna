@@ -37,12 +37,12 @@ beforeAll(() => {
 });
 beforeEach(() => {
   verify.mockReset();
-  verify.mockResolvedValue({ u: "louis", role: "admin" });
+  verify.mockResolvedValue({ u: "victor", role: "admin" });
 });
 
 describe("/api/lab/offline-samples", () => {
   it("un compte ordinaire est refusé, la liste comme le fichier", async () => {
-    verify.mockResolvedValue({ u: "mathis", role: "user" });
+    verify.mockResolvedValue({ u: "simon", role: "user" });
     expect((await listGET(req())).status).toBe(403);
     expect((await fileGET(req(), params("a-1080-2.mp4"))).status).toBe(403);
   });

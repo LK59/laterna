@@ -10,7 +10,7 @@ const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
 
 function lines(extra: Partial<LogRecord>[]): LogRecord[] {
   const t = 1_790_000_000_000;
-  const base = { user: "louis", itemId: "film", title: "Le Film", agent: CHROME, session: "c1", target: "chromecast", cast: true, _file: "player.log", _line: 1 };
+  const base = { user: "victor", itemId: "film", title: "Le Film", agent: CHROME, session: "c1", target: "chromecast", cast: true, _file: "player.log", _line: 1 };
   return [{ ...base, kind: "start", at: 0, player: "lumen-serveur", path: "remux-serveur", _t: t }, ...extra.map((e, i) => ({ ...base, _t: t + 1000 + i, ...e }))] as LogRecord[];
 }
 

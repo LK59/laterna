@@ -30,7 +30,7 @@ import { cachedRequestStats, ensureRuntimes, periodStats, requestsOfUser } from 
  * Une « erreur » de navigateur qui n'en est pas une : la page était ouverte pendant un
  * déploiement, et elle a demandé un morceau de code renommé depuis. L'écran d'erreur recharge
  * alors l'application d'office, une fois (`chunkError.ts`) — il n'y a rien à réparer. Comptée à
- * part pour ne pas lever d'alerte : Sarah et Lucas en avaient chacun une le 23/09/2026, un jour
+ * part pour ne pas lever d'alerte : Nadia et Cyril en avaient chacun une le 23/09/2026, un jour
  * de déploiements, et elles se lisaient comme des pannes.
  */
 export function isStaleClientChunk(r: LogRecord): boolean {
@@ -201,7 +201,7 @@ function serverRecordsSince(since: number): LogRecord[] {
  *
  * Jellyfin ne remet `LastActivityDate` à jour qu'à une connexion ou une lecture. Un compte qui ouvre
  * CineApp chaque jour sans rien lancer gardait la date de son dernier film, et l'alerte « Jellyfin ne
- * le voit plus » le désignait à tort : Charlotte et Raphaël, dont l'appareil CineApp était passé chez
+ * le voit plus » le désignait à tort : Rita et Gaspard, dont l'appareil CineApp était passé chez
  * Jellyfin le matin même. Le dernier usage d'un appareil, lui, bouge à chaque requête signée par son
  * jeton — c'est la preuve que ce jeton vit.
  */
@@ -528,7 +528,7 @@ export function weekSignals(now = Date.now(), clearedAt = alertsClearedAt()): We
 
 /**
  * Les trente derniers jours. Depuis le 07/11/2026 ils suivent « Effacer les alertes » comme la semaine :
- * Louis voulait que les erreurs d'anciennes versions, réglées depuis, ne pèsent plus sur aucune période.
+ * Victor voulait que les erreurs d'anciennes versions, réglées depuis, ne pèsent plus sur aucune période.
  */
 export function monthSignals(now = Date.now(), clearedAt = alertsClearedAt()): WeekSignals {
   return signalsForDays(30, now, clearedAt);

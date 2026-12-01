@@ -28,7 +28,7 @@ const post = async (body: unknown) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerifySessionFull.mockResolvedValue({ u: "timothe", jfUser: "Timothe", role: "user" });
+  mockVerifySessionFull.mockResolvedValue({ u: "basile", jfUser: "Basile", role: "user" });
 });
 
 describe("POST /api/remote-diag", () => {
@@ -49,7 +49,7 @@ describe("POST /api/remote-diag", () => {
     expect(res.status).toBe(204);
     const line = mockLog.mock.calls[0][0];
     expect(line).toMatchObject({
-      user: "Timothe",
+      user: "Basile",
       mode: "spatial",
       report: 2,
       keys: [expect.objectContaining({ before: "button[carte r#3]", after: "button[carte r#2]", gridMoved: true })],

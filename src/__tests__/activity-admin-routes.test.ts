@@ -28,7 +28,7 @@ const params = { params: Promise.resolve({ id: "abc" }) };
 beforeEach(() => vi.clearAllMocks());
 
 describe("routes d'activité — réservées à l'administrateur", () => {
-  for (const role of [null, { u: "lucas", role: "user", jti: "x" }]) {
+  for (const role of [null, { u: "cyril", role: "user", jti: "x" }]) {
     const who = role ? "un compte ordinaire" : "sans session";
     it(`refusent la vue d'ensemble ${who}`, async () => {
       mockVerify.mockResolvedValue(role);
@@ -52,7 +52,7 @@ describe("routes d'activité — réservées à l'administrateur", () => {
   }
 
   it("laissent passer l'administrateur", async () => {
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin", jti: "a" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin", jti: "a" });
     const { GET } = await import("@/app/api/admin/activity/route");
     expect((await GET(req())).status).toBe(200);
   });

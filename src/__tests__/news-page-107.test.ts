@@ -6,7 +6,7 @@ import { amendNewsPage, refreshNewsDraft, seedNewsPage } from "@/lib/db";
 
 /**
  * La page « 10.7 » (les livres, §127, et la 10.6) : seulement sur l'installation qui annonce sa
- * nouvelle adresse — les livres sont une option coupée par défaut —, et en brouillon, que Louis publie
+ * nouvelle adresse — les livres sont une option coupée par défaut —, et en brouillon, que Victor publie
  * le soir où il allume l'option.
  */
 describe("la page Nouveautés 10.7", () => {

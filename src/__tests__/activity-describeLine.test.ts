@@ -8,7 +8,7 @@ import { describeLine, fullDate, kindTone } from "@/components/activity/parts";
  * Les résumés d'une ligne de journal (14/10/2026). `describeLine` est le seul endroit qui dit une
  * ligne en une phrase — la vue Journaux, la chronologie d'une séance et les journaux figés d'un
  * signalement le partagent. Les lignes ci-dessous sont recopiées des vrais journaux (agent, build et
- * identifiants retirés) : un champ renommé à l'écriture doit casser ici, pas sur l'écran de Louis.
+ * identifiants retirés) : un champ renommé à l'écriture doit casser ici, pas sur l'écran de Victor.
  */
 const tFr = createT(fr as Record<string, unknown>, fr as Record<string, unknown>, "fr");
 const tEn = createT(en as Record<string, unknown>, fr as Record<string, unknown>, "en");
@@ -44,7 +44,7 @@ describe("describeLine — lecteur", () => {
 });
 
 describe("describeLine — le bilan d'une séance (stop)", () => {
-  // Une ligne de Lucas du 14/10/2026 : bilan perdu par iOS, renvoyé au lancement suivant.
+  // Une ligne de Cyril du 14/10/2026 : bilan perdu par iOS, renvoyé au lancement suivant.
   const lost = {
     kind: "stop", why: "lost", at: 4415.745, watched: 568, waits: 0, longestWaitMs: 0, seeks: 4,
     "diag.linkVerdict": "suffisante", "diag.reserveNetMB": 404, "diag.reserveBursts": 5,
@@ -77,12 +77,12 @@ describe("describeLine — le bilan d'une séance (stop)", () => {
 
 describe("describeLine — connexions, notifications, ouvertures, sous-titres générés", () => {
   it("auth : appareil, adresse, raison d'un refus", () => {
-    expect(describeLine({ kind: "login", user: "mathis", ip: "172.226.208.55", device: "iPhone · Safari", role: "user" }, tFr)).toBe("Connexion · iPhone · Safari · 172.226.208.55");
-    expect(describeLine({ kind: "login", user: "louis", ip: "10.0.0.2", device: "Mac · Safari", role: "admin" }, tFr)).toBe("Connexion · admin · Mac · Safari · 10.0.0.2");
+    expect(describeLine({ kind: "login", user: "simon", ip: "172.226.208.55", device: "iPhone · Safari", role: "user" }, tFr)).toBe("Connexion · iPhone · Safari · 172.226.208.55");
+    expect(describeLine({ kind: "login", user: "victor", ip: "10.0.0.2", device: "Mac · Safari", role: "admin" }, tFr)).toBe("Connexion · admin · Mac · Safari · 10.0.0.2");
     expect(describeLine({ kind: "login-failed", user: "x", ip: "172.20.0.247", device: "Linux · Chrome", reason: "mot de passe refusé" }, tFr)).toBe("Refusée · mot de passe refusé · Linux · Chrome · 172.20.0.247");
-    expect(describeLine({ kind: "logout", user: "louis", ip: "172.20.0.248", device: "Linux · Chrome" }, tFr)).toBe("Déconnexion · Linux · Chrome · 172.20.0.248");
-    expect(describeLine({ kind: "token-refused", user: "augustine" }, tFr)).toBe("Jeton refusé par le serveur média — session fermée");
-    expect(describeLine({ kind: "closed-by-admin", user: "sarah", count: 1, by: "louis" }, tFr)).toBe("1 session fermée par louis");
+    expect(describeLine({ kind: "logout", user: "victor", ip: "172.20.0.248", device: "Linux · Chrome" }, tFr)).toBe("Déconnexion · Linux · Chrome · 172.20.0.248");
+    expect(describeLine({ kind: "token-refused", user: "ivan" }, tFr)).toBe("Jeton refusé par le serveur média — session fermée");
+    expect(describeLine({ kind: "closed-by-admin", user: "nadia", count: 1, by: "victor" }, tFr)).toBe("1 session fermée par victor");
     expect(describeLine({ kind: "new-account-tags", user: "nouveau", tags: ["prive"] }, tFr)).toBe("Tags posés : prive");
   });
 
@@ -90,9 +90,9 @@ describe("describeLine — connexions, notifications, ouvertures, sous-titres g�
     const line = {
       kind: "request-available", category: "request-available", title: "Disponible", body: "Le Grinch est disponible",
       recipients: [
-        { user: "louis", sent: 2, failed: 0, removed: 0, muted: false },
-        { user: "lucas", sent: 0, failed: 1, removed: 1, muted: false },
-        { user: "sarah", sent: 0, failed: 0, removed: 0, muted: true },
+        { user: "victor", sent: 2, failed: 0, removed: 0, muted: false },
+        { user: "cyril", sent: 0, failed: 1, removed: 1, muted: false },
+        { user: "nadia", sent: 0, failed: 0, removed: 0, muted: true },
       ],
     };
     expect(describeLine(line, tFr)).toBe("Le Grinch est disponible · 3 destinataires · 2 envois · 1 échec · 1 abonnement retiré · 1 en sourdine");
@@ -100,7 +100,7 @@ describe("describeLine — connexions, notifications, ouvertures, sous-titres g�
 
   it("ouverture du cinéma : cache, catalogue, réseau, Reprendre, corrections, appareil", () => {
     const line = {
-      kind: "ouverture", user: "louis", cacheUsed: true, cacheAgeMs: 52294761, cacheMs: 743, networkMs: 1692, bootMs: 655, idbMs: 88,
+      kind: "ouverture", user: "victor", cacheUsed: true, cacheAgeMs: 52294761, cacheMs: 743, networkMs: 1692, bootMs: 655, idbMs: 88,
       resumeNetworkMs: 1804, resumeFromCache: true, resumeAdded: 0, resumeRemoved: 0, resumeMoved: 0, resumeProgressed: 0,
       usageMB: 129.3, resumeMB: 114.7, resumeTitles: 6,
     };

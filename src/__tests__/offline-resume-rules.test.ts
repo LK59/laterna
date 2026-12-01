@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { applyResumeRules } from "@/lib/offline/resumeRules";
 
 /**
- * La règle de reprise de Jellyfin appliquée à une lecture hors ligne (Louis, 19/10/2026) : les seuils
+ * La règle de reprise de Jellyfin appliquée à une lecture hors ligne (Victor, 19/10/2026) : les seuils
  * de ce serveur-ci (2 % et 95 %), et la durée minimale en dessous de laquelle rien n'est gardé.
  */
 const rules = { min: 2, max: 95, minDurationSeconds: 300 };

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
-let payload: Record<string, unknown> = { username: "louis", jfUser: null };
+let payload: Record<string, unknown> = { username: "victor", jfUser: null };
 vi.mock("swr", () => ({ default: () => ({ data: payload }) }));
 // Le module réel, dont on ne remplace que le `fetcher` : il porte aussi les clés de cache
 // (`MOVIES_CATALOGUE_KEY`…) et les options que ces écrans lisent. Un mock qui n'expose que ce
@@ -55,7 +55,7 @@ describe("appareils connectés — vue quand", () => {
 // La suite (DECISIONS.md §102) : « Cet appareil » en tête, distinct des lignes que le bouton ferme.
 describe("appareils connectés — cet appareil", () => {
   it("marque la session de l'appelant en tête, et ne la compte pas parmi les autres", async () => {
-    payload = { username: "sarah", jfUser: "sarah", role: "user" };
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
     const now = Date.now();
     vi.stubGlobal(
       "fetch",
@@ -106,7 +106,7 @@ describe("PlayerAccountPanel — known issues", () => {
   // La fiche ne sert qu'à Firefox sous Linux : c'est là seulement que le HDR sort délavé, faute
   // d'un réglage du navigateur coupé par défaut. Elle était d'abord montrée partout (« elle nomme
   // Firefox, un lecteur sur téléphone comprend que ça ne le concerne pas ») ; vue sur iPhone, elle
-  // n'était qu'une ligne de bruit dans un panneau voulu épuré — Louis a tranché le 15/10/2026.
+  // n'était qu'une ligne de bruit dans un panneau voulu épuré — Victor a tranché le 15/10/2026.
   it("shows the card on Firefox for Linux", () => {
     asBrowser(FIREFOX_LINUX);
     render(<PlayerAccountPanel />);
@@ -161,7 +161,7 @@ describe("PlayerAccountPanel — known issues", () => {
 // donc « peu importe », et le premier réglage touché aurait effacé sa préférence.
 describe("PlayerAccountPanel — playback preferences", () => {
   it("shows the language Jellyfin actually stored", async () => {
-    payload = { username: "louis", jfUser: "louis", audioLanguage: "fra", subtitleLanguage: "fra", subtitleMode: "OnlyForced" };
+    payload = { username: "victor", jfUser: "victor", audioLanguage: "fra", subtitleLanguage: "fra", subtitleMode: "OnlyForced" };
     render(<PlayerAccountPanel />);
 
     const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
@@ -173,7 +173,7 @@ describe("PlayerAccountPanel — playback preferences", () => {
 
   // La même langue écrite par un autre client, dans la forme bibliographique.
   it("recognises the other spelling of the same language", () => {
-    payload = { username: "louis", jfUser: "louis", audioLanguage: "fre", subtitleLanguage: "ger", subtitleMode: "Default" };
+    payload = { username: "victor", jfUser: "victor", audioLanguage: "fre", subtitleLanguage: "ger", subtitleMode: "Default" };
     render(<PlayerAccountPanel />);
 
     const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
@@ -184,7 +184,7 @@ describe("PlayerAccountPanel — playback preferences", () => {
   // Le mode « Smart » existe chez Jellyfin et manquait ici : un compte réglé dessus voyait le
   // premier de la liste, faute de correspondance.
   it("knows every subtitle mode Jellyfin can store", () => {
-    payload = { username: "louis", jfUser: "louis", audioLanguage: null, subtitleLanguage: null, subtitleMode: "Smart" };
+    payload = { username: "victor", jfUser: "victor", audioLanguage: null, subtitleLanguage: null, subtitleMode: "Smart" };
     render(<PlayerAccountPanel />);
     expect((screen.getAllByRole("combobox").slice(-1)[0] as HTMLSelectElement).value).toBe("Smart");
   });
@@ -192,7 +192,7 @@ describe("PlayerAccountPanel — playback preferences", () => {
   // Une langue hors de la courte liste doit rester visible : sinon le compte croit n'avoir rien
   // choisi, et l'efface en touchant autre chose.
   it("keeps a language it does not have a word for", () => {
-    payload = { username: "louis", jfUser: "louis", audioLanguage: "rus", subtitleLanguage: null, subtitleMode: "Default" };
+    payload = { username: "victor", jfUser: "victor", audioLanguage: "rus", subtitleLanguage: null, subtitleMode: "Default" };
     render(<PlayerAccountPanel />);
 
     const audio = screen.getAllByRole("combobox").slice(-3)[0] as HTMLSelectElement;
@@ -212,7 +212,7 @@ describe("PlayerAccountPanel — playback preferences", () => {
  */
 describe("PlayerAccountPanel — la porte vers l'état des services", () => {
   it("y va par une navigation client, sans décharger la page ni la séance en cours", () => {
-    payload = { username: "louis", jfUser: "louis" };
+    payload = { username: "victor", jfUser: "victor" };
     render(<PlayerAccountPanel />);
 
     const link = screen.getByRole("link", { name: /player\.account\.openStatus/ });
@@ -230,7 +230,7 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
     Boolean(screen.getByText(a).compareDocumentPosition(screen.getByText(b)) & Node.DOCUMENT_POSITION_FOLLOWING);
 
   it("range la page en groupes, sans l'administration pour un compte ordinaire", () => {
-    payload = { username: "sarah", jfUser: "sarah", role: "user" };
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
     render(<PlayerAccountPanel />);
     expect(groups()).toEqual([
       "player.account.groups.preferences",
@@ -242,7 +242,7 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
   });
 
   it("met la langue de l'application avant les langues de lecture, et le mot de passe avant les appareils", () => {
-    payload = { username: "sarah", jfUser: "sarah", role: "user" };
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
     render(<PlayerAccountPanel />);
     expect(follows("player.account.language", "player.account.playback")).toBe(true);
     expect(follows("player.account.password", "player.account.devices")).toBe(true);
@@ -252,7 +252,7 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
   });
 
   it("l'Interface : les reprises dans la bannière, puis le défilement guidé — et plus d'option pour le bouton « Tous »", () => {
-    payload = { username: "sarah", jfUser: "sarah", role: "user" };
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
     render(<PlayerAccountPanel />);
     const card = cardOf("player.account.display");
     const titles = within(card).getAllByRole("switch", { hidden: true }).map((s) => s.getAttribute("aria-label"));
@@ -262,7 +262,7 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
 
   // Tout au même niveau : une liste de lignes de même dessin, sans section ni carte dans la carte.
   it("met toute l'aide à plat, dans l'ordre voulu", () => {
-    payload = { username: "sarah", jfUser: "sarah", role: "user" };
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
     // Le seul navigateur où l'aide HDR paraît : l'ordre se vérifie avec toutes les lignes.
     asBrowser(FIREFOX_LINUX);
     render(<PlayerAccountPanel />);
@@ -287,7 +287,7 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
   });
 
   it("rassemble l'outillage de l'administrateur à la fin, dans l'ordre voulu, et la déconnexion après tout le reste", () => {
-    payload = { username: "louis", jfUser: "louis", role: "admin" };
+    payload = { username: "victor", jfUser: "victor", role: "admin" };
     render(<PlayerAccountPanel />);
     expect(groups().at(-1)).toBe("player.account.groups.admin");
     const admin = screen.getByText("player.account.groups.admin");
@@ -310,7 +310,7 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
 
   // Trois champs ouverts en permanence occupaient un écran de téléphone pour un geste annuel.
   it("replie le mot de passe jusqu'à ce qu'on le demande", () => {
-    payload = { username: "sarah", jfUser: "sarah", role: "user" };
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
     render(<PlayerAccountPanel />);
     expect(screen.queryByPlaceholderText("player.account.currentPassword")).toBeNull();
     fireEvent.click(screen.getByText("player.account.changePassword"));
@@ -320,7 +320,7 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
   });
 
   it("choisit la langue dans une liste, et prévient du rechargement", () => {
-    payload = { username: "sarah", jfUser: "sarah", role: "user" };
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
     render(<PlayerAccountPanel />);
     fireEvent.change(screen.getByLabelText("player.account.appLanguage"), { target: { value: "en" } });
     expect(screen.getByText("settings.language.reloadNotice")).toBeTruthy();

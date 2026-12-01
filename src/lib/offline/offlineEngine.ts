@@ -1,7 +1,7 @@
 import { Fmp4Reader, fragmentIndexAt, parseInit, scanFragments, type Fmp4Fragment, type Fmp4Init } from "./fmp4";
 
 /**
- * Le moteur du lecteur des téléchargements (19/10/2026) — un chemin à part, voulu tel par Louis :
+ * Le moteur du lecteur des téléchargements (19/10/2026) — un chemin à part, voulu tel par Victor :
  * rien ici n'est partagé avec le lecteur en ligne (`webcodecs/`, `ExperimentalPlayerHost`), dont la
  * stabilité ne doit pas dépendre d'une fonction en bêta.
  *
@@ -363,7 +363,7 @@ export class OfflineEngine {
     const index = fragmentIndexAt(this.fragments, target);
     if (index < 0) return;
     const last = this.fragments[this.fragments.length - 1];
-    // Au-delà de ce que le serveur a préparé : le message, et retour là où on était (Louis,
+    // Au-delà de ce que le serveur a préparé : le message, et retour là où on était (Victor,
     // 19/10/2026) — la tête restait au bord de ce qui existe, sur une attente sans fin.
     if (!this.source.complete() && index === this.fragments.length - 1 && target > last.time + 15) {
       this.events.onBeyond?.(last.time);

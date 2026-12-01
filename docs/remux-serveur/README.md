@@ -352,7 +352,7 @@ et *Pearl Harbor*, sur iPhone et Mac → la découpe retenue devient la règle (
 `cra-leading` seule passe → c'est `is_leading` qui manquait. Les deux échouent → la règle `idr` reste, et ces
 fichiers attendent un autre chemin (une IDR forcée par réencodage, ou le lecteur actuel).
 
-**Résultat** (Louis, 16/11/2026, iPhone, application installée, 14 essais, 253 sauts) : 0 erreur, 0 gel, 0 image
+**Résultat** (Victor, 16/11/2026, iPhone, application installée, 14 essais, 253 sauts) : 0 erreur, 0 gel, 0 image
 corrompue, aucune image abîmée vue ; *Ghosted* et *Pearl Harbor* passent en `cra` comme en `cra-leading` (le HLS
 natif jette lui-même les RASL ; `is_leading` n'apporte rien). Première image en 0,5 à 1,3 s. Un saut montre
 l'image à la bonne position (`seekedMs`) en 0,62 s médiane (p90 1,05 s), mais la lecture ne repart (`advanceMs`)
@@ -426,7 +426,7 @@ titres dont les clés sont rapprochées d'après le recensement — *Black Monda
 *Coup de foudre à Notting Hill* (HEVC 1080p, 1,0 s), *À la Maison Blanche* (2,6 s) —, chacun à côté de sa cible
 de 4 s, sur les mêmes positions ; le comparatif rapide, *Black Monday* seul. La mesure qui compte : `advanceMs`.
 
-**Entre `seeked` et la reprise** (banc de Louis du 16/11, `scripts/analyse-saut.mjs` hors dépôt : les 20 sauts
+**Entre `seeked` et la reprise** (banc de Victor du 16/11, `scripts/analyse-saut.mjs` hors dépôt : les 20 sauts
 dont la trace serveur a gardé la rafale, recoupés avec la table des segments de chaque fichier).
 - `advanceMs` compte, par construction, **300 ms de lecture** (le temps doit avancer de 0,3 s) : sur les 253
   sauts, `advanceMs − seekedMs` vaut 850 ms en médiane (p10 588, p90 1 128), donc ~550 ms d'arrêt réel après
@@ -734,7 +734,7 @@ décodés **en flottants** (les décodeurs en entiers de FFmpeg tramaient leur s
 
 **Le cache** : en mémoire (512 Mo) puis sur le disque (`DATA_DIR/lumen-audio`, 10 Go, LRU), clé : version de l'adresse,
 piste, cible, identité de la conversion (`cid` : règles, version et empreinte de ffmpeg), segment ; enveloppe vérifiée
-par SHA-256, écriture atomique. Louis voulait la RAM : le cache disque y est déjà, en pratique — **le cache de pages de
+par SHA-256, écriture atomique. Victor voulait la RAM : le cache disque y est déjà, en pratique — **le cache de pages de
 Linux** garde en mémoire ce qu'on vient d'écrire ou de lire (un segment relu au disque : 2 à 4 ms au banc), sans
 compter dans la mémoire de l'application et rendu au système dès qu'il en a besoin.
 
@@ -808,7 +808,7 @@ pendant que le moteur sert les segments 4K de *Black Monday*, une requête à la
   13 Mo ; le cache en mémoire ajoute au plus son plafond (512 Mo). Dans les 3 Go du conteneur, avec le pic de 966 Mo du
   remux 4K mesuré à l'étape 3 : pas de réglage de déploiement à changer.
 
-### Les leviers de lancement (la question de Louis, 17/11/2026)
+### Les leviers de lancement (la question de Victor, 17/11/2026)
 
 **Le coût de lancement d'un ffmpeg** (le binaire statique de l'image, 20 répétitions) : `ffmpeg -version` seul, 2,6 ms
 (p90 3,2) — la création du processus et le chargement du binaire. Pour une fenêtre d'une seule trame cible, le premier

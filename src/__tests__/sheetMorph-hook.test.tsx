@@ -382,7 +382,7 @@ describe("le visuel de la fiche", () => {
   });
 
   it("une adresse qui change pendant le chargement : l'image de relais reste jusqu'au nouveau visuel chargé", async () => {
-    // Fiche de série au premier lancement (Louis, iPhone, 10/10/2026) : la bannière noire, une fine
+    // Fiche de série au premier lancement (Victor, iPhone, 10/10/2026) : la bannière noire, une fine
     // bande d'image en haut — un grand visuel encore en chargement, rendu opaque trop tôt.
     press(addPoster().querySelector("img")!);
     render(<Sheet />);

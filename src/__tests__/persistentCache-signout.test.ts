@@ -17,14 +17,14 @@ describe("cache du catalogue et déconnexion", () => {
     cache.resetPersistentCacheForTests();
     vi.stubGlobal("indexedDB", fakeIndexedDb());
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
-    await cache.hydrateFromDisk("louis", { has: () => false, set: () => {} });
+    await cache.hydrateFromDisk("victor", { has: () => false, set: () => {} });
 
     await cache.clearPersistedCache();
     // La réponse d'une requête partie avant la déconnexion.
     cache.noteResponse("/api/jellyfin/resume", { items: [{ id: "film" }] });
     await new Promise((r) => setTimeout(r, 1300));
 
-    expect(await cache.readAccountCache("louis")).toEqual([]);
+    expect(await cache.readAccountCache("victor")).toEqual([]);
     cache.resetPersistentCacheForTests();
   });
 });

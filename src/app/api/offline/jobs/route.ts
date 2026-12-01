@@ -12,7 +12,7 @@ import { OFFLINE_ORIGINS, type OfflineOrigin } from "@/lib/offline/quality";
  * `GET /api/offline/jobs/<id>`. Ouvert à tous les comptes sauf réglage de l'installation, et
  * seulement pour un titre que le compte voit.
  *
- * Le droit Jellyfin « Autoriser les téléchargements » ne s'applique **pas** ici (Louis, 20/10/2026) :
+ * Le droit Jellyfin « Autoriser les téléchargements » ne s'applique **pas** ici (Victor, 20/10/2026) :
  * le téléchargement dans l'application est ouvert à tout le monde ; ce droit ne règle que le fichier
  * d'origine (« Télécharger le fichier », `/api/player/download`). Au plus `OFFLINE_MAX_IN_FLIGHT`
  * versions en vol par compte (429 `offline-limit`, `jobs.ts`).

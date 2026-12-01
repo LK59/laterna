@@ -379,7 +379,7 @@ describe("arrière-plan puis retour : l'ordre des trois écouteurs", () => {
   });
 
   it("l'ancien pipeline qui parle encore après la reconstruction ne compte pas : une fermeture, une perte — le retour suivant reconstruit aussi", async () => {
-    // iPhone de mathis, 12/11/2026 : au retour, « source fermée en arrière-plan », puis deux « Media failed to
+    // iPhone de simon, 12/11/2026 : au retour, « source fermée en arrière-plan », puis deux « Media failed to
     // decode » du pipeline déjà remplacé dans les 4 ms — trois reconstructions comptées, 12 s sautées, et le
     // retour d'après passé au lecteur serveur, budget vide.
     const second = fakeRemux();

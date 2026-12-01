@@ -40,29 +40,29 @@ describe("POST /api/push/subscribe", () => {
   });
 
   it("returns 400 for an incomplete subscription payload", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { POST } = await import("@/app/api/push/subscribe/route");
     const res = await POST(fakeReq({ cookie: "t", body: { endpoint: "https://push.example/ep" } }));
     expect(res.status).toBe(400);
   });
 
   it("stores a valid subscription under the session's username", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { POST } = await import("@/app/api/push/subscribe/route");
     const res = await POST(fakeReq({
       cookie: "t",
       body: { endpoint: "https://fcm.googleapis.com/fcm/send/ep", keys: { p256dh: "p", auth: "a" } },
     }));
     expect(res.status).toBe(200);
-    expect(mockPushDb.upsert).toHaveBeenCalledWith("louis", "https://fcm.googleapis.com/fcm/send/ep", "p", "a", null, null);
+    expect(mockPushDb.upsert).toHaveBeenCalledWith("victor", "https://fcm.googleapis.com/fcm/send/ep", "p", "a", null, null);
     // Plafonné à dix appareils, celui-ci toujours gardé.
-    expect(mockPushDb.trimForUser).toHaveBeenCalledWith("louis", 10, "https://fcm.googleapis.com/fcm/send/ep");
+    expect(mockPushDb.trimForUser).toHaveBeenCalledWith("victor", 10, "https://fcm.googleapis.com/fcm/send/ep");
   });
 
   // Le serveur fait un POST vers l'adresse abonnée, et `/api/push/test` en renvoyait la réponse :
   // une adresse interne se lisait depuis le navigateur (26/09/2026).
   it("refuse une adresse qui n'est pas celle d'un service push", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { POST } = await import("@/app/api/push/subscribe/route");
     for (const endpoint of [
       "http://radarr:7878/api/v3/system/status",
@@ -81,14 +81,14 @@ describe("POST /api/push/subscribe", () => {
   // Un iPhone et un Mac du même compte se désabonnaient l'un l'autre : chaque abonnement Apple
   // effaçait tous les autres, et le panneau Compte renvoie le sien à chaque ouverture (23/09/2026).
   it("keeps the account's other Apple devices subscribed", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { POST } = await import("@/app/api/push/subscribe/route");
     await POST(fakeReq({
       cookie: "t",
       body: { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "p", auth: "a" } },
     }));
     expect(mockPushDb.removeByUserEndpointPrefix).not.toHaveBeenCalled();
-    expect(mockPushDb.upsert).toHaveBeenCalledWith("louis", "https://web.push.apple.com/abc", "p", "a", null, null);
+    expect(mockPushDb.upsert).toHaveBeenCalledWith("victor", "https://web.push.apple.com/abc", "p", "a", null, null);
   });
 });
 
@@ -101,20 +101,20 @@ describe("DELETE /api/push/subscribe", () => {
   });
 
   it("removes a specific endpoint when provided — the caller's own only", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { DELETE } = await import("@/app/api/push/subscribe/route");
     await DELETE(fakeReq({ cookie: "t", body: { endpoint: "https://push.example/ep" } }));
     // Sans condition sur le compte, qui connaissait l'adresse coupait les notifications d'un autre.
-    expect(mockPushDb.removeForUser).toHaveBeenCalledWith("louis", "https://push.example/ep");
+    expect(mockPushDb.removeForUser).toHaveBeenCalledWith("victor", "https://push.example/ep");
     expect(mockPushDb.remove).not.toHaveBeenCalled();
     expect(mockPushDb.removeByUser).not.toHaveBeenCalled();
   });
 
   it("removes all subscriptions for the user when no endpoint is provided", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { DELETE } = await import("@/app/api/push/subscribe/route");
     await DELETE(fakeReq({ cookie: "t", body: {} }));
-    expect(mockPushDb.removeByUser).toHaveBeenCalledWith("louis");
+    expect(mockPushDb.removeByUser).toHaveBeenCalledWith("victor");
     expect(mockPushDb.remove).not.toHaveBeenCalled();
   });
 });
@@ -122,22 +122,22 @@ describe("DELETE /api/push/subscribe", () => {
 // 25/10/2026 : la notification part dans la langue de l'appareil, lue au renvoi de l'abonnement.
 describe("POST /api/push/subscribe — la langue de l'appareil", () => {
   it("garde la langue de l'interface (`cine-lang`) avec l'abonnement", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin", jti: "j" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jti: "j" });
     const { POST } = await import("@/app/api/push/subscribe/route");
     await POST(fakeReq({ cookie: "t", lang: "en", body: { endpoint: "https://web.push.apple.com/x", keys: { p256dh: "p", auth: "a" } } }));
-    expect(mockPushDb.upsert).toHaveBeenCalledWith("louis", "https://web.push.apple.com/x", "p", "a", "en", null);
+    expect(mockPushDb.upsert).toHaveBeenCalledWith("victor", "https://web.push.apple.com/x", "p", "a", "en", null);
   });
 });
 
 // 28/10/2026 : le site où l'appareil s'abonne, pour l'adresse complète d'une notification déclarative.
 describe("POST /api/push/subscribe — le site de l'appareil", () => {
   it("garde l'origine de l'envoi, et rien d'autre qu'une origine HTTPS", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin", jti: "j" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jti: "j" });
     const { POST } = await import("@/app/api/push/subscribe/route");
     const body = { endpoint: "https://web.push.apple.com/x", keys: { p256dh: "p", auth: "a" } };
     await POST(fakeReq({ cookie: "t", origin: "https://app.laterna.fr", body }));
-    expect(mockPushDb.upsert).toHaveBeenLastCalledWith("louis", "https://web.push.apple.com/x", "p", "a", null, "https://app.laterna.fr");
+    expect(mockPushDb.upsert).toHaveBeenLastCalledWith("victor", "https://web.push.apple.com/x", "p", "a", null, "https://app.laterna.fr");
     await POST(fakeReq({ cookie: "t", origin: "http://app.laterna.fr", body }));
-    expect(mockPushDb.upsert).toHaveBeenLastCalledWith("louis", "https://web.push.apple.com/x", "p", "a", null, null);
+    expect(mockPushDb.upsert).toHaveBeenLastCalledWith("victor", "https://web.push.apple.com/x", "p", "a", null, null);
   });
 });

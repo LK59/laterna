@@ -49,7 +49,7 @@ import { APP_NAME } from "@/lib/appBuild";
  * **exactement** cet appareil, dans cette orientation. Faute de quoi il affiche du **blanc**, quel
  * que soit le `background_color` du manifeste.
  *
- * C'est ce que Louis voyait le 20/09/2026 : la liste ne couvrait que dix iPhone, tous en portrait,
+ * C'est ce que Victor voyait le 20/09/2026 : la liste ne couvrait que dix iPhone, tous en portrait,
  * et aucun iPad. Les images sont du noir uni — vérifié en décodant l'une d'elles, pixel du centre
  * compris — donc en ajouter ne coûte presque rien : une de 2048×2732 pèse 16 Ko.
  *

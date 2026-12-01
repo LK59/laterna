@@ -16,7 +16,7 @@ function strings(node: unknown, path: string[] = []): [string, string][] {
  * Le dictionnaire mélangeait les deux : une soixantaine de chaînes en « du / dein / dich » (la
  * connexion, le lecteur, l'assistant de première installation) et une vingtaine en « Sie » (les
  * signalements, `services.notConfiguredHint`) — un même écran pouvait tutoyer dans son titre et
- * vouvoyer dans son bouton. Louis a tranché le 15/10/2026 : tout en Sie / Ihr / Ihnen.
+ * vouvoyer dans son bouton. Victor a tranché le 15/10/2026 : tout en Sie / Ihr / Ihnen.
  *
  * Les frontières de mot sont celles des lettres Unicode, pas `\b` (ASCII seulement en JavaScript) :
  * « Durchsucht », « Dubai » ou « Verbindungsdienst » ne doivent pas tomber, « dein » après une

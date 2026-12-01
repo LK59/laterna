@@ -36,14 +36,14 @@ beforeEach(() => {
 
 describe("les tags des nouveaux comptes", () => {
   it("ne touche à rien au premier passage : les comptes présents sont seulement notés", async () => {
-    users = [{ Id: "louis", Name: "louis", Policy: { BlockedTags: [] } }, { Id: "kab", Name: "kab", Policy: { BlockedTags: [] } }];
+    users = [{ Id: "victor", Name: "victor", Policy: { BlockedTags: [] } }, { Id: "zoe", Name: "zoe", Policy: { BlockedTags: [] } }];
     expect((await applyNewAccountTags()).tagged).toEqual([]);
     expect(posted).toEqual([]);
-    expect(known.has("kab")).toBe(true);
+    expect(known.has("zoe")).toBe(true);
   });
 
   it("bloque un compte créé ensuite, une seule fois, et jamais un administrateur", async () => {
-    users = [{ Id: "louis", Name: "louis", Policy: { BlockedTags: [] } }];
+    users = [{ Id: "victor", Name: "victor", Policy: { BlockedTags: [] } }];
     await applyNewAccountTags();
     users.push({ Id: "0123456789abcdef0123456789abcdef", Name: "nouveau", Policy: { BlockedTags: ["lk"], EnableAllFolders: true } });
     users.push({ Id: "fedcba9876543210fedcba9876543210", Name: "admin2", Policy: { IsAdministrator: true, BlockedTags: [] } });

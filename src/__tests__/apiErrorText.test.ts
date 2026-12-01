@@ -113,7 +113,7 @@ describe("un compte en anglais lit l'anglais", () => {
   });
 
   it("demande impossible : compte pas encore reconnu", async () => {
-    mockVerify.mockResolvedValue({ u: "sarah", jfId: "jf-sarah", jfUser: "sarah", role: "user" });
+    mockVerify.mockResolvedValue({ u: "nadia", jfId: "jf-nadia", jfUser: "nadia", role: "user" });
     jellyseerr.getUsers.mockResolvedValue({ results: [] });
     jellyseerr.importFromJellyfin.mockRejectedValue(new Error("500"));
     const { POST } = await import("@/app/api/player/requests/route");

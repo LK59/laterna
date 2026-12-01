@@ -5,7 +5,7 @@ import { compareVersions, FIXES_LEDGER } from "./fixesLedger";
  * La page « 10.5 » — ce que les versions 10.1 à 10.5 ont changé pour tout le monde (27/10/2026).
  *
  * **Discrète** (`seedQuietNewsPage`, DECISIONS.md §73) : publiée sur toute installation, consultable
- * dans Compte → Nouveautés, mais la fenêtre ne s'ouvre pour personne — consigne de Louis : la mettre à
+ * dans Compte → Nouveautés, mais la fenêtre ne s'ouvre pour personne — consigne de Victor : la mettre à
  * jour, pas la republier. Ne cite ni les titres masqués, ni ce qui ne concerne que l'administrateur
  * (le Stream Deck), ni le changement d'adresse, propre à une seule installation (page « 10.0 »).
  *

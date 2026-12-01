@@ -7,7 +7,7 @@ import { SWRConfig } from "swr";
  * La fiche découverte (titre absent de la bibliothèque) sur ordinateur, mise en page comme celle
  * d'un film possédé (14/10/2026, DECISIONS.md §61).
  *
- * Capture de Louis, « Matchbox – Le film » ouvert pour « Demander » : le titre se dessinait sous le
+ * Capture de Victor, « Matchbox – Le film » ouvert pour « Demander » : le titre se dessinait sous le
  * bouton Retour, et la distribution était sur le premier écran. La rangée de visages vivait dans la
  * colonne d'un premier écran qui tient dans la fenêtre et se cale en bas (`SECTION_CLASS`) : elle la
  * faisait déborder par le haut. Les deux pages et leurs pièces viennent désormais de
@@ -133,7 +133,7 @@ describe("fiche découverte, ordinateur — la mise en page d'une fiche film", (
     await vi.waitFor(() => expect(document.activeElement?.textContent).toContain("player.discover.open"));
   });
 
-  // 15/10/2026 (décision de Louis, §95) : « Demander » partait au premier appui — un double Entrée,
+  // 15/10/2026 (décision de Victor, §95) : « Demander » partait au premier appui — un double Entrée,
   // un pouce qui remonte la fiche, et un téléchargement était lancé.
   it("« Demander » demande confirmation, focus sur « Annuler », et ne part qu'au second geste", async () => {
     requestSpy.mockClear();

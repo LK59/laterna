@@ -46,7 +46,7 @@ function summary(over: Record<string, unknown>) {
     itemId: MOVIE,
     title: "1917",
     label: "Paul",
-    createdBy: "louis",
+    createdBy: "victor",
     createdAt: NOW - 2 * 86400_000,
     expiresAt: NOW + 5 * 86400_000,
     revokedAt: null,
@@ -92,7 +92,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       calls.push({ url, method, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
-      if (url === "/api/auth/me") return json({ role, username: role === "admin" ? "louis" : "lucas", jfId: null, jfUser: null });
+      if (url === "/api/auth/me") return json({ role, username: role === "admin" ? "victor" : "cyril", jfId: null, jfUser: null });
       if (url === "/api/admin/shares" && method === "POST") return json(createAnswer.body, createAnswer.status);
       if (url === "/api/admin/shares") return json({ now: NOW, shares });
       if (method === "DELETE") {

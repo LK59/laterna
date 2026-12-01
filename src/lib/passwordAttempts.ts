@@ -3,7 +3,7 @@
  *
  * Un mot de passe collé arrive régulièrement lesté d'une espace finale — le gestionnaire qui la
  * copie avec, la sélection qui déborde d'un caractère. Il a l'air juste, il ne marche pas, et
- * l'écran ne répond que « identifiants invalides ». Louis a réinitialisé le sien plusieurs fois
+ * l'écran ne répond que « identifiants invalides ». Victor a réinitialisé le sien plusieurs fois
  * avant de soupçonner ça.
  *
  * **La forme donnée passe toujours en premier.** C'est ce qui distingue ceci d'un rognage : le mot
@@ -55,7 +55,7 @@ export function readCredentials(body: unknown): { username: string; password: st
   if (username.length > MAX_USERNAME_LENGTH || password.length > MAX_PASSWORD_LENGTH) return null;
   // L'identifiant, lui, est rogné des deux côtés, sans essai préalable : Jellyfin refuse à la
   // création tout nom qui commence ou finit par un blanc, donc aucun compte ne peut en dépendre. Le
-  // clavier de l'iPad ajoute une espace après un mot qu'il complète : dix refus de « mathis␣ » en
+  // clavier de l'iPad ajoute une espace après un mot qu'il complète : dix refus de « simon␣ » en
   // une minute et demie le 19/10/2026, lus « mot de passe refusé ».
   const name = username.trim();
   if (!name) return null;

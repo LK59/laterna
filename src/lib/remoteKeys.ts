@@ -1,7 +1,7 @@
 /**
  * Les touches d'une télécommande, ramenées aux noms que tout le cinéma attend (10/10/2026).
  *
- * Timothé ne pouvait pas « descendre » avec la télécommande de sa Fire TV Stick (Silk 152). Les
+ * Basile ne pouvait pas « descendre » avec la télécommande de sa Fire TV Stick (Silk 152). Les
  * gestionnaires du cinéma — la grille (`useTvGridNav`), la bannière, les fiches, le lecteur — lisent
  * tous `e.key === "ArrowDown"`, `"Enter"`, `"Escape"`. Un navigateur de téléviseur ne garantit pas ces
  * noms : les vieux moteurs envoient « Down », « Esc », d'autres un `key` vide ou « Unidentified » avec

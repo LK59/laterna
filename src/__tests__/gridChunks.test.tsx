@@ -31,7 +31,7 @@ import { CinemaBrowseSheet } from "@/components/cinema/CinemaBrowseSheet";
 import { BROWSE_ALL } from "@/lib/cinemaBrowse";
 
 /**
- * La grille complète en paquets de rangées (13/10/2026). Sur l'iPhone de Louis, « Tous les films »
+ * La grille complète en paquets de rangées (13/10/2026). Sur l'iPhone de Victor, « Tous les films »
  * (800 cartes en `content-visibility: auto`, enfants d'une seule grille) faisait des images de 120 à
  * 133 ms en remontant près du haut : une rangée qui changeait d'état relançait la mise en page des
  * huit cents. Chaque paquet est désormais sa propre grille, de rangées entières.

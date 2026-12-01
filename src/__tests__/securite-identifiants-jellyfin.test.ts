@@ -99,7 +99,7 @@ describe("les routes qui écrivent chez Jellyfin", () => {
     vi.doMock("@/lib/server-cache", () => ({ invalidateKey: vi.fn() }));
     vi.doMock("@/lib/config", () => ({ config: { player: { enabled: true }, jellyfin: { url: "http://jf.test", apiKey: "key" } } }));
     for (const fn of Object.values(mockJellyfin)) fn.mockReset();
-    mockVerify.mockResolvedValue({ u: "mathis", role: "user", jfId: USER, jfToken: "tok" });
+    mockVerify.mockResolvedValue({ u: "simon", role: "user", jfId: USER, jfToken: "tok" });
   });
 
   const req = (body: unknown) =>

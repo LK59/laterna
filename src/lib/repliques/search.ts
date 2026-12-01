@@ -160,7 +160,7 @@ const ENGLISH_CLITICS = new Set(["s", "t", "d", "m", "re", "ll", "ve"]);
 const FRENCH_ELISIONS = new Set(["l", "d", "j", "m", "n", "s", "t", "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu", "presqu", "aujourd"]);
 
 /**
- * Un mot tapé collé qui, dans l'index, est en deux (14/10/2026, Louis) : l'apostrophe devient une
+ * Un mot tapé collé qui, dans l'index, est en deux (14/10/2026, Victor) : l'apostrophe devient une
  * espace à la normalisation — « don't » est rangé « don t », « l'avancement » « l avancement » — et
  * qui tape « dont » ou « lavancement » ne trouvait rien. « dont » est même un mot français connu :
  * il était cherché tel quel, jamais coupé. Chaque coupure dont les deux morceaux existent dans le

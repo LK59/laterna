@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 // compte : `playing`, `progress` et `stop`, les trois routes que les lecteurs appellent.
 
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
-vi.mock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "louis", jfId: "jf-1", jfToken: "tok" }) }));
+vi.mock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "victor", jfId: "jf-1", jfToken: "tok" }) }));
 vi.mock("@/lib/clients/jellyfin", () => ({
   jellyfin: { reportPlaybackStart: vi.fn(async () => {}), reportPlaybackProgress: vi.fn(async () => {}), reportPlaybackStopped: vi.fn(async () => {}) },
 }));

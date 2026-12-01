@@ -50,7 +50,7 @@ function request(body?: unknown, signedIn = true): NextRequest {
 beforeEach(() => {
   vi.clearAllMocks();
   store.state = { active: false, noticeAt: null, expiresAt: null };
-  mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+  mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
 });
 
 describe("l'état d'exploitation", () => {

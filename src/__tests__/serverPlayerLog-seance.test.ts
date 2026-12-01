@@ -15,7 +15,7 @@ import { friseModel } from "@/lib/activity/frise";
 import type { LogRecord } from "@/lib/activity/logReader";
 
 // Le journal du lecteur serveur dit pourquoi il (re)négocie et fait le bilan de sa séance
-// (10/10/2026) : les quatre essais de « Ruby » sur une Fire TV et trois départs d'Augustine sur
+// (10/10/2026) : les quatre essais de « Ruby » sur une Fire TV et trois départs d'Ivan sur
 // Edge se lisaient tous « transcodé par le serveur », sans arrêt ni temps regardé.
 
 const CTX: ServerPlayerContext = { itemId: "item-1", title: "Elle s'appelle Ruby", cast: false, session: "abc12345", agent: "Silk" };
@@ -101,7 +101,7 @@ describe("ligne stop du lecteur serveur — le bilan", () => {
 
 describe("la page Activité lit le journal du lecteur serveur", () => {
   const t0 = 1_790_000_000_000;
-  const base = { user: "timothe", itemId: "ruby", title: "Elle s'appelle Ruby", agent: "Silk", session: "s-ruby", player: "serveur", path: "serveur", _file: "player.log" };
+  const base = { user: "basile", itemId: "ruby", title: "Elle s'appelle Ruby", agent: "Silk", session: "s-ruby", player: "serveur", path: "serveur", _file: "player.log" };
   const ruby: LogRecord[] = [
     { ...base, player: undefined, kind: "fallback", reason: "Le navigateur a refusé une opération sur le tampon.", _t: t0, _line: 1 },
     { ...base, kind: "start", why: "handover", at: 0, _t: t0 + 2000, _line: 2 },

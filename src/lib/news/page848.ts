@@ -1,11 +1,11 @@
 import type { NewsContentByLang } from "./content";
 
 /**
- * La page « 8.48 » — texte validé par Louis le 12/10/2026 (connexion lente §78, séries remontées §75,
+ * La page « 8.48 » — texte validé par Victor le 12/10/2026 (connexion lente §78, séries remontées §75,
  * corrections du 12/10). Publiée par le code au démarrage, comme la page initiale (`seedNewsPages`,
  * db.ts) : un compte qui n'a pas vu la 8.44 voit les deux fusionnées, chacune sous sa version.
  *
- * Ne pas y mentionner les titres masqués (voulu par Louis), ni rien de la fabrication interne.
+ * Ne pas y mentionner les titres masqués (voulu par Victor), ni rien de la fabrication interne.
  */
 export const NEWS_848_VERSION = "8.48";
 /** Le marqueur dans `migrations_done` : posé une fois, la page n'est plus jamais réécrite. */

@@ -98,7 +98,7 @@ describe("POST /api/auth/logout", () => {
 
   it("revokes the session server-side by extracting jti from the verified token", async () => {
     const { createSessionToken } = await import("@/lib/auth");
-    const { token, jti } = await createSessionToken("louis", "admin", "louis", "abc", "jf-token");
+    const { token, jti } = await createSessionToken("victor", "admin", "victor", "abc", "jf-token");
     const { POST } = await import("@/app/api/auth/logout/route");
     await POST(fakeReq({ cookie: token }));
     expect(mockSessionDb.delete).toHaveBeenCalledWith(jti);
@@ -109,7 +109,7 @@ describe("POST /api/auth/logout", () => {
   it("révoque chez Jellyfin l'appareil de cette connexion", async () => {
     mockSessionDb.delete.mockReturnValueOnce("cine-app-1234" as never);
     const { createSessionToken } = await import("@/lib/auth");
-    const { token } = await createSessionToken("louis", "admin", "louis", "abc", "jf-token");
+    const { token } = await createSessionToken("victor", "admin", "victor", "abc", "jf-token");
     const { POST } = await import("@/app/api/auth/logout/route");
     await POST(fakeReq({ cookie: token }));
     expect(mockRevoke.devices).toHaveBeenCalledWith(["cine-app-1234"], "déconnexion");
@@ -120,7 +120,7 @@ describe("POST /api/auth/logout", () => {
     mockSessionDb.get.mockReturnValueOnce({ userId: "abc", jfDevice: null } as never);
     mockSessionDb.delete.mockReturnValueOnce(null as never);
     const { createSessionToken } = await import("@/lib/auth");
-    const { token } = await createSessionToken("louis", "admin", "louis", "abc", "jf-token");
+    const { token } = await createSessionToken("victor", "admin", "victor", "abc", "jf-token");
     const { POST } = await import("@/app/api/auth/logout/route");
     await POST(fakeReq({ cookie: token }));
     expect(mockRevoke.token).toHaveBeenCalledWith("jf-token", "déconnexion");
@@ -132,7 +132,7 @@ describe("POST /api/auth/logout", () => {
     mockSessionDb.get.mockReturnValueOnce({ userId: "abc", jfDevice: "cine-app-1234" } as never);
     mockSessionDb.delete.mockReturnValueOnce(null as never);
     const { createSessionToken } = await import("@/lib/auth");
-    const { token } = await createSessionToken("louis", "admin", "louis", "abc", "jf-token");
+    const { token } = await createSessionToken("victor", "admin", "victor", "abc", "jf-token");
     const { POST } = await import("@/app/api/auth/logout/route");
     await POST(fakeReq({ cookie: token }));
     expect(mockRevoke.devices).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe("POST /api/auth/logout", () => {
     mockSessionDb.get.mockReturnValueOnce(null as never);
     mockSessionDb.delete.mockReturnValueOnce(null as never);
     const { createSessionToken } = await import("@/lib/auth");
-    const { token } = await createSessionToken("louis", "admin", "louis", "abc", "jf-token");
+    const { token } = await createSessionToken("victor", "admin", "victor", "abc", "jf-token");
     const { POST } = await import("@/app/api/auth/logout/route");
     await POST(fakeReq({ cookie: token }));
     expect(mockRevoke.devices).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ describe("POST /api/auth/logout", () => {
   // quiconque connaissait un `jti` pouvait déconnecter la personne à qui il appartient.
   it("refuses a token whose signature does not hold", async () => {
     const { createSessionToken } = await import("@/lib/auth");
-    const { token } = await createSessionToken("louis", "admin");
+    const { token } = await createSessionToken("victor", "admin");
     const forged = `${token.slice(0, token.indexOf("."))}.signature-inventee`;
     const { POST } = await import("@/app/api/auth/logout/route");
     const res = await POST(fakeReq({ cookie: forged }));

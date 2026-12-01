@@ -6,9 +6,9 @@ import type { NewsContentByLang } from "./content";
  * Écrite après une soirée de corrections faites sur des enregistrements d'écran d'iPhone décomposés à
  * 60 images par seconde : fermeture des fiches d'un seul tenant (§61), glissement sans rendu React,
  * fiche saisie pendant son ouverture, premier dessin dans la forme de l'accueil (§133), retour dans
- * l'app après une mise à jour (§134). Semée **en brouillon** : Louis la relit et la publie depuis
+ * l'app après une mise à jour (§134). Semée **en brouillon** : Victor la relit et la publie depuis
  * Activité → Nouveautés. Le 07/11/2026, la recherche par description (§135) y est ajoutée en tête et la
- * page repassée en brouillon à la main (`news_pages`), à la demande de Louis, qui la republie. Consigne de Louis : à la manière des notes de version d'Apple — la page
+ * page repassée en brouillon à la main (`news_pages`), à la demande de Victor, qui la republie. Consigne de Victor : à la manière des notes de version d'Apple — la page
  * principale reste générique (deux points, des phrases sujet-verbe, sans « nous » ni ton commercial) ;
  * le détail va dans la liste « Optimisations et corrections » (`fixes`), chaque ligne ouverte par un
  * verbe (« Améliore… », « Corrige un problème où… »). Ni vocabulaire de fabrication, ni chiffre non mesuré.

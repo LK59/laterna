@@ -4,12 +4,12 @@ import type { NewsContent, NewsContentByLang, NewsLang } from "./content";
  * La page « 10.37 » — ce que les versions 10.14 à 10.37 ont changé pour tout le monde (11/11/2026).
  *
  * **Discrète** (`seedQuietNewsPage`, DECISIONS.md §73), comme la 10.5 : publiée sur toute installation,
- * consultable dans Compte → Nouveautés, sans que la fenêtre s'ouvre pour personne (Louis : remplir
+ * consultable dans Compte → Nouveautés, sans que la fenêtre s'ouvre pour personne (Victor : remplir
  * l'historique sans annonce). N'y figure que ce que chaque compte a déjà : « Précédemment » (§137,
  * ouvert à tous les comptes depuis 10.23) et les fiches du bureau en une page (§117.4, 10.27). La
  * recherche par description est déjà sur la page 10.13. Restent hors de cette page, exprès : « À l'écran »,
  * les questions et « Jusqu'ici », réservés aux administrateurs jusqu'à leur ouverture (brouillon « 10.33 »,
- * que Louis publiera avec la fenêtre) ; « Revenir au début de la scène », coupé (« Lab bêta ») ; le mode
+ * que Victor publiera avec la fenêtre) ; « Revenir au début de la scène », coupé (« Lab bêta ») ; le mode
  * caché ; et tout ce qui ne touche que l'administration. Pas de corrections propres : elles viennent du
  * registre (`fixesLedger.ts`).
  */

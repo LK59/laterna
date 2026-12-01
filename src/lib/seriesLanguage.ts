@@ -1,13 +1,13 @@
 import { getDb } from "@/lib/db";
 
 /**
- * La langue du son retenue par série (20/10/2026, règle de Louis).
+ * La langue du son retenue par série (20/10/2026, règle de Victor).
  *
  * Changer de langue à la main dans deux épisodes différents d'une même série, vers la même langue,
  * en fait la langue d'ouverture de cette série pour ce compte — à la place de la préférence du compte.
  * Réversible de la même façon : deux épisodes passés à la main vers une autre langue la remplacent.
  *
- * Pourquoi par série et pas une préférence du compte à changer : Augustine passait de l'anglais au
+ * Pourquoi par série et pas une préférence du compte à changer : Ivan passait de l'anglais au
  * français 35 fois en onze jours — mais seulement sur le Mac (The Handmaid's Tale, Obi-Wan, Shōgun),
  * et regardait Lucifer et The Rookie en anglais sur l'iPhone, 41 fois sur 41. Changer la langue du
  * compte aurait déplacé le problème sur l'autre série.

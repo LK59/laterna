@@ -22,23 +22,23 @@ describe("dropPushOnSignOut", () => {
     const fetchMock = vi.fn(async () => new Response("{}"));
     vi.stubGlobal("fetch", fetchMock);
 
-    await dropPushOnSignOut("louis");
+    await dropPushOnSignOut("victor");
 
     expect(unsubscribe).toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith("/api/push/subscribe", expect.objectContaining({ method: "DELETE" }));
-    expect(pushWasOn("louis")).toBe(true);
-    expect(pushWasOn("timeo")).toBe(false);
-    forgetPushWasOn("louis");
-    expect(pushWasOn("louis")).toBe(false);
+    expect(pushWasOn("victor")).toBe(true);
+    expect(pushWasOn("yves")).toBe(false);
+    forgetPushWasOn("victor");
+    expect(pushWasOn("victor")).toBe(false);
   });
 
   it("sans abonnement, ne retient rien et n'appelle personne", async () => {
     withSubscription(null);
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    await dropPushOnSignOut("louis");
+    await dropPushOnSignOut("victor");
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(pushWasOn("louis")).toBe(false);
+    expect(pushWasOn("victor")).toBe(false);
   });
 
   it("ne lève jamais, même si le navigateur refuse", async () => {
@@ -46,6 +46,6 @@ describe("dropPushOnSignOut", () => {
       configurable: true,
       value: { getRegistration: async () => { throw new Error("non"); } },
     });
-    await expect(dropPushOnSignOut("louis")).resolves.toBeUndefined();
+    await expect(dropPushOnSignOut("victor")).resolves.toBeUndefined();
   });
 });

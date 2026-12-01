@@ -60,7 +60,7 @@ function richFile(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.resetModules();
-  mockVerify.mockResolvedValue({ u: "louis", role: "user", jfId: "jf-1" });
+  mockVerify.mockResolvedValue({ u: "victor", role: "user", jfId: "jf-1" });
   mockGetSources.mockReset();
   mockGenerated.mockImplementation(() => ({ ours: new Set<number>(), fallbacks: [] }));
   mockFilms.mockResolvedValue([]);

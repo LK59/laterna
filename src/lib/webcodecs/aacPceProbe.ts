@@ -34,7 +34,7 @@ export const PROBE_FRAME = Uint8Array.from([
 ]);
 
 // v2 (11/10/2026) : la v1 (« cine-aac-pce-mse:v1 ») gardait une réponse par NAVIGATEUR, que la
-// sonde de 8.34.0 avait écrite à `false` sur l'iPhone de Louis — Ruby et la piste anglaise 7.1 de
+// sonde de 8.34.0 avait écrite à `false` sur l'iPhone de Victor — Ruby et la piste anglaise 7.1 de
 // Forrest Gump s'y décodaient depuis (échec CoreAudio pour l'un, L R C seulement pour l'autre), là
 // où tout AAC se copiait avant le 10/10. La v1 n'est plus lue ; la v2 ne sert qu'à Chromium.
 const STORAGE_KEY = "cine-aac-pce-mse:v2";
@@ -65,7 +65,7 @@ export function pceCopyAccepted(): boolean | null {
  * prouvé (« Elle s'appelle Ruby » sur une Fire TV, 10/10/2026). Tout autre moteur COPIE, comme
  * avant le 10/10 — c'était le comportement de toujours pour un AAC, validé à l'oreille, et le
  * « chemin sûr » du décodage ne l'est pas sur WebKit : le décodeur de Safari (CoreAudio) échoue sur
- * ce même PCE (« InternalAudioDecoderCocoa decoding failed », iPhone de Louis, 10/10/2026, 21:52),
+ * ce même PCE (« InternalAudioDecoderCocoa decoding failed », iPhone de Victor, 10/10/2026, 21:52),
  * ce qui envoyait au lecteur serveur un film que Safari aurait peut-être copié. Si la copie est
  * refusée à l'envoi, `takePceCopyRefusal` le retient et l'hôte reconstruit une fois en décodant.
  */

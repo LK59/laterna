@@ -30,7 +30,7 @@ import { useSheetMorph, type SheetLayout, type SheetMorph, type SheetMorphOption
  * Au bureau, l'aperçu du haut montre déjà le visuel et le logo du titre survolé. Faire grandir
  * l'affiche jusqu'à la fiche reconstruisait donc, sous les yeux, le fond qui était déjà là — « au
  * survol on a déjà la bannière, et au clic la fiche zoome en affichant la même bannière, c'est
- * perturbant » (Louis, 10/10/2026, sur la 8.31.2). Netflix et l'Apple TV gardent le fond et ne
+ * perturbant » (Victor, 10/10/2026, sur la 8.31.2). Netflix et l'Apple TV gardent le fond et ne
  * changent que le contenu ; c'est ce que fait ce module :
  *
  * - le fond ne bouge pas : celui de la fiche fond par-dessus celui de l'aperçu (250 ms) — les deux

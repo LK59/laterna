@@ -42,7 +42,7 @@ describe("GET /api/watchlist", () => {
   });
 
   it("returns the user's watchlist, using jfId when available", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-123", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-123", role: "admin" });
     mockWatchlistDb.getAll.mockReturnValue([{ id: 1, title: "Inception" }]);
     const { GET } = await import("@/app/api/watchlist/route");
     const res = await GET(fakeReq({ cookie: "sometoken" }));
@@ -52,19 +52,19 @@ describe("GET /api/watchlist", () => {
   });
 
   it("falls back to username when no jfId", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     mockWatchlistDb.getAll.mockReturnValue([]);
     const { GET } = await import("@/app/api/watchlist/route");
     await GET(fakeReq({ cookie: "sometoken" }));
-    expect(mockWatchlistDb.getAll).toHaveBeenCalledWith("louis", undefined);
+    expect(mockWatchlistDb.getAll).toHaveBeenCalledWith("victor", undefined);
   });
 
   it("passes the status filter through", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     mockWatchlistDb.getAll.mockReturnValue([]);
     const { GET } = await import("@/app/api/watchlist/route");
     await GET(fakeReq({ cookie: "sometoken", searchParams: { status: "favorite" } }));
-    expect(mockWatchlistDb.getAll).toHaveBeenCalledWith("louis", "favorite");
+    expect(mockWatchlistDb.getAll).toHaveBeenCalledWith("victor", "favorite");
   });
 });
 
@@ -77,26 +77,26 @@ describe("POST /api/watchlist", () => {
   });
 
   it("returns 400 when required fields are missing", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     const { POST } = await import("@/app/api/watchlist/route");
     const res = await POST(fakeReq({ cookie: "t", body: { mediaType: "movie" } }));
     expect(res.status).toBe(400);
   });
 
   it("upserts with defaults for optional fields", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     mockWatchlistDb.upsert.mockReturnValue({ id: 1, title: "Dune" });
     const { POST } = await import("@/app/api/watchlist/route");
     const res = await POST(fakeReq({ cookie: "t", body: { mediaType: "movie", tmdbId: 42, title: "Dune" } }));
     expect(res.status).toBe(200);
     expect(mockWatchlistDb.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: "louis", mediaType: "movie", tmdbId: 42, title: "Dune", status: "to_watch", note: null })
+      expect.objectContaining({ userId: "victor", mediaType: "movie", tmdbId: 42, title: "Dune", status: "to_watch", note: null })
     );
   });
 
   it("range tout dans « À voir », quoi qu'envoie un client ancien", async () => {
     // Une seule liste depuis le 21/09/2026 : un statut ou une note venus du corps ne passent plus.
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     mockWatchlistDb.upsert.mockReturnValue({ id: 1, title: "Dune" });
     const { POST } = await import("@/app/api/watchlist/route");
     await POST(fakeReq({ cookie: "t", body: { mediaType: "movie", tmdbId: 42, title: "Dune", status: "favorite", note: "x" } }));
@@ -153,14 +153,14 @@ describe("DELETE /api/watchlist", () => {
   });
 
   it("returns 400 when tmdbId/mediaType missing", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     const { DELETE } = await import("@/app/api/watchlist/route");
     const res = await DELETE(fakeReq({ cookie: "t", body: {} }));
     expect(res.status).toBe(400);
   });
 
   it("returns 404 when item does not exist", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     mockWatchlistDb.get.mockReturnValue(null);
     const { DELETE } = await import("@/app/api/watchlist/route");
     const res = await DELETE(fakeReq({ cookie: "t", body: { tmdbId: 1, mediaType: "movie" } }));
@@ -168,20 +168,20 @@ describe("DELETE /api/watchlist", () => {
   });
 
   it("removes an existing item", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     mockWatchlistDb.get.mockReturnValue({ id: 7 });
     mockWatchlistDb.remove.mockReturnValue(true);
     const { DELETE } = await import("@/app/api/watchlist/route");
     const res = await DELETE(fakeReq({ cookie: "t", body: { tmdbId: 1, mediaType: "movie" } }));
     const body = await res.json();
     expect(body.ok).toBe(true);
-    expect(mockWatchlistDb.remove).toHaveBeenCalledWith("louis", 7);
+    expect(mockWatchlistDb.remove).toHaveBeenCalledWith("victor", 7);
   });
 });
 
 describe("GET /api/watchlist/item", () => {
   it("returns null item when params are missing", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     const { GET } = await import("@/app/api/watchlist/item/route");
     const res = await GET(fakeReq({ cookie: "t" }));
     const body = await res.json();
@@ -189,12 +189,12 @@ describe("GET /api/watchlist/item", () => {
   });
 
   it("returns the item for valid params", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
     mockWatchlistDb.get.mockReturnValue({ id: 1, title: "Dune" });
     const { GET } = await import("@/app/api/watchlist/item/route");
     const res = await GET(fakeReq({ cookie: "t", searchParams: { mediaType: "movie", tmdbId: "42" } }));
     const body = await res.json();
     expect(body.item.title).toBe("Dune");
-    expect(mockWatchlistDb.get).toHaveBeenCalledWith("louis", "movie", 42);
+    expect(mockWatchlistDb.get).toHaveBeenCalledWith("victor", "movie", 42);
   });
 });

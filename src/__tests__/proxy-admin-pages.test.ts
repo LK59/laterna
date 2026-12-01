@@ -71,7 +71,7 @@ describe("proxy — les pages de la gestion", () => {
     }
   });
 
-  // 15/10/2026, Louis : un compte ordinaire n'accède à rien de la gestion, « ni aux pages ni à leurs
+  // 15/10/2026, Victor : un compte ordinaire n'accède à rien de la gestion, « ni aux pages ni à leurs
   // données ». Les dernières lectures que seules ses pages faisaient.
   it("refuse aussi les données que seules ces pages lisent", async () => {
     const { proxy } = await import("@/proxy");

@@ -14,7 +14,7 @@ function req(method: string, pathname: string): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerify.mockResolvedValue({ u: "mathis", role: "user" });
+  mockVerify.mockResolvedValue({ u: "simon", role: "user" });
 });
 
 describe("proxy — contrôle de la bibliothèque", () => {
@@ -23,7 +23,7 @@ describe("proxy — contrôle de la bibliothèque", () => {
     expect((await proxy(req("GET", "/api/admin/library-check"))).status).toBe(403);
     expect((await proxy(req("POST", "/api/admin/library-check"))).status).toBe(403);
     expect((await proxy(req("POST", "/api/admin/library-check/trust"))).status).toBe(403);
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
     expect((await proxy(req("GET", "/api/admin/library-check"))).status).toBe(200);
     expect((await proxy(req("POST", "/api/admin/library-check/trust"))).status).toBe(200);
   });

@@ -28,7 +28,7 @@ afterEach(() => {
 
 describe("useRole", () => {
   it("defaults to the most restrictive shape before the fetch resolves — isReadOnly true even for an eventual admin", () => {
-    mockMeResponse({ role: "admin", username: "louis", jfId: "abc", jfUser: "louis" });
+    mockMeResponse({ role: "admin", username: "victor", jfId: "abc", jfUser: "victor" });
     const { result } = renderHook(() => useRole(), { wrapper });
 
     expect(result.current.role).toBeUndefined();
@@ -48,7 +48,7 @@ describe("useRole", () => {
   });
 
   it("derives isReadOnly=false for an admin session", async () => {
-    mockMeResponse({ role: "admin", username: "louis", jfId: null, jfUser: null });
+    mockMeResponse({ role: "admin", username: "victor", jfId: null, jfUser: null });
     const { result } = renderHook(() => useRole(), { wrapper });
 
     await waitFor(() => expect(result.current.role).toBe("admin"));

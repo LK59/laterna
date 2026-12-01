@@ -54,11 +54,11 @@ describe("POST /api/auth/jellyfin", () => {
   it("s'annonce à Jellyfin sous le nom de l'appareil, iPad compris grâce à l'indice tactile", async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ User: { Name: "louis", Id: "jf-1", Policy: {} }, AccessToken: "jf-token" }),
+      json: async () => ({ User: { Name: "victor", Id: "jf-1", Policy: {} }, AccessToken: "jf-token" }),
     });
     const { POST } = await import("@/app/api/auth/jellyfin/route");
     const ipad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
-    await POST(fakeReq({ username: "louis", password: "x" }, { "user-agent": ipad, "x-cine-touch": "1" }));
+    await POST(fakeReq({ username: "victor", password: "x" }, { "user-agent": ipad, "x-cine-touch": "1" }));
     const auth = ((vi.mocked(global.fetch).mock.calls[0][1] as RequestInit).headers as Record<string, string>).Authorization;
     expect(auth).toContain('Device="iPad%20%C2%B7%20Safari"');
     expect(auth).toContain('Client="Laterna"');
@@ -70,10 +70,10 @@ describe("POST /api/auth/jellyfin", () => {
   it("retombe sur « Navigateur », jamais « Server », sans signature reconnaissable", async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ User: { Name: "louis", Id: "jf-1", Policy: {} }, AccessToken: "jf-token" }),
+      json: async () => ({ User: { Name: "victor", Id: "jf-1", Policy: {} }, AccessToken: "jf-token" }),
     });
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    await POST(fakeReq({ username: "louis", password: "x" }, { "user-agent": "curl/8.0" }));
+    await POST(fakeReq({ username: "victor", password: "x" }, { "user-agent": "curl/8.0" }));
     const auth = ((vi.mocked(global.fetch).mock.calls[0][1] as RequestInit).headers as Record<string, string>).Authorization;
     expect(auth).toContain('Device="Navigateur"');
     expect(auth).not.toContain("Server");
@@ -82,13 +82,13 @@ describe("POST /api/auth/jellyfin", () => {
   it("returns 429 when the IP is rate-limited", async () => {
     rateLimitOk = false;
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    const res = await POST(fakeReq({ username: "louis", password: "x" }));
+    const res = await POST(fakeReq({ username: "victor", password: "x" }));
     expect(res.status).toBe(429);
   });
 
   it("returns 400 when username or password is missing", async () => {
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    const res = await POST(fakeReq({ username: "louis" }));
+    const res = await POST(fakeReq({ username: "victor" }));
     expect(res.status).toBe(400);
   });
 
@@ -97,23 +97,23 @@ describe("POST /api/auth/jellyfin", () => {
     // partait vers Jellyfin et dans auth.log (26/09/2026).
     global.fetch = vi.fn();
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    expect((await POST(fakeReq({ username: "louis", password: 1234 }))).status).toBe(400);
+    expect((await POST(fakeReq({ username: "victor", password: 1234 }))).status).toBe(400);
     expect((await POST(fakeReq({ username: "l".repeat(300), password: "x" }))).status).toBe(400);
-    expect((await POST(fakeReq({ username: "louis", password: " ".repeat(200_000) + "x" }))).status).toBe(400);
+    expect((await POST(fakeReq({ username: "victor", password: " ".repeat(200_000) + "x" }))).status).toBe(400);
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("returns 502 when Jellyfin cannot be reached", async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error("ECONNREFUSED"));
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    const res = await POST(fakeReq({ username: "louis", password: "x" }));
+    const res = await POST(fakeReq({ username: "victor", password: "x" }));
     expect(res.status).toBe(502);
   });
 
   it("returns 401 when Jellyfin rejects the credentials", async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: false });
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    const res = await POST(fakeReq({ username: "louis", password: "wrong" }));
+    const res = await POST(fakeReq({ username: "victor", password: "wrong" }));
     expect(res.status).toBe(401);
   });
 
@@ -121,18 +121,18 @@ describe("POST /api/auth/jellyfin", () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
-        User: { Name: "louis", Id: "jf-1", Policy: { IsAdministrator: true } },
+        User: { Name: "victor", Id: "jf-1", Policy: { IsAdministrator: true } },
         AccessToken: "jf-token",
       }),
     });
 
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    const res = await POST(fakeReq({ username: "louis", password: "x" }));
+    const res = await POST(fakeReq({ username: "victor", password: "x" }));
     const body = await res.json();
 
     expect(body).toEqual({ ok: true, role: "admin" });
-    expect(mockJellyseerrLogin).toHaveBeenCalledWith("louis", "x");
-    expect(mockCreateSessionToken).toHaveBeenCalledWith("louis", "admin", "louis", "jf-1", "jf-token", undefined);
+    expect(mockJellyseerrLogin).toHaveBeenCalledWith("victor", "x");
+    expect(mockCreateSessionToken).toHaveBeenCalledWith("victor", "admin", "victor", "jf-1", "jf-token", undefined);
     // L'appareil est retenu avec la session : c'est ce qui la rend reconnaissable dans Compte.
     // L'appareil inscrit chez Jellyfin est gardé avec la session : c'est par lui que la déconnexion
     // révoque ce jeton-là (`jellyfinRevoke.ts`).
@@ -144,17 +144,17 @@ describe("POST /api/auth/jellyfin", () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
-        User: { Name: "louis", Id: "jf-1", Policy: { IsAdministrator: true } },
+        User: { Name: "victor", Id: "jf-1", Policy: { IsAdministrator: true } },
         AccessToken: "jf-token",
       }),
     });
     mockJellyseerrLogin.mockResolvedValue("s%3Aabc123.signature");
 
     const { POST } = await import("@/app/api/auth/jellyfin/route");
-    await POST(fakeReq({ username: "louis", password: "x" }));
+    await POST(fakeReq({ username: "victor", password: "x" }));
 
     expect(mockCreateSessionToken).toHaveBeenCalledWith(
-      "louis", "admin", "louis", "jf-1", "jf-token", "s%3Aabc123.signature"
+      "victor", "admin", "victor", "jf-1", "jf-token", "s%3Aabc123.signature"
     );
   });
 
@@ -182,7 +182,7 @@ describe("POST /api/auth/jellyfin", () => {
     try {
       global.fetch = vi.fn().mockResolvedValue({ ok: false });
       const { POST } = await import("@/app/api/auth/jellyfin/route");
-      await POST(fakeReq({ username: "louis", password: "x" }));
+      await POST(fakeReq({ username: "victor", password: "x" }));
       const init = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
       const auth = (init.headers as Record<string, string>).Authorization;
       expect(auth).toContain(`Version="${version}"`);

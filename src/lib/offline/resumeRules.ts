@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * La règle de reprise de Jellyfin, appliquée sur l'appareil à une lecture hors ligne (Louis,
+ * La règle de reprise de Jellyfin, appliquée sur l'appareil à une lecture hors ligne (Victor,
  * 19/10/2026) : sous le seuil minimum, pas de reprise ; au-delà du maximum, le titre est vu et la
  * position repart à zéro ; un titre plus court que la durée minimale ne garde jamais de position.
  * Les seuils sont ceux du serveur (`/api/player/resume-thresholds`), gardés sur l'appareil pour une

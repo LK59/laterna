@@ -28,7 +28,7 @@ function proxyReq(method: string, pathname: string): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  verify.mockResolvedValue({ u: "mathis", role: "user" });
+  verify.mockResolvedValue({ u: "simon", role: "user" });
   overview.mockResolvedValue({ now: 1, copies: [], events: [], totals: {} });
   del.mockReturnValue(true);
 });
@@ -39,7 +39,7 @@ describe("GET /api/admin/offline", () => {
     expect(overview).not.toHaveBeenCalled();
   });
   it("l'administrateur reçoit les versions et les gestes", async () => {
-    verify.mockResolvedValue({ u: "louis", role: "admin" });
+    verify.mockResolvedValue({ u: "victor", role: "admin" });
     const res = await GET(routeReq());
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ copies: [], events: [] });
@@ -50,9 +50,9 @@ describe("DELETE /api/admin/offline/:id", () => {
   it("403 à un compte ordinaire ; l'administrateur efface, à son nom", async () => {
     expect((await DELETE(routeReq(), params())).status).toBe(403);
     expect(del).not.toHaveBeenCalled();
-    verify.mockResolvedValue({ u: "louis", role: "admin" });
+    verify.mockResolvedValue({ u: "victor", role: "admin" });
     expect((await DELETE(routeReq(), params())).status).toBe(200);
-    expect(del).toHaveBeenCalledWith(JOB, "louis");
+    expect(del).toHaveBeenCalledWith(JOB, "victor");
     del.mockReturnValue(false);
     expect((await DELETE(routeReq(), params())).status).toBe(404);
     expect((await DELETE(routeReq(), params("../x"))).status).toBe(400);
@@ -66,7 +66,7 @@ describe("proxy — téléchargements de l'activité", () => {
     expect((await proxy(proxyReq("DELETE", `/api/admin/offline/${JOB}`))).status).toBe(403);
     // Retirer sa propre demande reste permis (liste blanche) : ce n'est pas la même route.
     expect((await proxy(proxyReq("DELETE", `/api/offline/jobs/${JOB}`))).status).toBe(200);
-    verify.mockResolvedValue({ u: "louis", role: "admin" });
+    verify.mockResolvedValue({ u: "victor", role: "admin" });
     expect((await proxy(proxyReq("GET", "/api/admin/offline"))).status).toBe(200);
     expect((await proxy(proxyReq("DELETE", `/api/admin/offline/${JOB}`))).status).toBe(200);
   });

@@ -52,10 +52,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("le catalogue à l'ouverture", () => {
   it("s'affiche depuis le cache, puis se rafraîchit aussitôt, en une seule requête", async () => {
-    await writeEntries([{ account: "louis", key: MOVIES_CATALOGUE_KEY, savedAt: Date.now(), schema: PERSISTED_CACHE_SCHEMA, data: { title: "hier" } }]);
+    await writeEntries([{ account: "victor", key: MOVIES_CATALOGUE_KEY, savedAt: Date.now(), schema: PERSISTED_CACHE_SCHEMA, data: { title: "hier" } }]);
     let answer: (value: { title: string }) => void = () => {};
     const fetcher = vi.fn(() => new Promise<{ title: string }>((resolve) => (answer = resolve)));
-    app("louis", fetcher);
+    app("victor", fetcher);
 
     await waitFor(() => expect(screen.getByTestId("titre").textContent).toBe("hier"));
     // Une donnée présente est revalidée à l'image suivante (SWR passe par `requestAnimationFrame`).
@@ -67,26 +67,26 @@ describe("le catalogue à l'ouverture", () => {
     // Réécrite pour la prochaine ouverture.
     flushPersistentWritesForTests();
     await waitFor(async () => {
-      const [saved] = await readAccountCache("louis");
+      const [saved] = await readAccountCache("victor");
       expect(saved.data).toEqual({ title: "aujourd'hui" });
     });
   });
 
   it("sans cache, se comporte comme avant", async () => {
     const fetcher = vi.fn(async () => ({ title: "réseau" }));
-    app("louis", fetcher);
+    app("victor", fetcher);
     await waitFor(() => expect(screen.getByTestId("titre").textContent).toBe("réseau"));
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("ne montre jamais le cache d'un autre compte", async () => {
-    await writeEntries([{ account: "lucas", key: MOVIES_CATALOGUE_KEY, savedAt: Date.now(), schema: PERSISTED_CACHE_SCHEMA, data: { title: "chez lucas" } }]);
+    await writeEntries([{ account: "cyril", key: MOVIES_CATALOGUE_KEY, savedAt: Date.now(), schema: PERSISTED_CACHE_SCHEMA, data: { title: "chez cyril" } }]);
     let answer: (value: { title: string }) => void = () => {};
     const fetcher = vi.fn(() => new Promise<{ title: string }>((resolve) => (answer = resolve)));
-    app("louis", fetcher);
+    app("victor", fetcher);
     await waitFor(() => expect(fetcher).toHaveBeenCalled());
     expect(screen.getByTestId("titre").textContent).toBe("chargement");
-    await act(async () => answer({ title: "chez louis" }));
-    await waitFor(() => expect(screen.getByTestId("titre").textContent).toBe("chez louis"));
+    await act(async () => answer({ title: "chez victor" }));
+    await waitFor(() => expect(screen.getByTestId("titre").textContent).toBe("chez victor"));
   });
 });

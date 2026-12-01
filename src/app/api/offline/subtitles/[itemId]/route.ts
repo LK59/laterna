@@ -10,7 +10,7 @@ import { TEXT_SUBTITLE_FORMATS } from "@/lib/subtitleGen/source";
 import { subtitleSyncByIndex } from "@/lib/subtitleSync/store";
 
 /**
- * Les sous-titres texte d'un titre, pour les garder avec son téléchargement (Louis, 19/10/2026 —
+ * Les sous-titres texte d'un titre, pour les garder avec son téléchargement (Victor, 19/10/2026 —
  * « inclure les sous-titres ») : ceux du conteneur comme ceux posés à côté, tous ceux que Jellyfin
  * rend en WebVTT (`TEXT_SUBTITLE_FORMATS`). Les sous-titres image (PGS) n'ont pas de texte à garder.
  * Chacun se télécharge ensuite par la route des sous-titres du lecteur, qui fait la conversion.

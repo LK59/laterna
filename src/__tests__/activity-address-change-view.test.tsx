@@ -54,11 +54,11 @@ describe("AddressChangePanel", () => {
       since: new Date(2026, 9, 23).getTime(),
       now: NOW,
       rows: [
-        row("Sarah", "old", { lastOld: NOW - 3600_000, passageRequested: NOW - 7200_000 }),
-        row("Mathis", "never"),
-        row("Raphael", "unknown", { lastUnknown: NOW - 86_400_000 }),
-        row("Lucas", "moved", { lastNew: NOW - 60_000, passageReceived: NOW - 120_000 }),
-        row("Louis", "movedInstalled", { lastNew: NOW - 60_000, newInstalled: true }),
+        row("Nadia", "old", { lastOld: NOW - 3600_000, passageRequested: NOW - 7200_000 }),
+        row("Simon", "never"),
+        row("Gaspard", "unknown", { lastUnknown: NOW - 86_400_000 }),
+        row("Cyril", "moved", { lastNew: NOW - 60_000, passageReceived: NOW - 120_000 }),
+        row("Victor", "movedInstalled", { lastNew: NOW - 60_000, newInstalled: true }),
       ],
     };
     mount();

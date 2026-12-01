@@ -4,14 +4,14 @@ import { CastProgressRelay } from "@/lib/castProgress";
 // Chasse aux bugs zone 1 (11/10/2026) — relais de reprise du serveur (§64). Chacun a échoué sur 8.36.2
 // et décrit un défaut prouvé, corrigé en 8.36.3 : gardés comme garde-fous.
 
-const JF = "jf-louis";
+const JF = "jf-victor";
 const ITEM = "a".repeat(32);
 const S = 1000;
 
 function segment(index: number, startSeconds: number) {
   return {
     jfId: JF,
-    user: "louis",
+    user: "victor",
     itemId: ITEM,
     restPath: `hls1/main/${index}.mp4`,
     search: new URLSearchParams(`runtimeTicks=${Math.round(startSeconds * 10_000_000)}&castToken=t`),

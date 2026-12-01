@@ -9,7 +9,7 @@ import type { CinemaNextUpItem, CinemaNextUpPayload } from "@/app/api/cinema/nex
  * Ce qu'une fiche affiche avant que le réseau ait répondu — une seule décision, pour les quatre
  * fiches d'un titre de la bibliothèque (film et série, bureau et téléphone).
  *
- * 25/09/2026, Louis : à l'ouverture d'une fiche, les informations arrivaient les unes après les
+ * 25/09/2026, Victor : à l'ouverture d'une fiche, les informations arrivaient les unes après les
  * autres, sans animation — le bouton Lire un instant plus tard, puis la durée, puis « Reprendre ·
  * 1 h 10 restantes » à la place de « Lire ». Or presque tout était déjà sur l'appareil :
  *

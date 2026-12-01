@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 /**
- * Les aperçus de la barre gardés avec un téléchargement (Louis, 19/10/2026) : chaque planche rangée
+ * Les aperçus de la barre gardés avec un téléchargement (Victor, 19/10/2026) : chaque planche rangée
  * à côté du film ; un titre sans aperçus le dit (`null`) ; une panne en route n'est pas notée comme
  * une absence (`undefined`, réessayé au prochain chargement).
  */

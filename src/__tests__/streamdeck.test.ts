@@ -31,25 +31,25 @@ beforeEach(() => {
 
 describe("jetons du Stream Deck", () => {
   it("montré une fois, gardé en empreinte, reconnu, puis révoqué", () => {
-    const created = createStreamDeckToken("PC du bureau", "louis", NOW)!;
+    const created = createStreamDeckToken("PC du bureau", "victor", NOW)!;
     expect(created.token).toMatch(/^ltn_sd_[A-Za-z0-9_-]{43}$/);
     const stored = getDb().prepare("SELECT hash FROM streamdeck_tokens").get() as { hash: string };
     expect(stored.hash).not.toContain(created.token);
     expect(verifyStreamDeckToken(`Bearer ${created.token}`, NOW)).toBe(created.id);
-    expect(listStreamDeckTokens()).toEqual([{ id: created.id, name: "PC du bureau", createdBy: "louis", createdAt: NOW, lastUsedAt: NOW }]);
+    expect(listStreamDeckTokens()).toEqual([{ id: created.id, name: "PC du bureau", createdBy: "victor", createdAt: NOW, lastUsedAt: NOW }]);
     expect(revokeStreamDeckToken(created.id)).toBe(true);
     expect(verifyStreamDeckToken(`Bearer ${created.token}`, NOW)).toBeNull();
   });
 
   it("refuse l'absent, le malformé et l'inconnu", () => {
-    createStreamDeckToken("PC", "louis", NOW);
+    createStreamDeckToken("PC", "victor", NOW);
     for (const header of [null, "", "Bearer", "Basic abc", "Bearer ltn_sd_inconnu", "Bearer autre_chose", `Bearer ltn_sd_${"a".repeat(300)}`]) {
       expect(verifyStreamDeckToken(header, NOW)).toBeNull();
     }
   });
 
   it("le dernier usage n'est réécrit qu'une fois par minute", () => {
-    const { token } = createStreamDeckToken("PC", "louis", NOW)!;
+    const { token } = createStreamDeckToken("PC", "victor", NOW)!;
     verifyStreamDeckToken(`Bearer ${token}`, NOW);
     verifyStreamDeckToken(`Bearer ${token}`, NOW + 30_000);
     expect(listStreamDeckTokens()[0].lastUsedAt).toBe(NOW);
@@ -58,8 +58,8 @@ describe("jetons du Stream Deck", () => {
   });
 
   it(`au plus ${MAX_TOKENS}`, () => {
-    for (let i = 0; i < MAX_TOKENS; i++) expect(createStreamDeckToken(`PC ${i}`, "louis", NOW)).not.toBeNull();
-    expect(createStreamDeckToken("de trop", "louis", NOW)).toBeNull();
+    for (let i = 0; i < MAX_TOKENS; i++) expect(createStreamDeckToken(`PC ${i}`, "victor", NOW)).not.toBeNull();
+    expect(createStreamDeckToken("de trop", "victor", NOW)).toBeNull();
   });
 });
 
@@ -75,16 +75,16 @@ describe("routes /api/streamdeck", () => {
   });
 
   it("200 avec le jeton : les lectures en cours", async () => {
-    const { token } = createStreamDeckToken("PC", "louis")!;
-    getSessions.mockResolvedValue([session({ UserName: "nath" })]);
+    const { token } = createStreamDeckToken("PC", "victor")!;
+    getSessions.mockResolvedValue([session({ UserName: "joel" })]);
     const { GET } = await import("@/app/api/streamdeck/plays/route");
     const res = await GET(req("https://l.example/api/streamdeck/plays", `Bearer ${token}`));
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ count: 1, plays: [{ user: "nath", title: "Solidarité masculine" }] });
+    expect(await res.json()).toMatchObject({ count: 1, plays: [{ user: "joel", title: "Solidarité masculine" }] });
   });
 
   it("l'affiche seulement d'un titre qui joue", async () => {
-    const { token } = createStreamDeckToken("PC", "louis")!;
+    const { token } = createStreamDeckToken("PC", "victor")!;
     getSessions.mockResolvedValue([]);
     const { GET } = await import("@/app/api/streamdeck/image/route");
     const res = await GET(req(`https://l.example/api/streamdeck/image?itemId=${"b".repeat(32)}`, `Bearer ${token}`));
@@ -102,7 +102,7 @@ describe("routes /api/streamdeck", () => {
 function session(over: Partial<LiveSession> = {}): LiveSession {
   return {
     Id: "s1",
-    UserName: "louis",
+    UserName: "victor",
     Client: "Laterna",
     DeviceName: "iPhone",
     LastPlaybackCheckIn: new Date(Date.now() - 10_000).toISOString(),
@@ -127,14 +127,14 @@ function session(over: Partial<LiveSession> = {}): LiveSession {
 }
 
 function seance(over: Partial<Seance> = {}): Seance {
-  return { user: "louis", itemId: "a".repeat(32), start: NOW - 600_000, player: "natif", video: "hevc 3840x1600 10bit", range: "DOVIWithHDR10", onTv: false, stalls: 0, errors: 0, rebuilds: 0, incidents: [], ...over } as Seance;
+  return { user: "victor", itemId: "a".repeat(32), start: NOW - 600_000, player: "natif", video: "hevc 3840x1600 10bit", range: "DOVIWithHDR10", onTv: false, stalls: 0, errors: 0, rebuilds: 0, incidents: [], ...over } as Seance;
 }
 
 describe("une lecture vue du Stream Deck", () => {
   it("décrit l'épisode, la position, les pistes et l'image", () => {
     const play = toPlay(session(), [seance()], NOW);
     expect(play).toMatchObject({
-      user: "louis",
+      user: "victor",
       series: "Ted Lasso",
       code: "S01E08",
       imageItemId: "c".repeat(32),

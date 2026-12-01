@@ -26,7 +26,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     return new Response(JSON.stringify({ preferences: prefs }));
   }
   if (url === "/api/notifications/settings") return new Response(JSON.stringify({ preferences: prefs }));
-  if (url === "/api/auth/me") return new Response(JSON.stringify({ username: "mathis", jfUser: null, role }));
+  if (url === "/api/auth/me") return new Response(JSON.stringify({ username: "simon", jfUser: null, role }));
   if (url === "/api/push/test") return new Response(JSON.stringify({ ok: testStatus === 200 }), { status: testStatus });
   return new Response(JSON.stringify({}));
 });

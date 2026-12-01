@@ -8,7 +8,7 @@ import type { LogRecord } from "@/lib/activity/logReader";
 /**
  * Le direct de l'Activité, la page ouverte (13/10/2026).
  *
- * La règle de Louis en accélérant l'ouverture du panneau : ce qui vit — les lectures en cours, les
+ * La règle de Victor en accélérant l'ouverture du panneau : ce qui vit — les lectures en cours, les
  * séances récentes, la présence — reste en temps réel, sans recharger. Ce test ouvre la vue
  * d'ensemble, puis fait démarrer et s'arrêter une séance côté serveur : chacune des deux doit
  * apparaître à la relecture suivante (vingt secondes), la page restée ouverte. Il passait avant le
@@ -42,8 +42,8 @@ const household = {
 
 function account(nowPlaying: Record<string, unknown> | null) {
   return {
-    id: "lucas-id",
-    name: "Lucas",
+    id: "cyril-id",
+    name: "Cyril",
     admin: false,
     disabled: false,
     presence: { state: nowPlaying ? "playing" : "away", lastSeen: null, devices: [] },
@@ -56,7 +56,7 @@ function account(nowPlaying: Record<string, unknown> | null) {
 }
 
 const rec = (line: number, t: number, fields: Record<string, unknown>): LogRecord =>
-  ({ timestamp: iso(t), user: "Lucas", session: "s1", itemId: "ted", title: "Ted Lasso — S01E01 · Pilot", ...fields, _file: "player.log", _line: line, _t: t }) as LogRecord;
+  ({ timestamp: iso(t), user: "Cyril", session: "s1", itemId: "ted", title: "Ted Lasso — S01E01 · Pilot", ...fields, _file: "player.log", _line: line, _t: t }) as LogRecord;
 
 /** Ce que le serveur répond en ce moment — changé par le test entre deux relectures. */
 let overview: Record<string, unknown>;

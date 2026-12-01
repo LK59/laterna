@@ -37,29 +37,29 @@ beforeEach(() => {
 describe("le statut de chaque compte", () => {
   it("dit qui est passé, installé ou non, qui est resté, qui n'a rien ouvert", () => {
     const rows = addressChangeRows(
-      ["Louis", "Lucas", "Sarah", "Mathis", "Charlotte"],
+      ["Victor", "Cyril", "Nadia", "Simon", "Rita"],
       [
-        open("louis", after(1), { host: "cine.example.org" }),
-        open("Louis", after(2), { host: NEW, standalone: false }),
-        open("louis", after(3), { host: NEW, standalone: true }),
-        open("lucas", after(2), { host: NEW, standalone: false }),
-        open("sarah", after(4), { host: "cine.example.org", standalone: true }),
+        open("victor", after(1), { host: "cine.example.org" }),
+        open("Victor", after(2), { host: NEW, standalone: false }),
+        open("victor", after(3), { host: NEW, standalone: true }),
+        open("cyril", after(2), { host: NEW, standalone: false }),
+        open("nadia", after(4), { host: "cine.example.org", standalone: true }),
         // Une seule ouverture, avant le changement : rien depuis.
-        open("mathis", ADDRESS_CHANGE_START - 5 * DAY),
+        open("simon", ADDRESS_CHANGE_START - 5 * DAY),
         // Un compte hors du foyer (un lien de partage) : ignoré.
         open("partage-0a1b2c3d", after(1), { host: NEW }),
-        { kind: "télécommande", user: "charlotte", _t: after(1), _file: "startup.log", _line: line++ },
+        { kind: "télécommande", user: "rita", _t: after(1), _file: "startup.log", _line: line++ },
       ],
-      [auth("lucas", "passage-requested", after(1)), auth("lucas", "passage-received", after(2)), auth("sarah", "passage-requested", after(3))],
+      [auth("cyril", "passage-requested", after(1)), auth("cyril", "passage-received", after(2)), auth("nadia", "passage-requested", after(3))],
       NEW
     );
     const by = Object.fromEntries(rows.map((r) => [r.user, r]));
-    expect(by.Louis).toMatchObject({ status: "movedInstalled", lastOld: after(1), lastNew: after(3), newInstalled: true });
-    expect(by.Lucas).toMatchObject({ status: "moved", newInstalled: false, passageRequested: after(1), passageReceived: after(2) });
-    expect(by.Sarah).toMatchObject({ status: "old", lastOld: after(4), lastNew: null, passageRequested: after(3), passageReceived: null });
-    expect(by.Mathis).toMatchObject({ status: "never", lastOld: ADDRESS_CHANGE_START - 5 * DAY });
+    expect(by.Victor).toMatchObject({ status: "movedInstalled", lastOld: after(1), lastNew: after(3), newInstalled: true });
+    expect(by.Cyril).toMatchObject({ status: "moved", newInstalled: false, passageRequested: after(1), passageReceived: after(2) });
+    expect(by.Nadia).toMatchObject({ status: "old", lastOld: after(4), lastNew: null, passageRequested: after(3), passageReceived: null });
+    expect(by.Simon).toMatchObject({ status: "never", lastOld: ADDRESS_CHANGE_START - 5 * DAY });
     // Une ligne d'un autre genre que `ouverture` ne compte pas.
-    expect(by.Charlotte).toMatchObject({ status: "never", lastOld: null });
+    expect(by.Rita).toMatchObject({ status: "never", lastOld: null });
     expect(rows.map((r) => r.user)).not.toContain("partage-0a1b2c3d");
     // Ceux qui sont encore sur l'ancienne d'abord, les installés en dernier.
     expect(rows.map((r) => r.status)).toEqual(["old", "never", "never", "moved", "movedInstalled"]);
@@ -69,13 +69,13 @@ describe("le statut de chaque compte", () => {
     expect(addressOf({ _t: ADDRESS_CHANGE_START - 1 }, NEW)).toBe("old");
     expect(addressOf({ _t: ADDRESS_CHANGE_START + 1 }, NEW)).toBe("unknown");
     expect(addressOf({ _t: ADDRESS_CHANGE_START + 1, host: "APP.example.org" }, NEW)).toBe("new");
-    const rows = addressChangeRows(["Raphael"], [open("raphael", after(1))], [], NEW);
+    const rows = addressChangeRows(["Gaspard"], [open("gaspard", after(1))], [], NEW);
     // Ouvert depuis, sans qu'on sache où : ni « encore sur l'ancienne », ni « jamais ouvert ».
     expect(rows[0]).toMatchObject({ status: "unknown", lastUnknown: after(1), lastOld: null });
   });
 
   it("ne compte pas un passage d'avant le changement", () => {
-    const rows = addressChangeRows(["Lucas"], [], [auth("lucas", "passage-requested", ADDRESS_CHANGE_START - DAY)], NEW);
+    const rows = addressChangeRows(["Cyril"], [], [auth("cyril", "passage-requested", ADDRESS_CHANGE_START - DAY)], NEW);
     expect(rows[0].passageRequested).toBeNull();
   });
 
@@ -89,12 +89,12 @@ describe("le statut de chaque compte", () => {
     expect(installedOpening({ _t: at + 6 * 60_000, standalone: true }, [at])).toBe(true);
     expect(installedOpening({ _t: at, standalone: false }, [])).toBe(false);
     const rows = addressChangeRows(
-      ["Nath", "Mathis"],
-      [open("nath", at + 30_000, { host: NEW, standalone: true }), open("mathis", at + DAY, { host: NEW, standalone: true })],
-      [auth("nath", "passage-received", at), auth("mathis", "passage-received", at)],
+      ["Joel", "Simon"],
+      [open("joel", at + 30_000, { host: NEW, standalone: true }), open("simon", at + DAY, { host: NEW, standalone: true })],
+      [auth("joel", "passage-received", at), auth("simon", "passage-received", at)],
       NEW,
     );
-    expect(Object.fromEntries(rows.map((r) => [r.user, r.status]))).toEqual({ Nath: "moved", Mathis: "movedInstalled" });
+    expect(Object.fromEntries(rows.map((r) => [r.user, r.status]))).toEqual({ Joel: "moved", Simon: "movedInstalled" });
   });
 
   it("réduit la nouvelle adresse du réglage à son nom d'hôte", () => {
@@ -109,7 +109,7 @@ describe("GET /api/admin/activity/address", () => {
   const req = () => ({ cookies: { get: () => ({ value: "t" }) } }) as unknown as NextRequest;
   const get = async () => (await import("@/app/api/admin/activity/address/route")).GET(req());
 
-  for (const role of [null, { u: "lucas", role: "user", jti: "x" }, { u: "partage-0a1b2c3d", role: "share", jti: "y" }]) {
+  for (const role of [null, { u: "cyril", role: "user", jti: "x" }, { u: "partage-0a1b2c3d", role: "share", jti: "y" }]) {
     it(`est refusée ${role ? `à un compte « ${role.role} »` : "sans session"}`, async () => {
       mockVerify.mockResolvedValue(role);
       news.laternaAddress = NEW;
@@ -120,7 +120,7 @@ describe("GET /api/admin/activity/address", () => {
   }
 
   it("sans nouvelle adresse annoncée, ne lit rien et ne montre rien", async () => {
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin", jti: "a" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin", jti: "a" });
     const res = await get();
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ newHost: null, rows: [] });
@@ -128,12 +128,12 @@ describe("GET /api/admin/activity/address", () => {
   });
 
   it("donne une ligne par compte actif du foyer à l'administrateur", async () => {
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin", jti: "a" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin", jti: "a" });
     news.laternaAddress = `https://${NEW}`;
-    getUsers.mockResolvedValue([{ Id: "1", Name: "Louis" }, { Id: "2", Name: "Ancien", Policy: { IsDisabled: true } }]);
-    records.startup = [open("louis", after(1), { host: NEW, standalone: true })];
+    getUsers.mockResolvedValue([{ Id: "1", Name: "Victor" }, { Id: "2", Name: "Ancien", Policy: { IsDisabled: true } }]);
+    records.startup = [open("victor", after(1), { host: NEW, standalone: true })];
     const body = await (await get()).json();
     expect(body.newHost).toBe(NEW);
-    expect(body.rows).toEqual([expect.objectContaining({ user: "Louis", status: "movedInstalled" })]);
+    expect(body.rows).toEqual([expect.objectContaining({ user: "Victor", status: "movedInstalled" })]);
   });
 });

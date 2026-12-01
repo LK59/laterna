@@ -208,7 +208,7 @@ describe("l'accent est blanc neutre", () => {
   });
 });
 
-// Option B, validée par Louis le 13/10/2026 (DECISIONS.md §83) : le blanc reste aux actions, et la
+// Option B, validée par Victor le 13/10/2026 (DECISIONS.md §83) : le blanc reste aux actions, et la
 // couleur de la marque dit ce qui est *à moi* — vu, dans ma liste, où j'en suis, ce qui m'attend.
 // Violette jusqu'au 23/10/2026, or depuis : la lumière de la lanterne du logo. Deux fautes à garder :
 // l'or qui se répand hors de ces états (un copier-coller suffit, et la règle ne veut plus rien dire),

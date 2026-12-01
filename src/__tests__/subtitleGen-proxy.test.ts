@@ -15,7 +15,7 @@ const JOB = "0123456789abcdef0123456789abcdef";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerify.mockResolvedValue({ u: "mathis", role: "user" });
+  mockVerify.mockResolvedValue({ u: "simon", role: "user" });
 });
 
 describe("proxy — sous-titres générés", () => {
@@ -40,7 +40,7 @@ describe("proxy — sous-titres générés", () => {
     expect((await proxy(req("GET", "/api/subtitle-gen/admin"))).status).toBe(403);
     expect((await proxy(req("POST", `/api/subtitle-gen/admin/jobs/${JOB}/cancel`))).status).toBe(403);
     expect((await proxy(req("PUT", "/api/settings"))).status).toBe(403);
-    mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
     expect((await proxy(req("GET", "/api/subtitle-gen/admin"))).status).toBe(200);
     expect((await proxy(req("POST", `/api/subtitle-gen/admin/jobs/${JOB}/cancel`))).status).toBe(200);
   });

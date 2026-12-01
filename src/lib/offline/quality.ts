@@ -1,5 +1,5 @@
 /**
- * Les deux qualités du téléchargement hors ligne (bêta), tranchées par Louis le 19/10/2026 après le
+ * Les deux qualités du téléchargement hors ligne (bêta), tranchées par Victor le 19/10/2026 après le
  * test à l'œil des extraits : Standard, 2 Mb/s — Jellyfin choisit alors le 720p — et Haute, 4 Mb/s,
  * le plus bas débit où il garde le 1080p. Lu par le serveur (`jobs.ts`) et par la fenêtre de choix,
  * pour la taille annoncée : ce module n'importe rien du serveur.

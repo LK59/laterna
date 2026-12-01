@@ -32,7 +32,7 @@ describe("logClientError", () => {
   // en cause, jeton compris.
   it("n'écrit ni jeton Jellyfin ni laissez-passer de diffusion", async () => {
     const { logClientError } = await import("@/lib/logger");
-    logClientError("mathis", {
+    logClientError("simon", {
       message: "Load failed /api/jellyfin/stream/a?ApiKey=secret1",
       url: "/api/subtitles/x.vtt?castToken=secret2",
       stack: "Error\n    at f (https://cine.example/x.js?api_key=secret3:1)",
@@ -44,7 +44,7 @@ describe("logClientError", () => {
 
   it("écrit une ligne `client` au nom du compte, avec sa pile sur une ligne", async () => {
     const { logClientError } = await import("@/lib/logger");
-    logClientError("mathis", {
+    logClientError("simon", {
       source: "component:lecteur",
       name: "TypeError",
       message: "Cannot read properties of null",
@@ -56,7 +56,7 @@ describe("logClientError", () => {
     expect(entry).toMatchObject({
       level: "error",
       scope: "client",
-      user: "mathis",
+      user: "simon",
       source: "component:lecteur",
       message: "Cannot read properties of null",
       url: "/#film=12",
@@ -66,10 +66,10 @@ describe("logClientError", () => {
 
   it("ne laisse passer que les champs connus, et les coupe", async () => {
     const { logClientError } = await import("@/lib/logger");
-    logClientError("mathis", { message: "m".repeat(5000), user: "louis", level: "info", scope: "faux", nested: { a: 1 } });
+    logClientError("simon", { message: "m".repeat(5000), user: "victor", level: "info", scope: "faux", nested: { a: 1 } });
 
     const [entry] = lines();
-    expect(entry.user).toBe("mathis");
+    expect(entry.user).toBe("simon");
     expect(entry.scope).toBe("client");
     expect(entry.level).toBe("error");
     expect((entry.message as string).length).toBe(500);
@@ -78,7 +78,7 @@ describe("logClientError", () => {
 
   it("n'écrit pas une ligne vide quand il n'y a pas de message", async () => {
     const { logClientError } = await import("@/lib/logger");
-    logClientError("mathis", {});
+    logClientError("simon", {});
     expect(lines()[0].message).toBe("(sans message)");
   });
 });

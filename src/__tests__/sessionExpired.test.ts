@@ -119,9 +119,9 @@ describe("l'appareil oublie le compte avant de partir", () => {
     cache.resetPersistentCacheForTests();
     vi.stubGlobal("indexedDB", fakeIndexedDb());
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
-    await cache.writeEntries([{ account: "louis", key: "/api/jellyfin/resume", savedAt: Date.now(), schema: cache.PERSISTED_CACHE_SCHEMA, data: { items: [] } }]);
+    await cache.writeEntries([{ account: "victor", key: "/api/jellyfin/resume", savedAt: Date.now(), schema: cache.PERSISTED_CACHE_SCHEMA, data: { items: [] } }]);
     localStorage.setItem("cine.player.recentSearches", JSON.stringify(["dune"]));
-    localStorage.setItem("cine-offline-entry", "louis");
+    localStorage.setItem("cine-offline-entry", "victor");
     const unsubscribe = vi.fn().mockResolvedValue(true);
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
@@ -132,9 +132,9 @@ describe("l'appareil oublie le compte avant de partir", () => {
     await vi.waitFor(() => expect(replace).toHaveBeenCalled());
 
     expect(unsubscribe).toHaveBeenCalledOnce();
-    expect(await cache.readAccountCache("louis")).toEqual([]);
+    expect(await cache.readAccountCache("victor")).toEqual([]);
     expect(localStorage.getItem("cine.player.recentSearches")).toBeNull();
-    expect(localStorage.getItem("cine-offline-entry")).toBe("louis");
+    expect(localStorage.getItem("cine-offline-entry")).toBe("victor");
     cache.resetPersistentCacheForTests();
     localStorage.clear();
   });

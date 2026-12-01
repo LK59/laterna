@@ -31,7 +31,7 @@ vi.mock("@/lib/db", () => ({ sessionDb: mockSessionDb }));
 const mockVerify = vi.fn();
 vi.mock("@/lib/session", () => ({ verifySessionFull: (...a: unknown[]) => mockVerify(...a) }));
 
-const SESSION = { u: "raphael", jfUser: "raphael", role: "user" as const, jti: "s-1", jfId: "jf-1", jfToken: "mort", exp: 0 };
+const SESSION = { u: "gaspard", jfUser: "gaspard", role: "user" as const, jti: "s-1", jfId: "jf-1", jfToken: "mort", exp: 0 };
 const refused = () => new HttpError("401 Unauthorized: ", 401);
 
 function req(pathname: string): NextRequest {
@@ -53,7 +53,7 @@ describe("jellyfinTokenAlive", () => {
     expect(mockJellyfin.checkUserToken).toHaveBeenCalledTimes(1);
     expect(mockLog).toHaveBeenCalledTimes(1);
     expect(mockLog.mock.calls[0][0]).toBe("jellyfin-token");
-    expect(mockLog.mock.calls[0][2]).toMatchObject({ user: "raphael" });
+    expect(mockLog.mock.calls[0][2]).toMatchObject({ user: "gaspard" });
   });
 
   it("ne conclut rien d'un Jellyfin absent : un redémarrage du serveur ne déconnecte personne", async () => {

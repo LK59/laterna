@@ -842,7 +842,7 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     expect(prewarmStops()).toHaveLength(1);
   });
 
-  // La règle de Louis (15/10/2026, §78) : une mesure seule n'agit jamais — seul un blocage réel le peut.
+  // La règle de Victor (15/10/2026, §78) : une mesure seule n'agit jamais — seul un blocage réel le peut.
   it("une lecture qui joue sur un lien mesuré très lent, sans aucun blocage : ni préchauffage ni bascule", async () => {
     await mounted();
     await picture();

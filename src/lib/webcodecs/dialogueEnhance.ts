@@ -9,7 +9,7 @@
  * la permutation propre à l'encodeur d'Apple (`toCodecChannelOrder`) : les plans y sont dans l'ordre
  * standard L R C LFE Ls Rs (ou L R C LFE Lrs Rrs Ls Rs), celui du décodeur.
  *
- * **Les canaux de sortie sont ceux que la chaîne a choisis** — demande de Louis : un 5.1 reste un
+ * **Les canaux de sortie sont ceux que la chaîne a choisis** — demande de Victor : un 5.1 reste un
  * 5.1, la stéréo reste stéréo, rien n'est replié pour traiter. Toute disposition autre que 1/2/3/6/8
  * canaux (4.0, 5.0, 6.1…) n'a pas sûrement de centre au rang 2 (CLAUDE.md, « le nombre de canaux ne
  * nomme pas la disposition ») : compression du fond seule, aucun canal favorisé.
@@ -20,7 +20,7 @@
  * v2 (12/10/2026). La v1 avait UN compresseur lié sur la puissance de tous les canaux et un rattrapage
  * de +3/+9 dB : en « Améliorer davantage », sur l'explosion du vaisseau d'« Interstellar », la voix
  * baissait avec le reste (−11 dB mesurés), et dans les passages calmes le rattrapage remontait
- * musique et ambiances — « ça boost pas que les voix » (Louis, au casque). La v2 sépare la voix du
+ * musique et ambiances — « ça boost pas que les voix » (Victor, au casque). La v2 sépare la voix du
  * fond et ne fait plus jamais dépendre la voix du fond :
  * - **voix** (centre en 3.0/5.1/7.1, milieu en stéréo, le canal en mono) : l'égalisation (coupe-bas
  *   150 Hz, corps 1 kHz, présence 3 kHz), un gain fixe, un **niveleur** qui ne fait que remonter une
@@ -31,7 +31,7 @@
  *   relatif à la voix pendant la parole, et un compresseur du fond seul — le « mode nuit » s'applique
  *   aux explosions, jamais aux voix, et rien n'est jamais remonté ;
  * - deux limiteurs sous −1 dBFS, la voix et le fond, en dernier recours.
- * Validée à l'oreille par Louis sur trois scènes (Interstellar 2:08:50, Tenet 0:10:00 et 2:00:20) en
+ * Validée à l'oreille par Victor sur trois scènes (Interstellar 2:08:50, Tenet 0:10:00 et 2:00:20) en
  * comparaison directe avec la v1 ; mesures dans DECISIONS §68.
  */
 

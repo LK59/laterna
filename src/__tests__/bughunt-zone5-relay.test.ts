@@ -59,10 +59,10 @@ describe("bughunt zone 5 — une lecture DANS LA PAGE passe par le relais", () =
   // sur le texte de PlayerHost.tsx).
 
   it("un segment demandé par la page (cookie + laissez-passer de castUrl) ne doit pas nourrir le relais ni porter CORS", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-louis", jti: "j1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-victor", jti: "j1" });
     mockFetch.mockResolvedValue(upstream());
     const { signCastToken } = await import("@/lib/castToken");
-    const token = encodeURIComponent(await signCastToken(itemId, "louis", Date.now(), undefined, "jf-louis"));
+    const token = encodeURIComponent(await signCastToken(itemId, "victor", Date.now(), undefined, "jf-victor"));
     const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
     const res = await GET(
       req(`https://cine.example/api/jellyfin/stream/${itemId}/hls1/main/40.mp4?PlaySessionId=p&runtimeTicks=1200000000&castToken=${token}`, "cookie"),
@@ -78,8 +78,8 @@ describe("bughunt zone 5 — une lecture DANS LA PAGE passe par le relais", () =
 describe("bughunt zone 5 — page en pause : le battement réel (60–70 s) croise la fraîcheur de 60 s", async () => {
   const { CastProgressRelay, PAGE_FRESH_MS } = await import("@/lib/castProgress");
   const seg = (start: number) => ({
-    jfId: "jf-louis",
-    user: "louis",
+    jfId: "jf-victor",
+    user: "victor",
     itemId,
     restPath: `hls1/main/${Math.round(start / 3)}.mp4`,
     search: new URLSearchParams(`runtimeTicks=${start * 10_000_000}`),
@@ -95,16 +95,16 @@ describe("bughunt zone 5 — page en pause : le battement réel (60–70 s) croi
     const r = new CastProgressRelay({ save, log });
     const T0 = 1_000_000;
     // La page rapporte (pause) à 0, 70 s, 140 s, 210 s.
-    r.notePageReport("jf-louis", itemId, T0);
+    r.notePageReport("jf-victor", itemId, T0);
     // Le lecteur (ou la télé) finit de remplir son tampon juste après la mise en pause, puis un
     // dernier segment tombe dans la fenêtre 60–70 s.
     r.noteCastSegment(seg(600), T0 + 5_000);
     r.noteCastSegment(seg(603), T0 + 65_000);
-    r.notePageReport("jf-louis", itemId, T0 + 70_000);
-    r.notePageReport("jf-louis", itemId, T0 + 140_000);
+    r.notePageReport("jf-victor", itemId, T0 + 70_000);
+    r.notePageReport("jf-victor", itemId, T0 + 140_000);
     // Plus aucun segment (tampon plein), la page toujours là, en pause : le ménage passe à 205 s.
     r.sweep(T0 + 205_000);
-    r.notePageReport("jf-louis", itemId, T0 + 210_000);
+    r.notePageReport("jf-victor", itemId, T0 + 210_000);
     expect(save).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });

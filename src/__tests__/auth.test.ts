@@ -28,10 +28,10 @@ async function createTokenWithExp(username: string, role: Role, exp: number): Pr
 describe("auth", () => {
   describe("createSessionToken + verifySessionToken round-trip", () => {
     it("verifies a freshly created admin token", async () => {
-      const { token } = await createSessionToken("louis", "admin");
+      const { token } = await createSessionToken("victor", "admin");
       const payload = await verifySessionToken(token);
       expect(payload).not.toBeNull();
-      expect(payload?.u).toBe("louis");
+      expect(payload?.u).toBe("victor");
       expect(payload?.role).toBe("admin");
     });
 
@@ -55,7 +55,7 @@ describe("auth", () => {
 
     it("includes exp in the future", async () => {
       const before = Date.now();
-      const { token } = await createSessionToken("louis", "admin");
+      const { token } = await createSessionToken("victor", "admin");
       const payload = await verifySessionToken(token);
       expect(payload?.exp).toBeGreaterThan(before);
       // Should expire roughly 7 days from now
@@ -63,9 +63,9 @@ describe("auth", () => {
     });
 
     it("stores jellyfin fields when provided", async () => {
-      const { token } = await createSessionToken("louis", "admin", "louis_jf", "jf-uuid-123", "jf-token-abc");
+      const { token } = await createSessionToken("victor", "admin", "victor_jf", "jf-uuid-123", "jf-token-abc");
       const payload = await verifySessionToken(token);
-      expect(payload?.jfUser).toBe("louis_jf");
+      expect(payload?.jfUser).toBe("victor_jf");
       expect(payload?.jfId).toBe("jf-uuid-123");
       expect(payload?.jfToken).toBe("jf-token-abc");
     });
@@ -89,7 +89,7 @@ describe("auth", () => {
     });
 
     it("returns null for tampered payload", async () => {
-      const { token } = await createSessionToken("louis", "admin");
+      const { token } = await createSessionToken("victor", "admin");
       const [, sig] = token.split(".");
       // Replace payload with a different one but keep original sig
       const fakePayload = Buffer.from(JSON.stringify({ u: "hacker", role: "admin", exp: Date.now() + 999999 })).toString("base64url");
@@ -98,26 +98,26 @@ describe("auth", () => {
     });
 
     it("returns null for tampered signature", async () => {
-      const { token } = await createSessionToken("louis", "admin");
+      const { token } = await createSessionToken("victor", "admin");
       const [payload] = token.split(".");
       const tampered = `${payload}.aW52YWxpZHNpZ25hdHVyZQ`;
       expect(await verifySessionToken(tampered)).toBeNull();
     });
 
     it("returns null for expired token (exp in the past)", async () => {
-      const token = await createTokenWithExp("louis", "admin", Date.now() - 1000);
+      const token = await createTokenWithExp("victor", "admin", Date.now() - 1000);
       expect(await verifySessionToken(token)).toBeNull();
     });
 
     it("returns null for token expired exactly at Date.now()", async () => {
-      const token = await createTokenWithExp("louis", "admin", Date.now() - 1);
+      const token = await createTokenWithExp("victor", "admin", Date.now() - 1);
       expect(await verifySessionToken(token)).toBeNull();
     });
 
     it("returns null for invalid role in payload", async () => {
-      const token = await createTokenWithExp("louis", "admin" as Role, Date.now() + 99999);
+      const token = await createTokenWithExp("victor", "admin" as Role, Date.now() + 99999);
       // Manually craft a token with invalid role
-      const payload = JSON.stringify({ u: "louis", role: "superuser", exp: Date.now() + 99999 });
+      const payload = JSON.stringify({ u: "victor", role: "superuser", exp: Date.now() + 99999 });
       const encodedPayload = Buffer.from(payload).toString("base64url");
       const secret = process.env.SESSION_SECRET ?? "change-me-in-production";
       const key = await crypto.subtle.importKey(

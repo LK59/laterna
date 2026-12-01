@@ -50,7 +50,7 @@ function upstream(body = "", headers: Record<string, string> = {}) {
 
 async function pass(id = itemId) {
   const { signCastToken } = await import("@/lib/castToken");
-  return encodeURIComponent(await signCastToken(id, "louis"));
+  return encodeURIComponent(await signCastToken(id, "victor"));
 }
 
 beforeEach(() => {
@@ -116,12 +116,12 @@ describe("route des segments — la position notée pour le relais du serveur", 
     // Un segment est de la vidéo : un texte serait lu et nettoyé à part (revue de sécurité du 20/10/2026).
     mockFetch.mockResolvedValue(upstream("", { "Content-Type": "video/mp4" }));
     const { signCastToken } = await import("@/lib/castToken");
-    const token = encodeURIComponent(await signCastToken(itemId, "louis", Date.now(), undefined, "jf-louis"));
+    const token = encodeURIComponent(await signCastToken(itemId, "victor", Date.now(), undefined, "jf-victor"));
     const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
     await GET(req("GET", url(token), null), { params: Promise.resolve({ itemId, path: segment }) });
     expect(noteCastSegment).toHaveBeenCalledTimes(1);
     const noted = noteCastSegment.mock.calls[0][0] as { jfId: string; user: string; itemId: string; restPath: string; search: URLSearchParams };
-    expect(noted).toMatchObject({ jfId: "jf-louis", user: "louis", itemId, restPath: "hls1/main/40.mp4" });
+    expect(noted).toMatchObject({ jfId: "jf-victor", user: "victor", itemId, restPath: "hls1/main/40.mp4" });
     expect(noted.search.get("runtimeTicks")).toBe("1200000000");
   });
 
@@ -137,7 +137,7 @@ describe("route des segments — la position notée pour le relais du serveur", 
     mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1" });
     mockFetch.mockResolvedValue(upstream());
     const { signCastToken } = await import("@/lib/castToken");
-    const token = encodeURIComponent(await signCastToken(itemId, "louis", Date.now(), undefined, "jf-louis"));
+    const token = encodeURIComponent(await signCastToken(itemId, "victor", Date.now(), undefined, "jf-victor"));
     const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
     await GET(req("GET", url(token), "t"), { params: Promise.resolve({ itemId, path: segment }) });
     expect(noteCastSegment).not.toHaveBeenCalled();

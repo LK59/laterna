@@ -8,7 +8,7 @@ import { PlayerPanelFrame } from "./PlayerPanelFrame";
 /**
  * Les téléchargements de l'appareil, plein écran (bêta, DECISIONS.md §109) — `#telechargements=1`,
  * ouvert par le rond à côté de « Tous les films / Toutes les séries ». Il remplace la fenêtre du
- * premier jour (Louis, 19/10/2026) : une page, comme Ma liste, où l'on voit ce qui est là, ce qui
+ * premier jour (Victor, 19/10/2026) : une page, comme Ma liste, où l'on voit ce qui est là, ce qui
  * arrive, et la place que ça prend.
  *
  * Un écran poussé, pas un onglet (`back`) : Retour ramène à l'accueil d'où l'on vient. Une fiche

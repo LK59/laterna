@@ -22,19 +22,19 @@ const zoneFallback = { kind: "fallback", reason: REASON, path: "remux", zoneByte
 
 describe("une zone illisible, au panneau Activité", () => {
   it("un repli qui compte comme un échec, et une preuve contre le fichier", () => {
-    const [s] = buildSeances(lines("mathis", EDGE, [zoneFallback]));
+    const [s] = buildSeances(lines("simon", EDGE, [zoneFallback]));
     expect(s.fallbacks).toBe(1);
     expect(s.fileDefects).toBe(1);
     expect(failuresOf(s)).toBe(1);
     expect(s.incidents).toEqual([expect.objectContaining({ kind: "fallback", reason: REASON })]);
     // Sans lecteur serveur : une erreur, la même preuve.
-    const [e] = buildSeances(lines("mathis", EDGE, [{ ...zoneFallback, kind: "error" }]));
+    const [e] = buildSeances(lines("simon", EDGE, [{ ...zoneFallback, kind: "error" }]));
     expect(e.errors).toBe(1);
     expect(e.fileDefects).toBe(1);
   });
 
   it("le fichier, dès une seule séance — même quand d'autres l'ont regardé sans souci", () => {
-    const records = [...lines("mathis", EDGE, [zoneFallback]), ...lines("louis", IPHONE, []), ...lines("kab", EDGE, [], "grinch")];
+    const records = [...lines("simon", EDGE, [zoneFallback]), ...lines("victor", IPHONE, []), ...lines("zoe", EDGE, [], "grinch")];
     const d = diagnoseTitles(buildSeances(records)).find((x) => x.itemId === "grinch");
     expect(d?.verdict).toEqual({ kind: "file", proven: true });
     // Les motifs se regroupent sans les nombres qui changent.
@@ -42,7 +42,7 @@ describe("une zone illisible, au panneau Activité", () => {
   });
 
   it("un autre repli garde le croisement d'avant", () => {
-    const records = [...lines("mathis", EDGE, [{ kind: "fallback", reason: "aucune image après 35 s", path: "remux" }]), ...lines("louis", IPHONE, [])];
+    const records = [...lines("simon", EDGE, [{ kind: "fallback", reason: "aucune image après 35 s", path: "remux" }]), ...lines("victor", IPHONE, [])];
     const d = diagnoseTitles(buildSeances(records)).find((x) => x.itemId === "grinch");
     expect(d?.verdict.kind).toBe("device");
   });

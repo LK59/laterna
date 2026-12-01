@@ -191,7 +191,7 @@ describe("la fenêtre du synopsis", () => {
   });
 });
 
-// Sarah, Mac Safari 18.6, fiche de « The Creep Tapes » (11/10/2026) : React #185 au journal, la pile
+// Nadia, Mac Safari 18.6, fiche de « The Creep Tapes » (11/10/2026) : React #185 au journal, la pile
 // sur le `setLines` de la mesure. Une mise en page où gagner des lignes en rend moins de place — et
 // en perdre, plus — faisait osciller la mesure (2 → 4 → 2 → …) jusqu'à la limite de React, et l'écran
 // d'erreur remplaçait le cinéma. Ici, la colonne est placée pour produire exactement cette boucle.

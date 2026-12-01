@@ -6,7 +6,7 @@ import { coversGrid } from "@/lib/cinemaGridTop";
  *
  * La seule réponse, pour le bureau comme pour le téléphone : la fenêtre est montée par la coquille
  * du cinéma (`PlayerShell`), commune aux deux, et c'est d'ici qu'elle tient sa décision. Les règles
- * de Louis :
+ * de Victor :
  *  - il reste au moins une page publiée que ce compte n'a pas vue ;
  *  - sur l'accueil du cinéma seulement — ni l'assistant, ni la connexion, ni la gestion (la coquille
  *    n'y est pas montée ; l'adresse est vérifiée quand même) ;

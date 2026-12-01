@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
  * Effacer les alertes du panneau Activités, ou les réafficher (09/10/2026, DECISIONS.md §59).
  *
  * `clear` pose la date d'effacement à maintenant : les incidents d'avant sortent de toutes les
- * statistiques, définitivement — « Réafficher » a été retiré le 07/11/2026 à la demande de Louis. Les
+ * statistiques, définitivement — « Réafficher » a été retiré le 07/11/2026 à la demande de Victor. Les
  * journaux, eux, ne sont jamais touchés (`alertsCleared.ts`) : le détail d'une séance reste lisible. `dismiss` efface une seule ligne
  * de « À gérer », par sa clé (07/11/2026).
  */

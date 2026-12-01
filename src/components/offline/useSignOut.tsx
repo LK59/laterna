@@ -11,7 +11,7 @@ import { hardNavigate, signOut } from "@/lib/signOut";
 /**
  * « Se déconnecter », pour les trois boutons qui le proposent (cinéma, gestion, menu du téléphone) :
  * si ce compte a des téléchargements sur cet appareil, la question d'abord — les garder (le compte les
- * retrouve en revenant) ou les effacer (Louis, 20/10/2026 : sur un appareil partagé, ils restaient,
+ * retrouve en revenant) ou les effacer (Victor, 20/10/2026 : sur un appareil partagé, ils restaient,
  * invisibles pour le compte suivant, et prenaient de la place). Sans téléchargement, rien ne change.
  */
 export function useSignOut(): { logout: () => void; sheet: React.ReactNode } {

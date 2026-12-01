@@ -173,7 +173,7 @@ describe("« Lectures » dans l'activité", () => {
         now,
         accounts: [
           {
-            account: "lucas",
+            account: "cyril",
             inProgress: [{ id: BOOK, title: "Terremer", author: "Ursula K. Le Guin", fraction: 0.42, at: now - 3_600_000, device: "iPhone" }],
             finished: [{ id: "b".repeat(32), title: "Dune", author: "Frank Herbert", fraction: 1, at: now - 86_400_000, device: null }],
             week: { ms: 5_400_000, sessions: 3 },
@@ -181,11 +181,11 @@ describe("« Lectures » dans l'activité", () => {
             lastReadAt: now - 3_600_000,
           },
         ],
-        recent: [{ at: now - 3_600_000, kind: "séance", account: "lucas", title: "Terremer", durationMs: 1_800_000, device: "iPhone", deviceType: "telephone", offline: true }],
+        recent: [{ at: now - 3_600_000, kind: "séance", account: "cyril", title: "Terremer", durationMs: 1_800_000, device: "iPhone", deviceType: "telephone", offline: true }],
       },
     };
     wrap(<ActivityReadings />);
-    expect((await screen.findAllByText("lucas")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("cyril")).length).toBeGreaterThan(0);
     expect(screen.getAllByTestId("reading-book")).toHaveLength(2);
     expect(screen.getAllByTestId("reading-book")[0].textContent).toMatch(/Terremer.*Ursula K. Le Guin/);
     expect(screen.getByText(/42 %/).textContent).toMatch(/iPhone/);

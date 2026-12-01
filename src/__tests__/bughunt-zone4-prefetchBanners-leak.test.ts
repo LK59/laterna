@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 // GARDE-FOU (chasse aux défauts du 11/10/2026) — une bannière suspendue par un film, revenue avec
 // une autre liste, rend les visuels de l ancienne. Montage copié de prefetchBanners.test.ts.
 // Les visuels des fiches de la bannière du téléphone, gardés décodés dès que sa liste est connue —
-// voir `keepSheetBanners` (Louis, 10/10/2026 : au premier lancement, une fiche ouverte depuis la
+// voir `keepSheetBanners` (Victor, 10/10/2026 : au premier lancement, une fiche ouverte depuis la
 // bannière s'ouvrait encore sur l'affiche en remplacement).
 
 import {

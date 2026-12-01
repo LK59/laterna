@@ -3,7 +3,7 @@
  *
  * Deux lignes, et la seconde s'estompait vers le bas : on lisait une ombre sous le texte, pas une
  * fin (relevé le 23/09/2026). Une coupure par points de suspension tombe, elle, en plein mot. La
- * forme retenue avec Louis : n'afficher que les phrases entières qui tiennent — le texte se lit
+ * forme retenue avec Victor : n'afficher que les phrases entières qui tiennent — le texte se lit
  * alors comme un résumé voulu, sans marque de coupure. Quand même la première phrase déborde, la
  * bannière retombe sur un fondu horizontal en bout de seconde ligne (voir `clamp-fade-end-2`).
  *

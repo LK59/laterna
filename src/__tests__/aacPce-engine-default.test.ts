@@ -5,7 +5,7 @@ import { aacPlan } from "@/lib/webcodecs/aacConfig";
 import { trackAacPlan } from "@/lib/webcodecs/remuxer";
 import type { MatroskaTrack } from "@/lib/webcodecs/matroska";
 
-// « Elle s'appelle Ruby » et la piste anglaise 7.1 de « Forrest Gump » sur l'iPhone de Louis
+// « Elle s'appelle Ruby » et la piste anglaise 7.1 de « Forrest Gump » sur l'iPhone de Victor
 // (10/10/2026, 22:22–22:24, 8.34.1) : la sonde de 8.34.0 avait gardé `ok:false` pour tout le
 // navigateur — Ruby se décodait (échec CoreAudio, lecteur serveur), Forrest Gump sortait en L R C
 // au lieu d'être copié avec tous ses canaux comme avant le 10/10. Hors Chromium, la réponse globale

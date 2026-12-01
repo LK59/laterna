@@ -9,7 +9,7 @@ vi.mock("@/lib/api-helpers", () => ({ getClientIp: () => "1.2.3.4" }));
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
 let signedIn = true;
 let role = "user";
-vi.mock("@/lib/session", () => ({ verifySessionFull: async () => (signedIn ? { u: "louis", role } : null) }));
+vi.mock("@/lib/session", () => ({ verifySessionFull: async () => (signedIn ? { u: "victor", role } : null) }));
 
 const runAllServiceChecks = vi.fn(async () => ({}));
 const computeCapabilities = vi.fn(() => [

@@ -90,7 +90,7 @@ export function PlayerPrompts({
 
       {/* Les sous-titres d'un passage rejoué (§150) : une ligne de texte seule, sans pilule, le temps de la lire
           (`REPLAY_NOTICE_MS`) — **dans la barre du haut**, centrée sur la ligne de la croix et du volume, là où vont
-          les messages d'état (Louis, 13/11/2026 : sous la barre, elle tombait au milieu de l'image, souvent sur les
+          les messages d'état (Victor, 13/11/2026 : sous la barre, elle tombait au milieu de l'image, souvent sur les
           visages). Sur un téléphone debout, la croix et la diffusion occupent la moitié gauche de cette ligne : juste
           dessous, dans la bande noire au-dessus du film. La toucher garde les sous-titres pour de bon. */}
       {replaySubtitle && onKeepReplaySubtitle && (

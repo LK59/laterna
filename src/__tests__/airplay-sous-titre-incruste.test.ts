@@ -60,7 +60,7 @@ const ANIME = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", mockFetch);
-  mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1", jfToken: "tok", jti: undefined });
+  mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1", jfToken: "tok", jti: undefined });
   mockJellyfin.reportPlaybackStart.mockResolvedValue(undefined);
   mockJellyfin.getEpisodeTimestamps.mockResolvedValue(null);
   mockJellyfin.getItemNaming.mockResolvedValue(null);

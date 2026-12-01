@@ -6,7 +6,7 @@
  * qualité. La première demande d'une taille coûte 60 à 350 ms (mesuré le 25/09/2026), les
  * suivantes 2 à 3 ms. Ce premier coût tombait sur la première personne qui ouvrait l'écran : un
  * film tout juste ajouté, une largeur jamais demandée par cet appareil, et les affiches « se
- * génèrent au fur et à mesure » (Louis, 25/09/2026).
+ * génèrent au fur et à mesure » (Victor, 25/09/2026).
  *
  * Le serveur les demande donc lui-même à son propre optimiseur, en arrière-plan : au démarrage,
  * puis régulièrement pour les titres apparus depuis. C'est l'optimiseur réel qui répond, donc la

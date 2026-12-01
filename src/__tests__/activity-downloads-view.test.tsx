@@ -27,8 +27,8 @@ let calls: { url: string; method: string }[];
 
 beforeEach(() => {
   copies = [
-    { ...base, id: RUNNING, title: "Ted Lasso — S01E02", audio: "Anglais", quality: "standard", status: "running", bytes: 250_000_000, expectedBytes: 1_000_000_000, startedAt: NOW - 60_000, finishedAt: null, accessedAt: NOW, expiresAt: null, accounts: ["mathis"] },
-    { ...base, id: READY, title: "1917", audio: "Français", quality: "high", status: "done", bytes: 1_800_000_000, expectedBytes: 1_900_000_000, startedAt: NOW - 3600_000, finishedAt: NOW - 3000_000, accessedAt: NOW - 600_000, expiresAt: NOW + 3 * 86400_000, accounts: ["louis", "lucas"] },
+    { ...base, id: RUNNING, title: "Ted Lasso — S01E02", audio: "Anglais", quality: "standard", status: "running", bytes: 250_000_000, expectedBytes: 1_000_000_000, startedAt: NOW - 60_000, finishedAt: null, accessedAt: NOW, expiresAt: null, accounts: ["simon"] },
+    { ...base, id: READY, title: "1917", audio: "Français", quality: "high", status: "done", bytes: 1_800_000_000, expectedBytes: 1_900_000_000, startedAt: NOW - 3600_000, finishedAt: NOW - 3000_000, accessedAt: NOW - 600_000, expiresAt: NOW + 3 * 86400_000, accounts: ["victor", "cyril"] },
   ];
   calls = [];
   vi.stubGlobal(
@@ -46,8 +46,8 @@ beforeEach(() => {
         copies,
         totals: { ready: 1, preparing: 1, queued: 0, failed: 0, usedBytes: 2_050_000_000, freeBytes: 500_000_000_000 },
         events: [
-          { timestamp: "", level: "info", scope: "offline", event: "ready", title: "1917", quality: "high", bytes: 1_800_000_000, durationMs: 600_000, speed: 9.5, accounts: ["louis", "lucas"], _file: "server.log", _line: 2, _t: NOW - 3000_000 },
-          { timestamp: "", level: "info", scope: "offline", event: "requested", user: "louis", title: "1917", quality: "high", copy: "new", _file: "server.log", _line: 1, _t: NOW - 3600_000 },
+          { timestamp: "", level: "info", scope: "offline", event: "ready", title: "1917", quality: "high", bytes: 1_800_000_000, durationMs: 600_000, speed: 9.5, accounts: ["victor", "cyril"], _file: "server.log", _line: 2, _t: NOW - 3000_000 },
+          { timestamp: "", level: "info", scope: "offline", event: "requested", user: "victor", title: "1917", quality: "high", copy: "new", _file: "server.log", _line: 1, _t: NOW - 3600_000 },
         ],
       };
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -75,14 +75,14 @@ describe("ActivityDownloads", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain("En préparation");
     expect(rows[0].textContent).toContain("25 %");
-    expect(rows[0].textContent).toContain("pour mathis");
+    expect(rows[0].textContent).toContain("pour simon");
     expect(rows[1].textContent).toContain("Prête");
-    expect(rows[1].textContent).toContain("pour louis, lucas");
+    expect(rows[1].textContent).toContain("pour victor, cyril");
     expect(rows[1].textContent).toContain("effacée le");
     const events = screen.getAllByTestId("download-event").map((e) => e.textContent);
     expect(events[0]).toContain("Prêt · 1917 · Haute");
     expect(events[0]).toContain("×9.5");
-    expect(events[1]).toContain("louis");
+    expect(events[1]).toContain("victor");
     expect(events[1]).toContain("Demandé · 1917 · Haute · nouvelle version");
   });
 
@@ -99,11 +99,11 @@ describe("ActivityDownloads", () => {
 
 describe("describeLine — téléchargements", () => {
   it("dit chaque geste dans la langue de l'écran, sans morceau vide", () => {
-    expect(describeLine({ scope: "offline", event: "failed", level: "error", title: "Dune", quality: "standard", reason: "Jellyfin ne répond plus", accounts: ["lucas"] }, t)).toBe(
-      "Préparation échouée · Dune · Standard · Jellyfin ne répond plus · pour lucas"
+    expect(describeLine({ scope: "offline", event: "failed", level: "error", title: "Dune", quality: "standard", reason: "Jellyfin ne répond plus", accounts: ["cyril"] }, t)).toBe(
+      "Préparation échouée · Dune · Standard · Jellyfin ne répond plus · pour cyril"
     );
-    expect(describeLine({ scope: "offline", event: "cancelled", user: "lucas", title: "Dune", quality: "high", stopped: true }, t)).toBe("Annulé · Dune · Haute · préparation arrêtée");
-    expect(describeLine({ scope: "offline", event: "expired", title: "Dune", quality: "high", accounts: ["lucas"] }, t)).toBe("Effacé du serveur (expiré) · Dune · Haute · pour lucas");
+    expect(describeLine({ scope: "offline", event: "cancelled", user: "cyril", title: "Dune", quality: "high", stopped: true }, t)).toBe("Annulé · Dune · Haute · préparation arrêtée");
+    expect(describeLine({ scope: "offline", event: "expired", title: "Dune", quality: "high", accounts: ["cyril"] }, t)).toBe("Effacé du serveur (expiré) · Dune · Haute · pour cyril");
     expect(describeLine({ scope: "download", title: "Dune", sizeBytes: 0 }, t)).toBe("Fichier d'origine téléchargé · Dune");
   });
 });

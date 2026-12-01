@@ -676,7 +676,7 @@ export function CinemaMobileClient() {
             portée de pouce : retirée le 08/10/2026. Toujours affiché depuis le 13/10/2026 : l'option
             qui le masquait a disparu. */}
         <div className="ml-auto flex items-center gap-2">
-          {/* Le gestionnaire des téléchargements hors ligne (bêta), à côté de « Tous les… » (Louis, 19/10/2026). */}
+          {/* Le gestionnaire des téléchargements hors ligne (bêta), à côté de « Tous les… » (Victor, 19/10/2026). */}
           <OfflineDownloadsButton />
           {books.active ? <BooksBrowseAllButton /> : <CinemaBrowseAllButton mediaType={mediaType} compact />}
         </div>
@@ -1282,7 +1282,7 @@ const ContinueRow = memo(function ContinueRow({
  * L'appui ordinaire est servi au relâchement du doigt (`useTap`), comme les affiches des autres
  * rangées : servi au `click`, il attendait celui qu'iOS retient juste après un défilement ou pendant
  * le retour d'une fiche — les reprises « lentes à répondre », qu'on ne pouvait pas rouvrir coup sur
- * coup (Louis, iPhone, 10/10/2026). Un appui long déjà servi n'ouvre pas la fiche en plus.
+ * coup (Victor, iPhone, 10/10/2026). Un appui long déjà servi n'ouvre pas la fiche en plus.
  */
 export function LongPressButton({
   onLongPress,

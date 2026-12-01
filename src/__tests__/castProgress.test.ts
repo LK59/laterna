@@ -13,7 +13,7 @@ import {
 
 // DECISIONS.md §64 — la reprise d'une diffusion, gardée par le serveur quand la page s'est tue.
 
-const JF = "jf-louis";
+const JF = "jf-victor";
 const ITEM = "a".repeat(32);
 
 /** Un segment comme Jellyfin les écrit (relevé sur le vrai serveur le 11/10/2026). */
@@ -30,7 +30,7 @@ function relay() {
   return { r: new CastProgressRelay({ save, log }), save, log };
 }
 
-const pass = (s: { restPath: string; search: URLSearchParams }, jfId: string | null = JF) => ({ jfId, user: "louis", itemId: ITEM, ...s });
+const pass = (s: { restPath: string; search: URLSearchParams }, jfId: string | null = JF) => ({ jfId, user: "victor", itemId: ITEM, ...s });
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -82,7 +82,7 @@ describe("le relais", () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith(JF, ITEM, "progress", Math.floor(1773 * 10_000_000));
     expect(log).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith("louis", expect.objectContaining({ itemId: ITEM, serverRelay: true, cast: true, player: "serveur", at: 1773 }));
+    expect(log).toHaveBeenCalledWith("victor", expect.objectContaining({ itemId: ITEM, serverRelay: true, cast: true, player: "serveur", at: 1773 }));
   });
 
   it("au plus un rapport toutes les 30 s par diffusion", () => {
@@ -145,7 +145,7 @@ describe("l'arrêt", () => {
     expect(save).not.toHaveBeenCalled();
     r.sweep(t0 + SILENCE_STOP_MS);
     expect(save).toHaveBeenCalledWith(JF, ITEM, "stop", Math.floor(7140 * 10_000_000));
-    expect(log).toHaveBeenCalledWith("louis", expect.objectContaining({ serverRelay: true, reason: "relais du serveur — arrêt", at: 7140 }));
+    expect(log).toHaveBeenCalledWith("victor", expect.objectContaining({ serverRelay: true, reason: "relais du serveur — arrêt", at: 7140 }));
     expect(r.size).toBe(0);
   });
 

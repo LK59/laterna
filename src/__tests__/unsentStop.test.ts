@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Le compte de la page, tel que l'hydratation l'a reçu — voir `persistedCacheAccount`.
-let account: string | null = "louis";
+let account: string | null = "victor";
 vi.mock("@/lib/persistentCache", () => ({ persistedCacheAccount: () => account }));
 import { saveUnsentStop, clearUnsentStop, touchUnsentStop, findOrphanStops, flushOrphanStops, ORPHAN_AFTER_MS } from "@/lib/unsentStop";
 import { reportPlayback } from "@/lib/reportPlayback";
@@ -15,7 +15,7 @@ import { reportPlayback } from "@/lib/reportPlayback";
  */
 beforeEach(() => {
   localStorage.clear();
-  account = "louis";
+  account = "victor";
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -85,10 +85,10 @@ describe("un appareil partagé", () => {
   // ce dernier avançait au film du premier.
   it("n'envoie que les bilans du compte connecté, et garde les autres pour leur retour", () => {
     saveUnsentStop("aaaa", { itemId: "a" }, 0);
-    account = "timeo";
+    account = "yves";
     expect(findOrphanStops(ORPHAN_AFTER_MS + 1)).toEqual([]);
     expect(localStorage.length).toBe(1);
-    account = "louis";
+    account = "victor";
     expect(findOrphanStops(ORPHAN_AFTER_MS + 1)).toHaveLength(1);
   });
 
@@ -100,7 +100,7 @@ describe("un appareil partagé", () => {
 
   it("oublie au bout d'une semaine le bilan d'un compte qui ne revient pas", () => {
     saveUnsentStop("aaaa", { itemId: "a" }, 0);
-    account = "timeo";
+    account = "yves";
     findOrphanStops(8 * 24 * 3600_000);
     expect(localStorage.length).toBe(0);
   });

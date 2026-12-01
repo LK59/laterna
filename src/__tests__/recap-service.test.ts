@@ -26,8 +26,8 @@ import { recapDb, userPrefsDb } from "@/lib/db";
 import type { JellyfinItem } from "@/lib/clients/jellyfin";
 
 const HOUR = 60 * 60 * 1000;
-const LUCAS = "d".repeat(32);
-const EMMA = "e".repeat(32);
+const CYRIL = "d".repeat(32);
+const ODILE = "e".repeat(32);
 const NOW = Date.parse("2026-11-08T20:00:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
@@ -53,7 +53,7 @@ function serve(items: unknown[], srt = "1\n00:20:00,000 --> 00:20:02,000\n- Rebe
   );
 }
 
-const account = { jfId: LUCAS, user: "lucas", locale: "fr" as const };
+const account = { jfId: CYRIL, user: "cyril", locale: "fr" as const };
 const stateOf = (series: { id: string; items: { Id: string }[] }, positionS: number) => ({
   seriesId: series.id,
   series: "Ted Lasso",
@@ -67,8 +67,8 @@ beforeEach(() => {
   playedMock.mockReset();
   playedMock.mockReturnValue([]);
   // La langue du compte est celle de ses préférences ; l'installation des tests est en anglais.
-  userPrefsDb.setLang(LUCAS, "fr");
-  userPrefsDb.setLang(EMMA, "fr");
+  userPrefsDb.setLang(CYRIL, "fr");
+  userPrefsDb.setLang(ODILE, "fr");
   resetRecapMemoryForTests();
 });
 
@@ -94,7 +94,7 @@ describe("la préparation", () => {
     expect(await prepareRecap(account, state, NOW)).toBe("officiel");
     expect(model).not.toHaveBeenCalled();
     nextUpMock.mockResolvedValue([{ ...state.episode, SeriesId: one.id }]);
-    expect(await readyRecapsFor(LUCAS)).toEqual({ [one.id]: { text: "Ted Lasso arrive à Richmond, épisode 1.", episode: "S01E02", source: "officiel", about: "S01E01", idleMin: null } });
+    expect(await readyRecapsFor(CYRIL)).toEqual({ [one.id]: { text: "Ted Lasso arrive à Richmond, épisode 1.", episode: "S01E02", source: "officiel", about: "S01E01", idleMin: null } });
   });
 
   it("prépare une fois, garde le texte sous la clé, et la fiche le lit pour cette série", async () => {
@@ -110,20 +110,20 @@ describe("la préparation", () => {
     expect(model).toHaveBeenCalledTimes(1);
 
     nextUpMock.mockResolvedValue([{ ...stateOf(s, 1300).episode, SeriesId: s.id, SeriesName: "Ted Lasso" }]);
-    expect(await readyRecapsFor(LUCAS)).toEqual({ [s.id]: { text: "Ted Lasso arrive à Richmond. Rebecca vend le club.", episode: "S01E05", source: "ia", about: null, idleMin: null } });
+    expect(await readyRecapsFor(CYRIL)).toEqual({ [s.id]: { text: "Ted Lasso arrive à Richmond. Rebecca vend le club.", episode: "S01E05", source: "ia", about: null, idleMin: null } });
     // Un compte dans une autre langue a une autre clé : rien de prêt pour lui.
-    userPrefsDb.setLang(LUCAS, "en");
-    expect(await readyRecapsFor(LUCAS)).toEqual({});
-    userPrefsDb.setLang(LUCAS, "fr");
+    userPrefsDb.setLang(CYRIL, "en");
+    expect(await readyRecapsFor(CYRIL)).toEqual({});
+    userPrefsDb.setLang(CYRIL, "fr");
     // Coupé dans Compte → Interface : plus rien d'affiché.
-    userPrefsDb.setShowRecap(LUCAS, false);
-    expect(await readyRecapsFor(LUCAS)).toEqual({});
-    userPrefsDb.setShowRecap(LUCAS, true);
+    userPrefsDb.setShowRecap(CYRIL, false);
+    expect(await readyRecapsFor(CYRIL)).toEqual({});
+    userPrefsDb.setShowRecap(CYRIL, true);
     // Regardée il y a une heure (une reprise de cinq minutes) : le synopsis, même avec un texte prêt.
     playedMock.mockReturnValue([{ SeriesId: s.id, UserData: { LastPlayedDate: ago(HOUR) } }]);
-    expect(await readyRecapsFor(LUCAS, NOW)).toEqual({});
+    expect(await readyRecapsFor(CYRIL, NOW)).toEqual({});
     playedMock.mockReturnValue([{ SeriesId: s.id, UserData: { LastPlayedDate: ago(4 * HOUR) } }]);
-    expect((await readyRecapsFor(LUCAS, NOW))[s.id]?.idleMin).toBe(240);
+    expect((await readyRecapsFor(CYRIL, NOW))[s.id]?.idleMin).toBe(240);
   });
 
   it("un nom inventé est rejeté, gardé comme tel, et n'apparaît pas sur la fiche", async () => {
@@ -132,7 +132,7 @@ describe("la préparation", () => {
     serve(s.items);
     expect(await prepareRecap(account, stateOf(s, 1300), NOW)).toBe("rejeté");
     nextUpMock.mockResolvedValue([{ ...stateOf(s, 1300).episode, SeriesId: s.id }]);
-    expect(await readyRecapsFor(LUCAS)).toEqual({});
+    expect(await readyRecapsFor(CYRIL)).toEqual({});
     expect(recapDb.get(`${s.items[4].Id}:3:fr:v2`)?.status).toBe("rejeté");
   });
 
@@ -146,8 +146,8 @@ describe("la préparation", () => {
     expect(await prepareRecap(account, stateOf(s, 1300), NOW)).toBe("gardé");
     expect(model.mock.calls[0][1]).toContain("Ted Lasso arrive à Richmond.");
     expect(recapDb.get(`${s.items[4].Id}:3:fr:v2`)).toEqual({ status: "ok", text: "Ted Lasso arrive à Richmond." });
-    // Un autre compte, plus loin dans l'histoire : lucas ne reçoit pas son texte.
-    recapDb.setLast(LUCAS, s.id, "x", 9999, 9);
+    // Un autre compte, plus loin dans l'histoire : cyril ne reçoit pas son texte.
+    recapDb.setLast(CYRIL, s.id, "x", 9999, 9);
     expect(await prepareRecap(account, stateOf(s, 1900), NOW)).toBe("vide");
     expect(model.mock.calls[1][1]).not.toContain("« Précédemment » actuel");
   });
@@ -164,7 +164,7 @@ describe("la préparation", () => {
 });
 
 describe("la clé partagée ne garde pas ce qui dépend d'un compte (11/11/2026)", () => {
-  const emma = { jfId: EMMA, user: "emma", locale: "fr" as const };
+  const odile = { jfId: ODILE, user: "odile", locale: "fr" as const };
   /** Les mêmes épisodes, vus autrement : `played` premiers finis pour ce compte. */
   const seenBy = (series: ReturnType<typeof episodes>, played: number) =>
     series.items.map((e, i) => ({ ...e, UserData: { ...e.UserData, Played: i < played, LastPlayedDate: ago(5 * HOUR) } }));
@@ -182,7 +182,7 @@ describe("la clé partagée ne garde pas ce qui dépend d'un compte (11/11/2026)
     expect(await prepareRecap(account, stateOf(s, 1300), NOW + 60_000)).toBe("aucun");
     expect(fetchMock.mock.calls.length).toBe(reads);
     serve(seenBy(s, 4));
-    expect(await prepareRecap(emma, stateOf(s, 1300), NOW)).toBe("préparé");
+    expect(await prepareRecap(odile, stateOf(s, 1300), NOW)).toBe("préparé");
     expect(model).toHaveBeenCalledTimes(1);
   });
 
@@ -191,7 +191,7 @@ describe("la clé partagée ne garde pas ce qui dépend d'un compte (11/11/2026)
     const s = episodes(5 * HOUR);
     recapDb.put(`${s.items[4].Id}:3:fr:v2`, s.id, "aucun", null, NOW);
     serve(s.items);
-    expect(await prepareRecap(emma, stateOf(s, 1300), NOW)).toBe("préparé");
+    expect(await prepareRecap(odile, stateOf(s, 1300), NOW)).toBe("préparé");
   });
 
   it("un rejet obtenu avec les sources d'un compte : un autre compte réessaie une fois passé le délai, jamais le même", async () => {
@@ -201,13 +201,13 @@ describe("la clé partagée ne garde pas ce qui dépend d'un compte (11/11/2026)
     serve(s.items);
     expect(await prepareRecap(account, stateOf(s, 1300), NOW)).toBe("rejeté");
     // Avant le délai : « déjà », sans appel.
-    expect(await prepareRecap(emma, stateOf(s, 1300), NOW + 60_000)).toBe("déjà");
+    expect(await prepareRecap(odile, stateOf(s, 1300), NOW + 60_000)).toBe("déjà");
     expect(n).toBe(1);
     // Le même compte ne repaie pas la même réponse, même après le délai.
     expect(await prepareRecap(account, stateOf(s, 1300), NOW + RECAP_RETRY_OTHERS_MS + 60_000)).toBe("déjà");
     expect(n).toBe(1);
     // Un autre compte, passé le délai : une nouvelle tentative, et le texte est gardé pour tous.
-    expect(await prepareRecap(emma, stateOf(s, 1300), NOW + RECAP_RETRY_OTHERS_MS + 60_000)).toBe("préparé");
+    expect(await prepareRecap(odile, stateOf(s, 1300), NOW + RECAP_RETRY_OTHERS_MS + 60_000)).toBe("préparé");
     expect(n).toBe(2);
     expect(recapDb.get(`${s.items[4].Id}:3:fr:v2`)).toEqual({ status: "ok", text: "Ted Lasso arrive à Richmond." });
   });
@@ -218,8 +218,8 @@ describe("la clé partagée ne garde pas ce qui dépend d'un compte (11/11/2026)
     const s = episodes(5 * HOUR);
     recapDb.put(`${s.items[4].Id}:3:fr:v2`, s.id, "vide", null, NOW - 10 * HOUR);
     serve(s.items);
-    expect(await prepareRecap(emma, stateOf(s, 1300), NOW)).toBe("déjà");
+    expect(await prepareRecap(odile, stateOf(s, 1300), NOW)).toBe("déjà");
     expect(model).not.toHaveBeenCalled();
-    expect(await prepareRecap(emma, stateOf(s, 1300), NOW + RECAP_RETRY_OTHERS_MS)).toBe("préparé");
+    expect(await prepareRecap(odile, stateOf(s, 1300), NOW + RECAP_RETRY_OTHERS_MS)).toBe("préparé");
   });
 });

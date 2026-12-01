@@ -135,8 +135,8 @@ describe("la jointure aux lignes", () => {
       const { logPlaybackEvent } = await import("@/lib/playerLog");
       const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}`, i]));
       const ring = Array.from({ length: 24 }, (_, i) => `${1000 + i * 5},${i * 5},2.1,12.5,37,L`).join(";");
-      logPlaybackEvent("louis", "stop", { ...many, timeline: ring });
-      logPlaybackEvent("louis", "stall", { timeline: "x".repeat(5000) });
+      logPlaybackEvent("victor", "stop", { ...many, timeline: ring });
+      logPlaybackEvent("victor", "stall", { timeline: "x".repeat(5000) });
       const lines = fs.readFileSync(path.join(dir, "logs", "player.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
       expect(lines[0].timeline).toBe(ring);
       expect(Object.keys(lines[0]).filter((k) => k.startsWith("f"))).toHaveLength(40);

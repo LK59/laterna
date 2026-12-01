@@ -1,6 +1,6 @@
 /**
  * La borne d'une coupure en pleine lecture : 48 s après son premier signe, l'écran « La lecture a été
- * interrompue » (décision de Louis du 15/10/2026, DECISIONS.md §97).
+ * interrompue » (décision de Victor du 15/10/2026, DECISIONS.md §97).
  *
  * Une seule valeur pour les deux lecteurs : le lecteur serveur (`PlayerHost`, hls.js) et le lecteur
  * natif (`MseSource`), dont §97 dit que la borne *est* celle du lecteur serveur. Elle était écrite deux

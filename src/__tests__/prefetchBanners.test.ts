@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 // Les visuels des fiches de la bannière du téléphone, gardés décodés dès que sa liste est connue —
-// voir `keepSheetBanners` (Louis, 10/10/2026 : au premier lancement, une fiche ouverte depuis la
+// voir `keepSheetBanners` (Victor, 10/10/2026 : au premier lancement, une fiche ouverte depuis la
 // bannière s'ouvrait encore sur l'affiche en remplacement).
 
 import {

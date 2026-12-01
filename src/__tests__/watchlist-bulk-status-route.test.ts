@@ -29,7 +29,7 @@ describe("GET /api/watchlist/bulk-status", () => {
   });
 
   it("returns an empty object when items is missing", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     const { GET } = await import("@/app/api/watchlist/bulk-status/route");
     const res = await GET(fakeReq());
     const body = await res.json();
@@ -37,18 +37,18 @@ describe("GET /api/watchlist/bulk-status", () => {
   });
 
   it("filters out malformed entries (bad mediaType or non-numeric id)", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     mockWatchlistDb.getBulkStatus.mockReturnValue(new Map());
     const { GET } = await import("@/app/api/watchlist/bulk-status/route");
     await GET(fakeReq("movie:123,bogus:456,series:abc,series:789"));
-    expect(mockWatchlistDb.getBulkStatus).toHaveBeenCalledWith("louis", [
+    expect(mockWatchlistDb.getBulkStatus).toHaveBeenCalledWith("victor", [
       { mediaType: "movie", tmdbId: 123 },
       { mediaType: "series", tmdbId: 789 },
     ]);
   });
 
   it("maps each requested key to its status, defaulting to null", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor" });
     mockWatchlistDb.getBulkStatus.mockReturnValue(new Map([["movie:123", "favorite"]]));
     const { GET } = await import("@/app/api/watchlist/bulk-status/route");
     const res = await GET(fakeReq("movie:123,series:456"));
@@ -57,7 +57,7 @@ describe("GET /api/watchlist/bulk-status", () => {
   });
 
   it("prefers jfId over username as the userId key", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "louis", jfId: "jf-1" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockWatchlistDb.getBulkStatus.mockReturnValue(new Map());
     const { GET } = await import("@/app/api/watchlist/bulk-status/route");
     await GET(fakeReq("movie:1"));

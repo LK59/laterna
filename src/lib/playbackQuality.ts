@@ -92,11 +92,11 @@ export function usePlaybackQuality(): PlaybackQuality {
 /**
  * La seule mémoire de la version allégée (§78). Une lecture lancée moins de deux minutes après une
  * séance passée en version allégée — quel que soit le titre — démarre directement en allégée, au
- * dernier palier (Louis, 12/10/2026) : en deux minutes la connexion n'a pas changé, et la reprendre
+ * dernier palier (Victor, 12/10/2026) : en deux minutes la connexion n'a pas changé, et la reprendre
  * au lecteur natif referait attendre trente-cinq secondes pour rien. Au-delà, ou sans séance allégée
  * récente, la lecture repart normalement.
  *
- * Ce n'est pas un apprentissage par appareil (écarté par Louis) : la mémoire vit deux minutes, dans
+ * Ce n'est pas un apprentissage par appareil (écarté par Victor) : la mémoire vit deux minutes, dans
  * la page et dans `sessionStorage` (elle survit au rechargement WebKit d'un changement de piste,
  * jamais à la fermeture de l'onglet), et rien n'est écrit pour durer. Elle porte le compte : un
  * appareil partagé ne passe pas le palier de l'un à l'autre. Effacée par « Originale », et par le

@@ -15,7 +15,7 @@ export function PlayerDownloadRow({ itemId, sizeBytes, onStart }: { itemId: stri
   const t = useT();
   const { locale } = useLocale();
   // Au bureau seulement : sur un téléphone ou une tablette tactile, un fichier de plusieurs dizaines de
-  // Go n'a pas sa place, et une PWA iOS n'a pas de gestionnaire de téléchargements (Louis, 19/10/2026).
+  // Go n'a pas sa place, et une PWA iOS n'a pas de gestionnaire de téléchargements (Victor, 19/10/2026).
   // Ici et pas dans `PlayerControls` : la question n'est posée que pour un compte autorisé.
   const mobile = useIsMobile();
   if (mobile) return null;

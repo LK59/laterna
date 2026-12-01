@@ -111,7 +111,7 @@ export function CinemaSeriesDetail({
   // L'épisode que Lire lancerait : celui du serveur quand la liste est là, sinon celui que « À
   // suivre » ou « Reprendre », gardés sur l'appareil, connaissent déjà ; une série jamais commencée
   // garde la place de sa ligne (`playPending`) ; le fichier introuvable, la copie hors ligne en tête
-  // (comme un film, Louis 19/10/2026), le préchargement du seul épisode du bouton principal, et la
+  // (comme un film, Victor 19/10/2026), le préchargement du seul épisode du bouton principal, et la
   // suite de la série relue à la fin d'un épisode — le bouton Lire de toutes les fiches, `useSheetPlay`.
   const {
     facts,

@@ -1,18 +1,18 @@
 import type { NewsContentByLang } from "./content";
 
 /**
- * La page « 8.67.2 » — demandée par Louis le 18/10/2026 : la correction de « Plus d'épisodes » au
+ * La page « 8.67.2 » — demandée par Victor le 18/10/2026 : la correction de « Plus d'épisodes » au
  * bureau ; complétée en « 8.68 » le 19/10 par la rotation en paysage. Dite directement dans la page (une section, pas la liste repliée derrière « Voir plus »).
  * Publiée par le code au démarrage (`seedNewsPage`, db.ts), donc sur toute installation qui passe à
  * cette image et pour tous les comptes.
  *
- * Ne pas y mentionner les titres masqués (voulu par Louis), ni rien de la fabrication interne.
+ * Ne pas y mentionner les titres masqués (voulu par Victor), ni rien de la fabrication interne.
  */
 export const NEWS_8672_VERSION = "8.68";
 /** Le marqueur dans `migrations_done` : posé une fois, la page n'est plus jamais réécrite. */
 export const NEWS_8672_SEED = "news-seed-8.67.2";
 /**
- * Complétée le 19/10/2026 (Louis) : la rotation en paysage, ajoutée à la même page, publiée de
+ * Complétée le 19/10/2026 (Victor) : la rotation en paysage, ajoutée à la même page, publiée de
  * nouveau pour tous (`republishNewsPage`, db.ts). Elle portait alors la version « 8.67.2 ».
  */
 export const NEWS_8672_FIRST_VERSION = "8.67.2";

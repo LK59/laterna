@@ -147,7 +147,7 @@ export function isTouchPhone(win: Window): boolean {
 /**
  * La vue visuelle, ou la fenêtre quand elle n'en dit rien d'utilisable.
  *
- * 13/11/2026 : sur l'iPhone de Louis, en paysage dans l'application installée, `visualViewport` répondait 932 × 0
+ * 13/11/2026 : sur l'iPhone de Victor, en paysage dans l'application installée, `visualViewport` répondait 932 × 0
  * alors que la fenêtre faisait 932 × 430 — le panneau d'une personne s'ouvrait haut de 0, invisible, et le toucher
  * suivant tombait sur le fond qui le refermait. Une vue sans hauteur ou sans largeur n'est pas une mesure : la
  * fenêtre la remplace, entière.

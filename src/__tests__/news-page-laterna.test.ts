@@ -32,7 +32,7 @@ describe("la page Nouveautés de Laterna", () => {
         expect(entry.title, lang).not.toMatch(/[,:]$/);
       }
     }
-    // Ni « à refaire » ni « ce qui vous suit » (Louis, 23/10/2026) : personne n'a encore téléchargé, une
+    // Ni « à refaire » ni « ce qui vous suit » (Victor, 23/10/2026) : personne n'a encore téléchargé, une
     // invitation propose les notifications, et une liste de ce qui suit en oublierait toujours un.
     expect(content.fr.sections[0].entries.map((e) => e.title)).toEqual(["CineApp devient Laterna", "Une nouvelle adresse : app.example.org"]);
   });

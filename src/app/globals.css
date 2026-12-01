@@ -309,7 +309,7 @@
  * carte, qui doivent rester en Inter.
  */
 /** Le faisceau : un dégradé or, ambre → or pâle, de gauche à droite (23/10/2026, l'or du logo). Il
-    ne peint que la barre de progression des vignettes (`ProgressFill`) — décision de Louis : ni les
+    ne peint que la barre de progression des vignettes (`ProgressFill`) — décision de Victor : ni les
     boutons, ni les marques « vu » / « à voir », ni la barre du lecteur, qui reste blanche (§83).
     Ambre 9,2:1 et or pâle 15,9:1 sur `ink`. */
 @utility bg-beam {
@@ -1234,7 +1234,7 @@
 .player-seek:focus-visible { outline: 2px solid rgb(255 255 255 / 0.6); outline-offset: 4px; border-radius: 999px; }
 
 /* La partie lue est blanche (le texte de la barre) : un lecteur façon Apple s'efface devant l'image.
-   Violette du 13 au 14/10/2026 (§83, option B), rendue au blanc par Louis — dans le lecteur, la barre
+   Violette du 13 au 14/10/2026 (§83, option B), rendue au blanc par Victor — dans le lecteur, la barre
    est forcément la sienne, il n'y a rien dont la distinguer. */
 .player-seek::-webkit-slider-runnable-track {
   height: 8px;
@@ -1251,7 +1251,7 @@
 [data-scrub] .player-seek::-webkit-slider-runnable-track,
 .player-seek:focus-visible::-webkit-slider-runnable-track { height: 12px; }
 
-/* Pas de pastille, nulle part (19/10/2026, Louis) : comme l'app TV d'Apple, la tête de lecture est le bout
+/* Pas de pastille, nulle part (19/10/2026, Victor) : comme l'app TV d'Apple, la tête de lecture est le bout
    de la partie blanche, qui s'épaissit quand on la saisit — rien de dessiné dessus, au doigt, à la souris
    ni au clavier (le contour `:focus-visible` de la barre reste pour le clavier). Le pouce natif garde sa
    taille, invisible : c'est encore lui que la souris attrape pour glisser. */
@@ -1468,7 +1468,7 @@ html[data-ui="touch"] {
   .player-grid-fluid > * { contain-intrinsic-size: auto 295px; }
 }
 
-/* La grille complète, en paquets de rangées (13/10/2026, `gridChunks.ts`). Sur l'iPhone de Louis,
+/* La grille complète, en paquets de rangées (13/10/2026, `gridChunks.ts`). Sur l'iPhone de Victor,
    « Tous les films » (800 cartes, chacune en `content-visibility: auto`, toutes enfants d'une seule
    grille) marquait des images de 120 à 133 ms en remontant près du haut, à l'instant où une rangée
    passait de sautée à rendue : la mise en page de toute la grille, refaite pour trois cartes.
@@ -2166,7 +2166,7 @@ body:has(.gestion-liquid) .glass-window {
 .player-liquid .player-onscreen-toggle[data-lit] { box-shadow: var(--glass-edge), var(--glass-lit), 0 8px 24px rgb(0 0 0 / 0.28); }
 /* Les pilules d'« À l'écran » sans ombre portée (13/11/2026) : elles vivent dans une rangée qui défile, qui coupe tout
    ce qui dépasse de ses bords — les ombres des pilules voisines (24 px de flou) s'y fondaient en une bande voilée,
-   coupée net aux bords de la rangée, de la première pilule au bord de l'écran (l'iPhone de Louis, sur une image
+   coupée net aux bords de la rangée, de la première pilule au bord de l'écran (l'iPhone de Victor, sur une image
    claire). Le liseré du verre suffit à les détacher de l'image ; l'appui allume le reflet, sans ombre non plus. */
 .player-liquid .player-onscreen-pill { box-shadow: var(--glass-edge); }
 .player-liquid .player-onscreen-pill[data-lit] { box-shadow: var(--glass-edge), var(--glass-lit); }
@@ -2239,7 +2239,7 @@ body:has([data-ask-panel][data-mode="sheet"]) [data-onscreen-wrap] { visibility:
   [data-onscreen-open="true"] .player-ask-btn { animation: none; }
 }
 /* Sur un téléphone (13/11/2026) : des pilules compactes — la photo et le nom ; le personnage est dans le panneau
-   que le toucher ouvre. (Les boutons du centre réduits de 15 % le même jour ont été remis à leur taille : Louis,
+   que le toucher ouvre. (Les boutons du centre réduits de 15 % le même jour ont été remis à leur taille : Victor,
    « perturbant », et la rangée masquée par défaut avait déjà rendu la place.) */
 @media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
   .player-onscreen-character { display: none; }

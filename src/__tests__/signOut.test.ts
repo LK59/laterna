@@ -45,10 +45,10 @@ describe("signOut", () => {
     const cache = await import("@/lib/persistentCache");
     cache.resetPersistentCacheForTests();
     vi.stubGlobal("indexedDB", fakeIndexedDb());
-    await cache.writeEntries([{ account: "louis", key: "/api/jellyfin/resume", savedAt: Date.now(), schema: cache.PERSISTED_CACHE_SCHEMA, data: { items: [] } }]);
+    await cache.writeEntries([{ account: "victor", key: "/api/jellyfin/resume", savedAt: Date.now(), schema: cache.PERSISTED_CACHE_SCHEMA, data: { items: [] } }]);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
     await signOut(vi.fn());
-    expect(await cache.readAccountCache("louis")).toEqual([]);
+    expect(await cache.readAccountCache("victor")).toEqual([]);
     cache.resetPersistentCacheForTests();
   });
 

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import fr from "@/locales/fr.json";
 
 /**
- * L'application vouvoie, partout (15/10/2026, décision de Louis — BUREAU-20, LECTEUR-14).
+ * L'application vouvoie, partout (15/10/2026, décision de Victor — BUREAU-20, LECTEUR-14).
  *
  * Le cinéma vouvoyait (« Touchez Lecture pour reprendre », « Vérifiez la connexion et réessayez »),
  * mais ses messages d'erreur tutoyaient : « Ta session Jellyfin a expiré », « Le chargement prend trop

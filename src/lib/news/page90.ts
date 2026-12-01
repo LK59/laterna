@@ -2,12 +2,12 @@ import type { NewsContentByLang } from "./content";
 
 /**
  * La page « 9.0 » — le téléchargement pour regarder hors ligne (DECISIONS.md §109), préparée à la
- * demande de Louis le 19/10/2026 : présentée comme un tout nouveau système, pour le visionnage sans
+ * demande de Victor le 19/10/2026 : présentée comme un tout nouveau système, pour le visionnage sans
  * réseau ou quand la connexion faiblit, avec ses fonctions phares. Semée en brouillon le 19/10, publiée
  * pour toutes les installations et tous les comptes le 20/10 (`publishNewsDraft`, db.ts), le jour où la
  * fonction s'ouvre à tous.
  *
- * Ne pas y mentionner les titres masqués (voulu par Louis), ni rien de la fabrication interne.
+ * Ne pas y mentionner les titres masqués (voulu par Victor), ni rien de la fabrication interne.
  */
 export const NEWS_90_VERSION = "9.0";
 /** Le marqueur dans `migrations_done` : posé une fois, la page n'est plus jamais réécrite. */

@@ -366,7 +366,7 @@ describe("l'interruption d'une diffusion", () => {
   });
 
   /**
-   * Nath, 26/10/2026 : l'incrustation retarde la première image d'une quinzaine de secondes, le
+   * Joel, 26/10/2026 : l'incrustation retarde la première image d'une quinzaine de secondes, le
    * sélecteur AirPlay attend cette image, et la roue tournait sans un mot.
    */
   it("une diffusion au sous-titre incrusté dit pourquoi elle attend, jusqu'à la première image", { timeout: 20_000 }, async () => {

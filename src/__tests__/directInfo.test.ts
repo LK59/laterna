@@ -5,7 +5,7 @@ import { directInfoKey } from "@/lib/playbackPrefetch";
 /**
  * La description d'un fichier demandée d'avance ne sert jamais au-delà de cinq minutes.
  *
- * 30/09/2026, Android de Lucas : *Ted Lasso* S04E09 gardé sur l'appareil vers 07:02 (1080p),
+ * 30/09/2026, Android de Cyril : *Ted Lasso* S04E09 gardé sur l'appareil vers 07:02 (1080p),
  * remplacé par une 4K vers 07:20, ouvert à 07:32 sur la description de 07:02 — gardée par `preload`
  * de SWR jusqu'à ce que le lecteur la prenne. Elle s'accordait avec les octets de l'appareil, qui
  * ont donc été servis : l'ancien fichier.
@@ -75,7 +75,7 @@ describe("la description d'un fichier", () => {
 /**
  * Pas de réseau à l'ouverture : une coupure, pas un fichier refusé.
  *
- * 07/10/2026, Mac de kab : la description préchargée n'est jamais arrivée, et le lecteur, la
+ * 07/10/2026, Mac de zoe : la description préchargée n'est jamais arrivée, et le lecteur, la
  * croyant refusée, passait la main au lecteur serveur — qui avait besoin du même réseau.
  */
 describe("une description perdue faute de réseau", () => {

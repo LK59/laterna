@@ -330,7 +330,7 @@ describe("hls.js 1.7 — une seule récupération par incident, à la bonne posi
 });
 
 /**
- * La borne d'une coupure (`NETWORK_OUTAGE_GIVE_UP_MS`, décision de Louis du 15/10/2026) : l'écran
+ * La borne d'une coupure (`NETWORK_OUTAGE_GIVE_UP_MS`, décision de Victor du 15/10/2026) : l'écran
  * final ~48 s après le premier signe, comme avec hls.js 1.5.17. hls.js 1.7, hors ligne, attend le
  * réseau sans fin et ne déclare aucune fatale — l'écran ne venait plus (mesuré : > 5 min 30).
  */

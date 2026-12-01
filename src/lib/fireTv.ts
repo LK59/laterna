@@ -4,7 +4,7 @@ import { isTranslatedKey } from "@/lib/remoteKeys";
 /**
  * Le cinéma dans Silk, le navigateur des Fire TV (10/10/2026).
  *
- * Timothé, sur sa Fire TV Stick, ne pouvait pas « descendre » à la télécommande. Silk a deux façons
+ * Basile, sur sa Fire TV Stick, ne pouvait pas « descendre » à la télécommande. Silk a deux façons
  * de se servir du pavé directionnel (Amazon, et la notice de Silk) :
  *  - la navigation au curseur, celle par défaut : le pavé déplace une flèche à l'écran, comme une
  *    souris, et la page ne reçoit aucune touche fléchée — Amazon le confirme pour son propre kit
@@ -63,7 +63,7 @@ function atFocusCentre(doc: Document, x: number, y: number): boolean {
  * fenêtre ou la perte du focus. Or en mode immersif de Silk le curseur ne bouge plus : il reste,
  * invisible, là où on l'a laissé — au bord, puisque c'est ainsi qu'on fait défiler au curseur. La
  * page continuait donc de défiler sous chaque flèche : la rangée repartait vers le bord pendant que
- * la grille ramenait l'affiche choisie, et le panneau redescendait à chaque ↑ — Timothé, le 11/10,
+ * la grille ramenait l'affiche choisie, et le panneau redescendait à chaque ↑ — Basile, le 11/10,
  * « je ne peux pas aller vers le haut », « au 3e film ça ne fonctionne plus », et « si tu switches
  * entre les 2 modes ça fonctionne » (basculer déplace le curseur, ce qui arrêtait tout). Désormais :
  *  - une touche, ou un focus déplacé sans le pointeur (la navigation spatiale), arrête le
@@ -241,7 +241,7 @@ function readSent(win: Window): Sent {
 /**
  * Le relevé (10/10/2026, refait le 12/10) : ce que la télécommande fait vraiment arriver à la page,
  * **un relevé par mode de Silk** — le premier, envoyé au curseur, n'empêchait plus d'en voir un
- * second : le seul relevé de Timothé (`keys: []`, 258 mouvements) disait le mode curseur, et le mode
+ * second : le seul relevé de Basile (`keys: []`, 258 mouvements) disait le mode curseur, et le mode
  * immersif, celui où il ne pouvait « pas aller vers le haut », n'avait jamais été observé.
  *
  * Un relevé s'ouvre au premier évènement et prend le mode qu'il montre : une touche, « spatial » ;

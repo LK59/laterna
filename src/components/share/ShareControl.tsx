@@ -47,7 +47,7 @@ interface Props extends ShareTitle {
   /**
    * `row` : une ligne du menu de la fiche au bureau ; `wide` : un bouton pleine largeur au téléphone ;
    * `icon` : une pastille ronde, sans texte — la place retenue (20/10/2026) : partager n'est pas un
-   * geste de la fiche au même rang que Lire, et la ligne de menu en faisait trop (Louis).
+   * geste de la fiche au même rang que Lire, et la ligne de menu en faisait trop (Victor).
    */
   variant: "row" | "wide" | "icon";
   /** Pour `icon` : la forme et la place de la pastille, posées par la fiche. */

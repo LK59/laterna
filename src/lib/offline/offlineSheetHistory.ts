@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { withoutPlayerEntry } from "@/lib/playerHistory";
 
 /**
- * La fiche hors ligne a son entrée d'historique : Retour la ferme (Louis, 19/10/2026 — le bouton
+ * La fiche hors ligne a son entrée d'historique : Retour la ferme (Victor, 19/10/2026 — le bouton
  * Retour d'Android et le geste du navigateur fermaient toute la page des téléchargements, fiche
  * comprise).
  *

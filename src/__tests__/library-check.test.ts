@@ -7,7 +7,7 @@ import type { SonarrSeries } from "@/lib/clients/sonarr";
 /**
  * Le contrôle de la bibliothèque (DECISIONS.md §90, 14/10/2026) : ses seuils, l'arbitrage par TMDB,
  * les doubles rangements, l'analyse entière sur une bibliothèque de poche, ses routes et sa table.
- * Les cas sont ceux de la bibliothèque de Louis : *Aliens* qui contenait *Alien³* (Special Assembly
+ * Les cas sont ceux de la bibliothèque de Victor : *Aliens* qui contenait *Alien³* (Special Assembly
  * Cut, 145 min), *November* (2017) qui contenait *Novembre* (2022), *Berlin et La Dame à l'hermine*
  * en double de la saison 2 de *Berlin*.
  */
@@ -41,7 +41,7 @@ const titles = (entries: Record<number, string[]>) => new Map(Object.entries(ent
 
 beforeEach(() => {
   vi.clearAllMocks();
-  session.mockReturnValue({ u: "louis", role: "admin" });
+  session.mockReturnValue({ u: "victor", role: "admin" });
 });
 
 describe("les petits outils", () => {
@@ -261,9 +261,9 @@ describe("l'analyse entière", () => {
 
 describe("ce que le contrôle garde en base", () => {
   it("l'exception par série : posée, lue, retirée", () => {
-    episodeTextTrustDb.set(77, true, { title: "One Piece", by: "louis" }, 1000);
+    episodeTextTrustDb.set(77, true, { title: "One Piece", by: "victor" }, 1000);
     expect(episodeTextTrustDb.has(77)).toBe(true);
-    expect(episodeTextTrustDb.all()).toContainEqual({ sonarrId: 77, title: "One Piece", setBy: "louis", createdAt: 1000 });
+    expect(episodeTextTrustDb.all()).toContainEqual({ sonarrId: 77, title: "One Piece", setBy: "victor", createdAt: 1000 });
     episodeTextTrustDb.set(77, false);
     expect(episodeTextTrustDb.has(77)).toBe(false);
   });
@@ -281,7 +281,7 @@ describe("les routes", () => {
   const req = (body?: unknown) => ({ cookies: { get: () => ({ value: "t" }) }, json: async () => body }) as unknown as NextRequest;
 
   it("refusent un compte ordinaire, même en lecture", async () => {
-    session.mockReturnValue({ u: "mathis", role: "user" });
+    session.mockReturnValue({ u: "simon", role: "user" });
     const { GET, POST } = await import("@/app/api/admin/library-check/route");
     expect((await GET(req())).status).toBe(403);
     expect((await POST(req())).status).toBe(403);

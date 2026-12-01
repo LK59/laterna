@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { OfflineDownload } from "@/lib/offline/downloads";
 
 /**
- * La pause d'un téléchargement (Louis, 19/10/2026) : plus rien n'arrive sur l'appareil, un pas de la
+ * La pause d'un téléchargement (Victor, 19/10/2026) : plus rien n'arrive sur l'appareil, un pas de la
  * boucle déjà parti ne défait pas la pause, et la reprise relance le téléchargement là où il était.
  */
 

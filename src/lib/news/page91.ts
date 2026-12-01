@@ -1,8 +1,8 @@
 import type { NewsContentByLang } from "./content";
 
 /**
- * La page « 9.1 » — la langue du son retenue par série (20/10/2026, règle de Louis), et les
- * corrections des 9.0.1 à 9.0.3. Semée en brouillon : Louis la publie depuis Activité → Nouveautés.
+ * La page « 9.1 » — la langue du son retenue par série (20/10/2026, règle de Victor), et les
+ * corrections des 9.0.1 à 9.0.3. Semée en brouillon : Victor la publie depuis Activité → Nouveautés.
  *
  * Ne pas y mentionner les titres masqués, ni rien de la fabrication interne.
  */

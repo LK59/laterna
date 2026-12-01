@@ -83,7 +83,7 @@ function decode(res: Response, bytes: Buffer): string {
 
 async function pass() {
   const { signCastToken } = await import("@/lib/castToken");
-  return encodeURIComponent(await signCastToken(itemId, "louis"));
+  return encodeURIComponent(await signCastToken(itemId, "victor"));
 }
 
 beforeEach(() => {

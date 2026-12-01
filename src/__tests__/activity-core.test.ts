@@ -20,20 +20,20 @@ const rec = (fields: Record<string, unknown>, t: number): LogRecord => ({ ...fie
 describe("présence", () => {
   beforeEach(() => presence.reset());
   const beat = (over: Partial<Parameters<typeof recordBeat>[1]> = {}) => ({
-    user: "raphael", jfId: "jf", at: 1_000_000, visible: true, playing: null, device: "iPhone · Safari", ...over,
+    user: "gaspard", jfId: "jf", at: 1_000_000, visible: true, playing: null, device: "iPhone · Safari", ...over,
   });
 
   it("dit « dans l'application » pour un onglet visible, « absent » passé le délai", () => {
     recordBeat("a", beat());
-    expect(presenceOf("Raphael", 1_000_000 + 10_000).state).toBe("app");
-    expect(presenceOf("raphael", 1_000_000 + PRESENCE_TTL_MS + 1).state).toBe("away");
-    expect(presenceOf("raphael", 1_000_000 + PRESENCE_TTL_MS + 1).lastSeen).toBe(1_000_000);
+    expect(presenceOf("Gaspard", 1_000_000 + 10_000).state).toBe("app");
+    expect(presenceOf("gaspard", 1_000_000 + PRESENCE_TTL_MS + 1).state).toBe("away");
+    expect(presenceOf("gaspard", 1_000_000 + PRESENCE_TTL_MS + 1).lastSeen).toBe(1_000_000);
   });
 
   it("l'appareil qui joue l'emporte, même caché : un film sur la télé, le téléphone en poche", () => {
     recordBeat("tel", beat({ visible: false }));
     recordBeat("mac", beat({ visible: false, playing: { itemId: "x", title: "Red Dragon" }, device: "Mac · Safari" }));
-    const p = presenceOf("raphael", 1_000_000);
+    const p = presenceOf("gaspard", 1_000_000);
     expect(p.state).toBe("playing");
     expect(p.playing?.title).toBe("Red Dragon");
     expect(p.devices).toEqual(["Mac · Safari"]);
@@ -41,19 +41,19 @@ describe("présence", () => {
 
   it("un onglet caché qui ne joue rien n'est pas une présence", () => {
     recordBeat("a", beat({ visible: false }));
-    expect(presenceOf("raphael", 1_000_000).state).toBe("away");
+    expect(presenceOf("gaspard", 1_000_000).state).toBe("away");
   });
 });
 
 describe("séances", () => {
   it("regroupe par identifiant, et le dernier bilan l'emporte (séance perdue renvoyée plus tard)", () => {
     const seances = buildSeances([
-      rec({ kind: "start", session: "s1", user: "lucas", title: "Ted Lasso", itemId: "i1", agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1" }, 1000),
-      rec({ kind: "seek", session: "s1", user: "lucas", tookMs: 6651 }, 2000),
-      rec({ kind: "seek", session: "s1", user: "lucas", tookMs: 285_891 }, 3000),
-      rec({ kind: "rebuild", session: "s1", user: "lucas", reason: "source fermée en arrière-plan" }, 4000),
-      rec({ kind: "stop", session: "s1", user: "lucas", why: "page", watched: 100 }, 5000),
-      rec({ kind: "stop", session: "s1", user: "lucas", why: "lost", watched: 120 }, 9000),
+      rec({ kind: "start", session: "s1", user: "cyril", title: "Ted Lasso", itemId: "i1", agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1" }, 1000),
+      rec({ kind: "seek", session: "s1", user: "cyril", tookMs: 6651 }, 2000),
+      rec({ kind: "seek", session: "s1", user: "cyril", tookMs: 285_891 }, 3000),
+      rec({ kind: "rebuild", session: "s1", user: "cyril", reason: "source fermée en arrière-plan" }, 4000),
+      rec({ kind: "stop", session: "s1", user: "cyril", why: "page", watched: 100 }, 5000),
+      rec({ kind: "stop", session: "s1", user: "cyril", why: "lost", watched: 120 }, 9000),
     ]);
     expect(seances).toHaveLength(1);
     const s = seances[0];
@@ -69,11 +69,11 @@ describe("séances", () => {
   });
 
   it("nomme un iPad d'après l'indice tactile de ses lignes, pas d'après sa signature de Mac", () => {
-    // 30/09/2026 : l'iPad de Lucas figurait en « Mac · Safari », son lecteur le sachant pourtant iPad.
+    // 30/09/2026 : l'iPad de Cyril figurait en « Mac · Safari », son lecteur le sachant pourtant iPad.
     const IPAD_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.3 Safari/605.1.15";
     const [ipad, mac] = buildSeances([
-      rec({ kind: "start", session: "ipad", user: "lucas", itemId: "f", agent: IPAD_UA, touch: true }, 1000),
-      rec({ kind: "start", session: "mac", user: "sarah", itemId: "f", agent: IPAD_UA }, 2000),
+      rec({ kind: "start", session: "ipad", user: "cyril", itemId: "f", agent: IPAD_UA, touch: true }, 1000),
+      rec({ kind: "start", session: "mac", user: "nadia", itemId: "f", agent: IPAD_UA }, 2000),
     ]).sort((a, b) => a.start - b.start);
     expect(ipad.device).toBe("iPad · Safari");
     expect(mac.device).toBe("Mac · Safari");
@@ -81,22 +81,22 @@ describe("séances", () => {
 
   it("reconstitue une séance d'avant les identifiants, sans y mêler une reconstruction", () => {
     const seances = buildSeances([
-      rec({ kind: "start", user: "raphael", itemId: "p", title: "Le Parrain", rebuild: 0 }, 1000),
-      rec({ kind: "start", user: "raphael", itemId: "p", title: "Le Parrain", rebuild: 1 }, 2000),
-      rec({ kind: "start", user: "raphael", itemId: "p", title: "Le Parrain", rebuild: 0 }, 9000),
+      rec({ kind: "start", user: "gaspard", itemId: "p", title: "Le Parrain", rebuild: 0 }, 1000),
+      rec({ kind: "start", user: "gaspard", itemId: "p", title: "Le Parrain", rebuild: 1 }, 2000),
+      rec({ kind: "start", user: "gaspard", itemId: "p", title: "Le Parrain", rebuild: 0 }, 9000),
     ]);
     expect(seances).toHaveLength(2);
     expect(seances.every((s) => s.legacy)).toBe(true);
   });
 
   it("marque une séance qu'un téléviseur a prise, et ne compte pas la fin d'une diffusion comme un échec", () => {
-    // Timéo, 24/09/2026 : un film rouvert sur le lecteur serveur puis envoyé à la télé depuis les
+    // Yves, 24/09/2026 : un film rouvert sur le lecteur serveur puis envoyé à la télé depuis les
     // commandes de la vidéo — pas de « diffusion demandée », seulement la route établie.
     const [s] = buildSeances([
-      rec({ kind: "start", session: "t1", user: "timeo", player: "serveur", cast: false, title: "Send Help", itemId: "i" }, 1000),
-      rec({ kind: "cast", session: "t1", user: "timeo", player: "serveur", cast: true, reason: "diffusion établie" }, 2000),
+      rec({ kind: "start", session: "t1", user: "yves", player: "serveur", cast: false, title: "Send Help", itemId: "i" }, 1000),
+      rec({ kind: "cast", session: "t1", user: "yves", player: "serveur", cast: true, reason: "diffusion établie" }, 2000),
       // La fin d'une diffusion, telle qu'elle s'écrivait avant ce jour : sans `cast`.
-      rec({ kind: "fallback", session: "t1", user: "timeo", reason: "fin de diffusion (route sans fil perdue)" }, 3000),
+      rec({ kind: "fallback", session: "t1", user: "yves", reason: "fin de diffusion (route sans fil perdue)" }, 3000),
     ]);
     expect(s.onTv).toBe(true);
     expect(s.fallbacks).toBe(0);
@@ -104,10 +104,10 @@ describe("séances", () => {
     expect(s.incidents).toHaveLength(0);
   });
 
-  // Sarah, 24/09/2026 : 244eb2c8 (natif) puis 48f4a73f (serveur), deux séances et 0 s pour une
+  // Nadia, 24/09/2026 : 244eb2c8 (natif) puis 48f4a73f (serveur), deux séances et 0 s pour une
   // demi-heure de film. Depuis le 25/09, le lecteur serveur poursuit la séance du natif.
   it("un repli vers le lecteur serveur : une séance, les deux parts du temps regardé additionnées", () => {
-    const who = { session: "244eb2c8", user: "sarah", itemId: "m", title: "Materialists", agent: IPHONE_UA };
+    const who = { session: "244eb2c8", user: "nadia", itemId: "m", title: "Materialists", agent: IPHONE_UA };
     const [s, ...rest] = buildSeances([
       rec({ ...who, kind: "start", path: "remux", rebuild: 0, openedInMs: 1800, video: "hevc" }, 1000),
       rec({ ...who, kind: "fallback", path: "remux", reason: "moteur à bout de reconstructions", takeover: { resumeAt: 612 }, watched: 540 }, 600_000),
@@ -123,9 +123,9 @@ describe("séances", () => {
   });
 
   it("une diffusion vers la télé rendue au téléphone : la part du natif, puis celle de la télé", () => {
-    // Timéo, 24/09/2026 : une soirée de diffusion lue à 0 s. Le lecteur serveur est démonté à la fin
+    // Yves, 24/09/2026 : une soirée de diffusion lue à 0 s. Le lecteur serveur est démonté à la fin
     // de la diffusion sans `stop` : sa part voyage sur la ligne de fin de diffusion.
-    const who = { session: "61ac485e", user: "timeo", itemId: "e1", title: "Send Help", agent: IPHONE_UA };
+    const who = { session: "61ac485e", user: "yves", itemId: "e1", title: "Send Help", agent: IPHONE_UA };
     const [s] = buildSeances([
       rec({ ...who, kind: "start", path: "remux", rebuild: 0 }, 1000),
       rec({ ...who, kind: "fallback", path: "remux", reason: "diffusion demandée", takeover: { resumeAt: 30, cast: true }, cast: true, watched: 30 }, 31_000),
@@ -141,7 +141,7 @@ describe("séances", () => {
   });
 
   it("un bilan remplacé ne compte pas deux fois la part d'avant le relais, et les lignes d'avant se lisent comme avant", () => {
-    const who = { session: "x1", user: "lucas", itemId: "t" };
+    const who = { session: "x1", user: "cyril", itemId: "t" };
     const [s] = buildSeances([
       rec({ ...who, kind: "fallback", reason: "source perdue", watched: 100 }, 1000),
       rec({ ...who, kind: "stop", player: "serveur", why: "page", watched: 50 }, 2000),
@@ -150,16 +150,16 @@ describe("séances", () => {
     expect(s.watched).toBe(180);
     // Avant le 25/09 : ni `watched` sur le repli, ni sur le `stop` du serveur.
     const [old] = buildSeances([
-      rec({ session: "o1", user: "sarah", kind: "fallback", reason: "source perdue" }, 1000),
-      rec({ session: "o1", user: "sarah", kind: "stop", why: "close", watched: 42 }, 2000),
+      rec({ session: "o1", user: "nadia", kind: "fallback", reason: "source perdue" }, 1000),
+      rec({ session: "o1", user: "nadia", kind: "stop", why: "close", watched: 42 }, 2000),
     ]);
     expect(old.watched).toBe(42);
-    const [none] = buildSeances([rec({ session: "o2", user: "sarah", kind: "start" }, 1000)]);
+    const [none] = buildSeances([rec({ session: "o2", user: "nadia", kind: "start" }, 1000)]);
     expect(none.watched).toBeNull();
   });
 
   it("ignore les lignes du banc d'essai", () => {
-    expect(buildSeances([rec({ kind: "start", session: "b", bench: "run-1", user: "louis" }, 1)])).toHaveLength(0);
+    expect(buildSeances([rec({ kind: "start", session: "b", bench: "run-1", user: "victor" }, 1)])).toHaveLength(0);
   });
 });
 
@@ -253,8 +253,8 @@ describe("relus le 24/09/2026 au soir — erreurs et journaux figés", () => {
     fs.writeFileSync(
       path.join(LOG_DIR, "server.log"),
       [
-        { timestamp: iso, level: "info", scope: "admin", user: "louis", message: "closeSessions" },
-        { timestamp: iso, level: "error", scope: "api", user: "louis", message: "Jellyfin injoignable" },
+        { timestamp: iso, level: "info", scope: "admin", user: "victor", message: "closeSessions" },
+        { timestamp: iso, level: "error", scope: "api", user: "victor", message: "Jellyfin injoignable" },
       ]
         .map((l) => JSON.stringify(l))
         .join("\n") + "\n"
@@ -266,10 +266,10 @@ describe("relus le 24/09/2026 au soir — erreurs et journaux figés", () => {
   it("les journaux figés dans un ticket gardent leurs booléens", async () => {
     fs.writeFileSync(
       path.join(LOG_DIR, "auth.log"),
-      JSON.stringify({ timestamp: new Date().toISOString(), kind: "login", user: "louis", local: true, steps: "x".repeat(10) }) + "\n"
+      JSON.stringify({ timestamp: new Date().toISOString(), kind: "login", user: "victor", local: true, steps: "x".repeat(10) }) + "\n"
     );
     const { captureReportLogs } = await import("@/lib/reportLogs");
-    const [line] = captureReportLogs("louis", { id: null, title: null }).auth;
+    const [line] = captureReportLogs("victor", { id: null, title: null }).auth;
     expect(line.local).toBe(true);
     // Le marqueur d'un champ lourd, lui, part.
     expect(line).not.toHaveProperty("steps");

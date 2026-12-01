@@ -16,7 +16,7 @@ vi.mock("@/components/PushToggle", () => ({ PushToggle: () => <div data-testid="
 
 let pending = true;
 let prefs: Record<string, string | null> = { audioLanguage: null, subtitleLanguage: null, subtitleMode: "Default" };
-let me: Record<string, unknown> = { username: "louis", jfUser: "louis" };
+let me: Record<string, unknown> = { username: "victor", jfUser: "victor" };
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   const json = (body: unknown) => new Response(JSON.stringify(body));
   if (url === "/api/onboarding" && init?.method === "POST") {
@@ -50,7 +50,7 @@ beforeEach(() => {
   sessionStorage.clear();
   pending = true;
   prefs = { audioLanguage: null, subtitleLanguage: null, subtitleMode: "Default" };
-  me = { username: "louis", jfUser: "louis" };
+  me = { username: "victor", jfUser: "victor" };
 });
 afterEach(() => {
   cleanup();
@@ -59,11 +59,11 @@ afterEach(() => {
 });
 
 describe("l'écran d'accueil", () => {
-  // « louis » s'écrit en minuscules ; l'accueil le dit « Louis », sans toucher au nom lui-même.
+  // « victor » s'écrit en minuscules ; l'accueil le dit « Victor », sans toucher au nom lui-même.
 
   it("se propose quand le marqueur du compte est allumé, et pas sinon", async () => {
     draw();
-    expect(await screen.findByText("player.onboarding.welcomeTitle:Louis")).toBeTruthy();
+    expect(await screen.findByText("player.onboarding.welcomeTitle:Victor")).toBeTruthy();
     cleanup();
     pending = false;
     draw();
@@ -86,7 +86,7 @@ describe("l'écran d'accueil", () => {
     cleanup();
     sessionStorage.clear();
     draw();
-    expect(await screen.findByText("player.onboarding.welcomeTitle:Louis")).toBeTruthy();
+    expect(await screen.findByText("player.onboarding.welcomeTitle:Victor")).toBeTruthy();
   });
 
   it("« Passer » ne tient pas plus de quelques heures dans un onglet qui ne se ferme jamais", async () => {
@@ -94,12 +94,12 @@ describe("l'écran d'accueil", () => {
     // « Passer » du 21/09 cachait encore l'accueil le 24, marqueur allumé côté serveur.
     sessionStorage.setItem("cine:onboarding-skipped", String(Date.now() - 7 * 3600_000));
     draw();
-    expect(await screen.findByText("player.onboarding.welcomeTitle:Louis")).toBeTruthy();
+    expect(await screen.findByText("player.onboarding.welcomeTitle:Victor")).toBeTruthy();
     cleanup();
     // L'ancienne valeur, écrite avant le correctif, ne cache plus rien.
     sessionStorage.setItem("cine:onboarding-skipped", "1");
     draw();
-    expect(await screen.findByText("player.onboarding.welcomeTitle:Louis")).toBeTruthy();
+    expect(await screen.findByText("player.onboarding.welcomeTitle:Victor")).toBeTruthy();
     cleanup();
     sessionStorage.setItem("cine:onboarding-skipped", String(Date.now() - 3600_000));
     draw();
@@ -109,7 +109,7 @@ describe("l'écran d'accueil", () => {
 
   it("préremplit le français là où rien n'est réglé, et l'enregistre", async () => {
     draw();
-    await screen.findByText("player.onboarding.welcomeTitle:Louis");
+    await screen.findByText("player.onboarding.welcomeTitle:Victor");
     next();
     await screen.findByText("player.onboarding.playbackTitle");
     const selects = await waitFor(() => {
@@ -132,7 +132,7 @@ describe("l'écran d'accueil", () => {
   it("n'écrase jamais un choix déjà fait chez Jellyfin", async () => {
     prefs = { audioLanguage: "eng", subtitleLanguage: "fra", subtitleMode: "OnlyForced" };
     draw();
-    await screen.findByText("player.onboarding.welcomeTitle:Louis");
+    await screen.findByText("player.onboarding.welcomeTitle:Victor");
     next();
     await screen.findByText("player.onboarding.playbackTitle");
     await waitFor(() => expect((screen.getAllByRole("combobox")[0] as HTMLSelectElement).value).toBe("eng"));
@@ -145,7 +145,7 @@ describe("l'écran d'accueil", () => {
 
   it("seule la fin éteint le marqueur", async () => {
     draw();
-    await screen.findByText("player.onboarding.welcomeTitle:Louis");
+    await screen.findByText("player.onboarding.welcomeTitle:Victor");
     next();
     await screen.findByText("player.onboarding.playbackTitle");
     await waitFor(() => expect((screen.getAllByRole("combobox")[0] as HTMLSelectElement).value).toBe("fra"));
@@ -173,7 +173,7 @@ describe("l'écran d'accueil", () => {
     draw();
     await waitFor(() => expect(called("/api/onboarding")).toBe(true));
     act(() => openOnboarding());
-    expect(await screen.findByText("player.onboarding.welcomeTitle:Louis")).toBeTruthy();
+    expect(await screen.findByText("player.onboarding.welcomeTitle:Victor")).toBeTruthy();
   });
 });
 
@@ -182,7 +182,7 @@ describe("l'écran d'accueil", () => {
 describe("l'accueil au clavier", () => {
   it("prend le focus à l'ouverture, et Échap vaut alors « Passer »", async () => {
     draw();
-    await screen.findByText("player.onboarding.welcomeTitle:Louis");
+    await screen.findByText("player.onboarding.welcomeTitle:Victor");
     await waitFor(() => expect(document.activeElement?.textContent).toBe("player.onboarding.next"));
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(screen.queryByText(/welcomeTitle/)).toBeNull();
@@ -198,7 +198,7 @@ describe("l'accueil au clavier", () => {
       await waitFor(() => expect(called("/api/onboarding")).toBe(true));
       opener.focus();
       act(() => openOnboarding());
-      await screen.findByText("player.onboarding.welcomeTitle:Louis");
+      await screen.findByText("player.onboarding.welcomeTitle:Victor");
       await waitFor(() => expect(document.activeElement?.textContent).toBe("player.onboarding.next"));
       fireEvent.click(screen.getByText("player.onboarding.skip"));
       expect(document.activeElement).toBe(opener);

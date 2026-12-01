@@ -19,7 +19,7 @@ import type { TallySummary } from "@/lib/playerSessionTally";
  * Pourquoi le lecteur serveur (re)négocie son flux — le `why` de sa ligne `start`.
  *
  * Chaque négociation écrivait la même ligne « transcodé par le serveur » : les quatre essais de
- * « Ruby » sur une Fire TV et trois départs d'Augustine sur Edge (10/10/2026) se lisaient pareil,
+ * « Ruby » sur une Fire TV et trois départs d'Ivan sur Edge (10/10/2026) se lisaient pareil,
  * sans qu'on puisse distinguer une échelle de repli qui échoue d'un changement de piste. Un saut,
  * lui, ne renégocie pas : le HLS se déplace dans le même flux (hls.js, ou Safari), il n'a pas de
  * ligne `start`.
@@ -230,7 +230,7 @@ export function formatRestarts(restarts: Partial<Record<ServerStartWhy, number>>
  * Il notait son démarrage et jamais sa fin : chacune de ses séances se lisait « commencée, jamais
  * finie » dans le journal, comme un lecteur disparu (relevé le 23/09/2026). Puis seulement la
  * position et le temps regardé : rien ne disait si la séance avait attendu, sauté, changé de piste
- * ou relancé quatre fois sa négociation (10/10/2026, Augustine sur Edge). Les mêmes champs que le
+ * ou relancé quatre fois sa négociation (10/10/2026, Ivan sur Edge). Les mêmes champs que le
  * `stop` natif (`waits`, `waitedMs`, `longestWaitMs`, `seeks`, `seekWaitMs`, `audioSwitches`,
  * `backgrounds`…), pour que la page Activité les lise sans distinguer les deux lecteurs.
  */

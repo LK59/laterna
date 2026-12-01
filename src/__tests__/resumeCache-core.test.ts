@@ -129,7 +129,7 @@ describe("un morceau n'est servi que pour ce fichier-là", () => {
 
   it("ne sert pas un morceau de mauvaise taille, et l'efface", async () => {
     const dropChunk = vi.fn(async () => {});
-    const disk = diskChunksFor("louis", { ...manifest, chunks: [0, 1] }, async () => new Uint8Array(8 * CHUNK_SIZE), async () => {}, dropChunk);
+    const disk = diskChunksFor("victor", { ...manifest, chunks: [0, 1] }, async () => new Uint8Array(8 * CHUNK_SIZE), async () => {}, dropChunk);
     expect(await disk.read(0)).toBeNull();
     expect(disk.has(0)).toBe(false);
     expect(disk.has(1)).toBe(true);
@@ -138,14 +138,14 @@ describe("un morceau n'est servi que pour ce fichier-là", () => {
 
   it("se tait et se jette dès que le serveur annonce un autre fichier", () => {
     const remove = vi.fn(async () => {});
-    const disk = diskChunksFor("louis", manifest, async () => new Uint8Array(CHUNK_SIZE), remove);
+    const disk = diskChunksFor("victor", manifest, async () => new Uint8Array(CHUNK_SIZE), remove);
     disk.verify(manifest.size, manifest.lastModified);
     expect(disk.has(0)).toBe(true);
     disk.verify(manifest.size, "Wed, 11 Mar 2026 09:00:00 GMT");
     expect(disk.has(0)).toBe(false);
     expect(remove).toHaveBeenCalledTimes(1);
 
-    const other = diskChunksFor("louis", manifest, async () => new Uint8Array(CHUNK_SIZE), remove);
+    const other = diskChunksFor("victor", manifest, async () => new Uint8Array(CHUNK_SIZE), remove);
     other.verify(manifest.size + 42, null);
     expect(other.has(0)).toBe(false);
   });

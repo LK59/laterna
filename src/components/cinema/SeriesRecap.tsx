@@ -7,7 +7,7 @@ import { sendRecapEvent } from "@/lib/useSeriesRecap";
 
 /**
  * « Précédemment : … » à la place du synopsis d'une série en cours (DECISIONS.md §137), avec son
- * origine en dessous et un lien discret vers le synopsis — puis, de là, un lien pour revenir (Louis,
+ * origine en dessous et un lien discret vers le synopsis — puis, de là, un lien pour revenir (Victor,
  * 08/11/2026). Le choix n'est pas retenu : chaque ouverture de la fiche repart sur « Précédemment »
  * (la fiche d'un autre titre est une autre instance, voir « The sheet lifecycle »).
  *
@@ -25,7 +25,7 @@ export default function SeriesRecap({ recap, series, synopsis, className = "" }:
     sendRecapEvent("affiché", recap, series);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- une mesure par endroit (épisode, texte), pas à chaque nouvel objet rendu par SWR
   }, [recap.episode, recap.text, series]);
-  // En gras : en texte discret de la même couleur que la mention, rien ne disait qu'on pouvait cliquer (Louis, 08/11/2026).
+  // En gras : en texte discret de la même couleur que la mention, rien ne disait qu'on pouvait cliquer (Victor, 08/11/2026).
   const link = "mt-1 block text-left text-xs font-semibold text-white underline-offset-2 hover:underline focus-visible:underline";
   if (showSynopsis) {
     return (

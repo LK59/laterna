@@ -1,5 +1,5 @@
 /**
- * « À l'écran » ouvert ou fermé, le temps d'une séance (13/11/2026, demande de Louis).
+ * « À l'écran » ouvert ou fermé, le temps d'une séance (13/11/2026, demande de Victor).
  *
  * Masquée par défaut — affichée avec les commandes à chaque fois, la rangée chargeait l'écran et cachait les
  * sous-titres. Le bouton de gauche (ou le glissement, ou la touche I) l'ouvre ou la ferme, et ce choix tient
@@ -8,7 +8,7 @@
  * `stop` partie (`endOnScreenSession`), la prochaine ouverture repart masquée.
  */
 
-/** Commandes cachées depuis une minute : on regarde le film, la rangée se replie (Louis, 13/11/2026). */
+/** Commandes cachées depuis une minute : on regarde le film, la rangée se replie (Victor, 13/11/2026). */
 export const ONSCREEN_FOLD_HIDDEN_MS = 60_000;
 
 const sessions = new Map<string, { open: boolean; ended: boolean }>();

@@ -27,7 +27,7 @@ const post = async (body: unknown) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerifySessionFull.mockResolvedValue({ u: "louis", jfUser: "louis", role: "admin" });
+  mockVerifySessionFull.mockResolvedValue({ u: "victor", jfUser: "victor", role: "admin" });
 });
 
 describe("POST /api/viewport-diag", () => {
@@ -44,7 +44,7 @@ describe("POST /api/viewport-diag", () => {
     });
     expect(res.status).toBe(204);
     const line = mockLog.mock.calls[0][0];
-    expect(line).toMatchObject({ user: "louis", trigger: "retour", decision: "coincée", best: 844, screen: "390x844" });
+    expect(line).toMatchObject({ user: "victor", trigger: "retour", decision: "coincée", best: 844, screen: "390x844" });
     expect(line.before).toEqual({ inner: 508, vv: 508, client: 508, shell: 508 });
     expect(line).not.toHaveProperty("extra");
   });
@@ -81,7 +81,7 @@ describe("POST /api/viewport-diag", () => {
     expect(res.status).toBe(204);
     const [line, kind] = mockLog.mock.calls[0];
     expect(kind).toBe("retour");
-    expect(line).toMatchObject({ user: "louis", hiddenS: 10_800, firstFrameMs: 40, frames: 150, maxGapMs: 380, maxGapAtMs: 520, janks: 4, longJanks: 1, film: false, standalone: true, cut: null });
+    expect(line).toMatchObject({ user: "victor", hiddenS: 10_800, firstFrameMs: 40, frames: 150, maxGapMs: 380, maxGapAtMs: 520, janks: 4, longJanks: 1, film: false, standalone: true, cut: null });
     expect(line.events).toEqual(["version:même@180", "listes:9@185", "x".repeat(60)]);
   });
 
@@ -115,7 +115,7 @@ describe("POST /api/viewport-diag", () => {
     expect(res.status).toBe(204);
     const [line, kind] = mockLog.mock.calls[0];
     expect(kind).toBe("clavier");
-    expect(line).toMatchObject({ user: "louis", trigger: "600ms", branch: "fenetre", mode: "line", standalone: true, inner: 390, vv: 180, vvTop: 120, screenH: 844, layerTop: null });
+    expect(line).toMatchObject({ user: "victor", trigger: "600ms", branch: "fenetre", mode: "line", standalone: true, inner: 390, vv: 180, vvTop: 120, screenH: 844, layerTop: null });
     expect(line.events).toEqual({ vvResize: 2, vvScroll: 1, winResize: 0 });
     expect(line).not.toHaveProperty("branchEvil");
     // Une branche inconnue tombe.
@@ -148,7 +148,7 @@ describe("POST /api/viewport-diag", () => {
     expect(res.status).toBe(204);
     const [line, kind] = mockLog.mock.calls[0];
     expect(kind).toBe("xray-ui");
-    expect(line).toMatchObject({ user: "louis", event: "open", itemId: "item-1", session: "abc123", seq: 3, personId: 1234, mode: "side", openMs: 302, top: "fond", early: true, panelOpacity: 0, layerOpacity: 1, panelVisibility: "visible", version: "10.29.1" });
+    expect(line).toMatchObject({ user: "victor", event: "open", itemId: "item-1", session: "abc123", seq: 3, personId: 1234, mode: "side", openMs: 302, top: "fond", early: true, panelOpacity: 0, layerOpacity: 1, panelVisibility: "visible", version: "10.29.1" });
     expect(line.panel).toEqual({ x: 500, y: 20, w: 330, h: 350 });
     expect(line.reason).toBeUndefined();
     expect(line).not.toHaveProperty("extra");
@@ -202,7 +202,7 @@ describe("POST /api/viewport-diag", () => {
     expect(res.status).toBe(204);
     const [line, kind] = mockLog.mock.calls[0];
     expect(kind).toBe("immersion-bench");
-    expect(line).toMatchObject({ user: "louis", run: "abcdef123456", preset: "ultra", video: true, fps: 58.9, low1: 41.3, frames: 1178, width: 2880, height: 1800, baked: true, supersampling: false });
+    expect(line).toMatchObject({ user: "victor", run: "abcdef123456", preset: "ultra", video: true, fps: 58.9, low1: 41.3, frames: 1178, width: 2880, height: 1800, baked: true, supersampling: false });
     expect(line).toMatchObject({ maxMs: 61, over33: 12, over50: 3, slowAt: "0.42:61;0.43:55" });
     expect(line).not.toHaveProperty("extra");
   });
@@ -238,7 +238,7 @@ describe("POST /api/viewport-diag", () => {
     expect(res.status).toBe(204);
     const [line, kind] = mockLog.mock.calls[0];
     expect(kind).toBe("immersion-auto");
-    expect(line).toMatchObject({ user: "louis", startLevel: 0, level: 2, best: 0, worst: 3, count: 4, changes: "8:0>1f;11:1>2a;30:2>3f;45:3>2m", seconds: 312, fps: 58.9, over50: 12, width: 1033, touch: false });
+    expect(line).toMatchObject({ user: "victor", startLevel: 0, level: 2, best: 0, worst: 3, count: 4, changes: "8:0>1f;11:1>2a;30:2>3f;45:3>2m", seconds: 312, fps: 58.9, over50: 12, width: 1033, touch: false });
     expect(line).not.toHaveProperty("extra");
   });
 
@@ -268,7 +268,7 @@ describe("POST /api/viewport-diag", () => {
     expect(res.status).toBe(204);
     const [line, kind] = mockLog.mock.calls[0];
     expect(kind).toBe("immersion-auto");
-    expect(line).toMatchObject({ user: "louis", quality: "medium", phase: "world", end: "lost", seconds: 95, errors: 2, contextLost: 1, auto: false, startLevel: null, fps: null });
+    expect(line).toMatchObject({ user: "victor", quality: "medium", phase: "world", end: "lost", seconds: 95, errors: 2, contextLost: 1, auto: false, startLevel: null, fps: null });
     expect(line.changes).toBeUndefined();
   });
 

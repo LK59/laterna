@@ -49,7 +49,7 @@ describe("le journal : `target` sur les lignes du Chromecast, et seulement sur e
 });
 
 describe("la page Activité", () => {
-  const base = { user: "louis", itemId: "film", title: "Le Film", agent: "Mozilla/5.0 Chrome/152" };
+  const base = { user: "victor", itemId: "film", title: "Le Film", agent: "Mozilla/5.0 Chrome/152" };
   const at = (s: number) => 1_000_000 + s * 1000;
 
   it("nomme le Chromecast d'une séance diffusée vers lui ; une séance AirPlay reste « sur un téléviseur »", () => {
@@ -71,8 +71,8 @@ describe("la page Activité", () => {
       { ...base, _t: at(0), kind: "start", session: "old", player: "natif" },
       { ...base, _t: at(100), kind: "start", session: "s1", player: "natif" },
       { ...base, _t: at(110), kind: "cast", session: "s1", player: "serveur", cast: true },
-      { _t: at(900), kind: "cast", user: "louis", itemId: "film", player: "serveur", cast: true, serverRelay: true, reason: "relais du serveur — position déduite des segments" },
-      { _t: at(5000), kind: "cast", user: "louis", itemId: "film", player: "serveur", cast: true, serverRelay: true, reason: "relais du serveur — arrêt" },
+      { _t: at(900), kind: "cast", user: "victor", itemId: "film", player: "serveur", cast: true, serverRelay: true, reason: "relais du serveur — position déduite des segments" },
+      { _t: at(5000), kind: "cast", user: "victor", itemId: "film", player: "serveur", cast: true, serverRelay: true, reason: "relais du serveur — arrêt" },
     ] as never);
     expect(seances).toHaveLength(2);
     const s1 = seances.find((s) => s.id === "s1")!;

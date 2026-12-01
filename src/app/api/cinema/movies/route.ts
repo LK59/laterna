@@ -129,7 +129,7 @@ export interface CinemaMoviesWire {
  * Mesuré sur Jellyfin 10.11 : cet endpoint renvoyait 546 films là où la vue serveur en comptait
  * 674 — et pour un compte **administrateur, avec accès à toutes les bibliothèques**. Ce n'était
  * donc pas une question de droits : le parcours à partir des vues d'un utilisateur ne descendait
- * pas dans tout l'arbre. Cent vingt-huit films disparaissaient du catalogue, dont un que Louis
+ * pas dans tout l'arbre. Cent vingt-huit films disparaissaient du catalogue, dont un que Victor
  * était en train de regarder — sa reprise ouvrait une fiche introuvable, donc rien.
  *
  * **Jellyfin 12 a corrigé ce défaut.** Remesuré le 2026-09-08, le jour de la montée de version :

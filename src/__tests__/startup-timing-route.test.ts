@@ -29,15 +29,15 @@ const post = async (body: unknown, cookie?: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerifySessionFull.mockResolvedValue({ u: "louis", jfUser: "Louis", role: "admin" });
+  mockVerifySessionFull.mockResolvedValue({ u: "victor", jfUser: "Victor", role: "admin" });
 });
 
 describe("POST /api/startup-timing", () => {
   it("écrit la mesure au nom du compte de la session, avec l'appareil", async () => {
-    const res = await post({ user: "lucas", build: "b1", version: "8.1.0", cacheUsed: true, cacheAgeMs: 3600_000, cacheMs: 212.4, networkMs: 1480, standalone: true });
+    const res = await post({ user: "cyril", build: "b1", version: "8.1.0", cacheUsed: true, cacheAgeMs: 3600_000, cacheMs: 212.4, networkMs: 1480, standalone: true });
     expect(res.status).toBe(204);
     expect(mockLog).toHaveBeenCalledWith(
-      expect.objectContaining({ user: "Louis", build: "b1", version: "8.1.0", cacheUsed: true, cacheAgeMs: 3600_000, cacheMs: 212, networkMs: 1480, standalone: true })
+      expect.objectContaining({ user: "Victor", build: "b1", version: "8.1.0", cacheUsed: true, cacheAgeMs: 3600_000, cacheMs: 212, networkMs: 1480, standalone: true })
     );
     expect(mockLog.mock.calls[0][0].device).toBeTruthy();
   });
@@ -62,7 +62,7 @@ describe("POST /api/startup-timing", () => {
 
   it("écrit le catalogue à l'écran et la navigation, bornés (18/11/2026)", async () => {
     // Un autre compte : le seuil de mesures par compte (`startupTimingAllowed`) est partagé par ce fichier.
-    mockVerifySessionFull.mockResolvedValue({ u: "nath", jfUser: "nath", role: "user" });
+    mockVerifySessionFull.mockResolvedValue({ u: "joel", jfUser: "joel", role: "user" });
     await post({ cacheUsed: true, shownMs: 812.6, navWorkerMs: 40, navFirstByteMs: 310, navHtmlMs: 402, navDomMs: -3, navEvil: 5 });
     const line = mockLog.mock.calls[0][0];
     expect(line).toMatchObject({ shownMs: 813, navWorkerMs: 40, navFirstByteMs: 310, navHtmlMs: 402 });

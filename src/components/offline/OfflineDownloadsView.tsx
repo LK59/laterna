@@ -25,7 +25,7 @@ import { keptBooksBytes } from "@/lib/offline/offlineEntry";
  * La page des téléchargements (bêta, DECISIONS.md §109) — le contenu seul, monté par deux cadres :
  * le panneau du cinéma (`PlayerDownloadsPanel`, `#telechargements=1`) et l'entrée hors ligne
  * (`/hors-ligne`), servie par le service worker quand le serveur ne répond pas. Un seul dessin pour
- * les deux, pour que la page qu'on retrouve sans réseau soit celle qu'on connaît (Louis, 19/10/2026 :
+ * les deux, pour que la page qu'on retrouve sans réseau soit celle qu'on connaît (Victor, 19/10/2026 :
  * « garde la page partagée »).
  *
  * Deux usages, une page : le gestionnaire (ce qui arrive, la place, la pause, la suppression) et le
@@ -66,7 +66,7 @@ export function OfflineDownloadsView({ onOpenTitle }: { onOpenTitle?: (target: O
     const lead = "film" in target ? films.find((d) => d.id === target.film) : seriesLead(series.find((g) => g.key === target.series));
     // Le visuel et le logo décodés avant d'ouvrir, comme les fiches du cinéma (`prefetchTitleSheet`) :
     // ouverte avant, la fiche faisait voler l'affiche agrandie — floue, son titre compris — et son
-    // visuel paraissait en fondu en plein vol, devant elle (Louis, 20/10/2026). Ils sont sur l'appareil :
+    // visuel paraissait en fondu en plein vol, devant elle (Victor, 20/10/2026). Ils sont sur l'appareil :
     // un quart de seconde au plus, l'appui reste celui que le trajet reconnaît.
     void decodeArtwork(lead).then(() => {
       setShown(target);
@@ -412,7 +412,7 @@ function usePlayDownload() {
 }
 
 /**
- * Supprimer, toujours confirmé : un film retéléchargé, c'est des centaines de Mo (Louis, 19/10/2026).
+ * Supprimer, toujours confirmé : un film retéléchargé, c'est des centaines de Mo (Victor, 19/10/2026).
  * Rend le geste qui ouvre la confirmation, et la confirmation à monter.
  */
 function useRemoval(d: OfflineDownload, poster: string | null): { label: string; ask: () => void; sheet: React.ReactNode } {
@@ -481,7 +481,7 @@ function ProgressBlock({ download: d }: { download: OfflineDownload }) {
 }
 
 /**
- * Une ligne de « En cours », avec ses commandes. « Lire » et « Pause » écrits en toutes lettres (Louis,
+ * Une ligne de « En cours », avec ses commandes. « Lire » et « Pause » écrits en toutes lettres (Victor,
  * 19/10/2026) : une icône de lecture seule se confondait avec la reprise du téléchargement. Au
  * téléphone, les boutons sous le texte — à côté de trois ronds, la langue et l'avancement étaient coupés.
  */

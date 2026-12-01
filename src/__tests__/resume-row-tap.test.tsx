@@ -6,7 +6,7 @@ import { LongPressButton } from "@/components/cinema/mobile/CinemaMobileClient";
 // Les cartes de « Reprendre » au téléphone (DECISIONS.md §61) : servies au relâchement du doigt.
 // Servies au `click`, elles attendaient celui qu'iOS retient juste après un défilement ou pendant le
 // retour d'une fiche — « lent de réactivité », impossible de rouvrir une reprise coup sur coup
-// (Louis, iPhone, 10/10/2026).
+// (Victor, iPhone, 10/10/2026).
 
 afterEach(() => {
   cleanup();

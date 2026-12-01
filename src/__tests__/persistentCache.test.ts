@@ -62,46 +62,46 @@ describe("ce qui se garde", () => {
 
 describe("le cache d'un compte", () => {
   it("se relit tel qu'il a été écrit", async () => {
-    await writeEntries([entry("louis", MOVIES_CATALOGUE_KEY, { genres: ["Drame"] })]);
-    const [read] = await readAccountCache("louis");
+    await writeEntries([entry("victor", MOVIES_CATALOGUE_KEY, { genres: ["Drame"] })]);
+    const [read] = await readAccountCache("victor");
     expect(read.data).toEqual({ genres: ["Drame"] });
   });
 
   it("n'est jamais lu par un autre compte", async () => {
-    await writeEntries([entry("louis", RESUME_KEY, { items: [{ id: "a" }] })]);
-    expect(await readAccountCache("lucas")).toEqual([]);
+    await writeEntries([entry("victor", RESUME_KEY, { items: [{ id: "a" }] })]);
+    expect(await readAccountCache("cyril")).toEqual([]);
   });
 
   it(`n'est plus lu au-delà de sept jours, ni d'une autre version de format`, async () => {
     const now = Date.now();
     await writeEntries([
-      entry("louis", MOVIES_CATALOGUE_KEY, {}, now - MAX_AGE_MS - 1),
-      entry("louis", SERIES_CATALOGUE_KEY, {}, now, PERSISTED_CACHE_SCHEMA - 1),
-      entry("louis", RESUME_KEY, { items: [] }, now),
+      entry("victor", MOVIES_CATALOGUE_KEY, {}, now - MAX_AGE_MS - 1),
+      entry("victor", SERIES_CATALOGUE_KEY, {}, now, PERSISTED_CACHE_SCHEMA - 1),
+      entry("victor", RESUME_KEY, { items: [] }, now),
     ]);
-    const read = await readAccountCache("louis", now);
+    const read = await readAccountCache("victor", now);
     expect(read.map((e) => e.key)).toEqual([RESUME_KEY]);
   });
 
   it("disparaît entièrement à la déconnexion, tous comptes compris", async () => {
-    await writeEntries([entry("louis", RESUME_KEY, {}), entry("lucas", RESUME_KEY, {})]);
+    await writeEntries([entry("victor", RESUME_KEY, {}), entry("cyril", RESUME_KEY, {})]);
     await clearPersistedCache();
-    expect(await readAccountCache("louis")).toEqual([]);
-    expect(await readAccountCache("lucas")).toEqual([]);
+    expect(await readAccountCache("victor")).toEqual([]);
+    expect(await readAccountCache("cyril")).toEqual([]);
   });
 
   it("sans IndexedDB — navigation privée —, il n'y a rien, et rien ne lève", async () => {
     resetPersistentCacheForTests();
     vi.stubGlobal("indexedDB", undefined);
-    expect(await readAccountCache("louis")).toEqual([]);
-    expect(await writeEntries([entry("louis", RESUME_KEY, {})])).toBe(false);
+    expect(await readAccountCache("victor")).toEqual([]);
+    expect(await writeEntries([entry("victor", RESUME_KEY, {})])).toBe(false);
     await expect(clearPersistedCache()).resolves.toBeUndefined();
   });
 
   it("un IndexedDB qui lève à l'ouverture ne lève pas plus loin", async () => {
     resetPersistentCacheForTests();
     vi.stubGlobal("indexedDB", { open: () => { throw new Error("SecurityError"); } });
-    expect(await readAccountCache("louis")).toEqual([]);
+    expect(await readAccountCache("victor")).toEqual([]);
   });
 });
 
@@ -112,17 +112,17 @@ describe("au démarrage", () => {
   }
 
   it("pose le cache du compte dans SWR, et le marque en attente de sa version fraîche", async () => {
-    await writeEntries([entry("louis", MOVIES_CATALOGUE_KEY, { genres: [] }), entry("louis", RESUME_KEY, { items: [] })]);
+    await writeEntries([entry("victor", MOVIES_CATALOGUE_KEY, { genres: [] }), entry("victor", RESUME_KEY, { items: [] })]);
     const t = target();
-    expect(await hydrateFromDisk("louis", t)).toBe(2);
+    expect(await hydrateFromDisk("victor", t)).toBe(2);
     expect(t.set).toHaveBeenCalledWith(MOVIES_CATALOGUE_KEY, { genres: [] });
     expect(isAwaitingFresh(MOVIES_CATALOGUE_KEY)).toBe(true);
   });
 
   it("ne touche pas une clé qu'un écran a déjà demandée — SWR jetterait sa réponse en cours", async () => {
-    await writeEntries([entry("louis", RESUME_KEY, { items: [] })]);
+    await writeEntries([entry("victor", RESUME_KEY, { items: [] })]);
     const t = target([RESUME_KEY]);
-    expect(await hydrateFromDisk("louis", t)).toBe(0);
+    expect(await hydrateFromDisk("victor", t)).toBe(0);
     expect(t.set).not.toHaveBeenCalled();
   });
 
@@ -141,30 +141,30 @@ describe("au démarrage", () => {
 
 describe("les réponses fraîches", () => {
   it("sont réécrites pour la prochaine ouverture, et lèvent l'attente", async () => {
-    await writeEntries([entry("louis", RESUME_KEY, { items: [] })]);
-    await hydrateFromDisk("louis", { has: () => false, set: () => {} });
+    await writeEntries([entry("victor", RESUME_KEY, { items: [] })]);
+    await hydrateFromDisk("victor", { has: () => false, set: () => {} });
     expect(isAwaitingFresh(RESUME_KEY)).toBe(true);
 
     noteResponse(RESUME_KEY, { items: [{ id: "neuf" }] });
     expect(isAwaitingFresh(RESUME_KEY)).toBe(false);
     flushPersistentWritesForTests();
     await settle();
-    const [read] = await readAccountCache("louis");
+    const [read] = await readAccountCache("victor");
     expect(read.data).toEqual({ items: [{ id: "neuf" }] });
   });
 
   it("une donnée relue du disque qui repasse n'est pas une réponse", async () => {
     const cached = { items: [{ id: "ancien" }] };
     const savedAt = Date.now() - 3 * 24 * 3600_000;
-    await writeEntries([entry("louis", RESUME_KEY, cached, savedAt)]);
+    await writeEntries([entry("victor", RESUME_KEY, cached, savedAt)]);
     let posed: unknown;
-    await hydrateFromDisk("louis", { has: () => false, set: (_k, data) => (posed = data) });
+    await hydrateFromDisk("victor", { has: () => false, set: (_k, data) => (posed = data) });
     noteResponse(RESUME_KEY, posed);
     expect(isAwaitingFresh(RESUME_KEY)).toBe(true);
     flushPersistentWritesForTests();
     await settle();
     // Pas redaté : sinon un cache jamais rafraîchi ne périmerait jamais.
-    const [read] = await readAccountCache("louis");
+    const [read] = await readAccountCache("victor");
     expect(read.savedAt).toBe(savedAt);
   });
 
@@ -173,22 +173,22 @@ describe("les réponses fraîches", () => {
     noteResponse(RESUME_KEY, { items: [] });
     flushPersistentWritesForTests();
     await settle();
-    expect(await readAccountCache("louis")).toEqual([]);
+    expect(await readAccountCache("victor")).toEqual([]);
   });
 
   it("une clé qui n'est pas gardée est ignorée", async () => {
-    await hydrateFromDisk("louis", { has: () => false, set: () => {} });
-    noteResponse("/api/auth/me", { username: "louis" });
+    await hydrateFromDisk("victor", { has: () => false, set: () => {} });
+    noteResponse("/api/auth/me", { username: "victor" });
     flushPersistentWritesForTests();
     await settle();
-    expect(await readAccountCache("louis")).toEqual([]);
+    expect(await readAccountCache("victor")).toEqual([]);
   });
 });
 
 describe("le journal des vitesses", () => {
   it("part une fois, à la première réponse du catalogue, avec ce que le cache a fait", async () => {
-    await writeEntries([entry("louis", MOVIES_CATALOGUE_KEY, { genres: [] }, Date.now() - 60_000)]);
-    await hydrateFromDisk("louis", { has: () => false, set: () => {} });
+    await writeEntries([entry("victor", MOVIES_CATALOGUE_KEY, { genres: [] }, Date.now() - 60_000)]);
+    await hydrateFromDisk("victor", { has: () => false, set: () => {} });
     noteResponse(RESUME_KEY, { items: [] });
     noteResponse(MOVIES_CATALOGUE_KEY, { genres: ["Drame"] });
     noteResponse(MOVIES_CATALOGUE_KEY, { genres: ["Drame", "Comédie"] });
@@ -203,12 +203,12 @@ describe("le journal des vitesses", () => {
   });
 
   it("n'envoie pas un temps compté pendant que la page était en arrière-plan", async () => {
-    // iPhone de Louis, 29-30/09/2026 : 240 s, 310 s, 717 s pour un catalogue arrivé en une ou deux
+    // iPhone de Victor, 29-30/09/2026 : 240 s, 310 s, 717 s pour un catalogue arrivé en une ou deux
     // secondes une fois l'application revenue — le temps passé ailleurs, compté comme une attente.
     const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
     vi.stubGlobal("document", page);
     try {
-      await hydrateFromDisk("louis", { has: () => false, set: () => {} });
+      await hydrateFromDisk("victor", { has: () => false, set: () => {} });
       page.visibilityState = "hidden";
       page.dispatchEvent(new Event("visibilitychange"));
       page.visibilityState = "visible";
@@ -229,7 +229,7 @@ describe("le journal des vitesses", () => {
     const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
     vi.stubGlobal("document", page);
     try {
-      await hydrateFromDisk("louis", { has: () => false, set: () => {} });
+      await hydrateFromDisk("victor", { has: () => false, set: () => {} });
       noteResponse(RESUME_KEY, { items: [] });
       noteResponse(MOVIES_CATALOGUE_KEY, { genres: [] });
       await settle();
@@ -243,7 +243,7 @@ describe("le journal des vitesses", () => {
   });
 
   it("dit aussi une ouverture sans cache", async () => {
-    await hydrateFromDisk("louis", { has: () => false, set: () => {} });
+    await hydrateFromDisk("victor", { has: () => false, set: () => {} });
     noteResponse(RESUME_KEY, { items: [] });
     noteResponse(MOVIES_CATALOGUE_KEY, { genres: [] });
     await settle();
@@ -252,9 +252,9 @@ describe("le journal des vitesses", () => {
   });
 
   it("attend « Reprendre » quand le catalogue arrive le premier, et l'écrit", async () => {
-    // `resumeNetworkMs` restait vide sur l'iPhone de Louis (10/10/2026) : une fois le serveur débloqué,
+    // `resumeNetworkMs` restait vide sur l'iPhone de Victor (10/10/2026) : une fois le serveur débloqué,
     // le catalogue arrivait d'ordinaire avant « Reprendre », et la ligne partait sans lui.
-    await hydrateFromDisk("louis", { has: () => false, set: () => {} });
+    await hydrateFromDisk("victor", { has: () => false, set: () => {} });
     noteResponse(MOVIES_CATALOGUE_KEY, { genres: [] });
     await settle();
     const timingCalls = () => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([url]) => url === "/api/startup-timing");
@@ -269,7 +269,7 @@ describe("le journal des vitesses", () => {
 
   it("part sans « Reprendre » s'il ne vient pas, quelques secondes après le catalogue", async () => {
     // L'IndexedDB factice travaille sur des minuteries : relue avant que le temps soit figé.
-    await hydrateFromDisk("louis", { has: () => false, set: () => {} });
+    await hydrateFromDisk("victor", { has: () => false, set: () => {} });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       noteResponse(MOVIES_CATALOGUE_KEY, { genres: [] });

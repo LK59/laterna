@@ -67,7 +67,7 @@ describe("simulatedLink, instantané stable", () => {
   });
 });
 
-// « À 1 Mbit/s tout se lit » (Louis, 12/10/2026) : bridées requête par requête, les lectures en
+// « À 1 Mbit/s tout se lit » (Victor, 12/10/2026) : bridées requête par requête, les lectures en
 // parallèle cumulaient leur débit. Un seul lien : deux réponses simultanées se partagent le débit.
 describe("un seul lien pour toutes les requêtes", () => {
   it("deux transferts lancés ensemble prennent le temps de deux, pas d'un", async () => {

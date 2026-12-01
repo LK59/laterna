@@ -54,20 +54,20 @@ describe("la tuile d'Activité", () => {
 
   it("une séance compte une fois (bilan renvoyé), et seules les lignes de la semaine comptent", () => {
     const player = [
-      rec(5, { kind: "stop", user: "Emma", session: "s1", xray: "s3 t1 p1" }),
-      rec(6, { kind: "stop", user: "emma", session: "s1", xray: "s3 t2 p1", why: "lost" }),
-      rec(7, { kind: "stop", user: "nath", session: "s2", xray: "s4 t0 p0" }),
-      rec(8, { kind: "stop", user: "kab", session: "s3" }),
+      rec(5, { kind: "stop", user: "Odile", session: "s1", xray: "s3 t1 p1" }),
+      rec(6, { kind: "stop", user: "odile", session: "s1", xray: "s3 t2 p1", why: "lost" }),
+      rec(7, { kind: "stop", user: "joel", session: "s2", xray: "s4 t0 p0" }),
+      rec(8, { kind: "stop", user: "zoe", session: "s3" }),
       rec(1, { kind: "stop", user: "vieux", session: "s0", xray: "s1 t9 p1" }),
-      rec(9, { kind: "stop", user: "kab", session: "s4", xray: "pas la bonne forme" }),
+      rec(9, { kind: "stop", user: "zoe", session: "s4", xray: "pas la bonne forme" }),
     ];
     const search = [
-      rec(5, { kind: "question", user: "emma", status: "ok" }),
-      rec(5, { kind: "question", user: "emma", status: "abandon" }),
-      rec(6, { kind: "question", user: "nath", status: "erreur" }),
-      rec(6, { kind: "jusquici", user: "emma", status: "ok" }),
-      rec(7, { kind: "jusquici", user: "kab", status: "vide" }),
-      rec(7, { kind: "description", user: "kab", status: "ok" }),
+      rec(5, { kind: "question", user: "odile", status: "ok" }),
+      rec(5, { kind: "question", user: "odile", status: "abandon" }),
+      rec(6, { kind: "question", user: "joel", status: "erreur" }),
+      rec(6, { kind: "jusquici", user: "odile", status: "ok" }),
+      rec(7, { kind: "jusquici", user: "zoe", status: "vide" }),
+      rec(7, { kind: "description", user: "zoe", status: "ok" }),
     ];
     expect(aiUsageStats(player, search, 2)).toEqual({
       xraySeances: 2,

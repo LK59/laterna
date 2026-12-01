@@ -111,7 +111,7 @@ function ReportRows() {
   const { mine } = useReportBadge();
   return (
     <>
-      {/* Signaler et suivre ses signalements : une seule ligne, deux boutons (Louis, 13/10/2026). */}
+      {/* Signaler et suivre ses signalements : une seule ligne, deux boutons (Victor, 13/10/2026). */}
       <Row icon={MessageSquareWarning} title={t("player.account.report")} hint={t("player.account.reportHint")}>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={() => cinemaNavigate({ account: false, report: "nouveau" })} className="btn btn-ghost btn-sm">
@@ -170,7 +170,7 @@ export function PlayerAccountPanel({ leaving, replaced, fromTab }: { leaving?: b
       // connaît — c'est lui qu'on tape pour se connecter.
       subtitle={displayName(me?.jfUser || me?.username)}
     >
-      {/* L'ordre du 13/10/2026, décidé par Louis : les langues d'abord (celle de l'application,
+      {/* L'ordre du 13/10/2026, décidé par Victor : les langues d'abord (celle de l'application,
           puis celles de la lecture), le compte, les notifications, l'interface, l'aide à plat,
           puis l'outillage de l'administrateur. « Se déconnecter » ferme la page, seul, là où on le
           cherche. */}
@@ -240,7 +240,7 @@ export function PlayerAccountPanel({ leaving, replaced, fromTab }: { leaving?: b
             </Section>
             <MaintenanceSection />
             {/* Le banc d'essai du lecteur et les tests divers (gestes, matières — 04/10/2026) : une seule
-                ligne « Lab », deux boutons (Louis, 13/10/2026). Les tests s'ouvrent comme l'activité, à la
+                ligne « Lab », deux boutons (Victor, 13/10/2026). Les tests s'ouvrent comme l'activité, à la
                 place de ce panneau ; le banc se prépare ici, sous la ligne. */}
             <BenchSection
               extraAction={
@@ -776,7 +776,7 @@ function StatusRow() {
  * HDR correctement, les films sortent gris et délavés. Firefox sait le faire — l'option existe,
  * elle est simplement désactivée par défaut le temps que le travail se termine.
  *
- * Montrée à Firefox sous Linux seulement (`useNeedsHdrHelp`, décidé par Louis le 15/10/2026).
+ * Montrée à Firefox sous Linux seulement (`useNeedsHdrHelp`, décidé par Victor le 15/10/2026).
  * Elle l'était d'abord partout, sans détection, au motif qu'un lecteur sur téléphone comprend vite
  * que Firefox ne le concerne pas ; vue sur iPhone entre « État des services » et « Stockage »
  * (relecture mobile du 15/10), c'était une ligne de bruit dans un panneau voulu épuré.
@@ -962,7 +962,7 @@ function MaintenanceSection() {
   );
 }
 
-/** « louis » → « Louis ». Sans toucher au reste : « DeLuca » reste « DeLuca ». */
+/** « victor » → « Victor ». Sans toucher au reste : « DeLuca » reste « DeLuca ». */
 function displayName(name: string | null | undefined): string | undefined {
   if (!name) return undefined;
   return name.charAt(0).toLocaleUpperCase() + name.slice(1);

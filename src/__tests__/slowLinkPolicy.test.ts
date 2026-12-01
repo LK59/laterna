@@ -15,7 +15,7 @@ import {
   playbackLinkSlow,
 } from "@/lib/slowLinkPolicy";
 
-// Ce que le lecteur fait quand le lien ne porte pas le film (DECISIONS.md §78) — les règles de Louis
+// Ce que le lecteur fait quand le lien ne porte pas le film (DECISIONS.md §78) — les règles de Victor
 // du 12/10/2026, une par une.
 
 const NEED = 3_900_000;
@@ -118,7 +118,7 @@ describe("la décision (une seule machine pour les deux lecteurs)", () => {
 });
 
 describe("D — la version allégée : débit adapté et dégressif", () => {
-  it("les exemples de Louis : 30/5 → 2,5 ; 16/10 → 5 ; mesuré 0,3 → plancher 1,5", () => {
+  it("les exemples de Victor : 30/5 → 2,5 ; 16/10 → 5 ; mesuré 0,3 → plancher 1,5", () => {
     expect(nextLighter(5_000_000, 30_000_000, null)).toEqual({ targetBps: 2_500_000, tier: 1 });
     expect(nextLighter(10_000_000, 16_000_000, null)).toEqual({ targetBps: 5_000_000, tier: 1 });
     expect(nextLighter(300_000, 3_900_000, null)).toEqual({ targetBps: LIGHTER_FLOOR_BPS, tier: 1 });

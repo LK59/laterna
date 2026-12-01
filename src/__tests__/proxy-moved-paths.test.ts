@@ -25,7 +25,7 @@ function req(pathname: string, hash = ""): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockVerify.mockResolvedValue({ u: "louis", role: "admin" });
+  mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
 });
 
 describe("proxy — moved paths", () => {

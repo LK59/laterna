@@ -34,19 +34,19 @@ describe("les secrets portés par le jeton", () => {
   // jeton Jellyfin s'y lisait en clair — un cookie volé valait un accès à Jellyfin, pas seulement
   // une session Cine App.
   it("never writes the Jellyfin token or the Jellyseerr cookie in the clear", async () => {
-    const { token } = await createSessionToken("louis", "user", "louis", "jf-id", "SECRET-JF", "SECRET-JS");
+    const { token } = await createSessionToken("victor", "user", "victor", "jf-id", "SECRET-JF", "SECRET-JS");
     const raw = payloadOf(token);
     expect(raw.jfToken).not.toBe("SECRET-JF");
     expect(raw.jsCookie).not.toBe("SECRET-JS");
     expect(JSON.stringify(raw)).not.toContain("SECRET-JF");
     expect(JSON.stringify(raw)).not.toContain("SECRET-JS");
     // Et ce qui n'est pas secret reste lisible : l'identité sert au serveur à chaque requête.
-    expect(raw.u).toBe("louis");
+    expect(raw.u).toBe("victor");
     expect(raw.jfId).toBe("jf-id");
   });
 
   it("gives them back intact on the way out", async () => {
-    const { token } = await createSessionToken("louis", "user", "louis", "jf-id", "SECRET-JF", "SECRET-JS");
+    const { token } = await createSessionToken("victor", "user", "victor", "jf-id", "SECRET-JF", "SECRET-JS");
     const session = await verifySessionToken(token);
     expect(session?.jfToken).toBe("SECRET-JF");
     expect(session?.jsCookie).toBe("SECRET-JS");
@@ -55,8 +55,8 @@ describe("les secrets portés par le jeton", () => {
   // Deux chiffrements du même secret ne doivent pas se ressembler : sans vecteur d'initialisation
   // distinct, deux sessions du même compte porteraient le même texte chiffré.
   it("does not produce the same ciphertext twice", async () => {
-    const a = await createSessionToken("louis", "user", "louis", "id", "SECRET-JF");
-    const b = await createSessionToken("louis", "user", "louis", "id", "SECRET-JF");
+    const a = await createSessionToken("victor", "user", "victor", "id", "SECRET-JF");
+    const b = await createSessionToken("victor", "user", "victor", "id", "SECRET-JF");
     expect(payloadOf(a.token).jfToken).not.toEqual(payloadOf(b.token).jfToken);
   });
 
@@ -64,7 +64,7 @@ describe("les secrets portés par le jeton", () => {
   // déconnecté tout le monde d'un coup. Le jeton d'époque est reconstruit ici, signé avec le même
   // secret — c'est la seule façon de vérifier pour de vrai qu'il passe encore.
   it("still reads a token written before the fields were encrypted", async () => {
-    const { token } = await createSessionToken("louis", "user");
+    const { token } = await createSessionToken("victor", "user");
     const legacy = { ...payloadOf(token), jfToken: "ANCIEN-EN-CLAIR", jsCookie: "ANCIEN-JS" };
     const session = await verifySessionToken(await signLikeTheOldVersion(legacy));
     expect(session?.jfToken).toBe("ANCIEN-EN-CLAIR");
@@ -74,7 +74,7 @@ describe("les secrets portés par le jeton", () => {
   // Un champ chiffré qu'on ne sait pas déchiffrer — secret changé, texte tronqué — ne doit pas
   // faire tomber la session : on perd l'accès à Jellyseerr, pas la connexion.
   it("survives a field it cannot decrypt", async () => {
-    const { token } = await createSessionToken("louis", "user");
+    const { token } = await createSessionToken("victor", "user");
     const broken = { ...payloadOf(token), jfToken: "v1:abc.def" };
     const session = await verifySessionToken(await signLikeTheOldVersion(broken));
     expect(session).not.toBeNull();
@@ -84,13 +84,13 @@ describe("les secrets portés par le jeton", () => {
 
 describe("la session glissante", () => {
   it("does not reissue a token that was just handed out", async () => {
-    const { token } = await createSessionToken("louis", "user");
+    const { token } = await createSessionToken("victor", "user");
     const session = await verifySessionToken(token);
     expect(shouldRefresh(session!)).toBe(false);
   });
 
   it("reissues one that has aged past a day", async () => {
-    const { token } = await createSessionToken("louis", "user");
+    const { token } = await createSessionToken("victor", "user");
     const session = await verifySessionToken(token);
     const aged = { ...session!, exp: session!.exp - SESSION_REFRESH_AFTER_MS - 1000 };
     expect(shouldRefresh(aged)).toBe(true);
@@ -99,7 +99,7 @@ describe("la session glissante", () => {
   // Le point qui compte : prolonger, c'est la *même* session. Un nouvel identifiant à chaque jour
   // d'usage ferait apparaître une session de plus dans la liste à chaque fois.
   it("keeps the same session id, and its secrets, across a refresh", async () => {
-    const { token, jti } = await createSessionToken("louis", "user", "louis", "jf-id", "SECRET-JF");
+    const { token, jti } = await createSessionToken("victor", "user", "victor", "jf-id", "SECRET-JF");
     const session = await verifySessionToken(token);
     const renewed = await verifySessionToken(await refreshSessionToken(session!));
     expect(renewed?.jti).toBe(jti);

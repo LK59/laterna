@@ -10,7 +10,7 @@ import { fetcher } from "@/lib/swr";
  * ce qui décide si les octets gardés sur l'appareil sont les siens (`openDiskChunks`). Elle passait
  * par `preload` de SWR, qui garde une réponse jusqu'à ce qu'un hook la prenne — des heures s'il le
  * faut — puis par la réserve de SWR, que le lecteur ne revalide jamais. 30/09/2026, Android de
- * Lucas : *Ted Lasso* S04E09 gardé en « À suivre » vers 07:02 dans sa version 1080p, remplacé par
+ * Cyril : *Ted Lasso* S04E09 gardé en « À suivre » vers 07:02 dans sa version 1080p, remplacé par
  * une 4K vers 07:20, ouvert à 07:32 sur la description de 07:02 — qui disait exactement ce que
  * l'appareil gardait. Le contrôle ETag/taille a donc servi l'ancien fichier (`hevc 1920x960`,
  * « depuis l'appareil »), et seul un rechargement de la page a ouvert la 4K. Sonarr remplace un
@@ -37,7 +37,7 @@ function fresh(itemId: string): Promise<DirectPlayInfo> | null {
  * `isNetworkFailure`). `fetch` ne rejette que pour cela, et toujours d'un `TypeError` ; une réponse
  * du serveur, même en erreur, passe par `fetcher` et porte son propre message.
  *
- * 07/10/2026, Mac de kab : la connexion tombe une vingtaine de secondes, la description préchargée
+ * 07/10/2026, Mac de zoe : la connexion tombe une vingtaine de secondes, la description préchargée
  * par la fiche n'arrive jamais — et le lecteur, la croyant refusée, passait la main au lecteur
  * serveur, qui avait besoin du même réseau et n'a rien chargé. Une coupure *pendant* le film menait
  * déjà à l'écran « connexion perdue » ; une coupure à l'ouverture y mène aussi.
