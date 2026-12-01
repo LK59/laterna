@@ -373,12 +373,23 @@ export const config = {
   // seulement (`envOnly`), hors du schéma des réglages et de `.env.example`. Sans compte nommé, rien ne
   // tourne et l'écran n'existe pas.
   requestHide: {
-    /** Le compte Jellyfin à qui l'on cache les titres — vide : fonction coupée. */
+    /**
+     * Les comptes Jellyfin à qui l'on cache les titres, séparés par des virgules — vide : fonction coupée.
+     * Plusieurs depuis le 01/12/2026 (tv, puis olivier) : une seule liste, un seul écran, les mêmes
+     * décisions ; le tag est bloqué sur chacun d'eux.
+     */
+    get accounts(): string[] {
+      return envOnly("REQUEST_HIDE_ACCOUNT", "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    },
+    /** Les mêmes, pour l'écran : « tv, olivier ». */
     get account() {
-      return envOnly("REQUEST_HIDE_ACCOUNT", "").trim();
+      return this.accounts.join(", ");
     },
     get enabled() {
-      return envOnly("REQUEST_HIDE_ACCOUNT", "").trim() !== "";
+      return this.accounts.length > 0;
     },
     /** Les comptes dont les demandes restent visibles, séparés par des virgules. */
     get keep() {

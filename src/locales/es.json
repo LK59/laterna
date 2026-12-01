@@ -4432,7 +4432,7 @@
   "requestHide": {
     "link": "Ocultación para «{account}»",
     "title": "Ocultación para «{account}»",
-    "subtitle": "Títulos pedidos por cuentas distintas de: {keep}. Esta cuenta ya no los ve, en ninguna aplicación.",
+    "subtitle": "Títulos pedidos por cuentas distintas de: {keep}. Ocultos para «{account}», en todas las aplicaciones.",
     "auto": "Ocultar automáticamente las nuevas solicitudes",
     "autoSince": "Activado el {date}: lo pedido desde entonces se oculta a «{account}».",
     "autoOff": "Desactivado: las nuevas solicitudes siguen visibles para «{account}» y esperan en «Por ordenar».",

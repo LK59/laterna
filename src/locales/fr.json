@@ -4432,7 +4432,7 @@
   "requestHide": {
     "link": "Masquage pour « {account} »",
     "title": "Masquage pour « {account} »",
-    "subtitle": "Les titres demandés par d'autres comptes que : {keep}. Ce compte ne les voit plus, dans toutes les applications.",
+    "subtitle": "Les titres demandés par d'autres comptes que : {keep}. Cachés à « {account} », dans toutes les applications.",
     "auto": "Masquer automatiquement les nouvelles demandes",
     "autoSince": "Activé le {date} : ce qui est demandé depuis est caché à « {account} ».",
     "autoOff": "Désactivé : les nouvelles demandes restent visibles pour « {account} » et attendent dans « À trier ».",

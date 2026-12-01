@@ -126,7 +126,7 @@ export function RequestHidePanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={t("requestHide.title", { account: data.account })} subtitle={t("requestHide.subtitle", { keep: data.keep.join(", ") || "—" })} />
+      <PageHeader title={t("requestHide.title", { account: data.account })} subtitle={t("requestHide.subtitle", { keep: data.keep.join(", ") || "—", account: data.account })} />
 
       <section className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/5 p-4">
         <div className="flex items-center justify-between gap-4">

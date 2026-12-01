@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoChanges, buildView, hiddenKeys, nameSet, retag, summarize, titleKey, type HideRequest, type LibraryTitle } from "@/lib/requestHide/rules";
+import { autoChanges, buildView, hiddenKeys, hideTargets, nameSet, retag, sharedBlockedTags, summarize, titleKey, type HideRequest, type LibraryTitle } from "@/lib/requestHide/rules";
 import type { RequestHideRow } from "@/lib/db";
 
 const req = (key: string, requester: string, kept: boolean, createdAt = 1000): HideRequest => ({ key, requester, kept, createdAt });
@@ -60,5 +60,22 @@ describe("masquage des demandes — règles", () => {
     expect(retag(["magic", "Masque-Demandes"], "masque-demandes", true)).toBeNull();
     expect(retag(["magic", "Masque-Demandes"], "masque-demandes", false)).toEqual(["magic"]);
     expect(retag(null, "masque-demandes", false)).toBeNull();
+  });
+
+  // Plusieurs comptes visés (01/12/2026 : tv, puis olivier) : la même liste, le tag bloqué sur chacun.
+  it("retrouve chaque compte visé, sans casse, et nomme ceux qui manquent", () => {
+    const users = [{ Name: "tv", Id: "1" }, { Name: "Olivier", Id: "2" }, { Name: "louis", Id: "3" }];
+    expect(hideTargets(users, ["tv", "olivier"])).toEqual({ targets: [users[0], users[1]], missing: [] });
+    // Un nom introuvable n'enlève pas le masquage des autres : il est seulement signalé.
+    expect(hideTargets(users, ["tv", "ancien-nom"])).toEqual({ targets: [users[0]], missing: ["ancien-nom"] });
+    expect(hideTargets(users, [])).toEqual({ targets: [], missing: [] });
+  });
+
+  it("ne dit « déjà caché » que pour un tag que tous les comptes visés bloquent", () => {
+    expect(sharedBlockedTags([["masque-demandes", "horreur", "Gore"], ["gore", "masque-demandes"]], "masque-demandes")).toEqual(["Gore"]);
+    // Un seul compte : comme avant, tous ses autres tags.
+    expect(sharedBlockedTags([["masque-demandes", "horreur"]], "Masque-Demandes")).toEqual(["horreur"]);
+    expect(sharedBlockedTags([["horreur"], []], "masque-demandes")).toEqual([]);
+    expect(sharedBlockedTags([], "masque-demandes")).toEqual([]);
   });
 });

@@ -4432,7 +4432,7 @@
   "requestHide": {
     "link": "Ausblenden für „{account}“",
     "title": "Ausblenden für „{account}“",
-    "subtitle": "Titel, die andere Konten als diese angefragt haben: {keep}. Dieses Konto sieht sie in keiner App mehr.",
+    "subtitle": "Titel, die andere Konten als diese angefragt haben: {keep}. Für „{account}“ in allen Apps ausgeblendet.",
     "auto": "Neue Anfragen automatisch ausblenden",
     "autoSince": "Aktiv seit {date}: Was seitdem angefragt wird, ist für „{account}“ ausgeblendet.",
     "autoOff": "Aus: Neue Anfragen bleiben für „{account}“ sichtbar und warten unter „Zu sortieren“.",

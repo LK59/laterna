@@ -3,8 +3,9 @@
 //
 // Toutes les cinq minutes, et juste après chaque geste de l'écran : les demandes Jellyseerr et la
 // bibliothèque Jellyfin sont relues, l'automatique décide pour les nouvelles demandes, puis chaque titre
-// dont le tag ne dit pas la décision est corrigé dans Jellyfin, et le tag est (re)bloqué sur le compte
-// visé — sur lui seul. Un tag effacé par une actualisation de métadonnées revient au passage suivant.
+// dont le tag ne dit pas la décision est corrigé dans Jellyfin, et le tag est (re)bloqué sur chaque compte
+// visé — sur eux seuls (`REQUEST_HIDE_ACCOUNT`, une liste depuis le 01/12/2026 : tv, puis olivier, avec la
+// même liste de titres). Un tag effacé par une actualisation de métadonnées revient au passage suivant.
 //
 // L'écriture d'un titre passe par sa fiche entière (`GET /Items/<id>`, puis `POST /Items/<id>` avec les
 // tags changés) : c'est ce que fait l'interface de Jellyfin. Vérifié le 01/11/2026 qu'un aller-retour
@@ -26,7 +27,9 @@ import {
   autoChanges,
   buildView,
   hiddenKeys,
+  hideTargets,
   nameSet,
+  sharedBlockedTags,
   retag,
   summarize,
   titleKey,
@@ -108,7 +111,9 @@ async function readRequests(): Promise<RawRequest[]> {
 interface Sources {
   requests: HideRequest[];
   library: LibraryTitle[];
-  target: JellyfinUser | null;
+  /** Les comptes visés trouvés dans Jellyfin, et les noms introuvables (voir `hideTargets`). */
+  targets: JellyfinUser[];
+  missing: string[];
   adminId: string | null;
 }
 
@@ -119,10 +124,14 @@ async function readSources(): Promise<Sources> {
   // Un compte gardé se reconnaît à son identifiant Jellyfin, ou à défaut à l'un de ses noms dans Jellyseerr.
   const idOf = (id: string) => id.replace(/-/g, "").toLowerCase();
   const keepIds = new Set(users.filter((u) => u.Id && u.Name && keep.has(u.Name.toLowerCase())).map((u) => idOf(u.Id as string)));
-  const target = users.find((u) => (u.Name ?? "").toLowerCase() === config.requestHide.account.toLowerCase()) ?? null;
+  const { targets, missing } = hideTargets(users, config.requestHide.accounts);
   const adminId = users.find((u) => u.Policy?.IsAdministrator && !u.Policy?.IsDisabled)?.Id ?? null;
-  // Les autres tags que le compte bloque déjà : un titre qui en porte un lui est caché sans nous, l'écran le dit.
-  const otherBlocked = (target?.Policy?.BlockedTags ?? []).filter((t): t is string => typeof t === "string" && t.toLowerCase() !== tag.toLowerCase());
+  // Les autres tags que les comptes visés bloquent déjà tous : un titre qui en porte un leur est caché sans
+  // nous, l'écran le dit.
+  const otherBlocked = sharedBlockedTags(
+    targets.map((t) => (t.Policy?.BlockedTags ?? []).filter((b): b is string => typeof b === "string")),
+    tag,
+  );
 
   const tvdbToKey = new Map<string, string>();
   const requests: HideRequest[] = [];
@@ -159,10 +168,10 @@ async function readSources(): Promise<Sources> {
   };
   for (const m of movies) add(m, "movie");
   for (const s of series) add(s, "series");
-  return { requests, library, target, adminId };
+  return { requests, library, targets, missing, adminId };
 }
 
-/** Le tag bloqué sur le compte visé — et sur lui seul : aucun autre compte n'est touché. */
+/** Le tag bloqué sur un compte visé — et sur les seuls comptes visés : aucun autre compte n'est touché. */
 async function ensureBlocked(target: JellyfinUser): Promise<void> {
   const tag = config.requestHide.tag;
   if (!target.Id || !target.Policy) return;
@@ -209,9 +218,11 @@ function autoSince(): number | null {
 async function syncOnce(): Promise<SyncReport> {
   const report: SyncReport = { at: Date.now(), hidden: 0, shown: 0, failed: 0, error: null };
   try {
-    const { requests, library, target, adminId } = await readSources();
-    if (!target) throw new Error(`compte « ${config.requestHide.account} » introuvable dans Jellyfin`);
+    const { requests, library, targets, missing, adminId } = await readSources();
+    const missingError = missing.length ? `compte « ${missing.join(" », « ")} » introuvable dans Jellyfin` : null;
+    if (targets.length === 0) throw new Error(missingError ?? "aucun compte visé");
     if (!adminId) throw new Error("aucun administrateur Jellyfin pour lire les fiches");
+    const names = targets.map((t) => t.Name).join(", ");
 
     const summaries = summarize(requests);
     const titles = new Map(library.map((t) => [t.key, t.name]));
@@ -219,7 +230,7 @@ async function syncOnce(): Promise<SyncReport> {
     if (hide.length) requestHideDb.set(hide.map((key) => ({ key, state: "hidden", source: "auto", title: titles.get(key) ?? null })));
     if (drop.length) requestHideDb.remove(drop);
 
-    await ensureBlocked(target);
+    for (const target of targets) await ensureBlocked(target);
 
     const hidden = hiddenKeys(requestHideDb.all());
     for (const t of library) {
@@ -238,9 +249,14 @@ async function syncOnce(): Promise<SyncReport> {
     if (report.hidden || report.shown) {
       // Le cinéma relit les listes et leurs tags : le compte visé ne voit plus ces titres ici non plus.
       invalidateJellyfinLibrary();
-      taskLog("masquage", "liste recopiée dans Jellyfin", { compte: target.Name, masqués: report.hidden, rendus: report.shown, échecs: report.failed || undefined });
+      taskLog("masquage", "liste recopiée dans Jellyfin", { comptes: names, masqués: report.hidden, rendus: report.shown, échecs: report.failed || undefined });
     }
-    if (hide.length) taskLog("masquage", "nouvelles demandes masquées", { compte: target.Name, titres: hide.length });
+    if (hide.length) taskLog("masquage", "nouvelles demandes masquées", { comptes: names, titres: hide.length });
+    // Les comptes trouvés sont servis ; le nom introuvable reste affiché comme l'échec du passage.
+    if (missingError) {
+      report.error = missingError;
+      taskError("masquage", "compte visé introuvable", { erreur: missingError });
+    }
   } catch (err) {
     report.error = err instanceof Error ? err.message : String(err);
     taskError("masquage", "passage manqué", { erreur: report.error });

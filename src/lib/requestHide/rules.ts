@@ -58,6 +58,33 @@ export function titleKey(kind: TitleKind, tmdb: string | number | null | undefin
 }
 
 /** Les noms d'une liste « a, b, c », en minuscules. */
+/**
+ * Les comptes visés retrouvés parmi les comptes Jellyfin, et les noms qui n'y sont pas. Un nom manquant
+ * n'arrête pas le masquage des autres — la télévision ne perd pas le sien parce qu'un second compte a été
+ * renommé —, mais le passage le signale en erreur sur l'écran.
+ */
+export function hideTargets<U extends { Name?: string }>(users: readonly U[], names: readonly string[]): { targets: U[]; missing: string[] } {
+  const targets: U[] = [];
+  const missing: string[] = [];
+  for (const name of names) {
+    const user = users.find((u) => (u.Name ?? "").toLowerCase() === name.toLowerCase());
+    if (user) targets.push(user);
+    else missing.push(name);
+  }
+  return { targets, missing };
+}
+
+/**
+ * Les autres tags que *tous* les comptes visés bloquent déjà : un titre qui en porte un leur est caché à
+ * tous sans nous, et l'écran le dit. Un tag bloqué sur un seul d'entre eux n'en dit rien pour les autres.
+ */
+export function sharedBlockedTags(blocked: readonly (readonly string[])[], ownTag: string): string[] {
+  if (blocked.length === 0) return [];
+  const own = ownTag.toLowerCase();
+  const [first, ...rest] = blocked;
+  return first.filter((t) => t.toLowerCase() !== own && rest.every((other) => other.some((o) => o.toLowerCase() === t.toLowerCase())));
+}
+
 export function nameSet(raw: string): Set<string> {
   return new Set(
     raw

@@ -4432,7 +4432,7 @@
   "requestHide": {
     "link": "Hiding for “{account}”",
     "title": "Hiding for “{account}”",
-    "subtitle": "Titles requested by accounts other than: {keep}. This account no longer sees them, in any app.",
+    "subtitle": "Titles requested by accounts other than: {keep}. Hidden from “{account}”, in every app.",
     "auto": "Hide new requests automatically",
     "autoSince": "On since {date}: anything requested since is hidden from “{account}”.",
     "autoOff": "Off: new requests stay visible to “{account}” and wait in “To sort”.",
