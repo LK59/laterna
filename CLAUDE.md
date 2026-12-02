@@ -86,6 +86,13 @@ little changed — 80 % of it is the React Compiler rule, which judges each file
 ESLint invalidates it on a config change but not on a plugin upgrade: after upgrading an ESLint plugin, delete
 that folder. CI lints without it.
 
+**ESLint 10 runs plugins that still declare `^9`** (since 02/12/2026, Next 16.5.0): `eslint-plugin-react`,
+`eslint-plugin-import` and `eslint-plugin-jsx-a11y`, pulled in by `eslint-config-next`, have no release accepting
+ESLint 10, so `npm ls` reports `eslint` as « invalid ». They were checked by linting one trapped file under 9 and
+10 (an `<img>`, a hook under a condition, a list without `key`, an image without `alt`, an anonymous default
+export): the same rules fired on both. When they publish ESLint 10 support, that warning goes; until then the risk
+is a rule of theirs that silently stops reporting — repeat that check after upgrading one of them.
+
 **Where the suite's time goes** (measured 13/11/2026): it is bound by the processor (~1 100 s of CPU for ~118 s,
 9.4 of 12 cores busy), 41 % of it mounting jsdom in each file's fresh thread. Real-time waits barely count —
 the slowest files were moved to fake clocks (`PlayerHost-echelle` 54 s → 1 s and five others) without moving the
