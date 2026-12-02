@@ -62,6 +62,11 @@ export interface ReloadCarry {
    * rapportait tout à Jellyfin.
    */
   scene?: { watchedMs: number };
+  /**
+   * « Relancer » après une diffusion interrompue (WebKit) : la page rechargée le dit dans son `start`
+   * (`cast-reload`) au lieu de se faire passer pour un changement de piste — voir `relaunchCast`.
+   */
+  castRelaunch?: true;
 }
 
 /** Une cause emportée reste lisible et bornée : c'est du texte relu d'un stockage de page. */
@@ -190,6 +195,7 @@ export function parseReloadIntent(raw: string): PlayerReloadIntent | null {
               ...(carry.scene && typeof (carry.scene as Record<string, unknown>).watchedMs === "number"
                 ? { scene: { watchedMs: Math.max(0, (carry.scene as { watchedMs: number }).watchedMs) } }
                 : {}),
+              ...(carry.castRelaunch === true ? { castRelaunch: true as const } : {}),
             },
           }
         : {}),

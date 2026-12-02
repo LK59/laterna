@@ -95,6 +95,29 @@ export function ladderReloadIntent(input: {
 }
 
 /**
+ * « Relancer » après une diffusion interrompue, sur WebKit (`relaunchCast`, `PlayerHost.tsx`). Sans
+ * `attempt` : chaque relance est un geste du spectateur, jamais une boucle, et elle ne consomme pas le
+ * rechargement que l'échelle ou le relais du natif pourraient encore demander.
+ */
+export function castRelaunchIntent(input: {
+  itemId: string;
+  title: string;
+  resumeAt: number;
+  audioStreamIndex: number | undefined;
+  carry: ReloadCarry;
+}): PlayerReloadIntent {
+  const { itemId, title, resumeAt, audioStreamIndex, carry } = input;
+  return {
+    itemId,
+    title,
+    resumeAt,
+    server: true,
+    ...(audioStreamIndex !== undefined ? { audioStreamIndex } : {}),
+    carry: { ...carry, castRelaunch: true },
+  };
+}
+
+/**
  * Recharger la page sur le lecteur serveur depuis une page qui le lit déjà : l'intention écrite,
  * l'élément coupé, la page rechargée — le tout sous une seule garde. Faux si quoi que ce soit lève
  * (stockage refusé, élément démonté) : l'appelant garde son chemin d'avant (le changement en place,

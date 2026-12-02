@@ -12604,3 +12604,28 @@ de l'AAC »), `chromecast-framework.test.ts`, `jellyfin-playback-start-route.tes
 
 **Pas fait :** décider de l'AAC d'après le codec du fichier plutôt que d'après le téléviseur — le kit ne dit pas quels
 sons un récepteur décode, et un fichier AAC d'origine n'est ré-encodé qu'en AAC stéréo.
+
+## 202. AirPlay : « Relancer » une diffusion interrompue recharge la page sur WebKit (02/12/2026)
+
+**Le constat.** Quand la route AirPlay tombe, ou que l'élément signale une erreur pendant une diffusion, le lecteur serveur
+montre l'écran « Diffusion interrompue » et son bouton « Relancer » (`castInterrupted`, `relaunchCast`). Ce bouton
+renégociait dans la page, sur le même élément. Les trois relances écrites sur iPhone (27/11 ×2, 01/12/2026, *L'Odyssée*
+en 4K HDR vers un téléviseur AirPlay 2) ont toutes échoué de la même façon : le téléphone lit `master.m3u8` et
+`main.m3u8`, ne demande aucun segment, « élément : code 4 » en une seconde, et le spectateur ferme. Fermer puis rouvrir
+le film (un élément neuf) repartait en trois secondes, et iOS rendait la route au téléviseur sans qu'on la redemande.
+C'est la limite que `changeAudio` contourne déjà : WebKit n'ouvre pas une seconde session HLS sur un élément qui en a
+servi une. Le journal du proxy montrait en plus l'ancienne session encore tenue par le démon média du téléphone (ses
+segments redemandés une minute après la perte de la route).
+
+**La règle.** Sur WebKit (`playsHlsNatively`), « Relancer » écrit une intention (`castRelaunchIntent`,
+`serverElement.ts` : position atteinte, piste audio, sous-titre, palier) et recharge la page (`reloadServerPage`). La
+page rechargée rouvre le lecteur serveur pile à la position et le dit : `start` `why: "cast-reload"`. Sans `attempt` :
+chaque relance est un geste du spectateur, jamais une boucle, et elle ne consomme pas le rechargement de l'échelle ou
+du relais natif. Stockage refusé, ou hors WebKit : la relance dans la page d'avant (`cast-relaunch`).
+
+**Tests :** `PlayerHost-cycle-diffusion.test.tsx` (« Relancer » sur WebKit et hors WebKit, `cast-reload`),
+`PlayerHost-gardes.test.tsx` (stockage refusé : relance dans la page, sélecteur rouvert), `sceneMode.test.tsx` (relecture de la marque).
+
+**Pas fait :** empêcher la route de tomber. Les quinze pertes de route de ce compte depuis octobre sont toutes arrivées
+la page cachée (`H` dans `timeline`), après 6 à 100 minutes : c'est iOS qui la coupe, pas la lecture — rien côté
+serveur ne s'arrête avant.

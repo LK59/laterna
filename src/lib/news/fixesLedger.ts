@@ -1657,6 +1657,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    version: "10.69.1",
+    page: "10.60",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "AirPlay sur iPhone et iPad : « Relancer la diffusion » après une interruption reprend vraiment, à l'endroit atteint, au lieu d'échouer aussitôt.",
+        en: "AirPlay on iPhone and iPad: “Restart the cast” after an interruption really resumes, where you left off, instead of failing straight away.",
+        es: "AirPlay en iPhone y iPad: «Reiniciar la emisión» tras una interrupción reanuda de verdad, donde se quedó, en lugar de fallar enseguida.",
+        de: "AirPlay auf iPhone und iPad: „Übertragung neu starten“ nach einer Unterbrechung setzt jetzt wirklich an der erreichten Stelle fort, statt sofort zu scheitern.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

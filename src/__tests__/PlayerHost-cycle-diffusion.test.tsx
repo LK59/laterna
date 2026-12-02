@@ -56,7 +56,8 @@ const reportPlayback = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/reportPlayback", () => ({ reportPlayback: (...a: unknown[]) => reportPlayback(...a) }));
 vi.mock("@/lib/swr", () => ({ refreshAfterPlayback: async () => {} }));
 vi.mock("@/lib/codecSupport", () => ({ detectCodecSupport: async () => ({}) }));
-vi.mock("@/lib/webkitEngine", () => ({ playsHlsNatively: () => true }));
+const engine = vi.hoisted(() => ({ nativeHls: true }));
+vi.mock("@/lib/webkitEngine", () => ({ playsHlsNatively: () => engine.nativeHls }));
 vi.mock("@/lib/resumePosition", () => ({ resolveResumeAt: async (_id: string, at: number | undefined) => at ?? 0 }));
 vi.mock("@/lib/usePlaybackSession", () => ({
   usePlaybackSession: () => ({ stop: async () => {}, reportNow: () => {}, resume: () => {} }),
@@ -129,6 +130,7 @@ beforeEach(() => {
   reportPlayback.mockClear();
   localStorage.clear();
   sessionStorage.clear();
+  engine.nativeHls = true;
 });
 afterEach(() => {
   cleanup();
@@ -233,8 +235,25 @@ describe("« diffusion interrompue » et sa relance", () => {
     expect(screen.queryByText("common.retry")).toBeNull();
   });
 
-  it("« Relancer » : l'écran part, une seule négociation `cast-relaunch` à la position atteinte, comptée au bilan", { timeout: 20_000 }, async () => {
+  it("« Relancer » sur WebKit : la page rechargée à la position atteinte, sans relance dans la page", { timeout: 20_000 }, async () => {
+    // Dans la page, WebKit refusait la nouvelle session HLS à chaque fois (code 4 en une seconde, trois
+    // sur trois sur iPhone du 27/11 au 01/12/2026) ; un élément neuf repartait.
     await interrupted();
+    Object.defineProperty(video(), "readyState", { configurable: true, get: () => 4 });
+    Object.defineProperty(video(), "currentTime", { configurable: true, get: () => 900, set: () => {} });
+    fire("timeupdate");
+    fireEvent.click(screen.getByText("player.castRelaunch"));
+    const intent = JSON.parse(sessionStorage.getItem("reload-intent") ?? "null");
+    expect(intent).toMatchObject({ itemId: "film", resumeAt: 900, server: true, carry: { castRelaunch: true } });
+    expect(intent.attempt).toBeUndefined();
+    await wait(1500);
+    expect(negociations).toHaveLength(1);
+    expect(lignes("start").map((s) => s.why)).toEqual(["open"]);
+  });
+
+  it("« Relancer » hors WebKit : l'écran part, une seule négociation `cast-relaunch` à la position atteinte, comptée au bilan", { timeout: 20_000 }, async () => {
+    await interrupted();
+    engine.nativeHls = false;
     // La télé a joué jusqu'à 900 s : l'élément le dit (il tient une image).
     Object.defineProperty(video(), "readyState", { configurable: true, get: () => 4 });
     Object.defineProperty(video(), "currentTime", { configurable: true, get: () => 900, set: () => {} });
@@ -252,6 +271,7 @@ describe("« diffusion interrompue » et sa relance", () => {
 
   it("une nouvelle erreur après la relance, la route toujours tenue : l'écran revient plutôt que l'échelle", { timeout: 20_000 }, async () => {
     await interrupted();
+    engine.nativeHls = false;
     fireEvent.click(screen.getByText("player.castRelaunch"));
     await nextNegotiation(2);
     failElement(4);
@@ -319,6 +339,15 @@ describe("le motif de la première négociation", () => {
     render(<PlayerHost />);
     await nextNegotiation(1);
     expect(lignes("start")[0]).toMatchObject({ why: "audio-reload" });
+  });
+
+  it("une page rechargée par « Relancer » après une diffusion interrompue : `cast-reload`", { timeout: 20_000 }, async () => {
+    playback.session = { itemId: "film", openId: 1, resumeAt: 900, title: "Film", fromReload: true, reloadCarry: { castRelaunch: true } };
+    render(<PlayerHost />);
+    await nextNegotiation(1);
+    expect(lignes("start")[0]).toMatchObject({ why: "cast-reload" });
+    // Une page rechargée reprend pile à la position, sans le recul d'une ouverture.
+    expect(negociations[0]).toMatchObject({ startTicks: 900 * 10_000_000 });
   });
 
   it("une page rechargée par l'échelle épuisée : `retry-reload`", { timeout: 20_000 }, async () => {

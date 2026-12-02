@@ -90,6 +90,9 @@ describe("le rechargement de page (WebKit)", () => {
     const intent = directReloadIntent({ itemId: "film", title: "Film", openId: 6 }, undefined, undefined, undefined, 1);
     expect(intent.carry?.scene).toBeUndefined();
     expect(parseReloadIntent(JSON.stringify({ itemId: "x", carry: { scene: { watchedMs: "?" } } }))?.carry?.scene).toBeUndefined();
+    // « Relancer » après une diffusion interrompue (WebKit) : la marque passe, rien d'autre ne s'invente.
+    expect(parseReloadIntent(JSON.stringify({ itemId: "x", carry: { castRelaunch: true } }))?.carry?.castRelaunch).toBe(true);
+    expect(parseReloadIntent(JSON.stringify({ itemId: "x", carry: { castRelaunch: "oui" } }))?.carry?.castRelaunch).toBeUndefined();
   });
 });
 

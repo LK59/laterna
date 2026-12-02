@@ -44,6 +44,11 @@ export type ServerStartWhy =
   | "retry"
   /** La diffusion relancée après une route perdue. */
   | "cast-relaunch"
+  /**
+   * La même relance sur WebKit, par une page rechargée : dans la page, elle échouait à chaque fois
+   * (code 4, listes lues, aucun segment — trois sur trois sur iPhone du 27/11 au 01/12/2026).
+   */
+  | "cast-reload"
   /** Un échelon de l'échelle de repli audio, après une erreur de l'élément. */
   | "ladder"
   /** La bascule automatique sur la version allégée, sur une connexion trop lente (§78) : débit abaissé. */
@@ -58,6 +63,7 @@ export const SERVER_START_WHY_LABELS: Record<ServerStartWhy, string> = {
   audio: "changement de piste audio",
   retry: "réessayer",
   "cast-relaunch": "relance de la diffusion",
+  "cast-reload": "relance de la diffusion (page rechargée)",
   ladder: "relance après erreur",
   lighter: "bascule en version allégée",
 };

@@ -272,7 +272,7 @@ describe("l'interruption d'une diffusion", () => {
     expect(lines("error").map((l) => l.reason)).toContain("erreur pendant une diffusion — reprise refusée, relance proposée");
   });
 
-  it("« Relancer » renégocie et rouvre le sélecteur, dont le verrou est relâché", { timeout: 20_000 }, async () => {
+  it("« Relancer », stockage refusé : la relance dans la page renégocie et rouvre le sélecteur, dont le verrou est relâché", { timeout: 20_000 }, async () => {
     engine.nativeHls = true;
     const picker = vi.fn();
     Object.defineProperty(HTMLMediaElement.prototype, "webkitShowPlaybackTargetPicker", { configurable: true, value: picker });
@@ -287,6 +287,11 @@ describe("l'interruption d'une diffusion", () => {
       failWith(4);
       await waitFor(() => expect(text()).toContain("player.castInterrupted"));
 
+      // Sur WebKit, « Relancer » recharge la page (voir `PlayerHost-cycle-diffusion`) ; sans stockage pour
+      // l'intention (navigation privée, quota), elle reste dans la page, comme avant.
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("QuotaExceededError");
+      });
       act(() => void getByText("player.castRelaunch").click());
       await nextNegotiation(2);
       expect(lines("start").map((l) => l.why)).toContain("cast-relaunch");

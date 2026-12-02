@@ -56,7 +56,7 @@ import {
   purgeLegacyAudioBlocklist,
   takeCarriedExclusions,
 } from "@/components/player/server/audioLadder";
-import { audioReloadIntent, releaseHlsElement, reloadIntoServerPlayer, reloadServerPage, withStartFragment } from "@/components/player/server/serverElement";
+import { audioReloadIntent, castRelaunchIntent, releaseHlsElement, reloadIntoServerPlayer, reloadServerPage, withStartFragment } from "@/components/player/server/serverElement";
 import {
   serverAudioTracks,
   serverSubtitleTracks,
@@ -2005,7 +2005,9 @@ function ActivePlayer({
         // l'épisode suivant que ce lecteur enchaîne ensuite —, ou une ouverture.
         // Le rechargement direct d'une bascule natif → serveur (WebKit) a son propre motif.
         const why: ServerStartWhy = fromReload
-          ? session.reloadCarry?.direct
+          ? session.reloadCarry?.castRelaunch
+            ? "cast-reload"
+            : session.reloadCarry?.direct
             ? "reload-direct"
             : (reloadAttempt ?? 0) > 0
               ? "retry-reload"
@@ -2115,6 +2117,37 @@ function ActivePlayer({
   // Fonction simple, et non `useCallback` : elle n'est lue que par un bouton, et le compilateur
   // React refuse qu'un rappel mémoïsé modifie une référence qu'un crochet a déjà reçue.
   function relaunchCast() {
+    const resumeAt = lastKnownTime.current || lastPlaybackOpts.current?.resumeAt;
+    /**
+     * WebKit : par une page rechargée, comme le changement de piste (`changeAudio`).
+     *
+     * Relancer dans la page ouvre une nouvelle session HLS sur un élément qui en a déjà servi une — ce
+     * que WebKit refuse. Les trois relances écrites sur iPhone (27/11 ×2, 01/12/2026) ont échoué de la
+     * même façon : listes lues, aucun segment demandé, « élément : code 4 » en une seconde, et le
+     * spectateur fermait. Fermer puis rouvrir le film, un élément neuf, repartait en trois secondes et la
+     * télé reprenait la route d'elle-même. La page rechargée rouvre ce lecteur à la position, sur la
+     * même piste et le même sous-titre ; iOS y rend la route AirPlay toute seule, et sinon le bouton
+     * AirPlay des commandes reste là. Rien ne change ailleurs (Chrome et la Remote Playback API).
+     */
+    const video = videoRef.current;
+    if (video && playsHlsNatively(video)) {
+      const subtitle = currentSubtitleRef.current;
+      const carry = { ...reloadCarryNow(), ...(subtitle !== null ? { subtitleStreamIndex: subtitle } : {}) };
+      const reloaded = reloadServerPage(
+        () =>
+          castRelaunchIntent({
+            itemId,
+            title,
+            resumeAt: resumeAt ?? 0,
+            audioStreamIndex: lastPlaybackOpts.current?.audioStreamIndex,
+            carry,
+          }),
+        video
+      );
+      if (reloaded) return;
+      // Stockage refusé : la relance dans la page, comme avant — elle échouera sans doute, et cet
+      // écran reviendra.
+    }
     castAttempted.current = false;
     // `castActiveRef` n'est pas touché ici, et c'est son invariant : il appartient à l'écouteur de
     // diffusion et à lui seul. Le laisser à « vrai » le temps de la relance est d'ailleurs la
@@ -2125,7 +2158,7 @@ function ActivePlayer({
     setLoading(true);
     startPlaybackRef.current({
       ...lastPlaybackOpts.current,
-      resumeAt: lastKnownTime.current || lastPlaybackOpts.current?.resumeAt,
+      resumeAt,
       cause: { why: "cast-relaunch" },
     });
   }
