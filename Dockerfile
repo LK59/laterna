@@ -86,9 +86,9 @@ RUN addgroup -g 1001 cineapp && adduser -u 1001 -G cineapp -s /bin/sh -D cineapp
 # sharp épinglé, à la version que demande `next` : non épinglé, un build à froid prenait la dernière
 # publiée et un build en cache gardait l'ancienne — deux images différentes pour le même commit, et
 # une mise à jour de sécurité de libvips/libheif qui ne passait pas (26/09/2026). À faire suivre
-# `npm ls sharp` quand `next` change. 0.35.5 depuis next 16.4.1 (14/10/2026) : faille de librsvg
+# `npm ls sharp` quand `next` change. 0.35.6 depuis next 16.5.0 (02/12/2026), 0.35.5 depuis next 16.4.1 (14/10/2026) : faille de librsvg
 # (GHSA-wq5f-xc86-pv6w) corrigée dans les libvips qu'il embarque.
-RUN --mount=type=cache,target=/root/.npm apk add --no-cache libstdc++ tzdata && npm install --no-save sharp@0.35.5
+RUN --mount=type=cache,target=/root/.npm apk add --no-cache libstdc++ tzdata && npm install --no-save sharp@0.35.6
 
 COPY --from=builder --chown=cineapp:cineapp /app/public ./public
 COPY --from=builder --chown=cineapp:cineapp /app/.next/standalone ./
