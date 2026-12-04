@@ -33,6 +33,8 @@ noms de fonctions et de champs, beaucoup moins. En cas de doute, chercher le nom
  PlaybackProvider  ── la séance : ouverte ? plein écran ou réduite ? quel numéro d'ouverture ?
         │
     PlayerHost     ── le choix du lecteur, les passages de relais, la diffusion (AirPlay, Chromecast)
+      ├── OfflinePlayerHost        (téléchargement lu depuis l'appareil : monté avant tout aiguillage)
+      │
       ├── ExperimentalPlayerHost   (lecteur natif : remultiplexage → MediaSource → <video>)
       │       │
       │   RemuxPlayback ── MseSource ── PlaybackGuard / SeekLifecycle / BufferQueue
@@ -43,6 +45,12 @@ noms de fonctions et de champs, beaucoup moins. En cas de doute, chercher le nom
       │
       └── ChromecastPlayer         (télécommande d'un Chromecast : le récepteur lit lui-même le flux)
 ```
+
+Une séance qui porte `session.offline` (un fichier téléchargé) ne passe ni par la configuration du
+serveur ni par l'aiguillage : `PlayerHost` monte `OfflinePlayerHost` (`src/components/offline/`, clé
+`offline:<id>:<openId>`) avant même d'attendre `serverFallback`. Il lit le MP4 fragmenté gardé sur
+l'appareil (`offlineEngine.ts`) et écrit ses propres lignes `start`/`stop` (`player: "hors-ligne"`,
+`useOfflineSessionLog`) ; aucun relais ne part de lui ni n'y mène.
 
 Le relais vers un Chromecast (DECISIONS.md §64) est un relais de diffusion comme celui d'AirPlay —
 `cast: true`, donc `stepBack` possible — marqué `castTarget: "chromecast"` ; `chromecastNow` le lit et
@@ -77,8 +85,8 @@ Deux règles de montage, qui définissent ce qu'est « la même lecture » :
 | Phase | Comment le code le sait |
 |---|---|
 | Fermée | `session === null`, `mode === "closed"` |
-| Demandée | `session` posée, `mode === "full"` ; tant que la préférence `legacy` ou le réglage `serverFallback` ne sont pas connus, `PlayerHost` ne rend rien |
-| Lecteur natif | `useNative` vrai : `!serverFallback \|\| (!legacy && !handedOver.includes(itemId) && !carried && !castingNow(...) && !reloadedOnServer)` |
+| Demandée | `session` posée, `mode === "full"` ; tant que le réglage `serverFallback` n'est pas connu, `PlayerHost` ne rend rien (la préférence `legacy` d'un compte a disparu le 13/10/2026) |
+| Lecteur natif | `choosePlayer` (`src/lib/playerRoute.ts`) rend `"native"` : `!serverFallback \|\| (!handedOver.includes(itemId) && !carried && !castingNow(...) && !reloadedOnServer && !lighter)` — `lighter` étant `lighterNow(takeover, session)` ou une `session.lighter` héritée (jamais pour le banc d'essai) |
 | Lecteur serveur : négociation | `ActivePlayer` monté, `loading && !playSession` pendant `POST /api/jellyfin/playback/start` |
 | Lecteur serveur : chargement | `playSession` posé, `loading` jusqu'à `loadeddata` ; chien de garde de 20 s, dont l'écran arrête le chargement (`haltLoading` : hls.js détruit, HLS natif et lecture directe en pause — 15/10/2026, le film démarrait sous l'écran) |
 | Lecteur serveur : lecture | `!loading && !error` |
@@ -109,7 +117,7 @@ terminé », sinon `loading` qui retombe dans `ActivePlayer`.
 | Fin de fichier (serveur) | réduite ou sans épisode suivant → fermeture ; sinon `stop` Jellyfin seul, `resume()` si on relance | `ActivePlayer` écouteur `ended` |
 | Fermer | ligne `stop`, arrêt Jellyfin, fondu, `close(openId)` après 200 ms (`PLAYER_CLOSE_MS`), `refreshAfterPlayback` | les deux hôtes, `handleClose` → `closePlayerSession` (`player/playerClose.ts`, §114) |
 | Retour du système (plein écran) | `popstate` quitte l'entrée du lecteur → la croix du lecteur monté (`usePlayerBackClose`) ; `close`/`minimize` rendent l'entrée, `play`/`expand` l'empilent, un rechargement voulu la reprend (DECISIONS.md §94) | `playerHistory.ts`, `PlaybackProvider` |
-| La séance passe à `null` | `RESUME_KEY` et `NEXT_UP_KEY` redemandés | `PlaybackProvider` effet `wasPlaying` |
+| Le film libère l'écran (`mode` quitte `full`) | chaque clé SWR restée sans donnée ni erreur (requête avalée pendant la pause de SWR), ou montrée depuis le cache de l'appareil sans rafraîchissement, est redemandée ; Reprendre et À suivre le sont par `refreshAfterPlayback` (l'effet `wasPlaying`, qui les redemandait à la séance nulle, a été retiré le 08/10/2026) | `PlaybackProvider` effet `prevMode` |
 | `refreshAfterPlayback` | attend le rapport d'arrêt **puis** l'écran libre (au plus 3 s), puis revalide Reprendre, À suivre, la progression du titre et toutes les listes d'épisodes | `swr.ts` |
 | Changement de piste sur le lecteur serveur | WebKit : intention dans `sessionStorage` (avec `carry.lighter`, le palier en cours) puis `location.reload()` ; ailleurs : nouvelle négociation, nouveau `playSessionId` | `PlayerHost` `changeAudio` (protégé, voir `CLAUDE.md`) |
 
@@ -129,7 +137,8 @@ ordinaire.
 
 ## L'hôte natif — ExperimentalPlayerHost
 
-2 625 lignes, 76 `useState`/`useRef`. Les phases ci-dessous sont **déduites** ; aucune n'est
+3 313 lignes, 67 `useState`/`useRef` (relevé du 04/12/2026 ; les faits d'arrière-plan sont dans
+`BackgroundWatch` depuis le 27/09/2026). Les phases ci-dessous sont **déduites** ; aucune n'est
 stockée.
 
 ### Les phases
@@ -142,14 +151,14 @@ stockée.
 | Attache | `probe.start(element)` attendu dans `startRemux` |
 | Prêt, pas encore parti | `ready` vrai (`declareReady`) ; `startingAt` posé (roue de reprise) ou `lifecycle.keepPaused` consommé (reste en pause) ; pour une ouverture depuis le début, `playback.openingHold()` attendu avant `play()` (élément à l'arrêt, sans roue : sous le calque d'ouverture quand il y en a un) |
 | Lecture | `playing` vrai, `ended` faux |
-| Pause du spectateur | `playing` faux, `viewerPausedAtRef` posé |
+| Pause du spectateur | `playing` faux, `viewerPausedAt` posé dans `BackgroundWatch` (`background.notePaused`, `src/lib/backgroundReturn.ts`) |
 | Attente en pleine lecture | aucun état React : `tally.waitingSince`, et `onStall` du moteur à 5 s |
 | Saut | une cible demandée ou une mesure en cours dans `seeks` (`HostSeek`), et/ou `element.seeking` |
 | Reconstruction | `ready` faux et `lifecycle.rebuildAt` posé ; `rebuildCount` vient d'augmenter ; image figée possible (`frozen`) |
 | Changement de piste | reconstruction **et** `pendingSwitchRef` posé |
 | Reconstruction plafond HDR | reconstruction sans `pendingSwitchRef` |
 | Réseau perdu | `networkLost` posé ; nouvel essai programmé si `online`. `ready` peut rester vrai si la coupure a eu lieu en plein film |
-| Arrière-plan | `visibilityState === "hidden"`, `hiddenAtRef`. Au retour : `holdOnReturnRef` (2,5 s) puis la vérification de source perdue |
+| Arrière-plan | `visibilityState === "hidden"`, `hiddenAt` dans `BackgroundWatch` (`background.hide`). Au retour : la retenue `hold` (`background.show`, relance de WebKit refusée 2,5 s sans geste — `REFUSE_RELAUNCH_MS`, `refusePlay`) puis la vérification de source perdue |
 | Bloqué | ouverture depuis plus de 20 s → message « toujours en train de chercher » |
 | Abandon | ouverture depuis plus de 35 s (comptées depuis `measureEpoch` : le retour au premier plan remet la mesure à zéro) → `giveUpOnOpening` → `decideOpening` (DECISIONS.md §78) : sans lenteur prouvée, `fallToStable("aucune image après 35 s")` comme avant ; prouvée, la bascule sur la version allégée en « Automatique », sinon l'écran « Lecture impossible : la connexion est trop lente. » (`stepAside`, `runtimeError`, Réessayer = `retryAfterNetwork`, Fermer). Reporté tant que des tentatives réseau échouent (`networkUnstable`) |
 | Fin | `ended` vrai, `lifecycle.isEnded()` vrai (arrêt Jellyfin déjà envoyé) |
@@ -210,7 +219,7 @@ stockée.
 
 ## Le moteur — RemuxPlayback et MseSource
 
-`MseSource` (2 181 lignes) est la vraie machine à états du moteur. Sa pièce centrale est
+`MseSource` (2 375 lignes au 04/12/2026) est la vraie machine à états du moteur. Sa pièce centrale est
 **`generation`** : une époque augmentée par chaque saut réellement servi et par `destroy`. Toute
 opération asynchrone (remplissage, envoi, minuteur réseau) la compare avant d'agir, et s'efface
 si elle a changé.

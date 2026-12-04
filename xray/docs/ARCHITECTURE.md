@@ -30,7 +30,7 @@ flowchart LR
 
     subgraph LAT["Laterna (conteneur)"]
         LOG["/api/player/log<br/>ligne start = déclencheur"]
-        SCH["Planificateur de la bibliothèque<br/>paliers 0 à 3, sans lecture en cours"]
+        SCH["Planificateur de la bibliothèque<br/>paliers 0 à 3, lectures comprises"]
         RD["/api/player/xray/[itemId]<br/>scènes + noms TMDB"]
         ASK["/api/cinema/ask/[itemId]<br/>« Jusqu'ici », questions"]
         ADM["/api/admin/xray/*<br/>banc, planificateur, qualité"]
@@ -141,9 +141,9 @@ partage hors de son titre ; avec le public `admins`, seules les séances d'admin
 | Palier | Contenu | Priorité | Pendant une lecture |
 |---|---|---|---|
 | 0 | la **liste de priorité** de l'administrateur : un film, ou une série entière saison par saison | `normal` | nourri, mais seulement si la file du service ne contient que nos propres commandes |
-| 1 | ce qui **se regarde** : pour chaque compte, les films de « Reprendre » et, par série en cours, l'épisode en cours ou suivant et les quatre d'après — le premier titre de chaque compte avant le deuxième de quiconque | `low` | rien de neuf |
-| 2 | les **arrivées des quatorze derniers jours** (date d'import de Radarr/Sonarr, jamais celle de Jellyfin) | `low` | rien de neuf |
-| 3 | **le reste**, du plus récent au plus ancien | `low` | rien de neuf |
+| 1 | ce qui **se regarde** : pour chaque compte, les films de « Reprendre » et, par série en cours, l'épisode en cours ou suivant et les quatre d'après — le premier titre de chaque compte avant le deuxième de quiconque | `low` | nourri (rien de neuf avec `XRAY_SCAN_DURING_PLAYBACK=false`) |
+| 2 | les **arrivées des quatorze derniers jours** (date d'import de Radarr/Sonarr, jamais celle de Jellyfin) | `low` | nourri (rien de neuf avec `XRAY_SCAN_DURING_PLAYBACK=false`) |
+| 3 | **le reste**, du plus récent au plus ancien | `low` | nourri (rien de neuf avec `XRAY_SCAN_DURING_PLAYBACK=false`) |
 
 - **Deux commandes d'avance au plus**, et rien si la file du service en compte déjà trois : la commande
   `high` d'un spectateur ne trouve jamais une longue file devant elle.
@@ -154,9 +154,10 @@ partage hors de son titre ; avec le public `admins`, seules les séances d'admin
   lentement (une fois par semaine au plus) pour voir un ETag changé.
 - **Un fichier remplacé à durée égale** (± 1 s) — un réencodage — est rattaché sans analyse
   (`rebindIfSameDuration`), et le lecteur continue de servir ses scènes.
-- **Les gestes** (Configuration → Acteurs à l'écran) : « Lancer maintenant » force un palier (nourri même
+- **Les gestes** (Configuration → Fonctions intelligentes → Acteurs à l'écran) : « Lancer maintenant » force un palier (nourri même
   pendant une lecture, jusqu'à ce qu'il soit vide), « Mettre en pause » / « Reprendre » par palier ou
-  tous ; « Analyser en priorité » sur la fiche d'un titre (administrateur seul).
+  tous ; la liste de priorité ne se remplit que depuis cette page (le bouton « Analyser en priorité » des
+  fiches a été retiré le 13/11/2026).
 - **Robuste** : l'erreur d'un élément (TMDB, Jellyfin) le met en échec sans arrêter la file ; une erreur de
   réseau est revue dans l'heure ; une relecture de la bibliothèque qui échoue attend 15 min, 1 h puis 6 h ;
   échecs et écartés revus chaque semaine. Rien ne tourne sous `next dev`.
@@ -197,7 +198,9 @@ sequenceDiagram
 - **Le lecteur** lit cette route une fois à l'ouverture d'un élément (et de l'épisode suivant), la relit
   toutes les minutes tant que l'analyse est en cours (vingt minutes au plus, jamais page cachée), et
   cherche la scène de l'instant en mémoire.
-- **La rangée « À l'écran »** paraît avec les commandes, en lecture comme en pause : toutes les personnes
+- **La rangée « À l'écran »** est cachée par défaut : un bouton rond à gauche du titre l'ouvre (aussi un
+  glissé vertical, ou la touche I), pour la séance. Ouverte, elle paraît avec les commandes, en lecture comme
+  en pause : toutes les personnes
   nommées de la scène, par temps de présence, en pilules (photo, acteur, personnage). Pas sur Fire TV, au
   lecteur hors ligne, pendant une diffusion ni au mini-lecteur.
 - **Le panneau d'une personne** : faits TMDB (âge, lieu), courte biographie, deux ou trois affiches de

@@ -8,7 +8,7 @@ names appears in a log field, a key, a file or a variable (`src/lib/engineBricks
 |---|---|---|
 | PlaybackCore | orchestration | `RemuxPlayback`, `ExperimentalPlayerHost`, seeks, pauses, resumes |
 | MuxCore | remux and containers | `mediaFile.ts`, `remuxer.ts`, the file's index |
-| AudioCore | audio decoding | `softwareAudio.ts`, the TrueHD and AAC WebAssembly modules, re-encoding |
+| AudioCore | audio decoding | `softwareAudio.ts`, the TrueHD, AC-3/E-AC3/DTS and AAC WebAssembly modules, re-encoding |
 | BufferCore | buffer management | `mseSource.ts`, `bufferBudget.ts`, `MemoryReserve` |
 | StreamCore | network and byte reading | `HttpByteSource`, the resume cache, the link measurement |
 | CodecBridge | codec compatibility | the browser probes (`capabilities.ts`), hardware decoding |
@@ -349,7 +349,7 @@ flowchart TB
     RX --> AQ{"Audio — deliveredAudio<br/>can it cross MediaSource as-is?"}
     AQ -->|"yes"| ACP["Copied bit for bit<br/>AAC · AC-3 · E-AC-3 · FLAC · Opus, per browser"]
     AQ -->|"no"| SWA["softwareAudio.ts — SoftwareAudioTrack<br/>samples(from) → Float32 planes"]
-    AQ -->|"nothing carries it: MP2, Vorbis, PCM"| FALL
+    AQ -->|"nothing carries it: MP2, MP3, Vorbis, PCM"| FALL
 
     subgraph ACHAIN["Sound decoded in the tab — §197"]
         direction TB
@@ -357,8 +357,7 @@ flowchart TB
         WTH["TrueHD · AC-3 · E-AC-3 · DTS<br/>FFmpeg 7.1.5 in WebAssembly<br/>truehdDecoder.ts — one Web Worker per module,<br/>main thread only when no worker starts"]
         WAAC["AAC with a PCE the browser refuses<br/>aac/aacWasmAudio.ts — FFmpeg 7.1.5 WASM"]
         WFL["FLAC where MediaSource refuses it<br/>libFLAC — @wasm-audio-decoders/flac · flacHeader.ts"]
-        WWC["Opus · AAC · MP3<br/>the browser's AudioDecoder"]
-        WPCM["PCM — a byte conversion"]
+        WWC["Opus mono/stereo · AAC with a PCE (Chromium)<br/>the browser's AudioDecoder"]
         LEAD["audioLeadGap.ts — withLeadSilence<br/>sound that starts after the picture · §148"]
     end
     SWA --> ADMX
@@ -366,12 +365,10 @@ flowchart TB
     ADMX --> WAAC
     ADMX --> WFL
     ADMX --> WWC
-    ADMX --> WPCM
     WTH --> LEAD
     WAAC --> LEAD
     WFL --> LEAD
     WWC --> LEAD
-    WPCM --> LEAD
     LEAD --> AENC["audioTranscode.ts — AudioEncoder<br/>AAC, Apple order, ≤ 6 ch · or Opus"]
 
     VID --> MUX["mp4Muxer.ts · mp4Boxes.ts · mp4SampleEntries.ts<br/>init and media segments — fMP4"]
@@ -1471,10 +1468,24 @@ stretch.
 | Neither | Explicit refusal |
 
 Software decoders: FFmpeg 7.1.5's AC-3, E-AC-3 and DTS decoders compiled to WebAssembly
-(`tools/ac3dts-wasm`, ~1.1 MB, lazily loaded), run in the same worker as the TrueHD module (one worker
-per module, `truehd/truehdDecoder.ts`); libFLAC; a plain conversion for PCM; the browser's own
-`AudioDecoder` for Opus, AAC and MP3. Packets come from the player's own container reader
-(`audioDemux.ts`), the one that already serves the picture (DECISIONS §197).
+(`tools/ac3dts-wasm`, ~1.1 MB, lazily loaded, `ac3dts/ac3dtsCore.ts`), run by the same worker script
+as the TrueHD module but in a worker instance of its own (one worker per module,
+`truehd/truehdDecoder.ts`: a film with only AC-3 never loads the TrueHD one); libFLAC (`flacOpener`,
+`ownAudio.ts`); the browser's own `AudioDecoder` for mono and stereo Opus and for an AAC with a PCE on
+Chromium. Packets come from the player's own container reader (`audioDemux.ts`), the one that already
+serves the picture (DECISIONS §197). `ownAudio.ts` can also open MP3 (browser decoder) and PCM (a byte
+conversion), but the player never asks it to: neither is in `transcodableAudio`, nor copied
+(`audioCodecString`), so such a track goes to the server player like MP2 and Vorbis — only
+`audio-ref-bench.spec.ts` decodes them.
+
+The `start` line says which decoder produced the sound when a track was decoded (`lumenDecoder`:
+`ffmpeg-7.1.5-eac3`, `flac`, `navigateur`…, with `lumenThread` `worker` / `principal` and, on the main
+thread, `lumenWorkerError` — `lumenAudioFacts`, `nativeHostHelpers.ts`, fed by `lumenFacts.ts`), and the
+`stop` line counts the decoders opened and closed since the page loaded (`lumenDec: "o12 c11 n1 m2 w1 l0
+p0"` — opened, closed, open now, most at once, workers created, lost, decoders on the main thread): a
+decoder left open after a seek shows as `n` growing from one film to the next in the same page.
+The `lumen*` fields of `start` are absent for a copied track, `lumenDec` until a decoder has opened in
+the page.
 
 Until 19/11/2026 this was mediabunny — its demuxer and `@mediabunny/ac3` / `@mediabunny/dts`. The
 replacement was proved identical to the sample on 100 library tracks (MKV, MP4, every codec) before
@@ -1608,10 +1619,12 @@ fallback, and Node for the tests and benches), and the worker runs that very fil
   SHA-256 as Node. `truehd-bench.spec.ts` takes `THD_WORKER=1` too. Main-thread cost: see
   DECISIONS §132.
 
-**Pinned FFmpeg: 7.1.5 since 2026-10-14** (7.1.2 before), for both modules — the TrueHD one
+**Pinned FFmpeg: 7.1.5 since 2026-10-14** (7.1.2 before), for all three modules — the TrueHD one
 (`truehd-wasm.mjs`, 465 KB / 193 KB gzipped, SHA-256
-`b8d19dcd1aa7f221bf05fc7d29eb94b9c62e794d394e78d84aadd6271753fb71`) and the AAC one. Archive checked
-against the FFmpeg release signing key and pinned by SHA-256 in both `build.sh`; both scripts first
+`b8d19dcd1aa7f221bf05fc7d29eb94b9c62e794d394e78d84aadd6271753fb71`), the AAC one, and the AC-3/E-AC3/DTS
+one (`tools/ac3dts-wasm`, added on 19/11/2026 with §197 and built on 7.1.5 from the start, with the same
+archive and emscripten pins — a version change rebuilds the three `build.sh`). Archive checked
+against the FFmpeg release signing key and pinned by SHA-256 in each `build.sh`; the two older scripts first
 rebuilt the 7.1.2 files byte for byte, then 7.1.5 twice with the same result. Read in the source diff
 (not the Changelog), what changes for us: mlpdec's substream masks no longer depend on a layout the
 caller set (7.1.3) — our module sets none, so under 7.1.2 a one-substream **mono or stereo TrueHD
@@ -2531,7 +2544,7 @@ or computer to be tested, and it plays real films through the real player while 
 | **Fragmented MP4 refused** | `moof`/`mvex` files carry no sample tables; the header read refuses them by name and the server player takes over (offline downloads are fragmented MP4 and have their own reader, `src/lib/offline/fmp4.ts`). Only the first media edit of an edit list is followed |
 | **An MP4's index is read whole** | `moov` lists every sample, 2–14 MB on a feature film, fetched before the first frame — what a `<video>` given the URL reads too. Matroska's header and index are 0.2 MB |
 | **Bitmap subtitles not rendered** | PGS and VobSub, covered by external `.srt` in every affected file here |
-| **FLAC is carried where it is taken, decoded here where it is not** | Chrome and Firefox accept FLAC in a MediaSource and get it untouched. Safari refuses it, and since 2026-09-21 it is decoded by libFLAC compiled to WebAssembly (`@wasm-audio-decoders/flac`, `flacDecoder.ts`) and re-encoded like DTS. Verified against `ffmpeg astats` on 24-bit stereo, 16-bit mono and 24-bit 5.1 library tracks: every channel within 0.05 dB, dialogue in the centre |
+| **FLAC is carried where it is taken, decoded here where it is not** | Chrome and Firefox accept FLAC in a MediaSource and get it untouched. Safari refuses it, and since 2026-09-21 it is decoded by libFLAC compiled to WebAssembly (`@wasm-audio-decoders/flac`, `flacOpener` in `ownAudio.ts`) and re-encoded like DTS. Verified against `ffmpeg astats` on 24-bit stereo, 16-bit mono and 24-bit 5.1 library tracks: every channel within 0.05 dB, dialogue in the centre |
 | **A pathological file is the normal case** | Six-audio-track files mixing FLAC / AC-3 / DTS / TrueHD at 1, 6 and 8 channels, 24-bit FLAC, mono defaults, Dolby Vision 4K. Test player changes against a file like that before believing them |
 
 ---
@@ -2567,6 +2580,8 @@ Everything is in `src/lib/webcodecs/` unless stated otherwise.
 | `mseRecoveryLadder.ts`, `mseFrozenClock.ts` | The recovery ladder; the frozen clock and the opening re-request |
 | `mseBufferPlanner.ts`, `mseZoneHold.ts`, `mseLossRecord.ts` | Fill target and byte budget; an unreadable zone (§93); what a `rebuild` line carries |
 | `mseTuning.ts`, `mseSpans.ts`, `mseTypes.ts` | The source's constants, range formatting, and the types promised to the host |
+| `mseStartHold.ts` | An opening from the start lands with the element stopped and `play()` waits for a decoded picture under the head (`OpeningStartHold`, 26/10/2026: such starts froze just after starting, a resume never did); bounded both ways, never leaves the film stopped |
+| `fragmentProbe.ts` | A fragment's `mfhd` number, first dts/pts and offset read from its own header, for `lastFragment`/`headFragment` on incident lines; never throws, log only |
 | `bufferBudget.ts` | The fill target in bytes, per engine (WebKit's per-buffer cap) |
 | `seekLifecycle.ts`, `seekArrival.ts` | A seek's state, and the two rules of arrival — see [Seek lifecycle](#seek-lifecycle) |
 | `memoryReserve.ts` | The lead reserve in memory — see [The lead reserve](#the-lead-reserve-in-memory) |
@@ -2578,6 +2593,15 @@ Everything is in `src/lib/webcodecs/` unless stated otherwise.
 |---|---|
 | `audioTranscode.ts`, `softwareAudio.ts` | Audio decoding and re-encoding |
 | `truehd/truehdDecoder.ts`, `truehd/truehdWorker.mjs`, `truehd/truehdCore.ts` | TrueHD: the worker and its fallback, the batch decode both share, the main-thread decoder |
+| `audioDemux.ts`, `ownAudio.ts` | The audio packet reader (§197), and which decoder opens a track (FFmpeg module, libFLAC's `flacOpener`, the browser's `AudioDecoder`) |
+| `ac3dts/ac3dtsCore.ts` | FFmpeg's AC-3, E-AC3 and DTS decoders (`tools/ac3dts-wasm`) on the thread that calls them: main-thread fallback, Node tests and benches |
+| `aac/aacCore.ts`, `aac/aacWasmAudio.ts` | FFmpeg's AAC decoder in WebAssembly (`tools/aac-wasm`), the twin of `truehdCore.ts`, and the track it opens |
+| `lumenFacts.ts` | Which decoder and thread the decoded sound used (`lumenDecoder`/`lumenThread`/`lumenWorkerError` on `start`) and the page's decoder counts (`lumenDec` on `stop`); loaded without the decoders |
+| `decoderWarmup.ts` | Warming the audio decoders before a press, kept behind an `ssr: false` boundary (`DecoderWarmup`, `PlayerOnboarding`): the Node build cannot bundle @wasm-audio-decoders' worker |
+| `hdrDisplay.ts` | Whether the screen shows HDR, and the light cap Chrome on Windows needs on one that does not (`hdrLightCap`, the HDR cap choices) |
+| `decodingInfo.ts` | `mediaCapabilities.decodingInfo` for the opened file, measured only (`mcSmooth`/`mcEfficient` on `opening`, DECISIONS §126) |
+| `playerWarning.ts` | What the pipeline tells the viewer while the film goes on, as a code (`player.warnings.<code>`), the detail going to the log |
+| `rememberedHeaders.ts` | The recently parsed headers by file, oldest forgotten first, shared by `parseMatroska` and `parseMp4` |
 | `externalSubtitles.ts` | The `.srt` files alongside: fetching, lookup by time |
 | `subtitleMarkup.ts` | Markup stripping, for internal tracks **and** files; text of a subtitle block (`subtitleText`) |
 | `playerTrack.ts` | A track as the interface sees it (`PlayerTrack`), read from the container |

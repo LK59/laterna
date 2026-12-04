@@ -9,7 +9,7 @@ Il faut l'appli Stream Deck **7.6 ou plus** (Windows 10+ ou macOS 13+) : l'Infob
 
 1. Double-cliquer sur [`release/fr.laterna.streamdeck.streamDeckPlugin`](release/fr.laterna.streamdeck.streamDeckPlugin).
    L'appli propose d'installer le profil « Laterna » livré avec le plugin : accepter.
-2. Dans Laterna : *Gestion → Configuration → Administration → Stream Deck*. Nommer l'appareil,
+2. Dans Laterna : *Gestion → Configuration → Administrateur → Stream Deck*. Nommer l'appareil,
    créer un jeton, le copier — il n'est montré qu'une fois. Un jeton par appareil ; il se révoque au
    même endroit.
 3. Dans l'appli Stream Deck, catégorie **Laterna** : poser **Lectures** sur une page, ouvrir ses
@@ -41,7 +41,7 @@ quand ça ne passe pas : « Réglages » (adresse ou jeton manquants), « Jeton 
 
 ## Ce que le plugin contient
 
-- `src/plugin.ts` — tout le plugin : la lecture de `/api/streamdeck/plays` avec le jeton, le dessin
+- `src/plugin.ts` — tout le plugin : la lecture de `/api/streamdeck/plays` (et des affiches par `/api/streamdeck/image`) avec le jeton, le dessin
   des touches (SVG) et de l'Infobar, la navigation entre la liste et le détail.
 - `fr.laterna.streamdeck.sdPlugin/` — le dossier installé : `manifest.json`, la page de réglages
   (`ui/settings.html`), le gabarit de l'Infobar (`layouts/infobar.json`), les icônes (tirées de

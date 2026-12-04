@@ -5,7 +5,7 @@ How accounts, roles and sessions work, and what the server refuses. Installation
 
 ## Authentication and roles
 
-Two ways in, and exactly two roles.
+Two household roles, `admin` and `user`, and a third for share links, `share`.
 
 **Jellyfin accounts (the normal way).** Any existing Jellyfin user logs in with their Jellyfin
 username and password. The session carries a Jellyfin identity, which is what per-user resume,
@@ -17,6 +17,17 @@ independent from Jellyfin — for setup, and for the day Jellyfin is unreachable
 identity, so nothing depending on one works under it, and it lands on `/gestion` rather than on
 Cinema. A deployment managed as code can fix it in `.env` instead (`APP_ADMIN_USER` /
 `APP_ADMIN_PASSWORD`, see [ENV.md](../ENV.md)), which replaces the assistant's.
+
+**Share links** open one film or one series to someone without an account: a password and an end
+date. Their session has the `share` role, and every request it makes goes through a closed list of
+routes (`src/lib/share/gate.ts`), each checking its item against the shared title — anything not
+listed answers as if it did not exist. A link that has ended or been removed ends its sessions; share
+links never get any AI feature.
+
+**A Stream Deck** reads with a token of its own, not a session: created per device in
+*Management → Configuration → Administrator*, kept as a SHA-256 and revocable. It reaches only
+`/api/streamdeck`, whose routes check the token first, and reads the plays in progress and the posters
+of the titles playing, nothing else.
 
 Permissions are never enforced by the interface. `src/proxy.ts` refuses every write a `user`
 should not make, whatever the screen happens to show; hiding a button is presentation, not
@@ -107,4 +118,4 @@ can be revoked immediately rather than only on expiry. A few things are worth kn
 `data/config/secrets.json`. A value set in `.env` wins; the server refuses to start rather than
 logging a line nobody reads when that value is shorter than 16 characters or one of the published
 example values (`openssl rand -hex 32` makes a good one). Likewise, `APP_ADMIN_PASSWORD` left at the old example
-value `change-me` stops the startup (empty is allowed: it disables the local admin account).
+value `change-me` stops the startup (left empty, the account created by the setup assistant applies).

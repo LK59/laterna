@@ -84,7 +84,7 @@ Tout est optionnel et coupé par défaut ; chaque fonction a son public (`off`, 
 
 | Écran | Ce qu'on y voit | Ce qu'il lit | IA en ligne |
 |---|---|---|---|
-| **La rangée « À l'écran »** du lecteur | avec les commandes, en lecture comme en pause : les personnes de la scène en cours, en pilules (photo, acteur, personnage), par temps de présence | les scènes | non |
+| **La rangée « À l'écran »** du lecteur | cachée par défaut, ouverte pour la séance par un bouton rond à gauche du titre ; puis avec les commandes, en lecture comme en pause : les personnes de la scène en cours, en pilules (photo, acteur, personnage), par temps de présence | les scènes | non |
 | **Le panneau d'une personne** | touchée dans la rangée : photo, âge, lieu, courte biographie TMDB, deux ou trois de ses autres titres dans la bibliothèque | la distribution, TMDB | non |
 | **« Jusqu'ici »** (en tête du panneau) | une ou deux phrases sur le personnage, d'après **ce que le compte a déjà vu** — coupées au début de la scène en cours, jamais au-delà | les scènes (coupe, répliques groupées par scène) et les voix (« Nom : réplique ») | oui |
 | **Les questions** | sur les liens entre les personnages de la scène (panneau d'une personne), ou libres sur le titre (bouton rond au bout de la rangée, fiches) | les voix, quand l'analyse est complète | oui |
@@ -504,6 +504,7 @@ Variables d'environnement du conteneur `laterna-xray` (toutes facultatives sauf 
 | `XRAY_ASD_BUDGET_S` | `600` | Plafond de calcul de la lecture des lèvres, par élément (secondes de processeur, ffmpeg compris). |
 | `XRAY_ASD_THREADS` | `2` | Fils de Light-ASD. |
 | `XRAY_COMMIT` | — | Commit de l'image, posé à la construction (`--build-arg XRAY_COMMIT=$(git rev-parse --short HEAD)`) ; repris par le journal et le rapport. |
+| `MALLOC_ARENA_MAX` | `2` (posé dans l'image) | Arènes de mémoire de la glibc : deux au lieu d'une par fil, pour que la mémoire libérée ne reste pas gardée sans servir (1.7.2, [CHANGELOG](CHANGELOG.md)). À ne pas retirer : `tests/test_heap.py` échoue sans elle. |
 | `XRAY_CLUSTER_THRESHOLD` | selon le modèle | Similarité pour regrouper deux pistes (0,42 / 0,40). |
 | `XRAY_LABEL_THRESHOLD` | selon le modèle | Seuil de rejet d'un nom (0,30 / 0,28). |
 
@@ -517,6 +518,8 @@ Réglés dans Laterna (Configuration, ou son `.env` ; détail dans son `ENV.md`)
 | `XRAY_URL` | `http://laterna-xray:8000` | L'adresse du service, vue du conteneur de Laterna. |
 | `XRAY_API_KEY` | — | La même clé que le service. |
 | `XRAY_LIBRARY_ROOTS` | `/media/movies,/media/tv` | `.env` seulement : les dossiers, tels que Jellyfin les voit, dont les fichiers peuvent être analysés. Tout le reste (téléchargements, seeds, livres) n'est jamais commandé. |
+| `XRAY_SCAN_DURING_PLAYBACK` | analyse pendant les lectures | `.env` seulement : `false` fait attendre la fin de chaque lecture au planificateur (sauf palier forcé ou liste de priorité), pour une machine trop juste pour les deux. |
+| `SCENE_RESTART_ENABLED` | `off` | « Revenir au début de la scène » (« Lab bêta ») : à la reprise après 4 h ou plus, propose de revenir au début de la scène en cours, d'après les débuts de scène du service. Coupé, seulement mesuré au journal du lecteur. |
 | `SOFAR_ENABLED`, `ASK_PERSON_ENABLED`, `ASK_ENABLED` | `off` (les deux premiers suivent le troisième quand ils sont vides) | Les fonctions d'IA de Laterna qui lisent l'analyse : « Jusqu'ici », les questions sur une personne, les questions sur un titre. Elles demandent aussi un fournisseur d'IA configuré. |
 
 ---
@@ -541,11 +544,11 @@ docker exec laterna-xray python -c "import os,urllib.request as u; \
 | Un ordre échoue sur « fichier introuvable » ou `400` « hors de la médiathèque » | Le montage n'est pas au même chemin que dans Jellyfin, ou l'utilisateur (`user:`) n'a pas le droit de lire le dossier (`770`, disques fusionnés). |
 | `decode.vaapi: false` | `/dev/dri` absent du conteneur, mauvais numéro de groupe `render` (`group_add`), ou iGPU non Intel. Tout passe alors sur le processeur, plus lentement pour la 4K. |
 | L'analyse est lente | `stats.stages` de `GET /items/{id}` (ou la partie `cpu` du rapport) dit où passe le temps. `decode_wait` élevé : film 4K HDR ou AV1, décodés en partie sur le processeur. `job_yield` répétés au journal : des ordres plus pressés passent devant. `cpus:` plus petit que `XRAY_THREADS` + `XRAY_VOICE_THREADS` : les fils se disputent les cœurs. |
-| L'analyse « ne fait rien » | Avec `XRAY_SCAN_DURING_PLAYBACK=false`, Laterna ne commande rien de neuf pendant une lecture (Configuration → Acteurs à l'écran dit « en attente d'une lecture ») ; paliers en pause ; option coupée. Côté service, `queue` de `/health`. |
+| L'analyse « ne fait rien » | Avec `XRAY_SCAN_DURING_PLAYBACK=false`, Laterna ne commande rien de neuf pendant une lecture (Configuration → Fonctions intelligentes → Acteurs à l'écran dit « En attente : quelqu'un regarde un film ») ; paliers en pause ; option coupée. Côté service, `queue` de `/health`. |
 | Jellyfin transcode moins vite pendant l'analyse | `JELLYFIN_URL` et `JELLYFIN_API_KEY` posés ? Sans eux, le service ne sait pas que Jellyfin se sert de l'iGPU. Les bascules sont au journal (`gpu_guard`, `device_switch`). |
 | Un acteur n'est jamais nommé | Absent de la distribution TMDB de l'épisode (figurant non crédité), photos TMDB rares ou anciennes, rôle maquillé. Le rapport (`faceClusters`) donne le meilleur candidat de chaque groupe anonyme et la raison (`doubt_band`, `runner_up_close`, `too_short`, `person_taken`, `no_reference`). |
 | Une voix reste sans nom | Le rapport (`voices`) donne sa raison : `off_screen_no_candidate` (hors champ), `low_contrast` (toujours filmée avec les mêmes), `conflict_memory`, `second_big_voice`… ([docs/API.md](docs/API.md#raisons-dune-voix-sans-nom)). C'est le plus souvent voulu. |
-| Une série nomme mal après une erreur ancienne | Configuration → Acteurs à l'écran → Qualité des noms → « Réinitialiser la mémoire » (`POST /series/{id}/memory/reset`) : la mémoire est effacée et la série renommée sans relire les fichiers. |
+| Une série nomme mal après une erreur ancienne | Configuration → Fonctions intelligentes → Acteurs à l'écran → Qualité des noms → « Réinitialiser la mémoire » (`POST /series/{id}/memory/reset`) : la mémoire est effacée et la série renommée sans relire les fichiers. |
 | Laterna montre « rien » pour un titre analysé | La route du lecteur répond `stale` quand le fichier a changé (autre ETag, durée différente) ; `none` pour un titre que le compte n'a pas le droit de voir ; l'option fermée à ce compte (`admins`) répond `off`. |
 | Mémoire épuisée avec l'inférence sur l'iGPU | `XRAY_OV_DEVICE=GPU` avec les voix demande jusqu'à ~6 Go comptés : `mem_limit: 8g`. Sinon revenir à `CPU`. |
 
@@ -558,9 +561,11 @@ xray/
 ├── app/
 │   ├── main.py        API HTTP, clé d'accès
 │   ├── jobs.py        validation des ordres, file d'attente
+│   ├── lanes.py       voies d'analyse (A : iGPU, B : processeur), décidées au démarrage
 │   ├── worker.py      l'ouvrier : tronçons, reprise, résultats partiels
 │   ├── decode.py      ffmpeg, VA-API
 │   ├── shots.py       plans, choix des images, scènes
+│   ├── scenecuts.py   débuts de scène (point d'entrée, verdict, pauses, chapitres)
 │   ├── faces.py       détection, alignement, empreinte
 │   ├── inference.py   OpenVINO (processeur ou iGPU) ou ONNX Runtime
 │   ├── quantize.py    détecteur INT8 produit sur place (calibrage, NNCF, vérification)
@@ -581,6 +586,9 @@ xray/
 │   ├── asdjob.py      lecture des lèvres ciblée : voix, instants, pistes, votes, plafond
 │   ├── relabel.py     renommer sans relire (file, lots bornés)
 │   ├── memory.py      mémoire des séries par contribution d'épisode
+│   ├── subsync.py     synchro des sous-titres : mesure du décalage et de la dérive
+│   ├── subsyncjob.py  synchro des sous-titres : ordres, file, résultats
+│   ├── heap.py        mémoire du processus après chaque passage, malloc_trim
 │   ├── logs.py        journal JSON tournant dans /data/logs, secrets masqués
 │   ├── report.py      rapport de décision par élément (/items/{id}/report)
 │   └── db.py          SQLite
@@ -593,6 +601,7 @@ xray/
                        son du même ffmpeg, renommage identique à l'analyse, mémoire bornée, qualité,
                        lecture des lèvres (poids piégés refusés, réseau contre une référence numpy,
                        votes, mémoire contredite, renommage), rafales de plans courts,
+                       voies d'analyse, débuts de scène, synchro des sous-titres, mémoire (heap),
                        journal (JSON, rotation, aucune clé), rapport de décision (forme, raisons)
 ```
 

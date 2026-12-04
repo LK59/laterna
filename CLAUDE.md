@@ -138,7 +138,7 @@ starts the server with none of them, only the read-only catalogue warm-ups; `reg
 does not — adding a task means deciding whether a test copy may run it. Even so, read a test instance's
 `docker logs` two minutes after it starts, and do not leave one up for hours.
 
-**Benches live in `benches/`, beside the suite, all skipped unless given a file or a library root.** `npx vitest run <name>` finds them there by name.
+**Benches live in `benches/`, beside the suite, all skipped unless given their input — a file list, a library root, a build; each header names its variable.** `npx vitest run <name>` finds them there by name.
 `reprise.spec.ts` proves, on a real file, that the bytes the resume cache keeps reopen it at a
 position and produce the first segment with nothing else.
 `truehd-bench.spec.ts`
@@ -166,10 +166,27 @@ DECISIONS §197): per audio track, the hash of the packets our reader returns an
 through `SoftwareAudioTrack.samples()`, from 0 s, three seek points and the last minute. Run it before and after a
 change to the packet reader, a decoder module or libFLAC, on the same list; every line except `ms` must be identical.
 Its first reference was taken on the chain proved identical to the sample to mediabunny on 100 library tracks.
-`ffmpeg-wasm-regress-bench.spec.ts` guards both WebAssembly modules across an FFmpeg version change:
+`ffmpeg-wasm-regress-bench.spec.ts` guards the TrueHD and AAC WebAssembly modules across an FFmpeg version change:
 per TrueHD/AAC track listed in `FFW_LIST`, the SHA-256 of the delivered floats and each channel's
 level, from 0 s, after two seeks and on a fresh decoder mid-film — run it with the old and the new
-module on the same list and compare line by line.
+module on the same list and compare line by line. The third FFmpeg module, AC-3/E-AC3/DTS, is not in
+it: `audio-ref-bench.spec.ts` is what guards that one.
+`remux-hash-bench.spec.ts` writes the SHA-256 of the init and media segments the remuxer produces from
+0 s and after two seeks — before and after any change to the muxer or remuxer, every byte must match.
+`audio-gap-bench.spec.ts` writes, per audio track at 0 s and inside a late-sound gap, the delivery
+decision, `audioLeadGap`'s answer and the hash of the first audio segments (DECISIONS §148);
+`queue-sans-son-bench.spec.ts` measures how many bytes of picture separate the end of a short audio track
+from the end of the file, against the buffers' caps. `zone-bench.spec.ts` damages four copies of an
+extract (never a library file) and reads each like the native player, and `zone-regress-bench.spec.ts`
+proves on healthy files that the unreadable-zone detection changes no byte (DECISIONS §93);
+`integrity-bench.spec.ts` times the integrity check's re-read against the disk's raw throughput.
+`fuzz.spec.ts` (`FUZZ=1`) plays thousands of random sequences of seeks, pauses, network cuts and
+closed sources on `MseSource` against a faithful fake browser, and checks invariants; `sweep.spec.ts`
+remuxes a few seconds of every listed file at 15, 50 and 85 % for an outside decoder to check.
+`repliques-bench.spec.ts` measures where dialogue lines come from and the index's size, and
+`repliques-search-bench.spec.ts` times `searchDialogue` on a *copy* of `repliques.db` (DECISIONS §88);
+`stats-scan-bench.spec.ts` measures how long the Statistics storage scan holds the event loop, read-only;
+`compression-reelle.spec.ts` is what `tools/compression-reelle/run.sh` runs against a real build.
 
 **Diagnose against the running container rather than reasoning in the dark.**
 `docker exec cine-app node -e '...'` has every service URL and API key in its environment, and
@@ -780,6 +797,15 @@ outside Chromium once the browser has refused to take it as-is (DECISIONS §62):
 AudioDecoder fails on such a PCE, so it is never used for one. A separate module rather than an
 addition to the TrueHD one, so the measured TrueHD file stays byte-identical;
 `aac-wasm-bench.spec.ts` is its proof against ffmpeg.
+The third, **FFmpeg's AC-3, E-AC3 and DTS decoders** (`src/lib/webcodecs/ac3dts/ac3dts-wasm.mjs`, ~1.1 MB,
+`tools/ac3dts-wasm/build.sh`, same pins, built on 7.1.5 from the start), replaced mediabunny's `@mediabunny/ac3`
+and `/dts` on 19/11/2026 (DECISIONS §197): it exposes the TrueHD module's functions, so the same worker script
+runs it — one worker instance per module, a film with only AC-3 never loads the TrueHD one — and the main thread
+only when no worker starts. A version change of FFmpeg therefore rebuilds three modules, and only
+`audio-ref-bench.spec.ts` proves this one. Which decoder produced a decoded track rides on `start`
+(`lumenDecoder`, e.g. `ffmpeg-7.1.5-eac3`, with `lumenThread` and `lumenWorkerError`, `lumenFacts.ts`), and
+`stop` carries the page's running decoder count (`lumenDec: "o… c… n… m… w… l… p…"`) — a decoder left open
+after a seek reads as `n` growing from one film to the next.
 
 **Track names are written once, in `src/lib/trackLabel.ts`** — by both players, and by the
 `<track>` elements the browser and the Apple TV display in their own pickers. The form is fixed:

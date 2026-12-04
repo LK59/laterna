@@ -11,7 +11,9 @@ other cases:
 - **infrastructure as code** — the whole configuration in files you version and deploy.
 
 Pass them through `environment:` in `docker-compose.yml`, or through an `.env` file named by
-`env_file:` (see `docker-compose.advanced.yml`). `.env.example` lists them all, commented out.
+`env_file:` (see `docker-compose.advanced.yml`). `.env.example` lists them, commented out; the few
+read from the environment only (`XRAY_LIBRARY_ROOTS`, `XRAY_SCAN_DURING_PLAYBACK`, `SETUP_COMPLETE`,
+`CINE_BACKGROUND_JOBS`) are named in its comments.
 
 ## Which value wins
 
@@ -38,7 +40,7 @@ empty value, not the default.
 |---|---|---|
 | **Settable in the app** | Management → Configuration, or the environment | Service addresses and keys, playback, casting and offline, books, the AI provider and the smart features, defaults for accounts, poster preparation, notification contact |
 | **Deployment only** | The compose file or `.env`. Management → Configuration → Deployment shows the line to add | `TZ`, the media paths, poster sizes and languages, an administrator account fixed by `.env` |
-| **Never in the app** | The compose file or `.env` only, or generated | `SESSION_SECRET`, `TRUSTED_PROXIES`, `COOKIE_SECURE`, `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` |
+| **Never in the app** | The compose file or `.env` only, or generated. Management → Configuration → Deployment also shows the line for `TRUSTED_PROXIES` and `COOKIE_SECURE` | `SESSION_SECRET`, `TRUSTED_PROXIES`, `COOKIE_SECURE`, `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` |
 
 The last row is kept out of the app on purpose: these values decide how the container is reached
 and who is believed, and a wrong one set from the interface could lock everyone out, the settings
@@ -131,7 +133,7 @@ for (`XRAY_ENABLED`) in **Smart features → Actors on screen**, above the libra
 | `XRAY_ENABLED` | `off` | Who the analysis is on for: `off`, `admins` (analyses ordered only from administrators' playback, the player reads `off` for everyone else) or `tous` (everyone). `true` and `false` from before still read as `tous` and `off`. Without an address and a key, nothing is sent. Free: it runs on your own server, no AI provider is called. The person panel's TMDB facts (biography, the person's titles in the library) are part of it. Its questions and « So far » are separate settings (`ASK_PERSON_ENABLED`, `SOFAR_ENABLED`, below). Deployment guide: `xray/README.md`. |
 | `XRAY_URL` | `http://laterna-xray:8000` | The service's address, from inside the container (same Docker network). |
 | `XRAY_API_KEY` | — | The key the service was started with (its own `XRAY_API_KEY`), sent as `Authorization: Bearer`. |
-| `SCENE_RESTART_ENABLED` | `off` | Who sees « Back to the start of the scene »: `off`, `admins` or `tous`. When a title is resumed after four hours or more, a button offers for eight seconds to go back to the start of the current scene — only where the analysis found a real scene start (an authored chapter, or both the colours and the people changing, not in the middle of a line of dialogue, between scenes of at least 40 s, on a pause in the speech, with a line within the minute) 20 to 90 s back, never across a refused boundary or a pause of 5 s or more. Also needs `XRAY_ENABLED`. Off, nothing is shown, but the decision is still made where the scenes are already read, and the session summary in the player log says what it would have offered (`sceneRestart`) — measure before turning it on. |
+| `SCENE_RESTART_ENABLED` | `off` | Who sees « Back to the start of the scene »: `off`, `admins` or `tous`. Its card is marked *Lab beta*: not yet reliable enough to turn on. When a title is resumed after four hours or more, a button offers for eight seconds to go back to the start of the current scene — only where the analysis found a real scene start (an authored chapter, a fade to black, or both the colours and the people changing, not in the middle of a line of dialogue, between scenes of at least 40 s, on a pause in the speech, with a line within the minute) 20 to 90 s back, never across a refused boundary or a pause of 5 s or more. Also needs `XRAY_ENABLED`. Off, nothing is shown, but the decision is still made where the scenes are already read, and the session summary in the player log says what it would have offered (`sceneRestart`) — measure before turning it on. |
 | `XRAY_LIBRARY_ROOTS` | `/media/movies,/media/tv` | `.env` only. The folders, as Jellyfin sees them, whose files may be analysed — comma-separated. Anything else (downloads, seeds, books, a neighbour such as `/media/movies-seeds`) is never ordered, even if Jellyfin lists it. Changing it re-checks the items skipped as outside. |
 | `XRAY_SCAN_DURING_PLAYBACK` | `true` | `.env` only. Whether the library scan keeps feeding the analysis service while someone is watching. On by default: the analysis only competes with a server-side transcode, and the service already steps aside (it yields the integrated GPU, its orders are `low`, and the example compose gives its container fewer CPU shares than Jellyfin). `false` makes the scan wait for the end of every playback, except the priority list and a tier started by hand — for a server too small to do both. |
 

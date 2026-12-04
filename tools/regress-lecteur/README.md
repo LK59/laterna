@@ -87,7 +87,7 @@ profil rend l'appareil que la connexion avait inscrit.
 export REGRESS_WORK=/chemin/jetable/regress     # dossier de travail (sources, données, dépendances)
 export REGRESS_CREDS=/chemin/compte-de-test.txt # user=… / password=…
 # REGRESS_ENV (défaut .env du dépôt), REGRESS_DB (défaut data/cine.db), REGRESS_MEDIA, REGRESS_PORT
-# (3098), REGRESS_NETWORK (media_net), REGRESS_PROFILES, REGRESS_ONLY (clés de titres, virgules),
+# (3098), REGRESS_NETWORK (proxy_media), REGRESS_PROFILES, REGRESS_ONLY (clés de titres, virgules),
 # REGRESS_PLAN (séances profil/titre, virgules), REGRESS_MODE=rapide|moyen|complet (voir plus bas)
 
 tools/regress-lecteur/regress.sh run <ref A> $REGRESS_WORK/res-A

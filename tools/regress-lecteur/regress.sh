@@ -12,7 +12,7 @@
 # Variables : REGRESS_WORK (dossier de travail jetable, défaut $TMPDIR/regress-lecteur),
 # REGRESS_ENV (.env de l'instance), REGRESS_DB (cine.db à recopier), REGRESS_MEDIA (bibliothèque,
 # montée en lecture seule), REGRESS_CREDS (fichier user=/password= du compte de test),
-# REGRESS_PORT (127.0.0.1 seulement, défaut 3098), REGRESS_NETWORK (défaut media_net),
+# REGRESS_PORT (127.0.0.1 seulement, défaut 3098), REGRESS_NETWORK (défaut proxy_media),
 # REGRESS_PROFILES (défaut « chromium firefox webkit iphone »), REGRESS_ONLY (clés de titres),
 # REGRESS_MODE=rapide|moyen|complet (README, « Trois niveaux »), REGRESS_TITLES (titres.json).
 set -euo pipefail
@@ -25,7 +25,7 @@ PROD_DB="${REGRESS_DB:-$REPO/data/cine.db}"
 MEDIA="${REGRESS_MEDIA:-/mnt/media/video}"
 CREDS="${REGRESS_CREDS:-}"
 PORT="${REGRESS_PORT:-3098}"
-NETWORK="${REGRESS_NETWORK:-media_net}"
+NETWORK="${REGRESS_NETWORK:-proxy_media}"
 PW_IMAGE="${REGRESS_PW_IMAGE:-mcr.microsoft.com/playwright:v1.63.0-noble}"
 PW_VERSION="${REGRESS_PW_VERSION:-1.63.0}"
 # Trois niveaux (README, « Trois niveaux »). REGRESS_PROFILES / REGRESS_ONLY, s'ils sont posés,

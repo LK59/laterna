@@ -95,8 +95,9 @@ The container is `cine-app` on installations made before 10.65.2.
 
 Both are one JSON object per line, rotated at 5 MB, and live in the `data` volume — which matters,
 because `docker logs` dies with the container, and the container is recreated on every deploy.
-Beside them: `auth.log`, `startup.log`, `notifications.log`, `subtitle-gen.log` and the test bench's
-`bench.log` — all listed in [DEPLOYMENT.md](../DEPLOYMENT.md#7-troubleshooting).
+Beside them: `auth.log`, `startup.log`, `notifications.log`, `subtitle-gen.log`, `recherche.log`,
+`lectures.log` and the test bench's `bench.log` and `bench-player.log` — all listed in
+[DEPLOYMENT.md](../DEPLOYMENT.md#7-troubleshooting).
 
 ## Screenshot conventions
 

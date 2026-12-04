@@ -630,7 +630,8 @@ Une **estimation**, pas une mesure : le plan relevé le 09/11/2026 sur une médi
 éléments comptait 402 éléments (351 h) au palier 1, 586 (479 h) au palier 2 et 8 020 (6 746 h) au palier
 3, l'animation écartée — environ **7 600 h de vidéo**. À 13,7 à 15 fois le temps réel, cela fait
 **environ 500 à 550 h de calcul**, soit trois semaines de fond continu ; en pratique davantage, puisque le
-fond s'arrête pendant chaque lecture. La page Configuration → Acteurs à l'écran donne la vitesse réelle
+service cède l'iGPU à chaque transcodage de Jellyfin (et que le fond s'arrête pendant chaque lecture avec
+`XRAY_SCAN_DURING_PLAYBACK=false`). La page Configuration → Fonctions intelligentes → Acteurs à l'écran donne la vitesse réelle
 (moyenne des trente derniers éléments finis) et le temps restant.
 
 ### Place

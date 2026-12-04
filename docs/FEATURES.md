@@ -9,10 +9,11 @@ A tour of everything Laterna does, screen by screen. For installing it, see
 | | Address | Who it is for |
 |---|---|---|
 | **[Cinema](#the-cinema-interface)** | `/` | Everyone. Rows of posters, a full-bleed hero, search, personal lists, requests, and in-browser playback. This is the front door. |
-| **[Management](#the-management-interface)** | `/gestion` | The administrator. *Infrastructure* — downloads, service status, storage, Radarr, Sonarr, calendar, statistics, imports — and *Configuration* — service connections, playback, generated subtitles, new accounts. |
+| **[Management](#the-management-interface)** | `/gestion` | The administrator. *Infrastructure* — downloads, service status, storage, Radarr, Sonarr, calendar, statistics, imports — and *Configuration* — service connections, playback, casting and offline, books, smart features, new accounts. |
 
-Both run from the same container, the same session and the same set of API routes. There are only
-ever **two roles**: `admin` and `user`. A `user` can browse, play, keep lists and request titles;
+Both run from the same container, the same session and the same set of API routes. There are
+**two household roles**, `admin` and `user`, and a third, `share`, for share links (one film or one
+series, a password, an end date: such a session reaches that title and nothing else). A `user` can browse, play, keep lists and request titles;
 every write to the underlying services is refused server-side in `src/proxy.ts`, whatever the
 interface happens to show. The management screens are reachable from Cinema through
 **Account → Open management**, which only an administrator sees; Management leads back with
@@ -48,7 +49,7 @@ opens from the content itself.
 |---|---|---|
 | **Home** | The rows | Pressing it again from anywhere closes what covers it and comes back |
 | **Search** | One field for the library, TMDB and people | Pressing it while already there is the intent to type |
-| **My list** | To watch · Requests · Watched | |
+| **My list** | To watch · Requests · Watched (· To read, when books are shown) | |
 | **Account** | Language, playback preferences, notifications, devices | |
 | *Management* | `/gestion` | Administrators only, from **Account → Open management**; leaves Cinema rather than opening a panel |
 
@@ -145,16 +146,19 @@ Natural-language queries work — `film de guerre de Christopher Nolan`, `série
 
 ### My list
 
-Three segments, and each one is stored where its truth already lives rather than being copied:
+Three segments (four with books), and each one is stored where its truth already lives rather than being copied:
 
 | Segment | Where it comes from |
 |---|---|
 | **To watch** | This app's own SQLite — it is the only place that knows |
 | **Requests** | The live view of your own Jellyseerr requests: not released yet, on the way, available, didn't work out. A badge counts the ones that have arrived since you last looked, and a request can be cancelled from here |
-| **Watched** | Jellyfin's play state, filled in as you watch — correctable from a title's own page |
+| **Watched** | Jellyfin's play state, filled in as you watch, with a per-account copy kept by this app — correctable from a title's own page |
+| **To read** | Only where books are shown for the account: its reading list, kept by this app ([below](#books-optional)) |
 
-Searchable and sortable by date added, title or year. "Watched" is never a second copy of
-something Jellyfin already knows: a film finished on the TV reads as watched here, immediately.
+Searchable and sortable by date added, title or year. "Watched" is the one deliberate exception
+to that rule: Jellyfin stays authoritative for the titles it holds — a film finished on the TV reads as
+watched here, immediately — and the app keeps a per-account copy so that a title watched elsewhere, or
+since gone from the library, stays watched.
 
 <!-- CAPTURE : cinema-mylist.png
      "My list" open on the Requests segment, showing several states at once (on the way,
@@ -315,8 +319,9 @@ black, liquid glass, the same cards and pills — and its navigation has two par
 
 - **Infrastructure** — what is running: the overview, Movies, Series, Downloads, Calendar,
   Statistics, Imports, then each service's own page and the health checks.
-- **Configuration** — how the install is set: service connections, playback, generated subtitles,
-  defaults for new accounts, the local administrator, and last, what can only be changed in the
+- **Configuration** — how the install is set: service connections, playback, casting and offline,
+  books; *Smart features* — the AI provider and what uses it (generated subtitles included), on-screen
+  cast, subtitle sync, dialogue search, automatic reframing; then defaults for new accounts, the local administrator, and last, what can only be changed in the
   compose file (media paths, time zone, trusted proxy, secure cookie), with the line to copy.
 
 Its top entry is **Back to Cinema**. Personal preferences — language, notifications, sessions —
@@ -475,7 +480,7 @@ Lists, discovery and recommendations are Cinema's: Management has no watchlist o
 -->
 
 - **Stream Deck plugin** — what is playing right now, on the keys of a Stream Deck (see below)
-- **Sign-in screen background**: an image of your choice behind the sign-in and share-code pages, with an adjustable dark overlay (*Configuration → Administration*). Those pages are public, so pick an image with nothing private in it; without one, they stay black
+- **Sign-in screen background**: an image of your choice behind the sign-in and share-code pages, with an adjustable dark overlay (*Configuration → Administrator*). Those pages are public, so pick an image with nothing private in it; without one, they stay black
 - Installable PWA, Web Push including iOS Safari / Apple Web Push
 - Four interface languages — French, English, Spanish, German, the video player included
 - Mobile-first navigation with haptic feedback (Android/Chromium only)
@@ -503,7 +508,7 @@ a double-click installs it.
   (device, server, TV or another Jellyfin app) and picture, bitrate, incidents, audio and subtitles.
 
 It does not use a session. Create a token per device in *Management → Configuration →
-Administration → Stream Deck* (shown once, revocable), then paste the address and the token into
+Administrator → Stream Deck* (shown once, revocable), then paste the address and the token into
 the settings of any Laterna key. The token opens only `/api/streamdeck` — the plays in progress and
 the posters of what is playing — and nothing else. Building the plugin: [streamdeck-plugin/README.md](../streamdeck-plugin/README.md).
 
@@ -537,7 +542,7 @@ naming the services behind; signed in, it shows every capability.
 
 ## Smart features
 
-All optional and off by default; each is described in full, with its cost and its limits, in
+All optional, and off by default except automatic reframing; each is described in full, with its cost and its limits, in
 [ENV.md](../ENV.md) and in [DEPLOYMENT.md](../DEPLOYMENT.md#5-settings-in-the-app)
 (*Configuration → Smart features*).
 
@@ -552,3 +557,13 @@ All optional and off by default; each is described in full, with its cost and it
   series in progress, questions about a title or an actor, and « So far » in an actor's panel.
   Questions, « Previously » and « So far » use only what the account has already watched, never
   beyond. Share links never get any AI feature.
+- **Subtitle sync** — on request only (*Scan*), the same companion service measures whether each text
+  subtitle of a film, a season or a series lands on the speech — offset, drift and a verdict. *Realign*
+  corrects it at display time; no media or subtitle file is ever written. Image subtitles are out of scope.
+- **Back to the start of the scene** (*Lab beta*, off by default, `SCENE_RESTART_ENABLED`) — on a resume
+  after a few hours, offers for a few seconds to go back to the start of the current scene, only to a
+  boundary the companion service judges a real scene start. Experimental: kept off for now.
+- **Dialogue search** — find a film by a line spoken in it: the films' subtitles are read once, then
+  every night for what is new (`REPLIQUES_ENABLED`).
+- **Automatic reframing** — the black bars measured on Jellyfin's trickplay thumbnails
+  ([above](#playing-something)); on by default, `PLAYER_AUTO_FRAME=false` turns it off.

@@ -1,4 +1,4 @@
-# Le lecteur Ciné App
+# Lumen, le lecteur de Laterna
 
 **Un vrai lecteur de cinéma dans le navigateur : il prend le fichier MKV ou MP4 tel qu'il est sur le
 disque, le remet en forme sur l'appareil et le confie à la puce vidéo — 4K, HDR, Dolby Vision et son
@@ -12,7 +12,8 @@ multicanal compris, sans que le serveur réencode quoi que ce soit.**
 | 🧪 **8 700 tests automatisés** | dans le dépôt, plus des bancs de mesure qui passent de vrais films au crible |
 
 Environ **39 000 lignes de TypeScript** pour le lecteur seul (dont 17 000 pour le moteur de
-remultiplexage et d'audio), et **cinq décodeurs audio** compilés en WebAssembly, chargés seulement
+remultiplexage et d'audio), et **quatre modules de décodage audio** compilés en WebAssembly — trois
+de FFmpeg (TrueHD ; Dolby Digital, Dolby Digital Plus et DTS ; AAC) et libFLAC —, chargés seulement
 quand un film en a besoin.
 
 ---
@@ -23,11 +24,11 @@ Un lecteur de médiathèque classique, devant un fichier que l'appareil ne lit p
 au serveur de **tout réencoder** pendant la lecture : image et son. C'est coûteux, lent à démarrer,
 et l'image y perd souvent son HDR.
 
-Ciné App fait l'inverse : l'image n'est **jamais** réencodée. Le fichier est seulement réemballé dans
+Lumen fait l'inverse : l'image n'est **jamais** réencodée. Le fichier est seulement réemballé dans
 le format que le navigateur attend, et seul le son est converti, **sur l'appareil**, quand le
 navigateur ne sait pas le lire.
 
-| | Réencodage par le serveur | Lecteur Ciné App |
+| | Réencodage par le serveur | Lumen |
 |---|---|---|
 | **Image** | Réencodée, souvent sans HDR | Celle du fichier, bit pour bit — HDR10 et Dolby Vision compris |
 | **Son** | Réencodé, souvent ramené en stéréo | Copié tel quel si l'appareil le lit ; sinon décodé et réencodé sur l'appareil, en multicanal |
@@ -74,15 +75,13 @@ flowchart TD
     Q -->|"oui"| C["Copiée bit pour bit<br/>AAC, Dolby Digital, Dolby Digital Plus,<br/>FLAC, Opus — selon le navigateur"]
     Q -->|"non"| D{"Un décodeur embarqué<br/>la connaît-il ?"}
     D -->|"TrueHD, MLP"| W1["Décodeur TrueHD de FFmpeg<br/>en WebAssembly"]
-    D -->|"DTS, DTS-HD, DTS Express"| W2["Décodeur DTS<br/>en WebAssembly"]
-    D -->|"Dolby Digital, Dolby Digital Plus"| W3["Décodeur Dolby<br/>en WebAssembly"]
+    D -->|"Dolby Digital, Dolby Digital Plus,<br/>DTS, DTS-HD, DTS Express"| W2["Décodeurs Dolby et DTS de FFmpeg<br/>en WebAssembly (un seul module)"]
     D -->|"FLAC"| W4["libFLAC<br/>en WebAssembly"]
     D -->|"AAC à disposition spéciale"| W5["Décodeur AAC du navigateur<br/>ou de FFmpeg en WebAssembly"]
     D -->|"Opus mono ou stéréo"| W6["Décodeur du navigateur"]
     D -->|"aucun : MP3, MP2, Vorbis, PCM"| SV["Lecteur serveur"]
     W1 --> E{"Quel encodeur<br/>le navigateur offre-t-il ?"}
     W2 --> E
-    W3 --> E
     W4 --> E
     W5 --> E
     W6 --> E

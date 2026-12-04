@@ -11668,6 +11668,8 @@ bêta »), `proxy.ts` (`ADMIN_ONLY_READS`), `instrumentation.ts` (la détection 
 - **L'admission ne regarde pas le titre** (la conception voulait privilégier un TrueHD sur iPhone) : le serveur ne sait
   pas encore quel appareil lit ; à reprendre avec l'hôte client, qui le saura.
 
+> Les numéros 164 à 179 et 181 à 184 n'ont jamais été attribués (vérifié le 04/12/2026 : aucun texte ni code ne les cite).
+
 ## 180. Lumen serveur dans le lecteur : une route `"lumen"`, un hôte à part, le lecteur actuel avant l'image, ce chemin après (17/11/2026)
 
 > Archivé le 17/11/2026 avec Lumen serveur — voir §196.
@@ -12400,7 +12402,7 @@ l'étiquette « Remux serveur ») : le journal garde des semaines d'historique.
 `activity-lumen-chromecast.test.ts` (les anciennes lignes à l'Activité) ; les empreintes du lecteur natif, du lecteur
 serveur et de `MseSource` inchangées.
 
-## 197. « Son par Lumen » : le son décodé lu par notre lecteur de conteneur et décodé par notre FFmpeg 7.1.5, à l'essai pour les administrateurs (19/11/2026)
+## 197. « Son par Lumen » : le son décodé lu par notre lecteur de conteneur et décodé par notre FFmpeg 7.1.5, à l'essai pour les administrateurs puis pour tous, seule chaîne depuis 10.64.0 (19/11/2026)
 
 **La règle.** Une piste son que le navigateur ne lit pas (AC-3, E-AC3, DTS, FLAC, l'Opus et l'AAC qu'il refuse) peut
 être lue par **notre** lecteur Matroska/MP4 — celui qui sert déjà l'image — au lieu de celui de mediabunny, et
@@ -12441,14 +12443,13 @@ serveur (`fallToStable`), avec `lumenDecoder` sur la ligne `start` pour attribue
 préchauffage télécharge nos modules (AC-3/DTS, TrueHD, libFLAC) et plus ceux de mediabunny. Empreintes du lecteur :
 le seul champ `audioChain: "lumen"` dans l'option `probe`, prouvé ligne à ligne.
 
-**Retrait de mediabunny** : après quelques jours sans repli attribuable à cette chaîne ; il restera en dépendance de
-développement pour les bancs de comparaison, jusqu'à un banc de référence refait avec nos décodeurs.
+**Retrait de mediabunny** : prévu après quelques jours sans repli attribuable à cette chaîne — fait le jour même, en
+10.64.0 (paragraphe suivant) ; la référence du son est depuis `audio-ref-bench.spec.ts`, faite avec nos décodeurs.
 
 **Avant l'étape 2 (historique).** Séances réelles (iPhone, Opus d'animation, AAC refusé), lecture du journal ;
 ensuite, retirer mediabunny des dépendances (il ne resterait que le chemin coupé et les bancs de comparaison).
 
-**Retrait de mediabunny (préparé le 19/11/2026, branche `essai/retrait-mediabunny`, à déployer après quelques jours
-sans repli attribuable à la chaîne).** `softwareAudio.ts` ne passe plus que par notre chaîne : TrueHD, AAC en
+**Retrait de mediabunny (19/11/2026, déployé en 10.64.0 ; préparé sur la branche `essai/retrait-mediabunny`).** `softwareAudio.ts` ne passe plus que par notre chaîne : TrueHD, AAC en
 WebAssembly, et sinon `ownAudio.ts` ; un codec sans décodeur ici lève une erreur nommée et le film part au lecteur
 serveur (aucun dans la bibliothèque : inventaire des 10 911 fichiers, 19/11/2026). Retirés avec lui : l'option
 `audioChain`, l'interrupteur des administrateurs (la colonne `lumen_audio` reste, rien ne la lit), la capture des

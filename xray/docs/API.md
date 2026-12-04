@@ -50,7 +50,7 @@ Pour ce que les résultats veulent dire : [PIPELINE.md](PIPELINE.md). Pour qui a
 ```json
 {
   "ok": true,
-  "version": "1.5.0",
+  "version": "1.7.2",
   "model": { "name": "buffalo_l", "ready": true, "license": "non-commercial", "error": null },
   "decode": { "vaapi": true, "device": "/dev/dri/renderD128" },
   "inference": { "engine": "openvino", "device": "CPU", "gpu": false, "gpuActive": false, "gpuError": null,
@@ -208,11 +208,11 @@ résultat **complet** déjà mesuré, et seulement alors :
 | Champ | Sens |
 |---|---|
 | `scenes[].entry` | d'où repartir pour revoir cette scène : son début, ou le début d'une phrase commencée 3 s au plus avant |
-| `scenes[].cut` | `ok` : un vrai début de scène ; `why` : `début`, `après-saut`, `chapitre`, `deux-signaux` — ou, refusé, `parole`, `même-lieu`, `montage`, `îlot`, et depuis `cutsVersion` 2 `court` (une scène voisine de moins de 40 s), `muet` (aucune réplique dans les 60 s après l'entrée), `enchaîné` (moins de 1,5 s de silence autour de l'entrée). Absent pour une frontière sans mesure (résultat d'avant regroupé autrement) |
+| `scenes[].cut` | `ok` : un vrai début de scène ; `why` : `début`, `après-saut`, `chapitre`, `deux-signaux`, et depuis `cutsVersion` 3 `fondu` (un plan presque noir de 5 s au plus, à 2 s près de la frontière : le point d'entrée passe après le noir ; soumis à `muet` et `enchaîné`, pas à `court`) — ou, refusé, `parole`, `même-lieu`, `montage`, `îlot`, et depuis `cutsVersion` 2 `court` (une scène voisine de moins de 40 s), `muet` (aucune réplique dans les 60 s après l'entrée), `enchaîné` (moins de 1,5 s de silence autour de l'entrée). Absent pour une frontière sans mesure (résultat d'avant regroupé autrement) |
 | `scenes[].pauses` | *(`cutsVersion` 2)* les silences d'au moins 5 s qui suivent une prise de parole et **commencent** dans cette scène, `[début, fin]` en secondes ; la fin peut dépasser la scène. Présent avec `cut` |
 | `speechShare` | part du temps des scènes où l'on parle ; `null` tant que « qui parle » n'est pas complet (et alors ni `entry` ni `cut`) |
 | `chapters` | `kind` : `auteur`, `automatique`, `marqueurs`, `aucun`, `illisible`, `inconnu` ; `count` ; `aligned` (frontières sûres par un chapitre) |
-| `cutsVersion` | version des règles des débuts de scène (2) — indépendante de `version` ; les règles s'appliquent à la lecture, une nouvelle version vaut aussitôt pour tous les résultats mesurés |
+| `cutsVersion` | version des règles des débuts de scène (3) — indépendante de `version` ; les règles s'appliquent à la lecture, une nouvelle version vaut aussitôt pour tous les résultats mesurés |
 
 Sans mesure (résultat partiel, élément pas encore repris), la réponse est exactement celle d'avant.
 
@@ -300,7 +300,7 @@ De la plus décisive à la moins (`reason` est la première) :
 ```json
 {
   "reportVersion": 1, "itemId": "…", "etag": "…", "status": "done", "trigger": "lèvres",
-  "service": { "version": "1.5.0", "commit": "8c7bbb2", "resultVersion": 5, "voiceVersion": 2, "asdVersion": 1 },
+  "service": { "version": "1.7.2", "commit": "8c7bbb2", "resultVersion": 5, "voiceVersion": 2, "asdVersion": 1 },
   "models": { "faces": { "name": "buffalo_l", "detector": { "file": "det_10g.onnx", "sha256": "5838f7fe…", "precision": "int8" } } },
   "devices": { "inference": { "setting": "GPU", "chunks": { "gpu": 11, "mixed": 2, "cpu": 2 }, "gpuShare": 0.867 },
                "decode": { "chunks": { "vaapi": 14, "skip": 1 }, "vaapiShare": 1.0, "noref": { "cpu": true, "vaapi": true } } },
@@ -369,7 +369,7 @@ sont mis en file et servis par lots de 20 s au plus, jamais devant un ordre `nor
 `series` : les moins bien nommées d'abord ; `speechNamed` : part du temps de parole nommée ; `facesNamed` :
 part du temps de visage nommée. `items` : chaque élément fini, les moins bien nommés d'abord, avec le lien
 de son rapport. `voicesAsd` et `asd` (`items`, `tried`, `resolved`, `cpuSeconds`) par groupe pour la
-lecture des lèvres. Laterna l'affiche dans Configuration → Acteurs à l'écran, carte « Qualité des noms »
+lecture des lèvres. Laterna l'affiche dans Configuration → Fonctions intelligentes → Acteurs à l'écran, carte « Qualité des noms »
 (les nombres de cet exemple sont illustratifs).
 
 ---
@@ -501,3 +501,4 @@ scènes sont regroupées à neuf à chaque assemblage depuis les plans gardés e
 | 10/11/2026 | synchro des sous-titres : `POST /subsync/jobs`, `GET /subsync/results`, `subsync` dans `/health` |
 | 10/11/2026 | débuts de scène : `entry` et `cut` par scène, `speechShare`, `chapters`, `cutsVersion` dans `/items/{id}/scenes` (résultat complet mesuré) |
 | 10/11/2026 | débuts de scène, `cutsVersion` 2 : refus `court`, `muet`, `enchaîné` ; `pauses` par scène |
+| 18/11/2026 | débuts de scène, `cutsVersion` 3 : verdict `fondu` (fondu au noir) |

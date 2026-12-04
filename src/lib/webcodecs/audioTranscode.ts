@@ -114,7 +114,7 @@ const DECODABLE_HERE = new Set([
   "A_AC3",
   "A_EAC3",
   // Carried untouched wherever the browser takes it (Chrome, Firefox); decoded here, by
-  // libFLAC, only where it does not — Safari. See flacDecoder.ts.
+  // libFLAC, only where it does not — Safari. See ownAudio.ts (`flacOpener`).
   "A_FLAC",
   // No browser takes these anywhere. FFmpeg's own decoder, compiled to WebAssembly since
   // 21/09/2026 — see truehd/truehdAudio.ts.

@@ -30,14 +30,14 @@ repository, install Node, or write an `.env` file.
 | **Listens on** | port `3000` inside the container, plain HTTP |
 | **Runs as** | uid `1001`, gid `1001`, not root |
 | **Keeps its state in** | `/app/data`: SQLite database and its daily backups, settings, generated secrets, logs, image cache, generated subtitles, report screenshots, copies prepared for offline downloads |
-| **Reads** | your media folder, read-only and optional, for storage statistics only |
+| **Reads** | your media folder, read-only and optional, for storage statistics, the library check, Cleanup and dialogue search — never for playback |
 | **Health check** | `GET /api/ping` answers when the server is up and can read its database |
 
 Laterna is a front end. It downloads and transcodes nothing itself: it talks to the services you
 already run. The one thing it stores beyond its own state is the lighter copies Jellyfin prepares
-for offline downloads, kept a few days in its data volume. Jellyfin (accounts and playback), TMDB (posters, synopses) and Radarr or
-Sonarr (the library) are needed; everything else is optional, and a service left unconfigured is
-simply not shown.
+for offline downloads, kept a few days in its data volume. Jellyfin (accounts and playback) and TMDB
+(posters, synopses) are needed; everything else, Radarr and Sonarr included, is optional, and a
+service left unconfigured is simply not shown.
 
 ---
 
@@ -87,7 +87,8 @@ services:
       # Create it first, owned by the container's user: mkdir data && sudo chown 1001:1001 data
       # - ./data:/app/data
 
-      # Optional, read-only: your media, for Management → Statistics and the storage card only.
+      # Optional, read-only: your media, for Management (statistics, storage card, library check,
+      # Cleanup) and dialogue search. Playback never reads it.
       # Mount the root Radarr and Sonarr see at /mnt/media/video; movies/, tv/ and downloads/seeds/
       # inside it are found on their own (other layouts: MEDIA_ROOT and *_PATH in ENV.md).
       # - /path/to/media:/mnt/media/video:ro
@@ -132,7 +133,7 @@ Or download it: `curl -fsSL -o docker-compose.yml https://raw.githubusercontent.
 | `ports` | Published on the server's loopback only (`127.0.0.1:3000`): `http://localhost:3000` on the server, through an SSH tunnel (`ssh -L 3000:localhost:3000 <server>`), or from a reverse proxy installed on the host. Delete it when a proxy on the same Docker network reaches `laterna:3000`: nothing is then published on the host. Removing `127.0.0.1:` publishes the port on every interface — anyone who reaches the host reaches the app; do it only on a network you trust, and set `TRUSTED_PROXIES` for any proxy in front. |
 | `networks` | Uncomment it to join the network your reverse proxy uses. If Jellyfin, Radarr and Sonarr are on it too, Laterna reaches them by container name (`http://jellyfin:8096`). `docker network ls` lists the networks; replace `proxy` with the real name, in both places. |
 | `laterna-data` | The named volume is ready to use: Docker creates it with the right owner. The bind-mount variant keeps the data in a visible `./data` folder; create it first and give it to uid `1001`, or the container cannot write and stops at once. |
-| media mount | Only for Management → Statistics and the storage card. Mount the root Radarr and Sonarr use, read-only, at `/mnt/media/video`. Folders that are not world-readable need `user: "1001:<your gid>"`, see the [appendix](#file-permissions). |
+| media mount | Only for Management (statistics, the storage card, the library check, Cleanup) and dialogue search; playback never reads it. Mount the root Radarr and Sonarr use, read-only, at `/mnt/media/video`. Folders that are not world-readable need `user: "1001:<your gid>"`, see the [appendix](#file-permissions). |
 | `TZ` | Your [time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), for log timestamps and scheduled tasks. Times shown in the app follow each viewer's device. |
 | `COOKIE_SECURE`, `TRUSTED_PROXIES` | Behind a reverse proxy, [step 3](#3-put-it-behind-a-reverse-proxy). |
 | `mem_limit` | Optional ceiling. Normal use stays in the low hundreds of megabytes: transcoding is Jellyfin's, and the player repackages files in the browser. |
@@ -214,7 +215,9 @@ What the proxy must leave alone: the `X-Forwarded-Proto` and `X-Forwarded-Host` 
 forwarded (casting to a television builds its addresses from them), the app's own
 `Content-Security-Policy` must not be replaced, and `OPTIONS` requests must reach the app (a
 Chromecast sends them). Download progress arrives as server-sent events on `/api/sse` and must not
-be buffered; the app sends `X-Accel-Buffering: no`, which nginx honours. No WebSockets are used.
+be buffered; the app sends `X-Accel-Buffering: no`, which nginx honours. No WebSockets are used,
+except by an optional companion service that documents its own proxy needs in
+[`salons/docs/DEPLOIEMENT.md`](salons/docs/DEPLOIEMENT.md).
 
 ### Nginx Proxy Manager
 
@@ -373,7 +376,7 @@ at once, without a restart, unless the field says otherwise.
 | ↳ **Dialogue search** | Off by default. Indexes the films' subtitles so the cinema search finds a film by a line: the initial indexing (start, pause, resume, progress), the nightly update and its window, the languages, the index size and *Rebuild the index*. Greyed out until the films folder is mounted. |
 | ↳ **Automatic reframing** | Enlarges the picture over black bars baked into a film (built-in player only). |
 | **New accounts** | What an account gets until it chooses otherwise: language, home banner, Jellyfin tags blocked automatically on new accounts. And the welcome screen, offered again to everyone or removed. |
-| **Administrator** | The local administrator's password, a search diagnostic, and the installed version. |
+| **Administrator** | The local administrator's password, the sign-in page's background, a search diagnostic, the installed version, and the Stream Deck tokens (one per device, revocable). |
 | **Deployment** | What only the compose file can set — time zone, media folders, reverse proxy, HTTPS, an administrator fixed by `.env` — with the line to copy. Recreate the container after adding one. It also says whether `TRUSTED_PROXIES` (with its value) and `COOKIE_SECURE` are set in the running container. |
 
 Each field says where its value comes from: *Default value*, *From .env*, or *Set here*. The
@@ -577,7 +580,8 @@ docker exec laterna tail -n 50 /app/data/logs/player.log   # what each viewer's 
 
 The others: `auth.log` (sign-ins), `startup.log` (each opening of the cinema), `notifications.log`,
 `subtitle-gen.log`, `recherche.log` (one line per description search, « Previously », question and « So far »,
-never their text), `bench.log` and `bench-player.log` (the test bench).
+never their text), `lectures.log` (one line per book reading session), `bench.log` and
+`bench-player.log` (the test bench).
 
 | Symptom | Where to look |
 |---|---|

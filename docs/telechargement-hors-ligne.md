@@ -1,7 +1,6 @@
 # Téléchargement pour lecture hors ligne
 
-État : **bêta**, marqué comme tel partout où il paraît. La règle et ses raisons sont dans
-[DECISIONS.md §109](../DECISIONS.md) ; ce document décrit le système tel qu'il fonctionne.
+La règle et ses raisons sont dans [DECISIONS.md §109](../DECISIONS.md) ; ce document décrit le système tel qu'il fonctionne.
 
 ## Ce que c'est
 
@@ -48,13 +47,14 @@ l'appareil est signalée sans bloquer : certains navigateurs annoncent un quota 
 
 **Épisode suivant automatique.** À la moitié d'un épisode lu depuis l'appareil, le suivant est
 demandé aux mêmes langue, qualité et codec s'il n'est pas déjà là — seulement avec du réseau, sans
-rien dire sinon. Un épisode vu (95 %, ou jusqu'à la fin) est effacé de l'appareil dès qu'un épisode
+rien dire sinon. Un épisode vu (au seuil de Jellyfin, 90 % par défaut — le même que pour la reprise) est effacé de l'appareil dès qu'un épisode
 plus loin de la même suite y est.
 
 ## Le téléchargement
 
 - **Pendant la préparation.** L'appareil récupère ce que le serveur a déjà écrit, sans attendre la
-  fin de la préparation. Jusqu'à trois téléchargements à la fois, les versions prêtes d'abord.
+  fin de la préparation. Jusqu'à trois téléchargements à la fois, les versions prêtes d'abord ; cinquante au plus en cours
+  par compte.
 - **Lire avant la fin.** « Lire le fichier en cours de téléchargement » est possible dès que le
   début est lisible ; ce qui manque sur l'appareil est lu dans la copie du serveur (mêmes octets).
   Un saut au-delà de ce que le serveur a préparé le dit et revient à la position d'avant.

@@ -55,8 +55,8 @@ user agent is written `<agent>`.
 docker run --rm -v "$PWD":/app -w /app node:26-alpine npx vitest run src/__tests__/empreinte/
 ```
 
-It is part of `npm test`, so the gate runs it. A missing fingerprint file is written on a local
-run and is a failure under CI. To see the raw thread of a scenario while writing one, set
+It is part of `npm test`, so the gate runs it. A missing fingerprint file is a failure everywhere,
+locally as under CI; it is created only with `EMPREINTE_UPDATE=1` (see the rule below). To see the raw thread of a scenario while writing one, set
 `EMPREINTE_DEBUG=<directory>`: each scenario's entries are written there, even when it fails.
 
 ## The rule

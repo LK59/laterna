@@ -74,7 +74,8 @@ services:
       # Create it first, owned by the container's user: mkdir data && sudo chown 1001:1001 data
       # - ./data:/app/data
 
-      # Optional, read-only: your media, for Management → Statistics and the storage card only.
+      # Optional, read-only: your media, for Management (statistics, storage card, library check,
+      # Cleanup) and dialogue search. Playback never reads it.
       # Mount the root Radarr and Sonarr see at /mnt/media/video; movies/, tv/ and downloads/seeds/
       # inside it are found on their own (other layouts: MEDIA_ROOT and *_PATH in ENV.md).
       # - /path/to/media:/mnt/media/video:ro
@@ -130,8 +131,9 @@ change before the first start:
 - **Where the data lives.** The named volume `laterna-data` needs nothing. To see the files in a
   `./data` folder instead, swap the two volume lines and create the folder for the container's user
   first: `mkdir data && sudo chown 1001:1001 data`. Without the `chown`, the container stops at once.
-- **Media, read-only, optional.** Only for *Management → Statistics* and the storage card. Mount the
-  root Radarr and Sonarr see, with `:ro`. Playback never reads from this mount.
+- **Media, read-only, optional.** Only for *Management* (statistics, the storage card, the library
+  check, Cleanup) and dialogue search. Mount the root Radarr and Sonarr see, with `:ro`. Playback
+  never reads from this mount.
 - **`TZ`.** Your time zone (`Europe/Paris`, `America/New_York`…), for log times and scheduled tasks.
 - **Behind an HTTPS proxy.** `COOKIE_SECURE=true` and `TRUSTED_PROXIES=<proxy container>`: see step 3.
   Leave both commented while you test over plain `http://`.
@@ -230,8 +232,8 @@ anyway** and fix it later in *Configuration → Connections*.
 
 - **Viewers** sign in with their Jellyfin account; nothing to create or invite. Jellyfin
   administrators are administrators here.
-- **Installation settings**: *Management → Configuration* (Connections, Playback, Generated
-  subtitles, New accounts, Administrator, Deployment). From the cinema: *Account → Administration →
+- **Installation settings**: *Management → Configuration* (Connections, Playback, Casting and
+  offline, Books, Smart features, New accounts, Administrator, Deployment). From the cinema: *Account → Administration →
   Open management*; Management leads back with *Back to Cinema*.
 - **People and the server**: *Account → Administration* in the cinema — account activity and logs,
   maintenance, the Lab.

@@ -1,5 +1,6 @@
-// Ce que la chaîne « Son par Lumen » (essai demux-son, 19/11/2026) a utilisé pour la dernière piste
-// ouverte — pour la ligne `start`. Un module à part, sans rien d'autre : la page le lit sans charger
+// Ce que la chaîne du son décodé (notre lecteur de paquets et nos décodeurs, seule chaîne depuis le
+// retrait de mediabunny — DECISIONS.md §197, 19/11/2026 ; son interrupteur « Son par Lumen » a disparu
+// avec lui) a utilisé pour la dernière piste ouverte — pour la ligne `start`. Un module à part, sans rien d'autre : la page le lit sans charger
 // le lecteur de paquets ni les décodeurs (ownAudio.ts l'écrit).
 export interface LumenFacts {
   decoder: string;
@@ -21,7 +22,7 @@ export function takeLumenFacts(): LumenFacts | null {
 }
 
 /**
- * Les décodeurs de la chaîne « Son par Lumen » ouverts et fermés, pour la ligne `stop` (19/11/2026) :
+ * Les décodeurs de cette chaîne ouverts et fermés, pour la ligne `stop` (19/11/2026) :
  * une fuite — un décodeur jamais refermé dans le worker après un saut — se verrait au premier soir au
  * lieu d'attendre qu'iOS tue une page.
  *

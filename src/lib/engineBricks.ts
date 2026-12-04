@@ -9,7 +9,7 @@
  * Ce que chacune recouvre dans le code (à titre d'orientation, pas de frontière exacte) :
  *  - PlaybackCore — l'orchestration : `RemuxPlayback`, `ExperimentalPlayerHost`, sauts, pauses, reprises ;
  *  - MuxCore — remux et conteneurs : `mediaFile.ts`, `remuxer.ts`, l'index du fichier ;
- *  - AudioCore — décodage audio : `softwareAudio.ts`, les modules WebAssembly TrueHD et AAC, le ré-encodage ;
+ *  - AudioCore — décodage audio : `softwareAudio.ts`, les modules WebAssembly TrueHD, AC-3/E-AC3/DTS et AAC, le ré-encodage ;
  *  - BufferCore — les tampons : `mseSource.ts`, `bufferBudget.ts`, `MemoryReserve` ;
  *  - StreamCore — réseau et lecture des octets : `HttpByteSource`, le cache de reprise, la mesure du lien ;
  *  - CodecBridge — compatibilité des codecs : les sondes du navigateur (`capabilities.ts`), le décodage matériel ;

@@ -7,7 +7,7 @@
 #   mkdir -p data && sudo chown -R 1001:1001 data
 #
 # Then adapt the network name, the time zone and the media path below. The setup assistant still
-# opens on first launch unless .env already sets Jellyfin, TMDB and Radarr or Sonarr.
+# opens on first launch unless .env already sets Jellyfin and TMDB.
 #
 # Updating: docker compose pull && docker compose up -d
 # `latest` is the latest release. Pinning or rolling back: a release number (ghcr.io/lk59/laterna:10.65.1);
@@ -46,7 +46,7 @@ services:
       - ./data/image-cache:/app/.next/cache/images
 
       # Optional media root, read-only.
-      # Keep this enabled if you want disk/media-size stats based on your host path.
+      # Keep this enabled for disk/media-size stats, the library check, Cleanup and dialogue search.
       # Replace the left side with your own media folder. The right side reads
       # MEDIA_ROOT from .env (defaults to /mnt/media/video) — if you override
       # MEDIA_ROOT in .env, it's picked up here automatically, no need to edit

@@ -91,6 +91,10 @@ personne n'y est connecté.
 | 4429 | trop de messages |
 | 4503 | le service s'arrête : se reconnecter |
 
+En dehors de la WebSocket (`/ws`), une seule route : `GET /health`, derrière la même clé (`Authorization: Bearer
+<SALONS_KEY>`, 401 sinon) → `{ ok, service: "laterna-salons", version, uptimeS, rooms, members, connected }` (salons
+ouverts, places, connexions actives). C'est elle que lit « Tester » dans Laterna. Le service écoute sur `PORT` (8090 par défaut).
+
 ## « Devine le film »
 
 Le moteur est **un seul fichier**, `src/quiz.ts` : le service le fait tourner pour un salon (il tient le chronomètre
@@ -123,5 +127,6 @@ service : voir le guide de déploiement, « Essayer sans rien déployer ».
 
 ## Journal
 
-`docker logs laterna-salons` : le démarrage, et une ligne par salon ouvert et fermé (durée, participants au plus).
+`docker logs laterna-salons` : le démarrage, une ligne par salon ouvert et fermé (durée, participants au plus), et
+une par partie de « Devine le film » lancée et finie, et par titre lancé sur la télévision commune.
 Jamais le contenu d'un message.

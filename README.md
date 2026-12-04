@@ -151,7 +151,7 @@ services:
     # networks: [proxy]           # the Docker network of your proxy (and Jellyfin): see the end
     volumes:
       - laterna-data:/app/data    # database, settings, generated secrets, logs
-      # - /path/to/media:/mnt/media/video:ro   # optional, read-only: storage statistics
+      # - /path/to/media:/mnt/media/video:ro   # optional, read-only: storage statistics, dialogue search
     environment:
       - TZ=Etc/UTC                # your time zone, e.g. Europe/Paris
       # - COOKIE_SECURE=true                    # behind HTTPS
@@ -258,7 +258,7 @@ in the app.
 | **[CLAUDE.md](CLAUDE.md)** | Architecture and conventions, for anyone working on the code |
 | **[DECISIONS.md](DECISIONS.md)** | Rules decided in one shared function, their callers and tests |
 | **[`tools/truehd-wasm/`](tools/truehd-wasm/)**, **[`tools/aac-wasm/`](tools/aac-wasm/)** | Reproducible builds of the committed TrueHD and AAC WebAssembly decoders: pinned FFmpeg, checked SHA-256 |
-| **`.env.example`** | Every configuration variable, commented out; optional, described in ENV.md |
+| **`.env.example`** | The configuration variables, commented out; optional, described in ENV.md |
 | **`docker-compose.example.yml`** | The minimal deployment: one service, one volume, no `.env` |
 | **`docker-compose.advanced.yml`** | The advanced deployment template, annotated in place |
 
