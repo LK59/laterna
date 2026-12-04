@@ -116,7 +116,7 @@ test quietly changed meaning; flipping it is a decision to take by reading the t
 
 **Two nets guard the player against regressions, and a refactor of it needs both.** The behaviour
 fingerprints (`src/__tests__/empreinte/`, part of `npm test`; README there) record, under fake
-timers, every log line, request, storage write and element order of 49 scenarios for the native
+timers, every log line, request, storage write and element order of 53 scenarios for the native
 host, the server player and `MseSource` — a pure move must leave every file identical, and a missing
 fingerprint fails. The real-browser bench (`tools/regress-lecteur/`, README there) builds a commit
 into a throwaway instance and plays nine hard titles in Chromium, Firefox, WebKit and an emulated

@@ -18,7 +18,7 @@
 // reconstruit une source perdue, comme ExperimentalPlayerHost, trois fois au plus. Une règle de
 // plus : depuis le dernier geste, la tête n'a bougé que par la lecture (« saut-perdu »).
 //
-// Sauté sans FUZZ. Voir /home/victor/cine-tests/fuzz/run.sh.
+// Sauté sans FUZZ :
 //   FUZZ=1 FUZZ_SEED=1234 FUZZ_RUNS=200 FUZZ_LOG=/logs/fuzz.jsonl npx vitest run fuzz.spec.ts
 
 import { appendFileSync } from "node:fs";

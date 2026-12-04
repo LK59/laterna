@@ -2,12 +2,12 @@
 //
 // La moitié « production » d'une chaîne en deux temps. Ceci ouvre chaque fichier avec le vrai code
 // du lecteur (mediaFile, remuxer), en tire quelques secondes à 15 %, 50 % et 85 %, et dépose les
-// segments produits là où un décodeur les attend (`tools/sweep/decode.sh`) : le GPU du serveur,
+// segments produits là où un décodeur extérieur les relit : le GPU du serveur,
 // par le conteneur Jellyfin, puis le processeur en cas d'erreur. Né le 24/09/2026 : les défauts les
 // plus graves de la semaine — un en-tête HEVC vide sur 453 fichiers, des images clés H.264 que le
 // lecteur ne reconnaissait pas — étaient dans les fichiers, et aucun test ne les aurait trouvés.
 //
-// Sauté sans liste de cibles. Voir `tools/sweep/run.sh` pour la commande complète.
+// Sauté sans liste de cibles :
 //   SWEEP_LIST=/logs/cibles.tsv SWEEP_OUT=/shm SWEEP_LOG=/logs/remux.jsonl npx vitest run sweep.spec.ts
 
 import { openSync, readSync, closeSync, statSync, writeFileSync, readFileSync, readdirSync, existsSync, appendFileSync } from "node:fs";
