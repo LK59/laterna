@@ -262,6 +262,14 @@ in the app.
 | **`docker-compose.example.yml`** | The minimal deployment: one service, one volume, no `.env` |
 | **`docker-compose.advanced.yml`** | The advanced deployment template, annotated in place |
 
+## How it is made
+
+Laterna is written with [Claude Code](https://claude.com/claude-code), Anthropic's coding assistant, under the
+direction of its maintainer: nearly every commit is co-authored by it, and says so in a `Co-Authored-By` line. What
+to build, what to refuse and what ships are the maintainer's calls, checked on real devices against a real library.
+[CLAUDE.md](CLAUDE.md) and [DECISIONS.md](DECISIONS.md) are the context the assistant works from, which is why they
+are so detailed.
+
 ## Third-party code
 
 - `src/lib/webcodecs/truehd/truehd-wasm.mjs`, `src/lib/webcodecs/aac/aac-wasm.mjs` and
