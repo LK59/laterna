@@ -498,7 +498,7 @@ L'admission dit oui seulement si :
 - la charge de la machine (charge moyenne sur nombre de fils) reste sous un seuil.
 
 Le titre compte aussi. Une piste TrueHD sur un iPhone, c'est le cas où le serveur rend le plus de service (décodage
-WebAssembly et réencodage sur le téléphone, tampon de 105 Mo) : à charge égale, ce sont ces séances-là qu'on admet.
+WebAssembly et réencodage sur le téléphone, tampon de 105 Mio) : à charge égale, ce sont ces séances-là qu'on admet.
 Une admission refusée n'abîme aucune séance en cours : **on refuse les nouvelles avant de dégrader les
 anciennes.**
 

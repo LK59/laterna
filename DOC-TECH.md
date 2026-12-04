@@ -375,7 +375,7 @@ flowchart TB
     ACP --> MUX
     AENC --> MUX
     MUX --> MSE["mseSource.ts · bufferQueue.ts<br/>MediaSource or ManagedMediaSource"]
-    BB["bufferBudget.ts<br/>WebKit 105 MB iPhone/iPad, 304 MB Mac<br/>Chromium 150 MiB · Gecko 150 MiB"] -.->|"fill target in bytes"| MSE
+    BB["bufferBudget.ts<br/>WebKit 105 MiB iPhone/iPad, 304 MiB Mac<br/>Chromium 150 MiB · Gecko 150 MiB"] -.->|"fill target in bytes"| MSE
     MSE --> EL["video element<br/>hardware decode · native HDR"]
     SEEK["hostSeek.ts · seekLifecycle.ts · seekArrival.ts"] -.-> MSE
     BG["backgroundReturn.ts — BackgroundWatch<br/>rebuild if the source was closed"] -.-> RPB
@@ -1300,7 +1300,8 @@ makes a language change a filter rather than a re-read.
 
 Matroska marks a block as a keyframe when it references no other block. An encoder can emit an
 intra frame that satisfies this while **frames decoded after it reference frames from before**. On
-a real file, 14 of 193 announced keyframes are `TRAIL_R` rather than access points. Starting there
+the real file where this was found, 14 of 193 announced keyframes are `TRAIL_R` rather than access
+points — 4 of 21 over the two minutes around the failure (19 %), the window `codecConfig.ts` quotes. Starting there
 produces a decode that cannot complete: ffmpeg reports `Could not find ref with POC -35` and
 continues without those frames; Safari answers `media failed to decode` and closes the
 MediaSource.
@@ -1371,7 +1372,9 @@ is still called through `this.` everywhere.
   and playback re-requested, twice at most. A viewer's pause is respected.
 - **Pause/resume**: the position is re-asserted **at the moment of the pause**, which flushes the
   audio queue while nothing is visible — iOS otherwise holds ~0.5 s of audio ahead of the hardware
-  and dumps it on resume. Once only; re-asserting every 80 ms produces a skipping record.
+  and dumps it on resume. Then watched for one second (`PAUSE_SETTLE_MS`), in case the flush did not
+  take: only a creep past 0.25 s is put back, and three assertions at most, the pause's own included
+  (`MAX_PAUSE_ASSERTIONS`) — re-asserting every 80 ms produced a skipping record.
 
 **Recovery.**
 
@@ -2343,7 +2346,7 @@ rebuilds stay inside it.
 
 ### The lead reserve, in memory
 
-`src/lib/webcodecs/memoryReserve.ts` (28/09/2026). WebKit caps a SourceBuffer at 105 MB on iPhone —
+`src/lib/webcodecs/memoryReserve.ts` (28/09/2026). WebKit caps a SourceBuffer at 105 MiB on iPhone —
 ~31 s of 4K. While a film plays, the reserve uses spare throughput to download further ahead and
 keeps it **in memory**, in a map inside `HttpByteSource` kept apart from its 64 MiB cache so the
 cache's evictions cannot chase it (`offerReserve`); `fetchChunk` moves a reserved chunk into the cache

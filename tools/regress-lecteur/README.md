@@ -295,7 +295,7 @@ Mesuré le 22/10/2026 avec l'image Playwright 1.63 (`couverture.txt` le redonne 
 
 Ce qui n'est **pas** exercé ici : le HLS natif de Safari (WebKit pour Linux joue le lecteur serveur
 par hls.js), le décodage Dolby Vision, l'encodeur AAC d'Apple et son ordre des canaux, le plafond
-de 105 Mo des tampons de l'iPhone, la diffusion (AirPlay, Chromecast), le hors-ligne.
+de 105 Mio des tampons de l'iPhone, la diffusion (AirPlay, Chromecast), le hors-ligne.
 
 Constat, stable d'un passage à l'autre : pour deux fichiers H.264 (l'épisode en MP2 dans Chromium
 et WebKit, le film en DTS seul dans WebKit), le **lecteur serveur ne montre jamais sa première
@@ -308,7 +308,7 @@ l'épisode en MP2 dans Firefox. Rare en production (deux lignes dans le journal 
 ## Limites
 
 - **Ce ne sont pas les navigateurs des spectateurs.** WebKit est celui de Linux (GStreamer), pas
-  celui d'iOS ou de macOS : ni `AudioToolbox`, ni le plafond de 105 Mo par tampon de l'iPhone, ni la
+  celui d'iOS ou de macOS : ni `AudioToolbox`, ni le plafond de 105 Mio par tampon de l'iPhone, ni la
   lecture HLS d'AppleTV/AirPlay. Le profil « iphone » n'émule que l'agent, l'écran et le toucher.
   Chromium n'a pas de décodeur HEVC sans GPU (le canal `chrome` stable non plus, vérifié) : tout
   fichier HEVC y part au lecteur serveur. Ce qu'un moteur réel refuse ou accepte sur un appareil

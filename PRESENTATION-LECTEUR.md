@@ -204,7 +204,7 @@ Ce tableau décrit le cas général : sur chaque appareil, c'est la réponse du 
 et un panneau technique du lecteur affiche ces réponses telles quelles.
 
 **Mémoire tampon taillée pour chaque moteur.** Safari limite chaque tampon vidéo en octets — environ
-105 Mo sur iPhone et iPad, 304 Mo sur Mac —, soit une trentaine de secondes de 4K sur iPad. Le
+105 Mio sur iPhone et iPad, 304 Mio sur Mac —, soit une trentaine de secondes de 4K sur iPad. Le
 lecteur calcule son remplissage en octets réellement envoyés plutôt qu'en secondes, et fait lui-même
 le ménage derrière la tête de lecture.
 

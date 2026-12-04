@@ -356,7 +356,7 @@ export function normalizeFragment(fragment: Uint8Array, offsetInFile: number): U
  * « clé », et QSV fait alors une IDR de chaque image forcée, ce qui masque le défaut).
  *
  * Deux conséquences : le moteur aurait confié au navigateur sept minutes d'un coup (WebKit plafonne
- * un SourceBuffer à ~105 Mo, Chromium à 150 Mio), et un saut ne pouvait repartir que du début d'un
+ * un SourceBuffer à ~105 Mio, Chromium à 150 Mio), et un saut ne pouvait repartir que du début d'un
  * fragment — des minutes avant la position voulue.
  *
  * D'où les morceaux : un fragment de plus de `SPLIT_S` secondes ou `SPLIT_BYTES` octets est rangé,

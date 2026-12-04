@@ -42,7 +42,7 @@ export interface OfflineEngineEvents {
   trace?(line: string): void;
 }
 
-/** Une minute d'avance : ~15 Mo à 2 Mb/s, ~30 Mo à 4 Mb/s — loin des plafonds de WebKit (105 Mo). */
+/** Une minute d'avance : ~15 Mo à 2 Mb/s, ~30 Mo à 4 Mb/s — loin des plafonds de WebKit (105 Mio). */
 const AHEAD_S = 60;
 const BEHIND_S = 30;
 /** L'attente de l'en-tête confié, puis le répit avant l'unique nouvel essai (`open`). */

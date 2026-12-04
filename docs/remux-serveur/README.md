@@ -27,7 +27,7 @@ Lumen remuxe aujourd'hui dans la page et nourrit une MediaSource. Sur WebKit, ce
 - une page qui doit rester éveillée pour lire : en arrière-plan, écran verrouillé ou en image dans l'image, le
   JavaScript est suspendu et le tampon se vide ;
 - AirPlay impossible depuis une MediaSource (le téléviseur passe par un transcodage Jellyfin) ;
-- les défauts propres à MediaSource : plafond de 105 Mo par tampon sur iPhone, données retirées par le système,
+- les défauts propres à MediaSource : plafond de 105 Mio par tampon sur iPhone, données retirées par le système,
   reconstructions, fil principal occupé, changement de piste audio par reconstruction ;
 - le décodage TrueHD en WebAssembly et le réencodage du son sur l'appareil.
 

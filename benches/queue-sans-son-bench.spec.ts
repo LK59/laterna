@@ -4,7 +4,7 @@
 // (`endOfStream`). Quand la piste audio choisie s'arrête avant l'image, la lecture s'arrête donc à la fin du son, et
 // ne repart qu'une fois toute la vidéo restante envoyée et le flux déclaré fini. Ce banc dit, sur un vrai fichier,
 // combien d'octets de vidéo séparent la fin du son de la fin du fichier — à comparer aux plafonds des tampons
-// (WebKit 105 Mo sur iPhone et iPad, Chromium 150 Mio : `bufferBudget.ts`). Écrit le 18/11/2026 (chasse de nuit).
+// (WebKit 105 Mio sur iPhone et iPad, Chromium 150 Mio : `bufferBudget.ts`). Écrit le 18/11/2026 (chasse de nuit).
 //
 // Relevé ce jour-là sur les pistes de la bibliothèque qui finissent le plus tôt (VF finie 74 à 114 s avant l'image) :
 // la queue n'est qu'un générique sombre — *Vaiana* 4K 21,7 Mo, *Le Diable s'habille en Prada 2* 1,9 Mo,
