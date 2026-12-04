@@ -42,8 +42,8 @@ design.
 - **Your files, played as they are.** A 4K Dolby Vision HEVC film with E-AC3 Atmos plays on an
   iPhone with nothing running on the server. MKV and MP4 are repackaged into fragmented MP4 in the
   tab; the picture is never re-encoded, HDR10 and Dolby Vision included. Sound the device cannot
-  play (TrueHD 7.1, DTS and DTS-HD, FLAC) is decoded in the browser with FFmpeg's own decoders
-  compiled to WebAssembly, then re-encoded there, every channel in its place. Jellyfin's transcoder
+  play (TrueHD 7.1, DTS and DTS-HD, FLAC) is decoded in the browser with FFmpeg's own decoders and
+  libFLAC compiled to WebAssembly, then re-encoded there, every channel in its place. Jellyfin's transcoder
   takes over only for a file the browser cannot carry or a link too slow for it, and that fallback
   can be switched off.
 - **One container for the cinema and the console.** Everyone signs in at `/`; the administrator also
@@ -257,7 +257,7 @@ in the app.
 | **[streamdeck-plugin/README.md](streamdeck-plugin/README.md)** | Building the Stream Deck plugin |
 | **[CLAUDE.md](CLAUDE.md)** | Architecture and conventions, for anyone working on the code |
 | **[DECISIONS.md](DECISIONS.md)** | Rules decided in one shared function, their callers and tests |
-| **[`tools/truehd-wasm/`](tools/truehd-wasm/)**, **[`tools/aac-wasm/`](tools/aac-wasm/)** | Reproducible builds of the committed TrueHD and AAC WebAssembly decoders: pinned FFmpeg, checked SHA-256 |
+| **[`tools/truehd-wasm/`](tools/truehd-wasm/)**, **[`tools/aac-wasm/`](tools/aac-wasm/)**, **[`tools/ac3dts-wasm/`](tools/ac3dts-wasm/)** | Reproducible builds of the committed TrueHD, AAC and AC-3/E-AC-3/DTS WebAssembly decoders: pinned FFmpeg, checked SHA-256 |
 | **`.env.example`** | The configuration variables, commented out; optional, described in ENV.md |
 | **`docker-compose.example.yml`** | The minimal deployment: one service, one volume, no `.env` |
 | **`docker-compose.advanced.yml`** | The advanced deployment template, annotated in place |
