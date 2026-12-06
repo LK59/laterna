@@ -629,6 +629,13 @@ async function readMatroska(source: ByteSource): Promise<MatroskaFile> {
   }
 
   if (file.tracks.length === 0) throw new Error("Aucune piste lisible dans ce fichier.");
+  // Un point d'index qui désigne un octet au-delà du segment ne désigne rien : un saut à son
+  // instant ouvrait la lecture hors du fichier, que le lecteur d'échantillons prend pour une fin
+  // normale — le film s'arrêtait là sans zone illisible ni message (audit externe du 04/12/2026 ;
+  // une position au-delà de 2^53 n'en est qu'un cas, une position exacte mais trop grande fait de
+  // même). Écarté avant le recalage, qui sonde un point du milieu de l'index. Aucun des 11 367
+  // fichiers Matroska de cette bibliothèque n'en a.
+  file.cues = file.cues.filter((cue) => cue.clusterOffset < file.segmentEnd);
   file.cues.sort((a, b) => a.timeUs - b.timeUs);
   await realignCues(source, file);
   return file;

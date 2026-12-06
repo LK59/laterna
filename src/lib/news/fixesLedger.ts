@@ -1670,6 +1670,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    version: "10.69.4",
+    page: "10.60",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Dans un fichier vidéo à l'index abîmé, un saut ne met plus fin au film comme s'il était terminé.",
+        en: "In a video file with a damaged index, a seek no longer ends the film as if it were over.",
+        es: "En un archivo de vídeo con el índice dañado, un salto ya no termina la película como si hubiera acabado.",
+        de: "In einer Videodatei mit beschädigtem Index beendet ein Sprung den Film nicht mehr, als wäre er zu Ende.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

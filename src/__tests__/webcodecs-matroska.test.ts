@@ -88,7 +88,7 @@ function elUnknownSize(id: number, payload: Uint8Array): Uint8Array {
   return concat(idBytes(id), new Uint8Array([0xff]), payload);
 }
 
-function buildFile(options: { unknownSizeClusters?: boolean; cueShift?: number; linkedSeekHead?: boolean; codecPrivate?: Uint8Array } = {}): Uint8Array {
+function buildFile(options: { unknownSizeClusters?: boolean; cueShift?: number; linkedSeekHead?: boolean; codecPrivate?: Uint8Array; cue1Raw?: Uint8Array } = {}): Uint8Array {
   const cluster = options.unknownSizeClusters ? elUnknownSize : el;
   const ebmlHeader = el(0x1a45dfa3, el(0x4286, uint(1)));
 
@@ -151,7 +151,7 @@ function buildFile(options: { unknownSizeClusters?: boolean; cueShift?: number; 
       0x1c53bb6b,
       concat(
         el(0xbb, concat(el(0xb3, uint(0)), el(0xb7, concat(el(0xf7, uint(1)), el(0xf1, uint(cluster0Position, 6)))))),
-        el(0xbb, concat(el(0xb3, uint(5000, 2)), el(0xb7, concat(el(0xf7, uint(1)), el(0xf1, uint(cluster1Position, 6))))))
+        el(0xbb, concat(el(0xb3, uint(5000, 2)), el(0xb7, concat(el(0xf7, uint(1)), el(0xf1, options.cue1Raw ?? uint(cluster1Position, 6))))))
       )
     );
   const seekHeadFor = (cuesPosition: number) =>
@@ -545,3 +545,18 @@ describe("un index décalé", () => {
   });
 });
 
+// Audit externe du 04/12/2026 : un point d'index au-delà du segment ouvrait la lecture hors du
+// fichier, prise pour une fin normale — le film s'arrêtait au saut, sans zone illisible.
+describe("un point d'index hors du segment", () => {
+  it("est écarté, et un saut à son instant repart du point juste d'avant", async () => {
+    const bytes = buildFile({ cue1Raw: new Uint8Array(6).fill(0xff) });
+    const source = new MemoryByteSource(bytes);
+    const file = await parseMatroska(source);
+    expect(file.cues.every((c) => c.clusterOffset < file.segmentEnd)).toBe(true);
+    expect(file.cues).toHaveLength(1);
+    const reader = new SampleReader(source, file, clusterOffsetForTime(file, 5_000_000, 1)!, { unreadable: "throw" });
+    const times: number[] = [];
+    for (let s = await reader.next(); s; s = await reader.next()) times.push(s.timestampUs);
+    expect(times).toContain(5_000_000);
+  });
+});
