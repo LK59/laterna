@@ -16,7 +16,7 @@ import { jellyfin, type JellyfinUser, type JellyfinDevice, type JellyfinSession 
 import { jellyseerr } from "@/lib/clients/jellyseerr";
 import { enrichRequests } from "@/lib/jellyseerr-enrich";
 import { sessionDb, watchlistDb, pushDb, notificationPrefsDb, userPrefsDb, onboardingDb, pendingRequestDb, reportsDb } from "@/lib/db";
-import { presenceOf, type Presence } from "@/lib/activity/presence";
+import { presenceFor, type Presence } from "@/lib/activity/presence";
 import { diagnoseTitles, failuresOf } from "@/lib/activity/diagnosis";
 import { readRecords, type LogRecord } from "@/lib/activity/logReader";
 import { buildSeances, type Seance } from "@/lib/activity/seances";
@@ -260,7 +260,7 @@ export async function listAccounts(now = Date.now(), clearedAt = alertsClearedAt
         name,
         admin: user.Policy?.IsAdministrator === true,
         disabled: user.Policy?.IsDisabled === true,
-        presence: presenceOf(name, now),
+        presence: presenceFor(user, now),
         nowPlaying: plays[0] ?? null,
         alsoPlaying: plays.slice(1),
         app: { sessions: app?.count ?? 0, lastSeen: app?.lastSeenAt ?? null },
@@ -651,7 +651,7 @@ export async function accountDetail(id: string, now = Date.now(), clearedAt = al
       pushDevices: pushDb.countForUser(name),
       followedRequests: pendingRequestDb.getAll().filter((r) => r.userId === name).length,
     },
-    presence: presenceOf(name, now),
+    presence: presenceFor(user, now),
     nowPlaying: sessions.ok ? (playsOf(sessions.value, id)[0] ?? null) : null,
     alsoPlaying: sessions.ok ? playsOf(sessions.value, id).slice(1) : [],
     appSessions: appSessionsOf(id),

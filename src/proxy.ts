@@ -13,7 +13,8 @@ import { castPassFor, castPreflightFor } from "@/lib/castToken";
 import { selfWarmPassFor } from "@/lib/selfWarm";
 import { fromLoopback } from "@/lib/trustedProxy";
 import { sessionDb } from "@/lib/db";
-import { forgetJellyfinToken, jellyfinTokenAlive, jellyfinTokenKnownDead } from "@/lib/jellyfinToken";
+import { forgetJellyfinToken, jellyfinAccountClosed, jellyfinTokenAlive, jellyfinTokenKnownDead } from "@/lib/jellyfinToken";
+import { forgetBeat } from "@/lib/activity/presence";
 import { revokeJellyfinDevices } from "@/lib/jellyfinRevoke";
 import { logAuthEvent } from "@/lib/eventLogs";
 import { crossSiteWrite } from "@/lib/crossSite";
@@ -606,15 +607,21 @@ export async function proxy(req: NextRequest) {
    * de mot de passe, gardait l'administration indéfiniment, la session se prolongeant d'elle-même.
    * Un compte ordinaire au jeton mort garde son flux en cours (une position se rattrape, voir plus bas)
    * mais sa session n'est plus prolongée ; un administrateur perd ses droits aussitôt.
+   * Un compte désactivé ou supprimé dans Jellyfin aussi, quel que soit son rôle (07/12/2026) : un
+   * onglet resté ouvert ne charge plus de page, et celui d'un compte désactivé a gardé sa session et
+   * envoyé sa présence cinq jours durant. Il n'a plus de film à protéger — Jellyfin ne lui sert plus rien.
    */
   let jellyfinDead = false;
   if (pathname.startsWith("/api/") && session.jfToken) {
     jellyfinDead = jellyfinTokenKnownDead(session.jti);
-    if (!jellyfinDead) void tokenStillAccepted(session);
-    if (jellyfinDead && session.role === "admin") {
+    // Aussi sur un jeton déjà refusé : la question s'arrête là, sauf à demander une fois si le compte
+    // est fermé (`jellyfinToken.ts`).
+    void tokenStillAccepted(session);
+    if (jellyfinDead && (session.role === "admin" || jellyfinAccountClosed(session.jti))) {
       void revokeJellyfinDevices([sessionDb.delete(session.jti)], "jeton refusé");
       logAuthEvent("token-refused", { user: session.jfUser ?? session.u });
       forgetJellyfinToken(session.jti);
+      forgetBeat(session.jti);
       const expired = NextResponse.json({ error: "unauthorized" }, { status: 401, headers: { [SESSION_EXPIRED_HEADER]: "1" } });
       expired.cookies.delete(SESSION_COOKIE);
       return expired;
@@ -626,6 +633,7 @@ export async function proxy(req: NextRequest) {
     void revokeJellyfinDevices([sessionDb.delete(session.jti)], "jeton refusé");
     logAuthEvent("token-refused", { user: session.jfUser ?? session.u });
     forgetJellyfinToken(session.jti);
+    forgetBeat(session.jti);
     const loginUrl = new URL("/login", req.url);
     loginUrl.searchParams.set("reason", "jellyfin");
     loginUrl.searchParams.set("next", pathname);

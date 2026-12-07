@@ -10,7 +10,7 @@ vi.hoisted(() => {
 import fs from "node:fs";
 import path from "node:path";
 import { LOG_DIR } from "@/lib/logFile";
-import { recordBeat, presenceOf, PRESENCE_TTL_MS, __testing as presence } from "@/lib/activity/presence";
+import { recordBeat, presenceOf, presenceFor, PRESENCE_TTL_MS, __testing as presence } from "@/lib/activity/presence";
 import { buildSeances } from "@/lib/activity/seances";
 import { readRecords, readFullLine, __testing as reader, type LogRecord } from "@/lib/activity/logReader";
 
@@ -42,6 +42,17 @@ describe("présence", () => {
   it("un onglet caché qui ne joue rien n'est pas une présence", () => {
     recordBeat("a", beat({ visible: false }));
     expect(presenceOf("gaspard", 1_000_000).state).toBe("away");
+  });
+});
+
+describe("présence d'un compte désactivé (07/12/2026)", () => {
+  beforeEach(() => presence.reset());
+
+  it("n'est jamais « là » : l'onglet resté ouvert d'un compte désactivé le montrait « en lecture »", () => {
+    recordBeat("pc", { user: "gaspard", jfId: "jf-g", at: 1_000_000, visible: true, playing: { itemId: "e1", title: "Épisode" }, device: "Windows · Chrome" });
+    expect(presenceFor({ Name: "gaspard" }, 1_000_000).state).toBe("playing");
+    const off = presenceFor({ Name: "gaspard", Policy: { IsDisabled: true } }, 1_000_000);
+    expect(off).toEqual({ state: "away", lastSeen: 1_000_000, playing: null, devices: [] });
   });
 });
 

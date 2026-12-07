@@ -95,6 +95,18 @@ export function presenceOf(user: string, now = Date.now()): Presence {
   return { state, lastSeen, playing, devices: [...devices] };
 }
 
+/**
+ * La présence d'un compte, telle que l'Activité la montre. Un compte désactivé dans Jellyfin n'est
+ * jamais « là » : le 07/12/2026, l'onglet resté ouvert d'un compte désactivé cinq jours plus tôt
+ * l'affichait « en lecture » d'un épisode qu'il ne pouvait plus lire. Sa session est fermée à son
+ * signal suivant (`proxy.ts`) ; ceci couvre les minutes d'ici là.
+ */
+export function presenceFor(user: { Name: string; Policy?: { IsDisabled?: boolean } }, now = Date.now()): Presence {
+  const presence = presenceOf(user.Name, now);
+  if (user.Policy?.IsDisabled !== true) return presence;
+  return { state: "away", lastSeen: presence.lastSeen, playing: null, devices: [] };
+}
+
 /** Les sessions (`jti`) de ce compte qui jouent en ce moment — la limite de lectures d'un lien de partage. */
 export function playingSessionsOf(user: string, now = Date.now()): string[] {
   const key = user.toLowerCase();

@@ -20,6 +20,14 @@
 // pas refusé par un 401. Retirer un accès dans Jellyfin ne retirait donc rien. Désormais un 403,
 // `Policy.IsDisabled`, ou un `Policy.IsAdministrator` qui ne dit plus le rôle de la session ferment
 // la session par le même chemin qu'un jeton révoqué — la connexion suivante relit le rôle.
+//
+// Un compte désactivé ou supprimé ne garde pas non plus sa session sur les routes d'API (07/12/2026).
+// Le proxy n'y fermait que celle d'un administrateur — un jeton mort après un changement de mot de
+// passe ne doit pas couper le flux d'un film en cours. Mais un onglet resté ouvert ne charge plus
+// de page : celui d'un compte désactivé le 02/12 a envoyé sa présence cinq jours durant, et
+// l'Activité l'a montré « en lecture » d'un épisode ouvert une semaine plus tôt. Jellyfin ne dit
+// pas pourquoi il refuse (un compte désactivé reçoit un 401 comme un mot de passe changé) : sur un
+// refus, la clé d'administration lui demande ce qu'est devenu le compte (`closed`).
 
 import { jellyfin } from "@/lib/clients/jellyfin";
 import { HttpError } from "@/lib/http";
@@ -31,7 +39,11 @@ const CHECK_EVERY_MS = 60 * 60 * 1000;
 /** Une réponse qui n'en était pas une (serveur absent, trop lent) : reposée plus tôt. */
 const RETRY_UNKNOWN_MS = 5 * 60 * 1000;
 
-type Verdict = { at: number; alive: boolean; certain: boolean };
+/**
+ * `closed` : le compte lui-même est fermé (désactivé ou supprimé dans Jellyfin) — la session tombe
+ * alors sur n'importe quelle route. `undefined` tant que personne ne l'a demandé.
+ */
+type Verdict = { at: number; alive: boolean; certain: boolean; closed?: boolean };
 // Sur `globalThis` (29/10/2026) : le proxy et les routes sont compilés à part, chacun avec son
 // exemplaire de ce module (vu dans le build : `middleware.js` embarque le sien). Un rapport de
 // lecture refusé (`markJellyfinTokenDead`, côté route) n'était donc jamais vu du proxy, qui
@@ -58,21 +70,48 @@ export function markJellyfinTokenDead(
   session: SessionPayload,
   where: string,
   why = "Jellyfin refuse le jeton de ce compte",
+  closed?: boolean,
 ): void {
   const known = verdicts.get(session.jti ?? "");
   if (!session.jti || (known && !known.alive)) return;
-  verdicts.set(session.jti, { at: Date.now(), alive: false, certain: true });
+  verdicts.set(session.jti, { at: Date.now(), alive: false, certain: true, closed });
   logError("jellyfin-token", new Error(why), { user: who(session), where });
+}
+
+/**
+ * Le jeton est refusé : le compte est-il fermé, ou seulement son mot de passe changé ? Demandé une
+ * fois par session, avec la clé d'administration. `false` dans le doute : une réponse qui n'en est
+ * pas une ne ferme rien de plus qu'avant.
+ */
+async function settleClosed(session: SessionPayload): Promise<void> {
+  const verdict = verdicts.get(session.jti);
+  if (!verdict || verdict.alive || verdict.closed !== undefined) return;
+  verdict.closed = false;
+  if (!session.jfId) return;
+  try {
+    const account = await jellyfin.accountPolicyAsAdmin(session.jfId);
+    if (account?.Policy?.IsDisabled === true) {
+      verdict.closed = true;
+      logError("jellyfin-token", new Error("Compte désactivé dans Jellyfin"), { user: who(session), where: "jeton refusé" });
+    }
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) {
+      verdict.closed = true;
+      logError("jellyfin-token", new Error("Compte supprimé de Jellyfin"), { user: who(session), where: "jeton refusé" });
+    }
+  }
 }
 
 /**
  * Ce que le compte dit de lui-même contredit-il la session ? `null` quand il ne dit rien : une
  * réponse sans `Policy` ne permet pas de conclure, et on ne ferme pas une session sur un silence.
  */
+const DISABLED = "Compte désactivé dans Jellyfin";
+
 function accountChanged(session: SessionPayload, me: Awaited<ReturnType<typeof jellyfin.checkUserToken>>): string | null {
   const policy = me?.Policy;
   if (!policy) return null;
-  if (policy.IsDisabled === true) return "Compte désactivé dans Jellyfin";
+  if (policy.IsDisabled === true) return DISABLED;
   if (typeof policy.IsAdministrator === "boolean" && policy.IsAdministrator !== (session.role === "admin")) {
     return "Rôle changé dans Jellyfin depuis la connexion";
   }
@@ -89,14 +128,18 @@ export async function jellyfinTokenAlive(session: SessionPayload): Promise<boole
   if (!session.jfToken || !session.jti) return true;
   const now = Date.now();
   const known = verdicts.get(session.jti);
-  if (known && !known.alive) return false;
+  if (known && !known.alive) {
+    // Refusé par un rapport de lecture, qui n'a pas demandé pourquoi : on le demande ici.
+    if (known.closed === undefined) await settleClosed(session);
+    return false;
+  }
   if (known && now - known.at < (known.certain ? CHECK_EVERY_MS : RETRY_UNKNOWN_MS)) return true;
   forget(now);
   try {
     const me = await jellyfin.checkUserToken(session.jfToken);
     const changed = accountChanged(session, me);
     if (changed) {
-      markJellyfinTokenDead(session, "vérification au chargement d'une page", changed);
+      markJellyfinTokenDead(session, "vérification au chargement d'une page", changed, changed === DISABLED);
       return false;
     }
     verdicts.set(session.jti, { at: now, alive: true, certain: true });
@@ -104,6 +147,7 @@ export async function jellyfinTokenAlive(session: SessionPayload): Promise<boole
   } catch (error) {
     if (error instanceof HttpError && (error.status === 401 || error.status === 403)) {
       markJellyfinTokenDead(session, "vérification au chargement d'une page");
+      await settleClosed(session);
       return false;
     }
     verdicts.set(session.jti, { at: now, alive: true, certain: false });
@@ -115,6 +159,11 @@ export async function jellyfinTokenAlive(session: SessionPayload): Promise<boole
 export function jellyfinTokenKnownDead(jti: string | undefined): boolean {
   const known = jti ? verdicts.get(jti) : undefined;
   return !!known && !known.alive;
+}
+
+/** Déjà su : le compte de cette session est désactivé ou supprimé dans Jellyfin. */
+export function jellyfinAccountClosed(jti: string | undefined): boolean {
+  return (jti ? verdicts.get(jti)?.closed : undefined) === true;
 }
 
 /** La session vient d'être fermée : son verdict n'a plus d'objet. */

@@ -1683,6 +1683,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    version: "10.69.5",
+    page: "10.60",
+    group: { fr: "Sécurité", en: "Security", es: "Seguridad", de: "Sicherheit" },
+    items: [
+      {
+        fr: "Un compte désactivé est déconnecté partout, même d'un onglet resté ouvert, et n'apparaît plus en lecture dans l'Activité.",
+        en: "A disabled account is signed out everywhere, even from a tab left open, and no longer shows as playing in Activity.",
+        es: "Una cuenta desactivada se cierra en todas partes, incluso en una pestaña que quedó abierta, y ya no aparece reproduciendo en Actividad.",
+        de: "Ein deaktiviertes Konto wird überall abgemeldet, auch in einem offen gebliebenen Tab, und erscheint in der Aktivität nicht mehr als wiedergebend.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

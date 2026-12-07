@@ -390,6 +390,13 @@ export const jellyfin = {
     fetchJson<{ Id?: string; Policy?: { IsAdministrator?: boolean; IsDisabled?: boolean } }>(`${cfg.url}/Users/Me`, { headers: { ...jellyfinAuthHeaders(token), ...(await forwardedFor()) } }, 2500, undefined, 0),
 
   /**
+   * Ce que le compte est devenu, demandé avec la clé d'administration — quand Jellyfin vient de
+   * refuser son jeton, qui ne peut plus le dire. Un 404 : le compte a été supprimé.
+   */
+  accountPolicyAsAdmin: (userId: string) =>
+    fetchJson<{ Policy?: { IsDisabled?: boolean } }>(`${cfg.url}/Users/${idSegment(userId)}`, { headers }, 2500, undefined, 0),
+
+  /**
    * Écrire la position d'une personne avec la clé d'administration.
    *
    * Le filet des rapports de lecture quand Jellyfin a révoqué son jeton (un mot de passe changé ou

@@ -10,7 +10,7 @@ import { HttpError } from "@/lib/http";
  * retirait rien.
  */
 
-const mockJellyfin = { checkUserToken: vi.fn() };
+const mockJellyfin = { checkUserToken: vi.fn(), accountPolicyAsAdmin: vi.fn() };
 vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: mockJellyfin }));
 vi.mock("@/lib/logger", () => ({ logError: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
@@ -101,5 +101,63 @@ describe("proxy — un compte changé ferme la session par le même chemin qu'un
     expect(res.status).toBe(307);
     expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
     expect(mockSessionDb.delete).toHaveBeenCalledWith("s-a");
+  });
+});
+
+/**
+ * Un compte désactivé gardait sa session sur les routes d'API (07/12/2026) : seul un administrateur
+ * y était fermé. L'onglet resté ouvert d'un compte désactivé le 02/12 n'a plus chargé de page, a
+ * envoyé sa présence cinq jours, et l'Activité l'a montré « en lecture ». Jellyfin lui répond 401,
+ * comme à un mot de passe changé : c'est la clé d'administration qui dit lequel des deux.
+ */
+describe("compte fermé dans Jellyfin — la session tombe aussi sur une route d'API", () => {
+  it("un 401 d'un compte désactivé : fermé, et la session tombe à la requête d'API suivante", async () => {
+    mockJellyfin.checkUserToken.mockRejectedValue(new HttpError("401", 401));
+    mockJellyfin.accountPolicyAsAdmin.mockResolvedValue({ Policy: { IsDisabled: true } });
+    const { jellyfinTokenAlive, jellyfinAccountClosed } = await import("@/lib/jellyfinToken");
+    expect(await jellyfinTokenAlive(USER)).toBe(false);
+    expect(mockJellyfin.accountPolicyAsAdmin).toHaveBeenCalledWith("jf-b");
+    expect(jellyfinAccountClosed("s-b")).toBe(true);
+
+    mockVerify.mockResolvedValue(USER);
+    const { proxy } = await import("@/proxy");
+    const res = await proxy(req("/api/cinema/movies"));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("x-session-expired")).toBe("1");
+    expect(mockSessionDb.delete).toHaveBeenCalledWith("s-b");
+  });
+
+  it("un compte supprimé (404 à la clé d'administration) est fermé aussi", async () => {
+    mockJellyfin.checkUserToken.mockRejectedValue(new HttpError("401", 401));
+    mockJellyfin.accountPolicyAsAdmin.mockRejectedValue(new HttpError("404", 404));
+    const { jellyfinTokenAlive, jellyfinAccountClosed } = await import("@/lib/jellyfinToken");
+    expect(await jellyfinTokenAlive(USER)).toBe(false);
+    expect(jellyfinAccountClosed("s-b")).toBe(true);
+  });
+
+  it("un mot de passe changé (compte actif) garde la session d'API — le flux d'un film en cours", async () => {
+    mockJellyfin.checkUserToken.mockRejectedValue(new HttpError("401", 401));
+    mockJellyfin.accountPolicyAsAdmin.mockResolvedValue({ Policy: { IsDisabled: false } });
+    const { jellyfinTokenAlive, jellyfinAccountClosed } = await import("@/lib/jellyfinToken");
+    expect(await jellyfinTokenAlive(USER)).toBe(false);
+    expect(jellyfinAccountClosed("s-b")).toBe(false);
+
+    mockVerify.mockResolvedValue(USER);
+    const { proxy } = await import("@/proxy");
+    const res = await proxy(req("/api/cinema/movies"));
+    expect(res.status).not.toBe(401);
+    expect(mockSessionDb.delete).not.toHaveBeenCalled();
+  });
+
+  it("un refus appris d'un rapport de lecture : la question suivante demande si le compte est fermé, une fois", async () => {
+    mockJellyfin.accountPolicyAsAdmin.mockResolvedValue({ Policy: { IsDisabled: true } });
+    const { markJellyfinTokenDead, jellyfinTokenAlive, jellyfinAccountClosed } = await import("@/lib/jellyfinToken");
+    markJellyfinTokenDead(USER, "rapport de lecture");
+    expect(jellyfinAccountClosed("s-b")).toBe(false);
+    expect(await jellyfinTokenAlive(USER)).toBe(false);
+    expect(await jellyfinTokenAlive(USER)).toBe(false);
+    expect(jellyfinAccountClosed("s-b")).toBe(true);
+    expect(mockJellyfin.accountPolicyAsAdmin).toHaveBeenCalledTimes(1);
+    expect(mockJellyfin.checkUserToken).not.toHaveBeenCalled();
   });
 });

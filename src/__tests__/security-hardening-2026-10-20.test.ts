@@ -18,13 +18,14 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/db", () => ({ sessionDb: { touch: vi.fn(), delete: vi.fn(() => null) } }));
 const mockVerify = vi.fn();
 vi.mock("@/lib/session", () => ({ verifySessionFull: (...a: unknown[]) => mockVerify(...a) }));
-const token = vi.hoisted(() => ({ dead: false, checks: 0 }));
+const token = vi.hoisted(() => ({ dead: false, closed: false, checks: 0 }));
 vi.mock("@/lib/jellyfinToken", () => ({
   jellyfinTokenAlive: async () => {
     token.checks += 1;
     return !token.dead;
   },
   jellyfinTokenKnownDead: () => token.dead,
+  jellyfinAccountClosed: () => token.closed,
   forgetJellyfinToken: vi.fn(),
 }));
 vi.mock("@/lib/jellyfinRevoke", () => ({ revokeJellyfinDevices: vi.fn(async () => undefined) }));
@@ -38,6 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   token.dead = false;
   token.checks = 0;
+  token.closed = false;
   mockVerify.mockResolvedValue({ u: "simon", role: "user", jti: "j", jfToken: "jt", exp: Date.now() + 1e9 });
 });
 
@@ -87,6 +89,15 @@ describe("un jeton Jellyfin mort, sur l'API", () => {
     const res = await proxy(req("GET", "/api/jellyfin/stream/" + "a".repeat(32) + "/stream.mkv"));
     expect(res.status).toBe(200);
     expect(res.cookies.get("cine_session")).toBeUndefined();
+  });
+
+  it("un compte ordinaire désactivé ou supprimé dans Jellyfin perd sa session aussitôt (07/12/2026)", async () => {
+    token.dead = true;
+    token.closed = true;
+    const { proxy } = await import("@/proxy");
+    const res = await proxy(req("GET", "/api/jellyfin/stream/" + "a".repeat(32) + "/stream.mkv"));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("x-session-expired")).toBe("1");
   });
 
   it("un administrateur perd ses droits aussitôt", async () => {
