@@ -2,6 +2,7 @@
 // plein écran, sorti tel quel de son rendu le 23/10/2026.
 import type { CSSProperties } from "react";
 import { PLAYER_FRAME_TRANSITION } from "@/lib/playerFrame";
+import { EASE_SHEET } from "@/lib/motion";
 
 const TRANSITION = PLAYER_FRAME_TRANSITION;
 
@@ -45,8 +46,8 @@ export function nativeFrameStyle({
         zIndex: 80,
         background: "black",
         transition: resizing
-          ? "opacity 220ms ease-out, transform 220ms cubic-bezier(0.32, 0.72, 0, 1)"
-          : `${TRANSITION}, opacity 220ms ease-out, transform 220ms cubic-bezier(0.32, 0.72, 0, 1)`,
+          ? `opacity 220ms ease-out, transform 220ms ${EASE_SHEET}`
+          : `${TRANSITION}, opacity 220ms ease-out, transform 220ms ${EASE_SHEET}`,
         opacity: revealed && !closing ? 1 : 0,
         // Une échelle très légère : assez pour que l'œil suive le passage d'un écran à l'autre,
         // pas assez pour que ça ressemble à un effet.

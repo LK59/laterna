@@ -14,6 +14,7 @@ import { NavDot } from "./NavDot";
 import { LiquidNavPill, LiquidTabLabel, liquidTabClass } from "@/components/LiquidNavPill";
 import type { CinemaRoute } from "@/lib/cinemaRoute";
 import type { PlayerPanel } from "./playerNav";
+import { EASE_SHEET } from "@/lib/motion";
 
 /**
  * La durée du mouvement d'entrée et de sortie.
@@ -144,7 +145,7 @@ export function PlayerBottomBar() {
          * disparaître d'un coup. Retardée du temps du mouvement, elle attend qu'il soit fini ;
          * à l'entrée elle repasse à « visible » sans délai, sinon c'est le retour qui manquerait.
          */
-        transition: `transform ${AWAY_MS}ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms linear, visibility 0s linear ${
+        transition: `transform ${AWAY_MS}ms ${EASE_SHEET}, opacity 180ms linear, visibility 0s linear ${
           away ? AWAY_MS : 0
         }ms`,
         // Inerte une fois partie, pour qu'elle ne prenne pas un appui destiné à l'image.

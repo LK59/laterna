@@ -19,6 +19,7 @@ import {
   type PlaybackIntroArt,
   type PlaybackIntroSettings,
 } from "@/lib/playbackIntro";
+import { EASE_IN_OUT, EASE_OUT } from "@/lib/motion";
 
 /**
  * Où en est la lecture, vu de l'ouverture :
@@ -188,7 +189,7 @@ export function PlaybackIntro({
       reduced
         ? [{ opacity: 0 }, { opacity: 1 }]
         : [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "scale(1)" }],
-      { duration: reduced ? 200 : logoMs, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+      { duration: reduced ? 200 : logoMs, easing: EASE_OUT, fill: "both" }
     ));
     at(detailsRef.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
       duration: reduced ? 200 : logoMs, easing: "ease-out", fill: "both",
@@ -196,7 +197,7 @@ export function PlaybackIntro({
     // La lueur, une fois le logo posé seulement — un logo qui brille en apparaissant se lit mal.
     if (sweep && !reduced && logo) {
       sweepAnimRef.current = at(sweepRef.current?.animate?.([{ transform: "translateX(-120%)" }, { transform: "translateX(120%)" }], {
-        duration: 1100, delay: logoMs, easing: "cubic-bezier(0.45, 0, 0.25, 1)", fill: "both",
+        duration: 1100, delay: logoMs, easing: EASE_IN_OUT, fill: "both",
       })) ?? null;
     }
     return () => {
@@ -272,7 +273,7 @@ export function PlaybackIntro({
     const sweepAnim = sweepAnimRef.current;
     if (sweepAnim && Date.now() - startedAt < logoMs) sweepAnim.cancel();
     rootRef.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], {
-      duration: d, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both",
+      duration: d, easing: EASE_OUT, fill: "both",
     });
     // Retiré au bout du fondu, par une minuterie et non par la fin de l'animation : un navigateur sans
     // `animate` (ou une animation annulée) ne doit pas laisser le calque posé sur le film.

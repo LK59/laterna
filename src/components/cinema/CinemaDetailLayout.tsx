@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useSwipeToDismiss } from "@/lib/useSwipeToDismiss";
+import { EASE_SHEET } from "@/lib/motion";
 /**
  * La mise en scène d'une fiche en mode cinéma : les voiles, la colonne, la barre de progression.
  *
@@ -433,7 +434,7 @@ export function useSheetGrip(onDismiss: () => void, enabled: boolean, card?: Ref
     style: held
       ? {
           transform: `translateY(${swipe.offset}px)`,
-          transition: swipe.dragging ? "none" : `transform ${GRIP_RETURN_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`,
+          transition: swipe.dragging ? "none" : `transform ${GRIP_RETURN_MS}ms ${EASE_SHEET}`,
         }
       : undefined,
     grip: enabled ? (

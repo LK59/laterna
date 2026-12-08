@@ -23,6 +23,7 @@ import { useSwipeToDismiss } from "@/lib/useSwipeToDismiss";
 import { SHEET_OUT_MS, sheetMotionClass } from "@/lib/sheetMotion";
 import { useSheetExit } from "@/lib/useSheetExit";
 import { usePanelArrowNav } from "@/lib/usePanelArrowNav";
+import { EASE_SHEET } from "@/lib/motion";
 
 const LINK_CHIP =
   "flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-white/10 hover:text-white";
@@ -524,7 +525,7 @@ export function PlayerPersonSheet({
          */
         style={{
           opacity: swipe.dismissed ? 0 : swipe.offset > 0 ? Math.max(0.2, 1 - swipe.offset / 400) : undefined,
-          transition: swipe.dragging ? "none" : "opacity 280ms cubic-bezier(0.32, 0.72, 0, 1)",
+          transition: swipe.dragging ? "none" : `opacity 280ms ${EASE_SHEET}`,
         }}
       />
 
@@ -558,7 +559,7 @@ export function PlayerPersonSheet({
           transform: swipe.touched ? `translateY(${swipe.offset}px)` : undefined,
           // Pas de transition pendant que le doigt est posé : la carte *est* où il est. C'est le
           // relâchement qu'on adoucit — le retour en place comme le reste du chemin vers le bas.
-          transition: swipe.dragging ? "none" : "transform 280ms cubic-bezier(0.32, 0.72, 0, 1)",
+          transition: swipe.dragging ? "none" : `transform 280ms ${EASE_SHEET}`,
           // Le calque est préparé dès que le doigt se pose, et gardé jusqu'au bout de la sortie :
           // c'est ce qui laisse la carte glisser d'elle-même pendant que l'accueil se redessine
           // (voir `closeAfterSlideStarts`).

@@ -31,6 +31,7 @@ import { useOfflineImage } from "./useOfflineImage";
 import { setOfflineSheetOpen } from "@/lib/offline/offlineSheetOpen";
 import { releaseOfflineSheetEntry, useOfflineSheetBack } from "@/lib/offline/offlineSheetHistory";
 import type { OfflineOpenTarget } from "./OfflineDownloadsView";
+import { EASE_SHEET } from "@/lib/motion";
 
 /**
  * La fiche hors ligne d'un film ou d'une série (Victor, 19/10/2026 : « pas de fiche série en full hors
@@ -197,7 +198,7 @@ export function OfflineTitleSheet({
             zIndex: 48,
             ...exit.style,
             transform: swipe.touched ? `translateY(${swipe.offset}px)` : undefined,
-            transition: swipe.dragging ? "none" : "transform 280ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 200ms ease-out",
+            transition: swipe.dragging ? "none" : `transform 280ms ${EASE_SHEET}, border-radius 200ms ease-out`,
             borderTopLeftRadius: phoneSheetCorner(swipe.offset),
             borderTopRightRadius: phoneSheetCorner(swipe.offset),
             boxShadow: phoneSheetShadow(swipe.offset),

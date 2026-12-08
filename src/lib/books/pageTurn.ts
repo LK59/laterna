@@ -1,4 +1,5 @@
 import type { ReaderTurn } from "@/lib/books/readerPrefs";
+import { EASE_OUT } from "@/lib/motion";
 
 /**
  * Les animations de page du lecteur de livres (DECISIONS.md §127).
@@ -22,7 +23,6 @@ import type { ReaderTurn } from "@/lib/books/readerPrefs";
 
 export type TurnSide = "left" | "right";
 
-const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 /** Joue une animation et rend la main à sa fin — ou tout de suite si le navigateur n'en joue pas (onglet caché). */
 async function play(el: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions): Promise<Animation | null> {

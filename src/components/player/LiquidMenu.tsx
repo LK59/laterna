@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { LIQUID_SPRING, prefersReducedMotion, toSpring } from "@/lib/liquidGlass/liquid";
 import { simulateSpring, springKeyframes } from "@/lib/liquidGlass/spring";
+import { EASE_OUT } from "@/lib/motion";
 
 /**
  * Un menu du lecteur, né de la pilule des réglages (DECISIONS.md §45).
@@ -387,7 +388,7 @@ export function LiquidMenu({
     if (after > before) {
       box.animate([{ clipPath: `inset(${after - before}px 0px 0px 0px round ${RADIUS}px)` }, { clipPath: `inset(0px 0px 0px 0px round ${RADIUS}px)` }], {
         duration: 220,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        easing: EASE_OUT,
       });
     }
     listRef.current?.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 160, easing: "ease-out" });

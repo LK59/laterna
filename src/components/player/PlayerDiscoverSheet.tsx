@@ -37,6 +37,7 @@ import { FadeInImg } from "@/components/FadeInImg";
 import { DesktopSheetBackdrop, SheetBackButton } from "@/components/cinema/DesktopSheetShell";
 import { TitleToggleRow, TitleToggleWide, WATCHED_FACE, WATCHLIST_FACE } from "@/components/cinema/TitleToggles";
 import { useWatchlistToggle } from "@/lib/useWatchlistToggle";
+import { EASE_SHEET } from "@/lib/motion";
 
 /**
  * Le fondu de la réponse au téléphone : celui de l'image de relais (300 ms, `STAND_IN_FADE_MS`), et non
@@ -288,7 +289,7 @@ export function PlayerDiscoverSheet({
         // reste du chemin vers le bas.
         transition: swipe.dragging
           ? "none"
-          : "transform 280ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 200ms ease-out",
+          : `transform 280ms ${EASE_SHEET}, border-radius 200ms ease-out`,
         // Opaque jusqu'au bout : la faire disparaître en fondu transformait le geste en effet
         // d'écran à travers lequel on voit la grille. C'est un panneau plein qu'on écarte, donc il
         // reçoit ce que reçoit un panneau qui décolle du bord — des coins et une ombre, l'un comme

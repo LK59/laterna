@@ -57,6 +57,7 @@ import {
 import { afterTwoFrames, clearSheetTimeout, sheetFrame, sheetTimeout, boxOf, clockNow, detectProfile, opacityNow, place, prefersReducedMotion, promote, scaleOf, startTogether, swallowStrayClick, translateYOf } from "./dom";
 import { SHEET_DRAG_EVENT, SHEET_DRAG_FOLLOW_ATTR, SHEET_GRAB_EVENT, type SheetDragDetail } from "@/lib/useSwipeToDismiss";
 import { hideSource, installPressTracker, peekPress, showSource, takePress, visibleSource, type SheetSource } from "./source";
+import { EASE_IN, EASE_OUT } from "@/lib/motion";
 
 /**
  * L'ouverture et la fermeture des fiches de titre (DECISIONS.md §61) : la carte touchée devient la
@@ -552,7 +553,7 @@ function standInUntilLoaded(container: HTMLElement, standIn: string): () => void
         over.remove();
         return;
       }
-      const ease = { duration: STAND_IN_FADE_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+      const ease = { duration: STAND_IN_FADE_MS, easing: EASE_OUT };
       const anim = above ? img.animate([{ opacity: 0 }, { opacity: 1 }], { ...ease, fill: "backwards" }) : over.animate([{ opacity: 1 }, { opacity: 0 }], { ...ease, fill: "forwards" });
       anim.onfinish = () => over.remove();
     };
@@ -957,7 +958,7 @@ export function useSheetMorph(opts: SheetMorphOptions): SheetMorph {
       go(el, [{ opacity: 0, transform: `translateY(${REVEAL_RISE_PX}px)` }, { opacity: 1, transform: "none" }], {
         duration: REVEAL_MS,
         delay: revealAt,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        easing: EASE_OUT,
         fill: "backwards",
       });
     if (phone) {
@@ -993,7 +994,7 @@ export function useSheetMorph(opts: SheetMorphOptions): SheetMorph {
           const ms = until - t;
           if (ms < MIDFLIGHT_MIN_MS) return;
           s.bdShown = true;
-          const fade = { duration: ms, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" as FillMode };
+          const fade = { duration: ms, easing: EASE_OUT, fill: "forwards" as FillMode };
           anims.push(w.bdFade.animate([{ opacity: 0 }, { opacity: 1 }], fade), w.posterFade.animate([{ opacity: 1 }, { opacity: 0 }], fade));
         },
         () => {},
@@ -1285,7 +1286,7 @@ export function useSheetMorph(opts: SheetMorphOptions): SheetMorph {
               { opacity: rootOpacity, transform: `translateY(${cardFrom}px)` },
               { opacity: 0, transform: `translateY(${cardFrom + drop}px)` },
             ],
-            { duration: ms, easing: reduced ? "ease-in" : "cubic-bezier(0.4, 0, 1, 1)", fill: "both" },
+            { duration: ms, easing: reduced ? "ease-in" : EASE_IN, fill: "both" },
           ),
         ),
       );

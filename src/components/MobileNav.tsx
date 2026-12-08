@@ -15,6 +15,7 @@ import { AppSignature } from "@/components/AppSignature";
 import { LiquidNavPill, LiquidTabLabel, liquidTabClass } from "@/components/LiquidNavPill";
 import { useIsShortViewport } from "@/lib/useIsMobile";
 import { useScreenKeyboard } from "@/lib/useScreenKeyboard";
+import { EASE_IN, EASE_OUT, EASE_SHEET } from "@/lib/motion";
 
 /** La clé de « Plus » sur la pilule : ce n'est pas une adresse, il ouvre la feuille. */
 const MORE = "more";
@@ -174,7 +175,7 @@ export function MobileNav() {
       // Close on quick flick OR substantial drag. Le seuil d'activation de 6 px ne suffit pas à
       // distinguer un coup de doigt d'un appui un peu glissé : même règle que les autres feuilles.
       if ((dy >= MIN_FLICK_PX && velocity > 0.45) || dy > 150) {
-        sheet.style.transition = "transform 0.24s cubic-bezier(0.4, 0, 1, 1)";
+        sheet.style.transition = `transform 0.24s ${EASE_IN}`;
         sheet.style.transform = "translateY(100%)";
         if (overlay) {
           overlay.style.transition = "opacity 0.24s ease-out";
@@ -183,10 +184,10 @@ export function MobileNav() {
         setTimeout(() => setOpen(false), 240);
       } else {
         // Smooth spring-back — iOS-feel, no overshoot
-        sheet.style.transition = "transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+        sheet.style.transition = `transform 0.42s ${EASE_OUT}`;
         sheet.style.transform = "translateY(0)";
         if (overlay) {
-          overlay.style.transition = "opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+          overlay.style.transition = `opacity 0.42s ${EASE_OUT}`;
           overlay.style.opacity = "1";
         }
       }
@@ -252,7 +253,7 @@ export function MobileNav() {
         style={{
           bottom: navGap,
           transform: keyboard ? `translateY(calc(100% + ${navGap} + 1rem))` : "none",
-          transition: `transform 280ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear ${keyboard ? 280 : 0}ms`,
+          transition: `transform 280ms ${EASE_SHEET}, visibility 0s linear ${keyboard ? 280 : 0}ms`,
           visibility: keyboard ? "hidden" : "visible",
         }}
       >

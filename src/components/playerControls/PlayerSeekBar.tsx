@@ -329,7 +329,7 @@ export function PlayerSeekBar({
       {/* The rail at rest. Painted here rather than left to the native track, which cannot
           be sized at all without giving up `accent-color` — and giving that up is what
           lets the bar answer to a finger as well as to a pointer. */}
-      <div className={`player-seek-rail pointer-events-none absolute top-1/2 w-full -translate-y-1/2 rounded-full bg-white/20 transition-[height] duration-[260ms] ease-[cubic-bezier(0.33,1,0.68,1)] ${scrubbing ? "h-3" : "h-2"}`} />
+      <div className={`player-seek-rail pointer-events-none absolute top-1/2 w-full -translate-y-1/2 rounded-full bg-white/20 transition-[height] duration-[260ms] ease-(--motion-out-cubic) ${scrubbing ? "h-3" : "h-2"}`} />
       {/* Buffered range — deliberately subtle (a slightly lighter track, not a bold
           second color): its only job is "can I scrub ahead without waiting", not
           competing for attention with the actual playback position. Sits under the
@@ -339,7 +339,7 @@ export function PlayerSeekBar({
         <div
           data-downloaded-range=""
           // Plus sombre que la partie lue, nettement (Victor, 19/10/2026 : l'écart ne se voyait pas).
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-white/25 transition-[height] duration-[260ms] ease-[cubic-bezier(0.33,1,0.68,1)] ${scrubbing ? "h-3" : "h-2"}`}
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-white/25 transition-[height] duration-[260ms] ease-(--motion-out-cubic) ${scrubbing ? "h-3" : "h-2"}`}
           style={{ width: `${Math.min(100, downloadedFraction * 100)}%`, WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
         />
       )}
@@ -347,7 +347,7 @@ export function PlayerSeekBar({
           ensemble faisaient quatre teintes sur une barre qui doit en avoir trois (Victor, 19/10/2026). */}
       {downloadedFraction === undefined && duration > 0 && bufferedEnd > 0 && (
         <div
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-white/35 transition-[height] duration-[260ms] ease-[cubic-bezier(0.33,1,0.68,1)] ${scrubbing ? "h-3" : "h-2"}`}
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-white/35 transition-[height] duration-[260ms] ease-(--motion-out-cubic) ${scrubbing ? "h-3" : "h-2"}`}
           // Both pointer-events-none (blocks click/drag) AND the two -webkit- properties
           // (blocks the native long-press "Look Up / Copy / Writing Tools" callout menu,
           // which iOS can still trigger on an element even with pointer-events: none —

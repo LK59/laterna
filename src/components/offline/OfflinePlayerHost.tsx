@@ -35,6 +35,7 @@ import { autoNextDue, downloadNextEpisode, offlineNextTarget, useOnline, watched
 import { offlinePlayable, useTrackLabeller } from "@/components/offline/OfflineDownloadControl";
 import { useNextEpisodeFromCache } from "@/lib/useNextEpisodeFromCache";
 import { useOfflineSessionLog } from "./useOfflineSessionLog";
+import { EASE_SHEET } from "@/lib/motion";
 
 /**
  * Le lecteur des téléchargements hors ligne (bêta, 19/10/2026) — un hôte à part, voulu par Victor :
@@ -442,7 +443,7 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
         background: "black",
         // L'arrivée et le départ du lecteur en ligne : un fondu avec une échelle à peine visible, et
         // le passage du mini-lecteur au plein écran par le même mouvement (`PLAYER_FRAME_TRANSITION`).
-        transition: `${PLAYER_FRAME_TRANSITION}, opacity 220ms ease-out, transform 220ms cubic-bezier(0.32, 0.72, 0, 1)`,
+        transition: `${PLAYER_FRAME_TRANSITION}, opacity 220ms ease-out, transform 220ms ${EASE_SHEET}`,
         opacity: revealed && !closing ? 1 : 0,
         transform: revealed && !closing ? "scale(1)" : "scale(0.985)",
       };

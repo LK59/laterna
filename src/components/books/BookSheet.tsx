@@ -23,6 +23,7 @@ import { isInstalledApp } from "@/lib/iosInstall";
 import { useCoverWash } from "./coverWash";
 import { preloadBookFile, saveData } from "@/lib/books/readerPreload";
 import { BOOKS_PROGRESS_EVENT } from "@/lib/books/readerFrame";
+import { EASE_SHEET } from "@/lib/motion";
 
 const noopSubscribe = () => () => {};
 
@@ -320,7 +321,7 @@ function BookSheet({
           visibility: hidden ? "hidden" : undefined,
           ...exit.style,
           transform: swipe.touched ? `translateY(${swipe.offset}px)` : undefined,
-          transition: swipe.dragging ? "none" : "transform 280ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 200ms ease-out",
+          transition: swipe.dragging ? "none" : `transform 280ms ${EASE_SHEET}, border-radius 200ms ease-out`,
           borderTopLeftRadius: phoneSheetCorner(swipe.offset),
           borderTopRightRadius: phoneSheetCorner(swipe.offset),
           boxShadow: phoneSheetShadow(swipe.offset),

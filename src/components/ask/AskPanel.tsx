@@ -25,6 +25,7 @@ import type { SofarScenes } from "@/lib/ask/sofarCut";
 import { useDelayedClose } from "@/lib/useDelayedClose";
 import { APP_BUILD, APP_VERSION } from "@/lib/appBuild";
 import { boxOf, effectiveLookOf, hitAt, lookOf, XRAY_UI_PANEL_CHECK_MS, type XrayUiDiagFn } from "@/lib/xrayUiDiag";
+import { EASE_SHEET } from "@/lib/motion";
 
 /**
  * Le panneau « Poser une question » (DECISIONS.md §139) — un seul, pour le lecteur (film en pause) et
@@ -453,7 +454,7 @@ export function AskPanel({ itemId, where, position, sofarPosition, onClose, pers
           bottom: `calc(100% - ${layout.top + layout.height}px)`,
           maxHeight: layout.height,
           transform: swipe.touched ? `translateY(${swipe.offset}px)` : undefined,
-          transition: swipe.dragging ? "none" : swipe.touched ? "transform 280ms cubic-bezier(0.32, 0.72, 0, 1)" : undefined,
+          transition: swipe.dragging ? "none" : swipe.touched ? `transform 280ms ${EASE_SHEET}` : undefined,
         }
       : // Sur le côté (ordinateur, tablette) aussi : haut de son contenu, au plus la hauteur permise — une fiche
         // d'acteur de quelques lignes occupait tout l'écran, de haut en bas, et ses propositions tombaient sur la

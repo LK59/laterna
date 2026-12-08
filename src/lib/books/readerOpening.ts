@@ -1,4 +1,5 @@
 import { THEME_COLORS, loadReaderPrefs, resolvedTheme } from "@/lib/books/readerPrefs";
+import { EASE_SHEET } from "@/lib/motion";
 
 /**
  * L'ouverture du lecteur depuis la fiche (DECISIONS.md §127) : la couverture grandit jusqu'à
@@ -9,7 +10,6 @@ import { THEME_COLORS, loadReaderPrefs, resolvedTheme } from "@/lib/books/reader
  * quand sa première page est affichée.
  */
 const GROW_MS = 380;
-const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 function reducedMotion(): boolean {
   try {
@@ -63,7 +63,7 @@ export async function readerOpening(cover: HTMLElement | null): Promise<() => vo
   const sx = rect.width / window.innerWidth;
   const sy = rect.height / window.innerHeight;
   const from = `translate(${rect.left}px, ${rect.top}px) scale(${sx}, ${sy})`;
-  const grow = sheet.animate([{ transform: from }, { transform: "none" }], { duration: GROW_MS, easing: EASE, fill: "forwards" });
+  const grow = sheet.animate([{ transform: from }, { transform: "none" }], { duration: GROW_MS, easing: EASE_SHEET, fill: "forwards" });
   // La couverture s'efface dans la page pendant la seconde moitié : c'est elle qui devient la page.
   const fade = img?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: GROW_MS, easing: "ease-in", fill: "forwards" });
   try {

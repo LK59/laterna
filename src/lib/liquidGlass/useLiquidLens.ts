@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { LIQUID_SPRING, liquidTransform, prefersReducedMotion, pullFrom } from "./liquid";
 import { springKeyframes, type SpringParams } from "./spring";
+import { EASE_PRESS } from "@/lib/motion";
 
 /**
  * La lentille d'une barre de navigation (DECISIONS.md §45) — barre du téléphone, rail du bureau,
@@ -217,7 +218,7 @@ export function useLiquidLens({
       el.animate(lift.keyframes, { duration: lift.duration, easing: "linear" });
       l.main = target;
       bar.style.transform = barShape(0, 0, BAR_SWELL);
-      bar.animate([{ transform: "scale(1)" }, { transform: bar.style.transform }], { duration: 140, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.25)" });
+      bar.animate([{ transform: "scale(1)" }, { transform: bar.style.transform }], { duration: 140, easing: EASE_PRESS });
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onCancel);

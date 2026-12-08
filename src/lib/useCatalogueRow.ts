@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, t
 import { prefersReducedMotion } from "@/lib/reducedMotion";
 import { rowsDelayMs } from "@/lib/heroCarousel";
 import { CATALOGUE_FLIP, useFlipGrid } from "@/lib/useFlipGrid";
+import { EASE_OUT } from "@/lib/motion";
 
 /**
  * Une rangée d'affiches du catalogue quand ses titres changent sous les yeux — pour toutes les
@@ -30,7 +31,6 @@ import { CATALOGUE_FLIP, useFlipGrid } from "@/lib/useFlipGrid";
 export const CATALOGUE_LEAVE_MS = 220;
 /** Sans défilement depuis tout ce temps, la rangée est au repos. */
 export const ROW_REST_MS = 300;
-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 /**
  * La liste à dessiner : `next`, plus les éléments de `before` qui n'y sont plus, chacun laissé après
@@ -290,7 +290,7 @@ export function useCatalogueRow<T>(trackRef: RefObject<HTMLElement | null>, item
         typeof el.animate === "function"
           ? el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.92)" }], {
               duration: CATALOGUE_LEAVE_MS,
-              easing: EASE,
+              easing: EASE_OUT,
               delay: wait,
               fill: "forwards",
             })

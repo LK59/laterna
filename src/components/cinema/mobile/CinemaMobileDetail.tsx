@@ -53,6 +53,7 @@ import { qualityBadges } from "@/lib/videoQuality";
 import { FadeInImg } from "@/components/FadeInImg";
 import { useImageRetry } from "@/lib/useImageRetry";
 import { TitleToggleIcon, WATCHED_FACE, WATCHLIST_FACE } from "@/components/cinema/TitleToggles";
+import { EASE_SHEET } from "@/lib/motion";
 
 /** Un visage sans personne : ce qui donne sa hauteur à la place tenue de la distribution. */
 const RESERVED_CAST: CinemaCastMember[] = [{ tmdbId: 0, name: "\u00a0", character: "\u00a0", photoUrl: null }];
@@ -423,7 +424,7 @@ export function CinemaMobileDetail({
         // what gets eased.
         transition: swipe.dragging
           ? "none"
-          : "transform 280ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 200ms ease-out",
+          : `transform 280ms ${EASE_SHEET}, border-radius 200ms ease-out`,
         // Stays fully opaque on the way down — fading it turned the gesture into a screen effect
         // you could see the grid through. It's one solid panel being moved out of the way, so it
         // gets the two things a panel gets when it lifts off the screen edge: corners and a

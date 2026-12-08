@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, type CSSProperties, type RefObject } from "react";
 import { usePointerCapture } from "@/lib/usePointerCapture";
+import { EASE_CAROUSEL } from "@/lib/motion";
 
 /**
  * Un carrousel qui suit le doigt, sans redessiner l'écran à chaque pixel.
@@ -37,7 +38,7 @@ const FLICK_MIN_PX = 24;
  * raccord de la boucle (`CinemaMobileHero`) suivent la même durée.
  */
 export const CAROUSEL_MS = 500;
-export const CAROUSEL_EASE = "cubic-bezier(0.25, 0.8, 0.25, 1)";
+export const CAROUSEL_EASE = EASE_CAROUSEL;
 export const CAROUSEL_TRANSITION = `transform ${CAROUSEL_MS}ms ${CAROUSEL_EASE}`;
 
 /**

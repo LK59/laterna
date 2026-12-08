@@ -21,6 +21,7 @@
 // ni celui d'une surface qui ne porte aucune des cibles du geste : il n'y vise rien.
 
 import { springKeyframes, type SpringParams } from "./spring";
+import { EASE_PRESS } from "@/lib/motion";
 
 /** Masse 1 : k = (2π / réponse)², c = 4π·ζ / réponse — la description de SwiftUI. */
 export function toSpring(response: number, ratio: number): SpringParams {
@@ -165,7 +166,7 @@ export function createLiquidPress(options: LiquidPressOptions) {
   const redirect = options.redirect ?? true;
   const swellOf = options.swell ?? swellFor;
   const pressMs = options.pressMs ?? PRESS_MS;
-  const pressEasing = options.pressEasing ?? "cubic-bezier(0.2, 0.9, 0.3, 1.25)";
+  const pressEasing = options.pressEasing ?? EASE_PRESS;
   const pullOf = options.pull === "outside" ? pullOutside : pullFrom;
 
   type Session = {

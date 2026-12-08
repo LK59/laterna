@@ -5,6 +5,21 @@
    `TABLET_QUERY` (useIsMobile.ts) : large, et pas un téléphone couché (celui-là a `max-height: 500px`). */
 @custom-variant tablet (@media (min-width: 768px) and (min-height: 501px));
 
+/* Les courbes de mouvement, nommées une fois — leurs jumelles JavaScript et la raison de chacune
+   sont dans `src/lib/motion.ts` (`motion-tokens.test.ts` vérifie qu'elles disent la même chose).
+   Pas `--ease-*` : ce sont les variables de Tailwind pour ses classes `ease-*`. */
+:root {
+  --motion-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-out-cubic: cubic-bezier(0.33, 1, 0.68, 1);
+  --motion-in-out: cubic-bezier(0.45, 0, 0.25, 1);
+  --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --motion-press: cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  --motion-carousel: cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
 @theme {
   --color-accent-50: rgb(var(--accent-50));
   --color-accent-100: rgb(var(--accent-100));
@@ -75,12 +90,12 @@
      Les sorties (plus bas) restent à deux dixièmes et sont lues par `EXIT_MS` côté JavaScript :
      les changer là demande de les changer ici aussi. */
   --animate-fade-in: fade-in 0.18s ease-out both;
-  --animate-fade-in-up: fade-in-up 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-fade-in-side: fade-in-side 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in-up: fade-in-up 0.22s var(--motion-out) both;
+  --animate-fade-in-side: fade-in-side 0.22s var(--motion-out) both;
   --animate-scroll-hint: scroll-hint 2s ease-in-out infinite;
-  --animate-fade-in-scale: fade-in-scale 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in-scale: fade-in-scale 0.22s var(--motion-out) both;
   --animate-shimmer: shimmer 1.6s linear infinite;
-  --animate-slide-up: slide-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-slide-up: slide-up 0.26s var(--motion-out) both;
   /* Duration hardcoded to match ROTATE_MS (src/lib/useRotatingIndex.ts, shared by both heroes) —
      kept in sync manually since Tailwind's generated animate-* utility can't read a JS constant.
      `rotating-cadence.test.ts` compares the two. */
@@ -104,7 +119,7 @@
      way back out, slides back out the same way it came — a spatial forward/back cue, not just a
      crossfade, for the one place in Cinema Mode where one full screen genuinely replaces another
      rather than layering on top of it. */
-  --animate-slide-in-right: slide-in-right 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-slide-in-right: slide-in-right 0.24s var(--motion-out) both;
   --animate-slide-out-right: slide-out-right 0.2s ease-in both;
 
   @keyframes fade-in {
@@ -280,7 +295,7 @@
      — l'emporte sans avoir à se défendre. Et `:not(:disabled)` pour qu'un
      bouton éteint ne fasse pas semblant de répondre. */
   button:not(:disabled) {
-    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease-out,
+    transition: transform 150ms var(--motion-out-expo), background-color 150ms ease-out,
       border-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out;
   }
   button:not(:disabled):active {
@@ -375,7 +390,7 @@
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium;
   transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out,
-    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform 150ms var(--motion-out-expo);
 }
 /* Le retour au doigt, pour tous : la surface s'enfonce, elle ne clignote pas. */
 .btn:active:not(:disabled) {
@@ -438,7 +453,7 @@
 }
 
 @utility pressable {
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 150ms var(--motion-out-expo);
 }
 /* Un court délai avant l'enfoncement, et lui seul.
  *
@@ -567,7 +582,7 @@
 @utility chip {
   @apply inline-flex items-center gap-1.5 rounded-full bg-white/6 px-3 py-1.5 text-sm font-medium text-slate-400;
   transition: background-color 150ms ease-out, color 150ms ease-out,
-    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform 150ms var(--motion-out-expo);
 }
 .chip:active {
   transform: scale(0.96);
@@ -805,11 +820,11 @@
   to { transform: scale(1); opacity: 1; }
 }
 .toggle-on {
-  animation: toggle-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: toggle-pop 320ms var(--motion-spring) both;
 }
 .toggle-on svg :is(path, circle, polyline, line) {
   stroke-dasharray: 70;
-  animation: toggle-draw 360ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+  animation: toggle-draw 360ms var(--motion-out) 60ms both;
 }
 .toggle-off {
   animation: toggle-settle 200ms ease-out both;
@@ -823,7 +838,7 @@
 }
 .progress-fill {
   transform-origin: left;
-  animation: progress-fill 700ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+  animation: progress-fill 700ms var(--motion-out) 120ms both;
   transition: width 400ms ease-out;
 }
 
@@ -836,7 +851,7 @@
 }
 .continue-leaving {
   pointer-events: none;
-  animation: continue-leave 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: continue-leave 220ms var(--motion-out) forwards;
 }
 
 /* Le mouvement, quand on n'en veut pas : tout apparaît et disparaît sans transition.
@@ -959,7 +974,7 @@
   height: 44px;
   border-radius: 999px;
   color: rgb(255 255 255 / 0.92);
-  transition: background-color 150ms ease-out, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 150ms ease-out, transform 150ms var(--motion-out-expo);
 }
 /* Un rond seul (fermer) à la hauteur d'une pilule — bouton de 44 px plus 4 px de marge de chaque
    côté, 52 ; 48 au pointeur fin. À 44, son rayon (22) n'était pas celui des pilules (26) : deux
@@ -1003,7 +1018,7 @@
   width: 48px;
   height: 48px;
   color: rgb(255 255 255 / 0.95);
-  transition: background-color 150ms ease-out, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 150ms ease-out, transform 150ms var(--motion-out-expo);
 }
 .player-center-btn[data-size="main"] { width: 64px; height: 64px; }
 @media (min-width: 640px) {
@@ -1021,7 +1036,7 @@
   line-height: 1;
   padding: 0.6rem 0.9rem;
   margin: 2px;
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 150ms var(--motion-out-expo);
 }
 .player-capsule:active { transform: scale(0.96); }
 /* Les deux segments de la pilule de diffusion : l'un se resserre pendant que l'autre s'ouvre, et la
@@ -1029,7 +1044,7 @@
 .player-pill-seg {
   max-width: 20rem;
   overflow: hidden;
-  transition: max-width 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease-out;
+  transition: max-width 200ms var(--motion-out), opacity 160ms ease-out;
 }
 .player-pill-seg-closed { max-width: 0; opacity: 0; }
 /* Les marges des deux rangées : 16, 24 puis 32 px, plus les bords sûrs (encoche en paysage). */
@@ -1070,7 +1085,7 @@
 /* Les menus ouverts depuis la pilule du bas : un fondu et un léger grossissement depuis son coin. */
 .player-menu {
   transform-origin: bottom right;
-  animation: player-menu-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: player-menu-in 160ms var(--motion-out);
 }
 /* Des lignes de 44 px, la taille d'un doigt. */
 .player-menu button.w-full { min-height: 44px; }
@@ -1086,13 +1101,13 @@
    chaque fois faisait bouger l'interface toute seule (02/10/2026). Le rebond est réservé au doigt.
    `translate` est la propriété que posent les classes de Tailwind, distincte de `transform`. */
 .player-spring {
-  transition: translate 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: translate 260ms var(--motion-out);
 }
 /* Les sous-titres du lecteur natif montent au-dessus des commandes quand elles arrivent et
    redescendent quand elles partent (`subtitleRowStyle`) : un `transform` seul, à peu près au rythme
    des rangées, sans rebond — une réplique qui sautille se lit mal. */
 .subtitle-lift {
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 200ms var(--motion-out);
 }
 /* Deux sous-titres à la fois (DECISIONS.md §87). Le calque est un conteneur de taille : plus haut
    que large — un téléphone en portrait —, les deux lignes rétrécissent d'un dixième et ne passent
@@ -1240,7 +1255,7 @@
   height: 8px;
   border-radius: 999px;
   background: linear-gradient(to right, currentColor 0 var(--played, 0%), transparent var(--played, 0%) 100%);
-  transition: height 260ms cubic-bezier(0.33, 1, 0.68, 1);
+  transition: height 260ms var(--motion-out-cubic);
 }
 /* Épaissie tant que le doigt ou le curseur est sur la barre, et pas une milliseconde de plus.
    Piloté par un attribut que le composant pose et retire lui-même, plutôt que par `:hover` ou
@@ -1269,7 +1284,7 @@
   height: 8px;
   border-radius: 999px;
   background: linear-gradient(to right, currentColor 0 var(--played, 0%), transparent var(--played, 0%) 100%);
-  transition: height 260ms cubic-bezier(0.33, 1, 0.68, 1);
+  transition: height 260ms var(--motion-out-cubic);
 }
 [data-scrub] .player-seek::-moz-range-track { height: 12px; }
 .player-seek::-moz-range-thumb {
@@ -1299,7 +1314,7 @@
   from { transform: translateX(-100%); }
   to { transform: translateX(200%); }
 }
-.playback-intro-line { animation: playback-intro-line 1.4s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
+.playback-intro-line { animation: playback-intro-line 1.4s var(--motion-in-out) infinite; }
 @media (prefers-reduced-motion: reduce) {
   .playback-intro-line { animation: none; }
 }
@@ -1374,7 +1389,7 @@ html[data-ui="touch"] {
      demi-largeur ; mais un rayon « infini » sur la pilule déployée (11 rem × sa hauteur) en ferait
      un ovale. Boutons ronds de 20 px de rayon + 4 px de marge = 24 px, qui tient aux deux tailles. */
   border-radius: 1.5rem;
-  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 260ms var(--motion-out);
 }
 /* Replié, la pilule tient dans la réserve du contenu : pas d'affiche coupée. Déployée, elle passe
    par-dessus — son ombre dit déjà qu'elle flotte, et le décalage du contenu ne bouge pas d'un
@@ -1407,7 +1422,7 @@ html[data-ui="touch"] {
 .player-rail-label {
   opacity: 0;
   transform: translateX(-4px);
-  transition: opacity 200ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 200ms ease, transform 260ms var(--motion-out);
 }
 .player-rail:hover .player-rail-label,
 .player-rail:has(:focus-visible) .player-rail-label {
@@ -1528,7 +1543,7 @@ html[data-ui="touch"] {
     margin: -6px;
   }
   .grid-hover-zoom > * > :first-child {
-    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease-out;
+    transition: transform 260ms var(--motion-out), box-shadow 260ms ease-out;
   }
   .grid-hover-zoom > *:hover > :first-child {
     transform: scale(1.04);
@@ -1579,10 +1594,10 @@ html[data-ui="touch"] {
    L'animation de `transform` promeut le calque d'elle-même, le temps qu'elle dure. La sortie, elle,
    est suivie du démontage 280 ms plus tard : son `will-change` ne survit pas. */
 @utility sheet-in {
-  animation: sheet-in 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: sheet-in 340ms var(--motion-sheet) both;
 }
 @utility sheet-out {
-  animation: sheet-out 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: sheet-out 280ms var(--motion-sheet) both;
   will-change: transform;
 }
 
@@ -1747,7 +1762,7 @@ html[data-ui="touch"] {
 .player-swap > span {
   grid-area: 1 / 1;
   display: inline-flex;
-  transition: opacity 200ms ease-out, transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: opacity 200ms ease-out, transform 360ms var(--motion-spring);
 }
 .player-swap > span[data-off] { opacity: 0; transform: scale(0.55) rotate(-25deg); }
 @media (prefers-reduced-motion: reduce) {
@@ -1853,7 +1868,7 @@ html[data-ui="touch"] {
   80% { transform: scale(0.995); }
   100% { opacity: 1; transform: none; }
 }
-.glass-pop { animation: glass-pop 460ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.glass-pop { animation: glass-pop 460ms var(--motion-out) both; }
 @media (prefers-reduced-motion: reduce) {
   .glass-pop { animation: fade-in 160ms ease-out both; }
 }
@@ -1886,7 +1901,7 @@ html[data-ui="touch"] {
   background-image: linear-gradient(120deg, #fff 10%, rgb(255 255 255 / 0.55) 55%, #fff 95%);
   background-clip: text;
   -webkit-background-clip: text;
-  animation: hello-cycle 1700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hello-cycle 1700ms var(--motion-out) both;
 }
 @keyframes hello-cycle {
   0% { opacity: 0; filter: blur(10px); transform: scale(1.08); }
@@ -1987,7 +2002,7 @@ body:has(.gestion-liquid) .glass-window {
    `opacity` et `transform` seulement — rien qui se recalcule en peinture pendant la rotation. */
 .hero-thumb {
   opacity: 0.5;
-  transition: opacity 260ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 260ms ease-out, transform 320ms var(--motion-out);
 }
 .hero-thumb > span:first-child {
   transition: box-shadow 260ms ease-out;
@@ -2012,7 +2027,7 @@ body:has(.gestion-liquid) .glass-window {
   transform: scale(0.92);
   opacity: 0.45;
   /* La durée et la courbe de la piste (`CAROUSEL_MS`, `CAROUSEL_EASE`, useCarouselDrag). */
-  transition: transform 500ms cubic-bezier(0.25, 0.8, 0.25, 1), opacity 500ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: transform 500ms var(--motion-carousel), opacity 500ms var(--motion-carousel);
 }
 .hero-peek-on {
   transform: none;
@@ -2071,7 +2086,7 @@ body:has(.gestion-liquid) .glass-window {
    retirent tant qu'il est là — « Regarder le générique » les rend avec l'image entière. */
 .player-squeezable {
   transform-origin: 0 0;
-  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 650ms var(--motion-out);
 }
 .player-squeezed {
   transform: translate(4%, 28%) scale(0.44);
@@ -2088,7 +2103,7 @@ body:has(.gestion-liquid) .glass-window {
   top: 50%;
   max-width: 28rem;
   transform: translateY(-50%);
-  animation: player-next-up-in 500ms 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: player-next-up-in 500ms 150ms var(--motion-out) both;
 }
 .player-next-up-overview {
   display: -webkit-box;
@@ -2198,7 +2213,7 @@ body:has(.gestion-liquid) .glass-window {
 .player-onscreen-toggle { position: relative; width: 40px; height: 40px; border-radius: 999px; padding: 0; }
 .player-onscreen-toggle > svg {
   position: absolute;
-  transition: opacity 220ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 220ms ease-out, transform 320ms var(--motion-out);
 }
 .player-onscreen-toggle-close { opacity: 0; transform: rotate(-90deg) scale(0.6); }
 [data-onscreen-open="true"] .player-onscreen-toggle-people { opacity: 0; transform: rotate(90deg) scale(0.6); }
@@ -2213,11 +2228,11 @@ body:has(.gestion-liquid) .glass-window {
 /* Les pilules qui arrivent ou partent à un changement de scène gardent leur propre fondu (`player-onscreen-in/out`). */
 [data-onscreen-open="true"] .player-onscreen-pill:not(.player-onscreen-in):not(.player-onscreen-out),
 [data-onscreen-open="true"] .player-onscreen-label {
-  animation: player-onscreen-chip 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: player-onscreen-chip 360ms var(--motion-out) backwards;
   animation-delay: calc(var(--chip-i, 0) * 40ms);
 }
 [data-onscreen-open="true"] .player-ask-btn {
-  animation: player-onscreen-chip 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: player-onscreen-chip 360ms var(--motion-out) backwards;
 }
 @keyframes player-onscreen-chip { from { opacity: 0; transform: translateX(-16px); } }
 /* « Sous-titres pour ce passage » (§150) : centré sur la ligne de la croix et du volume — son retrait, plus la moitié de

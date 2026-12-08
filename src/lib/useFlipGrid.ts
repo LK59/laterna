@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion } from "@/lib/reducedMotion";
 import { rowsDelayMs } from "@/lib/heroCarousel";
+import { EASE_OUT } from "@/lib/motion";
 
 /**
  * Une grille qui se réorganise au lieu de sauter.
@@ -31,7 +32,6 @@ import { rowsDelayMs } from "@/lib/heroCarousel";
 const MAX_CHANGED = 3;
 const MOVE_MS = 280;
 const FADE_MS = 320;
-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 export interface FlipOptions {
   /** Au-delà, ce n'est plus une réorganisation. Trois par défaut. */
@@ -105,7 +105,7 @@ export function useFlipGrid(gridRef: RefObject<HTMLElement | null>, keys: string
       if (fadeBeyond && now.size - added > 0) {
         // `backwards` : la rangée reste effacée pendant l'attente, au lieu de s'afficher puis de
         // s'effacer pour réapparaître.
-        grid.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: EASE, delay: wait, fill: "backwards" });
+        grid.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: EASE_OUT, delay: wait, fill: "backwards" });
       }
       return;
     }
@@ -119,7 +119,7 @@ export function useFlipGrid(gridRef: RefObject<HTMLElement | null>, keys: string
       const from = before.get(k);
       // Chaque carte qui bouge part un peu après la précédente ; `backwards` la tient à son point de
       // départ pendant qu'elle attend.
-      const timing: KeyframeAnimationOptions = { duration: MOVE_MS, easing: EASE };
+      const timing: KeyframeAnimationOptions = { duration: MOVE_MS, easing: EASE_OUT };
       const delay = wait + moving * staggerMs;
       if (delay > 0) Object.assign(timing, { delay, fill: "backwards" });
       if (!from) {

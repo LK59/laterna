@@ -23,6 +23,7 @@ import {
 import { afterTwoFrames, clearSheetTimeout, sheetTimeout, boxOf, detectProfile, opacityNow, prefersReducedMotion, promote, startTogether, translateYOf } from "./dom";
 import { peekPress, takePress } from "./source";
 import { useSheetMorph, type SheetLayout, type SheetMorph, type SheetMorphOptions } from "./useSheetMorph";
+import { EASE_IN, EASE_OUT } from "@/lib/motion";
 
 /**
  * La fiche du bureau relaie l'aperçu au lieu de repartir de l'affiche (DECISIONS.md §61).
@@ -308,7 +309,7 @@ export function useDesktopContinuity(opts: SheetMorphOptions & { off?: boolean; 
       paused(anims, el, [{ opacity: 0, transform: `translateY(${REVEAL_RISE_PX}px)` }, { opacity: 1, transform: "none" }], {
         duration: REVEAL_MS,
         delay: revealAt,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        easing: EASE_OUT,
         fill: "backwards",
       });
     const homeList: Animation[] = [];
@@ -459,7 +460,7 @@ export function useDesktopContinuity(opts: SheetMorphOptions & { off?: boolean; 
       });
       copyBackdrop.forEach((el, i) => {
         const f = backdropNow[i] ?? 1;
-        go(el, [{ opacity: f }, { opacity: 0 }], { duration: BACKDROP_FADE_MS, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "both" });
+        go(el, [{ opacity: f }, { opacity: 0 }], { duration: BACKDROP_FADE_MS, easing: EASE_IN, fill: "both" });
       });
       if (flying && copyLogo) {
         copyLogo.style.transformOrigin = "0 0";

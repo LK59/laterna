@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { MIN_FLICK_PX } from "@/lib/useSwipeToDismiss";
+import { EASE_IN, EASE_OUT } from "@/lib/motion";
 
 export function Modal({
   title,
@@ -38,7 +39,7 @@ export function Modal({
     const card = cardRef.current;
     const backdrop = backdropRef.current;
     if (card) {
-      card.style.transition = "transform 0.24s cubic-bezier(0.4, 0, 1, 1)";
+      card.style.transition = `transform 0.24s ${EASE_IN}`;
       card.style.transform = "translateY(120%)";
     }
     if (backdrop) {
@@ -111,7 +112,7 @@ export function Modal({
       // seuil — même règle que `useSwipeToDismiss` (MIN_FLICK_PX).
       if ((dy >= MIN_FLICK_PX && velocity > 0.45) || dy > 130) {
         closingRef.current = true;
-        card.style.transition = "transform 0.24s cubic-bezier(0.4, 0, 1, 1)";
+        card.style.transition = `transform 0.24s ${EASE_IN}`;
         card.style.transform = "translateY(120%)";
         if (backdrop) {
           backdrop.style.transition = "opacity 0.24s ease-out";
@@ -120,10 +121,10 @@ export function Modal({
         setTimeout(() => onCloseRef.current(), 240);
       } else {
         // Smooth spring-back — iOS-feel without overshoot
-        card.style.transition = "transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+        card.style.transition = `transform 0.42s ${EASE_OUT}`;
         card.style.transform = "translateY(0)";
         if (backdrop) {
-          backdrop.style.transition = "opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+          backdrop.style.transition = `opacity 0.42s ${EASE_OUT}`;
           backdrop.style.opacity = "1";
         }
       }

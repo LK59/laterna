@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { EASE_SHEET } from "@/lib/motion";
 
 /** Le rectangle de l'image dans le cadre, en fractions de sa largeur et de sa hauteur. */
 export interface PictureFrame {
@@ -203,7 +204,7 @@ export function useFrameFit(
   const style = useMemo<CSSProperties>(
     () => ({
       transform: applied ? `translate(${applied.x.toFixed(1)}px, ${applied.y.toFixed(1)}px) scale(${applied.scale.toFixed(4)})` : "none",
-      transition: "transform 700ms cubic-bezier(0.32, 0.72, 0, 1)",
+      transition: `transform 700ms ${EASE_SHEET}`,
     }),
     [applied]
   );
