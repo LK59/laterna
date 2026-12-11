@@ -21,7 +21,7 @@ export function useChapters(itemId: string, lab: boolean) {
   useEffect(() => {
     if (lab) return;
     let cancelled = false;
-    fetch(`/api/jellyfin/chapters?itemId=${itemId}`)
+    fetch(`/api/jellyfin/chapters?itemId=${encodeURIComponent(itemId)}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => {
         if (!cancelled) setChapters(Array.isArray(data) ? data : []);
@@ -52,7 +52,7 @@ export function useTrickplay(
   useEffect(() => {
     if (lab || hasOfflineTrickplay) return;
     let cancelled = false;
-    fetch(`/api/jellyfin/trickplay/info?itemId=${itemId}`)
+    fetch(`/api/jellyfin/trickplay/info?itemId=${encodeURIComponent(itemId)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!cancelled) setTrickplay(data);
@@ -100,7 +100,7 @@ export function useTrickplay(
       const img = new Image();
       // Échouée ou chargée, la suivante : l'aperçu demandera lui-même une planche manquante.
       img.onload = img.onerror = () => loadFrom(order);
-      img.src = `/api/jellyfin/trickplay/tile?itemId=${itemId}&width=${trickplay.width}&index=${next}`;
+      img.src = `/api/jellyfin/trickplay/tile?itemId=${encodeURIComponent(itemId)}&width=${trickplay.width}&index=${next}`;
     };
     const detach = afterFirstPicture(video, () => {
       if (cancelled) return;

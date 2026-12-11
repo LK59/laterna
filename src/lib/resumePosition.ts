@@ -1,3 +1,4 @@
+import { itemSegment } from "@/lib/itemSegment";
 import { positionUnknownAnswer } from "@/lib/playbackPrefetch";
 import { isUpstreamUnreachable, withCode } from "@/lib/upstreamError";
 import { noteLastPlayedAt } from "@/lib/sceneRestartSession";
@@ -48,7 +49,7 @@ export function resumeAtFor(options: {
 export async function resolveResumeAt(itemId: string, resumeAt: number | undefined): Promise<number> {
   if (typeof resumeAt === "number") return resumeAt;
   try {
-    const response = await fetch(`/api/jellyfin/playback-state/${itemId}`, { signal: AbortSignal.timeout(8000) });
+    const response = await fetch(`/api/jellyfin/playback-state/${itemSegment(itemId)}`, { signal: AbortSignal.timeout(8000) });
     // Jellyfin injoignable (14/10/2026, §92) : la position est inconnue, et ouvrir au début ferait
     // effacer la reprise par les rapports de progression. L'erreur nommée remonte au lecteur, qui
     // le dit au lieu d'ouvrir.
