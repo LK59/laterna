@@ -111,6 +111,12 @@ describe("la préparation", () => {
     expect(stream).toContain("VideoBitrate=4000000");
     // Le transcodage est rendu à Jellyfin une fois fini.
     expect(asked.some((a) => a.startsWith("DELETE") && a.includes("ActiveEncodings"))).toBe(true);
+    // La séance ne se déduit pas de l'identifiant de la préparation (revue contradictoire du 11/12/2026, R1),
+    // et c'est bien elle que l'arrêt rend.
+    const session = /PlaySessionId=([^&]+)/.exec(stream)?.[1] ?? "";
+    expect(session).toMatch(/^[0-9a-f]{32}$/);
+    expect(session.startsWith(job.id)).toBe(false);
+    expect(asked.some((a) => a.startsWith("DELETE") && a.includes(`playSessionId=${session}`))).toBe(true);
   });
 
   it("un flux coupé avant la fin du film finit en échec, pas « prêt »", async () => {

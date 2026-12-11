@@ -535,7 +535,11 @@ function nextQueued(): Row | undefined {
 async function run(job: OfflineJob): Promise<void> {
   const db = getDb();
   const controller = new AbortController();
-  const playSessionId = `${job.id}${job.generation}`;
+  // Tirée au hasard, et non plus `${job.id}${generation}` (revue contradictoire du 11/12/2026, R1) : un
+  // compte qui connaît l'identifiant d'une préparation — tout co-demandeur — pouvait en déduire la séance
+  // et arrêter ce transcodage chez Jellyfin par les routes de rapport. Elle ne sert qu'à ce processus
+  // (le flux, puis le `DELETE` de `ActiveEncodings`) : rien ne la relit après un redémarrage.
+  const playSessionId = randomBytes(16).toString("hex");
   const state: Running = { controller, bytes: 0, playSessionId };
   live.running.set(job.id, state);
   const startedAt = Date.now();
