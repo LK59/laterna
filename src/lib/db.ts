@@ -1835,6 +1835,10 @@ export const kvCacheDb = {
     `).run(key, JSON.stringify(value), fetchedAt);
   },
 
+  delete(key: string): void {
+    getDb().prepare("DELETE FROM kv_cache WHERE key = ?").run(key);
+  },
+
   // Opportunistic cleanup — avoids unbounded growth from stale entries (removed movies, etc.)
   cleanup(maxAgeMs: number): void {
     deleteKvInBatches("fetched_at < ?", [Date.now() - maxAgeMs]);

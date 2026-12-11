@@ -67,6 +67,8 @@ export function forgetBlockedTags(): void {
   libraries = null;
   librariesLoad = null;
   visibleCache.clear();
+  visibleLoads.clear();
+  savedRestricted.clear();
 }
 
 /** Un identifiant Jellyfin sans tirets ni majuscules : la politique et les éléments ne l'écrivent pas pareil. */
@@ -261,10 +263,32 @@ const visibleCache = new Map<string, { ids: Set<string>; at: number }>();
 const VISIBLE_TTL_MS = 2 * 60 * 1000;
 const VISIBLE_MAX = 200;
 
-/** Ce que Jellyfin montre à ce compte, films et séries : ses identifiants (normalisés). Lève si on n'en sait rien. */
+const visibleLoads = new Map<string, Promise<Set<string>>>();
+
+/**
+ * Ce que Jellyfin montre à ce compte, films et séries : ses identifiants (normalisés). Lève si on n'en
+ * sait rien. Comme les bibliothèques (`catalogueLibraries`), une liste périmée sert encore pendant
+ * qu'elle se relit en arrière-plan, et un seul appel par compte est en vol (revue du 11/12/2026, R2-I1) :
+ * une relecture qui dépassait l'attente bornée de `hiddenTmdbKeysFor` cachait toute la bibliothèque
+ * pour la requête, toutes les deux minutes.
+ */
 async function visibleItemIds(jfId: string, now: number): Promise<Set<string>> {
   const known = visibleCache.get(jfId);
   if (known && now - known.at < VISIBLE_TTL_MS) return known.ids;
+  let load = visibleLoads.get(jfId);
+  if (!load) {
+    load = loadVisibleItemIds(jfId, now).finally(() => visibleLoads.delete(jfId));
+    visibleLoads.set(jfId, load);
+  }
+  if (known) {
+    load.catch(() => {});
+    return known.ids;
+  }
+  return load;
+}
+
+async function loadVisibleItemIds(jfId: string, now: number): Promise<Set<string>> {
+  const known = visibleCache.get(jfId);
   try {
     const res = await jellyfinFetch(
       `${config.jellyfin.url}/Users/${jellyfinIdSegment(jfId)}/Items?IncludeItemTypes=Movie,Series&Recursive=true&CollapseBoxSetItems=false` +
@@ -581,6 +605,29 @@ function saveRestricted(jfId: string, keys: string[], now: number): void {
   }
 }
 
+function forgetRestricted(jfId: string): void {
+  if (!hasRestrictedCopy(jfId)) return;
+  savedRestricted.delete(jfId);
+  try {
+    kvCacheDb.delete(restrictedKey(jfId));
+  } catch {
+    // Relue au prochain calcul libre.
+  }
+}
+
+/**
+ * Sans attendre Jellyfin : ce compte est-il restreint au-delà de ses tags, d'après ce qu'on sait déjà —
+ * sa politique en mémoire (bibliothèques du serveur inconnues : restreint, comme `restrictedPolicy`),
+ * sinon une copie gardée de ses titres restreints.
+ */
+function knownRestricted(jfId: string): boolean {
+  const policy = cache.get(jfId)?.policy;
+  if (!policy) return hasRestrictedCopy(jfId);
+  if (policy.other) return true;
+  if (policy.allFolders) return false;
+  return !libraries || libraries.ids.some((id) => !policy.folders.includes(id));
+}
+
 function lastRestricted(jfId: string): string[] {
   try {
     const value = kvCacheDb.get(restrictedKey(jfId))?.value;
@@ -611,13 +658,23 @@ export async function hiddenTmdbKeysFor(jfId: string | null | undefined, now = D
     within(HIDDEN_JELLYFIN_WAIT_MS, () => cachedJellyfinMoviesAdmin()),
     within(HIDDEN_JELLYFIN_WAIT_MS, () => cachedJellyfinSeriesAdmin()),
   ]);
-  const view: AccountView = (await within(HIDDEN_JELLYFIN_WAIT_MS, () => accountViewOf(jfId, now))) ?? {
+  const computed = await within(HIDDEN_JELLYFIN_WAIT_MS, () => accountViewOf(jfId, now));
+  const viewKnown = computed !== null && computed !== undefined;
+  const view: AccountView = computed ?? {
     blocked: lastKnownTags(jfId) ?? unknownBlockedTags(),
-    // Restreint et muet : seule la copie gardée de ses titres restreints dira quoi cacher.
-    visible: hasRestrictedCopy(jfId) ? "unknown" : null,
+    // Restreint et muet : la dernière liste visible en mémoire, sinon la copie gardée de ses titres
+    // restreints dira quoi cacher (et, sans elle, tout est caché). « Restreint » se lit aussi dans la
+    // politique déjà connue en mémoire : avant, seule la copie sur disque comptait, et elle n'existe
+    // qu'après un premier calcul réussi — un compte qu'on venait de restreindre, dont la vue tardait,
+    // voyait tout (revue du 11/12/2026, R2-I1).
+    visible: knownRestricted(jfId) ? (visibleCache.get(jfId)?.ids ?? "unknown") : null,
   };
   const blocked = view.blocked;
-  if (blocked.length === 0 && view.visible === null) return new Set();
+  if (blocked.length === 0 && view.visible === null) {
+    // Calculé libre (pas un repli muet) : sa copie restreinte ne doit plus rien cacher au prochain repli.
+    if (viewKnown) forgetRestricted(jfId);
+    return new Set();
+  }
   const [movies, series] = await listsPromise;
 
   const keys = new Set<string>();
@@ -644,6 +701,7 @@ export async function hiddenTmdbKeysFor(jfId: string | null | undefined, now = D
     // Gardée seulement quand Jellyfin a dit ce que le compte voit : « tout caché faute de réponse »
     // n'est pas une liste à garder.
     if (view.visible !== null && view.visible !== "unknown") saveRestricted(jfId, [...new Set(restricted)].sort(), now);
+    else if (view.visible === null && viewKnown) forgetRestricted(jfId);
   } else {
     index = lastKnownIndex();
     if (view.visible !== null) for (const key of lastRestricted(jfId)) keys.add(key);
