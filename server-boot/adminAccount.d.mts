@@ -8,3 +8,5 @@ export function verifyAdminPassword(password: string, stored: string | null | un
 export function verifyAdminPasswordAsync(password: string, stored: string | null | undefined): Promise<boolean>;
 /** Pose un nouveau mot de passe dans la base ; rend le nom du compte. */
 export function resetAdminPassword(dataDir: string, password: string, user?: string): Promise<string>;
+/** La même, qui ferme aussi les sessions locales du compte (P5) ; rend le nom et leur nombre. */
+export function resetLocalAdmin(dataDir: string, password: string, user?: string): Promise<{ name: string; closedSessions: number }>;

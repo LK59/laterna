@@ -54,6 +54,23 @@ export async function verifyAdminPasswordAsync(password, stored) {
  * nom du compte.
  */
 export async function resetAdminPassword(dataDir, password, user) {
+  return (await resetLocalAdmin(dataDir, password, user)).name;
+}
+
+/**
+ * La même réinitialisation, qui ferme aussi les sessions du compte local — dans la même transaction
+ * que le nouveau hachage. On réinitialise un mot de passe parce qu'on l'a oublié, ou parce qu'on le
+ * croit connu d'un autre ; dans le second cas, un cookie volé restait valable sept jours après
+ * (P5, remédiation de l'audit, 11/12/2026). `admin-password` (le changement dans l'application)
+ * fermait déjà les autres sessions ; cette commande-ci annonçait qu'elle les laissait.
+ *
+ * Seules les sessions *locales* tombent : rangées sous le nom du compte (`adminSession.ts`) et sans
+ * appareil Jellyfin. Un compte Jellyfin est rangé sous son identifiant, et un homonyme sans
+ * identifiant porte son appareil — ni l'un ni l'autre n'est touché. Renommé par `--user`, l'ancien
+ * nom perd aussi les siennes (elles étaient déjà refusées : `localAdminSessionAllowed`). Rend le nom
+ * et le nombre de sessions fermées.
+ */
+export async function resetLocalAdmin(dataDir, password, user) {
   if (typeof password !== "string" || password.length < MIN_ADMIN_PASSWORD) {
     throw new Error(`le mot de passe doit faire au moins ${MIN_ADMIN_PASSWORD} caractères`);
   }
@@ -72,11 +89,25 @@ export async function resetAdminPassword(dataDir, password, user) {
     );
     const current = db.prepare("SELECT value FROM app_settings WHERE key = ?").get(ADMIN_USER_KEY)?.value;
     const name = user || current || "admin";
+    // Une base neuve (l'application n'a jamais démarré) n'a pas de table de sessions, et une très
+    // ancienne pas encore la colonne de l'appareil Jellyfin : sans elle, aucune session n'en porte.
+    const columns = db.prepare("PRAGMA table_info(sessions)").all().map((c) => c.name);
+    const closeFor = !columns.length
+      ? null
+      : db.prepare(
+          columns.includes("jf_device")
+            ? "DELETE FROM sessions WHERE user_id = ? AND jf_device IS NULL"
+            : "DELETE FROM sessions WHERE user_id = ?"
+        );
+    let closedSessions = 0;
     db.transaction(() => {
       write.run(ADMIN_USER_KEY, name);
       write.run(ADMIN_HASH_KEY, hashAdminPassword(password));
+      for (const owner of new Set([name, current].filter(Boolean))) {
+        closedSessions += closeFor?.run(owner).changes ?? 0;
+      }
     })();
-    return name;
+    return { name, closedSessions };
   } finally {
     db.close();
   }

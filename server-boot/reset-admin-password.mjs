@@ -3,13 +3,14 @@
 //   docker exec -it cine-app node server-boot/reset-admin-password.mjs
 //
 // demande le nouveau mot de passe deux fois sans l'afficher, et le pose dans la base. Le nom du
-// compte ne change pas ; `--user <nom>` le remplace. Les sessions déjà ouvertes restent ouvertes.
+// compte ne change pas ; `--user <nom>` le remplace. Les sessions déjà ouvertes de ce compte sont
+// fermées (P5, 11/12/2026) : on réinitialise souvent parce que le mot de passe a fuité.
 // Un compte fixé par `APP_ADMIN_PASSWORD` dans le .env ne se réinitialise pas ici : il suffit de
 // changer la ligne et de relancer le conteneur.
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resetAdminPassword } from "./adminAccount.mjs";
+import { resetLocalAdmin } from "./adminAccount.mjs";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = process.env.DATA_DIR || path.join(appDir, "data");
@@ -65,8 +66,9 @@ if (process.stdin.isTTY) {
   }
 }
 try {
-  const name = await resetAdminPassword(dataDir, password, user);
-  console.log(`Mot de passe du compte « ${name} » remplacé. Connectez-vous avec lui.`);
+  const { name, closedSessions } = await resetLocalAdmin(dataDir, password, user);
+  const closed = closedSessions ? ` ${closedSessions} session(s) ouverte(s) fermée(s).` : "";
+  console.log(`Mot de passe du compte « ${name} » remplacé.${closed} Connectez-vous avec lui.`);
 } catch (error) {
   console.error(`Rien n'a changé : ${error instanceof Error ? error.message : error}`);
   process.exit(1);
