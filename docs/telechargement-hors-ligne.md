@@ -159,6 +159,9 @@ garde la position, et l'envoie au retour du réseau. Un titre vu au seuil de Jel
   quota, les copies que tous les appareils ont entièrement récupérées sont effacées, les plus
   anciennes d'abord. Une copie en préparation ou en cours de téléchargement n'est jamais effacée :
   le quota peut donc être dépassé un temps.
+  Par compte, une nouvelle copie est refusée tant que les copies prêtes que ce compte n'a pas encore
+  récupérées dépassent ce même quota : l'écran demande de récupérer d'abord les téléchargements prêts.
+  Reprendre une copie qui existe déjà n'est jamais refusé.
 
 Routes : `POST /api/offline/jobs` (demande), `GET`/`DELETE /api/offline/jobs/<id>` (état, retrait),
 `…/file` (le fichier, par plages bornées à ce qui est écrit), `…/index` (l'index des fragments d'une

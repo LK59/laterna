@@ -303,6 +303,11 @@ links ending. Never one per tick: a check that finds nothing stays silent. `serv
 refused tokens, with device and address; `data/logs/notifications.log` records every push sent,
 with what happened to it per account (delivered, failed, subscription removed, turned off). Both are
 written by `src/lib/eventLogs.ts` and read by the activity panel like the others.
+`data/logs/audit.log` (since 11/12/2026, `src/lib/auditLog.ts`, DECISIONS §203.10) is the audit trail:
+original-file downloads (`logDownload`), admin actions (`logAdminAction`) and `passage-freed` — written by the server
+only, never a line a browser causes, sixty archives like `server.log`, 256 KB per author, per day and per kind, so no
+browser can rotate it away. Lines from before that date stay in `server.log`, and the Activity reads both (Logs →
+« Audit », Downloads, reports).
 `data/logs/startup.log` (since 2026-09-25, same module) records each opening of the cinema: whether
 it was drawn from the catalogue kept on the device (`src/lib/persistentCache.ts`, IndexedDB, one per
 account, seven days, wiped at sign-out) and how old that cache was, and when the cache and then the
@@ -527,11 +532,26 @@ checks every file the manifest, `layout.tsx`, `sw.js` and the push code name exi
 **Per-account limits where one account could cost everyone:** search 120/min, watchlist ratings
 30/min and 50 uncached titles per request (OMDb's daily quota is shared), MDBList 100 uncached lookups a day and 800
 for the household (counted in `kv_cache`), « Ma liste » 120 writes/min and 2 000 titles, book bookmarks 300 writes/min
-and 5 000 (`src/lib/listLimits.ts`), offline requests 120 per 10 min, player-log detail lines
+and 5 000 (`src/lib/listLimits.ts`), offline requests 120 per 10 min — and a *new* offline version is refused
+(429 `offline-unfetched`) once the account's ready-but-unfetched copies pass `OFFLINE_SERVER_QUOTA_GB`, resuming an
+existing one never is —, dialogue search 20/min and 3 s of search time/min on top of the 120 (`src/lib/repliques/searchLimit.ts`;
+a 429 reads « too many searches », not a failure), `/api/player/title` 120/min and `/_next/image` 1 500/min
+(`src/lib/readLimits.ts`, 429 + `Retry-After`; nine and five times the worst minute in seven weeks of the reverse
+proxy's access log, the server's own poster prewarm not counted), a share link 20 live sessions
+(`SHARE_MAX_LIVE_SESSIONS`: past it the least recently seen one closes and its Jellyfin device is revoked; entry is
+never refused), player-log detail lines
 400/hour (`start`/`stop`/`error`/`fallback`/`cast` always written). A Jellyseerr request from a
 non-admin whose Jellyseerr identity cannot be resolved answers 503 — filed under the API key it
 would be Jellyseerr's administrator's, auto-approved and outside quotas. `/api/jellyfin/image` with a
 `tag` is `immutable` with `ETag: "<tag>"` and answers 304 before calling Jellyfin.
+
+**The local account's notifications are filed apart** (DECISIONS §203.8, 11/12/2026): push subscriptions and
+notification preferences of an admin session without a Jellyfin identity live under `local:<name>` (`pushAccountOf`,
+`src/lib/pushAccountKey.ts` — Jellyfin forbids `:` in a user name); Jellyfin and share accounts keep their bare name.
+Rows filed under the bare name before that are moved once, only when Jellyfin's user list proves no account carries
+that name (`settleLocalPushAccount`, marker in `migrations_done`); a push addressed to the local account's bare name
+(a request, a report) also reaches `local:` once moved (`pushKeysFor`). A route reading or writing the caller's
+`push_subscriptions` / `notification_preferences` takes its key from `pushAccountReady(session)`.
 
 **Blocked tags** (DECISIONS §54) are Jellyfin's parental control, applied to every catalogue-shaped
 answer; the title's own routes (`radarr|sonarr/.../info`, `/api/player/title`) answer as if it did not
