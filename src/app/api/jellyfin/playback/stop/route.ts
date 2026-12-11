@@ -11,7 +11,7 @@ import { castProgressRelay } from "@/lib/castProgress";
 import { playbackDevice } from "@/lib/playbackDevice";
 import { recoverLostPosition } from "@/lib/lostStopPosition";
 import { takePrewarmSession } from "@/lib/prewarmSessions";
-import { forgetTranscode } from "@/lib/transcodeBudget";
+import { forgetTranscode, sessionTranscodes } from "@/lib/transcodeBudget";
 
 export async function POST(req: NextRequest) {
   if (!config.player.enabled) {
@@ -30,7 +30,11 @@ export async function POST(req: NextRequest) {
   // Un lien de partage ne parle que de son titre (DECISIONS.md §112).
   const shareRefused = await shareRefusal(session, itemId);
   if (shareRefused) return shareRefused;
-  const playSessionId = body?.playSessionId as string | undefined;
+  // Sans espaces autour, et jamais blanche (revue adverse R1 du 11/12/2026, §4) : Jellyfin tient une
+  // séance blanche pour absente — son rapport d'arrêt n'arrête rien, son `DELETE` répond 400. Une valeur
+  // qui n'est pas du texte n'en est pas une non plus. Le format strict (`playSessionIdOf`) ne s'impose
+  // qu'aux places du relais : le rapport, lui, passe sous le jeton du compte et n'en a pas besoin.
+  const playSessionId = typeof body?.playSessionId === "string" ? body.playSessionId.trim() || undefined : undefined;
   const mediaSourceId = body?.mediaSourceId as string | undefined;
   const positionTicks = Number(body?.positionTicks) || 0;
   const client = currentPlaybackClient(body?.client) ?? PLAYBACK_CLIENTS.stable;
@@ -112,7 +116,22 @@ export async function POST(req: NextRequest) {
  * connaît pas (lecture directe, préchauffage) ne déclenche rien.
  */
 async function releaseTranscodes(jfId: string, playSessionId: string): Promise<void> {
-  const jobs = forgetTranscode(jfId, playSessionId);
-  // `DeviceId` est exigé par Jellyfin mais n'est pas lu quand la séance est donnée : il arrête par la séance.
-  await Promise.all(jobs.map((job) => jellyfin.stopTranscode(job.deviceId || "laterna-relais", job.playSessionId).catch(() => {})));
+  /**
+   * Arrêté d'abord, rendu ensuite (revue adverse R1 du 11/12/2026, §4) : la place était oubliée avant le
+   * `DELETE`, dont l'échec était avalé — un Jellyfin saturé qui ne répond pas en 5 s laissait tourner le
+   * ffmpeg hors du compte, contre la règle de l'en-tête de `transcodeBudget.ts`. Un arrêt manqué garde sa
+   * place, qui s'éteint seule (`ACTIVE_MS`) si plus aucun segment ne la demande ; aucune lecture n'en est
+   * gênée, celle-ci vient de s'arrêter.
+   */
+  const jobs = sessionTranscodes(jfId, playSessionId);
+  await Promise.all(
+    jobs.map(async (job) => {
+      // `DeviceId` est exigé par Jellyfin mais n'est pas lu quand la séance est donnée : il arrête par la séance.
+      const stopped = await jellyfin.stopTranscode(job.deviceId || "laterna-relais", job.playSessionId).then(
+        () => true,
+        () => false
+      );
+      if (stopped) forgetTranscode(jfId, job.playSessionId, job.deviceId);
+    })
+  );
 }

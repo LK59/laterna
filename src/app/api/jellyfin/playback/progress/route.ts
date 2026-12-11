@@ -30,7 +30,9 @@ export async function POST(req: NextRequest) {
   // Un lien de partage ne parle que de son titre (DECISIONS.md §112).
   const shareRefused = await shareRefusal(session, itemId);
   if (shareRefused) return shareRefused;
-  const playSessionId = body?.playSessionId as string | undefined;
+  // Jamais blanche (revue adverse R1 du 11/12/2026, §1) : Jellyfin tient une séance blanche pour absente.
+  // Même lecture que la route d'arrêt.
+  const playSessionId = typeof body?.playSessionId === "string" ? body.playSessionId.trim() || undefined : undefined;
   const mediaSourceId = body?.mediaSourceId as string | undefined;
   const positionTicks = Number(body?.positionTicks);
   const playMethod = (body?.playMethod as "DirectPlay" | "DirectStream" | "Transcode" | undefined) ?? "Transcode";

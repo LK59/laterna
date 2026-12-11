@@ -9,6 +9,7 @@ import { playerMarkers } from "@/lib/episodeMarkers";
 import { PLAYBACK_CLIENTS } from "@/lib/playbackClients";
 import { playbackDevice } from "@/lib/playbackDevice";
 import { HttpError } from "@/lib/http";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { shareRefusal, shareStreamRefusal } from "@/lib/share/guard";
@@ -588,9 +589,9 @@ export async function POST(req: NextRequest) {
     if (err instanceof HttpError && err.status === 401) {
       return reauthRequired();
     }
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur Jellyfin" },
-      { status: 502 }
-    );
+    // Plus la parole brute de Jellyfin à un compte ordinaire (revue R2-M1, F65) : son adresse interne,
+    // le corps de ses erreurs. Journalisée entière ; l'administrateur garde le texte, et un Jellyfin
+    // injoignable porte `upstream_unreachable`, que l'écran du lecteur traduit déjà. Toujours 502.
+    return upstreamErrorResponse(err, "playback-start", { status: 502 });
   }
 }
