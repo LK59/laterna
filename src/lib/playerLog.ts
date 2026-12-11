@@ -229,6 +229,23 @@ const MAX_LATE_MS = 365 * 24 * 3600_000;
  * bilan, ses pannes et ses passages de main — passent toujours.
  */
 export const HOURLY_DETAIL_LINES = 400;
+
+/**
+ * Et en octets, toutes lignes comprises (revue de sécurité du 10/12/2026, F9).
+ *
+ * Le budget horaire ci-dessus compte des lignes de détail, et laisse passer les essentielles sans
+ * compter ; `clean` borne des caractères. Un compte — ou un lien de partage — pouvait donc écrire 120
+ * lignes `start` par minute de ~360 Ko chacune (des champs de `U+0001`, six octets écrits par caractère),
+ * et chasser en un quart d'heure les 600 Mo d'historique de tous les spectateurs.
+ *
+ * Mesuré sur `player.log` le 11/12/2026 (deux mois, 30 667 lignes de spectateurs) : 5,6 Ko la ligne la
+ * plus lourde (un `fallback` et sa trace), 308 lignes et 250 Ko par compte dans la pire heure, 583 Ko
+ * dans la pire journée. D'où 32 Ko par ligne (une ligne plus lourde est coupée, jamais jetée) et 16 Mo par
+ * compte et par jour — vingt-huit fois la pire journée relevée : un compte qui boucle ne fait plus tourner
+ * que trois générations par jour, et le dit dans `server.log` (`logFile.ts`, `LogQuota`).
+ */
+export const PLAYER_LINE_MAX_BYTES = 32 * 1024;
+export const PLAYER_LOG_DAILY_BYTES = 16 * 1024 * 1024;
 const ESSENTIAL_KINDS = new Set<PlayerEventKind>(["start", "stop", "error", "fallback", "cast"]);
 const detailBudget = new Map<string, { count: number; resetAt: number }>();
 
@@ -304,6 +321,12 @@ export function logPlaybackEvent(
     : bench
       ? [benchPlayerLogFile(), BENCH_PLAYER_LOG_KEEP]
       : [playerLogFile(), PLAYER_LOG_KEEP];
-  appendJsonLine(file, { ...head, ...clean(rest), ...server }, { keep });
+  // Le budget du jour ne compte que les spectateurs : le banc d'un administrateur et le serveur de
+  // développement écrivent dans leurs propres fichiers, qu'aucun autre compte ne lit.
+  appendJsonLine(file, { ...head, ...clean(rest), ...server }, {
+    keep,
+    maxLineBytes: PLAYER_LINE_MAX_BYTES,
+    ...(file === playerLogFile() ? { quota: { user, bytesPerDay: PLAYER_LOG_DAILY_BYTES } } : {}),
+  });
 }
 
