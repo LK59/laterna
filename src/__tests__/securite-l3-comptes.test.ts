@@ -22,6 +22,11 @@ vi.mock("../../server-boot/adminAccount.mjs", async (orig) => {
       scrypt.calls.push(stored);
       return real.verifyAdminPassword(password, stored);
     },
+    // Revue R3, §4 : la connexion vérifie désormais hors de la boucle d'événements.
+    verifyAdminPasswordAsync: (password: string, stored: string) => {
+      scrypt.calls.push(stored);
+      return real.verifyAdminPasswordAsync(password, stored);
+    },
   };
 });
 vi.mock("@/lib/server-cache", () => ({ invalidateByPrefix: () => {} }));
@@ -121,12 +126,12 @@ describe("le compte local suit ses identifiants de .env (F22)", () => {
 });
 
 describe("le temps de réponse ne dit pas le nom du compte (F42)", () => {
-  it("un nom faux coûte le même scrypt qu'un nom juste", () => {
+  it("un nom faux coûte le même scrypt qu'un nom juste", async () => {
     createSetupAdmin("gerant", "mot-de-passe-1");
     scrypt.calls.length = 0;
-    expect(verifySetupAdmin("inconnu", "mot-de-passe-1")).toBe(false);
-    expect(verifySetupAdmin("gerant", "faux")).toBe(false);
-    expect(verifySetupAdmin("gerant", "mot-de-passe-1")).toBe(true);
+    expect(await verifySetupAdmin("inconnu", "mot-de-passe-1")).toBe(false);
+    expect(await verifySetupAdmin("gerant", "faux")).toBe(false);
+    expect(await verifySetupAdmin("gerant", "mot-de-passe-1")).toBe(true);
     expect(scrypt.calls).toHaveLength(3);
     // Le nom faux n'a pas été comparé au vrai hachage.
     expect(scrypt.calls[0]).not.toBe(scrypt.calls[1]);

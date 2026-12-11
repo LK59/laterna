@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { deleteOverride, readOverride, writeOverride } from "./store";
 import { SETTINGS, SETTINGS_BY_KEY, missingRequired, urlProblem, type SettingSource, type SettingView } from "./schema";
-import { ADMIN_HASH_KEY, ADMIN_USER_KEY, MIN_ADMIN_PASSWORD, hashAdminPassword, verifyAdminPassword } from "../../../server-boot/adminAccount.mjs";
+import { ADMIN_HASH_KEY, ADMIN_USER_KEY, MIN_ADMIN_PASSWORD, hashAdminPassword, verifyAdminPasswordAsync } from "../../../server-boot/adminAccount.mjs";
 
 export { MIN_ADMIN_PASSWORD };
 
@@ -116,23 +116,86 @@ export function createSetupAdmin(user: string, password: string): void {
 }
 
 /**
- * Un hachage de même coût que le vrai, pour un nom qui n'est pas le bon : tiré une fois par processus.
+ * Un hachage de même coût que le vrai, pour un nom qui n'est pas le bon.
  *
  * Un nom faux répondait aussitôt, le bon après un scrypt (~50 ms) : le même 401, mais le temps de la
- * réponse disait quel nom était celui du compte administrateur (remédiation du 11/12/2026, F42).
+ * réponse disait quel nom était celui du compte administrateur (remédiation du 11/12/2026, F42). Un sel
+ * et un « hachage » tirés au hasard suffisent : la vérification dérive le mot de passe avec ce sel — le
+ * même travail que pour le bon nom — et ne peut rien égaler. Aucun scrypt pour le fabriquer (il en
+ * coûtait un, synchrone, au premier nom faux).
  */
 let decoyHash: string | null = null;
 
-/** Le compte de l'assistant accepte-t-il ce nom et ce mot de passe ? Le même travail, nom juste ou faux. */
-export function verifySetupAdmin(user: string, password: string): boolean {
+/** Trop de vérifications en attente : la connexion est refusée sans rien vérifier (429). */
+export class SetupVerifyBusyError extends Error {
+  constructor() {
+    super("vérifications du compte local en attente : trop nombreuses");
+  }
+}
+
+/**
+ * Une vérification à la fois, dans le pool de threads (revue R3, §4).
+ *
+ * Le pool de libuv n'a que quatre fils, et il sert aussi le DNS des appels aux services, les lectures de
+ * fichiers et la compression brotli du catalogue : laissés libres, des scrypt en rafale l'occuperaient
+ * entier. Une file, donc ; bornée, pour qu'une rafale n'y entasse pas des minutes d'attente — au-delà,
+ * refusé tout de suite, quel que soit le nom (rien n'y dit lequel est le bon). Une adresse d'où le compte
+ * s'est déjà connecté passe devant et n'est jamais refusée : l'administrateur chez lui entre pendant une
+ * rafale.
+ */
+const VERIFY_QUEUE_MAX = 32;
+let verifying = false;
+const verifyQueue: { run: () => void; priority: boolean }[] = [];
+
+function nextVerification(): void {
+  const next = verifyQueue.shift();
+  if (next) next.run();
+  else verifying = false;
+}
+
+async function inVerifySlot<T>(priority: boolean, work: () => Promise<T>): Promise<T> {
+  if (verifying) {
+    if (!priority && verifyQueue.filter((w) => !w.priority).length >= VERIFY_QUEUE_MAX) throw new SetupVerifyBusyError();
+    // Le tour passe directement de la vérification finie à la suivante (`verifying` reste vrai) :
+    // aucune troisième ne peut se glisser entre les deux.
+    await new Promise<void>((run) => {
+      const waiter = { run, priority };
+      if (priority) {
+        const firstOrdinary = verifyQueue.findIndex((w) => !w.priority);
+        verifyQueue.splice(firstOrdinary < 0 ? verifyQueue.length : firstOrdinary, 0, waiter);
+      } else verifyQueue.push(waiter);
+    });
+  }
+  verifying = true;
+  try {
+    return await work();
+  } finally {
+    nextVerification();
+  }
+}
+
+/**
+ * Le compte de l'assistant accepte-t-il ce nom et l'une de ces formes du mot de passe ? Le même travail,
+ * nom juste ou faux : une dérivation par forme essayée, hors de la boucle d'événements.
+ *
+ * `priority` : la connexion vient d'une adresse connue du compte (voir la file plus haut). Lève
+ * `SetupVerifyBusyError` quand la file est pleine.
+ */
+export async function verifySetupAdmin(user: string, passwords: string | readonly string[], options: { priority?: boolean } = {}): Promise<boolean> {
   const stored = readOverride(ADMIN_HASH_KEY);
   // Aucun compte d'assistant : il n'y a aucun nom à deviner, rien à égaliser.
   if (!stored) return false;
   const expectedUser = readOverride(ADMIN_USER_KEY) || "admin";
   const sameUser = user === expectedUser;
-  decoyHash ??= hashAdminPassword(randomBytes(16).toString("hex"));
-  const passwordOk = verifyAdminPassword(password, sameUser ? stored : decoyHash);
-  return sameUser && passwordOk;
+  decoyHash ??= `scrypt$${randomBytes(16).toString("hex")}$${randomBytes(32).toString("hex")}`;
+  const hash = sameUser ? stored : decoyHash;
+  const forms = typeof passwords === "string" ? [passwords] : passwords;
+  return inVerifySlot(options.priority === true, async () => {
+    for (const form of forms) {
+      if ((await verifyAdminPasswordAsync(form, hash)) && sameUser) return true;
+    }
+    return false;
+  });
 }
 
 // ─── Les sessions du compte local quand ses identifiants changent ─────────────

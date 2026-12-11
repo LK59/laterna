@@ -106,18 +106,25 @@ describe("un inconnu ne fait pas désactiver un compte chez Jellyfin (F20)", () 
       await POST(req({ username: "victor", password: `essai-${i}   ` }));
     }
     expect(jf.user.disabled).toBe(false);
-    expect(jf.user.count).toBeLessThanOrEqual(1);
+    // Deux depuis la revue R3 (§5) : au seuil de trois, la moitié (un) fermait toute adresse inconnue
+    // après une seule faute du propriétaire (`unknownAddressCeiling`). Le troisième reste le sien.
+    expect(jf.user.count).toBeLessThanOrEqual(2);
   });
 
   it("un seuil laissé à 0 vaut le défaut de Jellyfin : trois essais, cinq pour un administrateur", async () => {
     const { POST } = await import("@/app/api/auth/jellyfin/route");
     for (const admin of [false, true]) {
       Object.assign(jf.user, { lockout: 0, count: 0, disabled: false, admin });
+      // Le compteur remis à zéro chez Jellyfin par la main du test : la lecture gardée cinq secondes
+      // (revue R3, §2) ne le verrait pas encore — un redémarrage, comme entre deux scénarios.
+      (await import("@/lib/loginGuard")).resetLoginGuardForTests();
       for (let i = 0; i < 10; i++) {
         client.ip = freshAttackerIp();
         await POST(req({ username: "victor", password: `essai-${admin}-${i}` }));
       }
-      expect(jf.user.count).toBe(admin ? 2 : 1);
+      // Deux dans les deux cas depuis la revue R3 (§5, `unknownAddressCeiling`) : la moitié de trois
+      // valait un, et une seule faute fermait toute adresse jamais vue.
+      expect(jf.user.count).toBe(2);
     }
   });
 
@@ -138,7 +145,10 @@ describe("un inconnu ne fait pas désactiver un compte chez Jellyfin (F20)", () 
     expect(jf.user.disabled).toBe(false);
   });
 
-  it("le premier essai d'un compte sans échec ne coûte aucune lecture de plus à Jellyfin", async () => {
+  // Revue R3, §1 : depuis une adresse inconnue, le compteur de Jellyfin est désormais toujours lu
+  // (`getUsers`, hors de `fetch` ici) — une mémoire d'ici repartait de zéro à chaque déploiement. Reste
+  // vrai : un essai ne fait qu'un appel d'authentification.
+  it("le premier essai d'un compte sans échec ne fait qu'un appel d'authentification", async () => {
     const { POST } = await import("@/app/api/auth/jellyfin/route");
     client.ip = freshAttackerIp();
     expect((await POST(req({ username: "victor", password: "le-bon" }))).status).toBe(200);

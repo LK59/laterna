@@ -36,6 +36,13 @@ function fakeReq(body: unknown, headers: Record<string, string> = {}): NextReque
 
 const originalFetch = global.fetch;
 
+/**
+ * L'appel d'authentification parmi ceux de la connexion. Depuis la revue R3 (§1), une adresse inconnue
+ * lit d'abord le compteur de verrouillage de Jellyfin (`/Users`, `loginGuard.ts`) : ce n'est plus le
+ * premier appel.
+ */
+const authenticateCall = () => vi.mocked(global.fetch).mock.calls.find(([url]) => String(url).endsWith("/Users/AuthenticateByName"))!;
+
 beforeEach(() => {
   vi.clearAllMocks();
   rateLimitOk = true;
@@ -59,7 +66,7 @@ describe("POST /api/auth/jellyfin", () => {
     const { POST } = await import("@/app/api/auth/jellyfin/route");
     const ipad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
     await POST(fakeReq({ username: "victor", password: "x" }, { "user-agent": ipad, "x-cine-touch": "1" }));
-    const auth = ((vi.mocked(global.fetch).mock.calls[0][1] as RequestInit).headers as Record<string, string>).Authorization;
+    const auth = ((authenticateCall()[1] as RequestInit).headers as Record<string, string>).Authorization;
     expect(auth).toContain('Device="iPad%20%C2%B7%20Safari"');
     expect(auth).toContain('Client="Laterna"');
     expect(auth).not.toContain("Server");
@@ -74,7 +81,7 @@ describe("POST /api/auth/jellyfin", () => {
     });
     const { POST } = await import("@/app/api/auth/jellyfin/route");
     await POST(fakeReq({ username: "victor", password: "x" }, { "user-agent": "curl/8.0" }));
-    const auth = ((vi.mocked(global.fetch).mock.calls[0][1] as RequestInit).headers as Record<string, string>).Authorization;
+    const auth = ((authenticateCall()[1] as RequestInit).headers as Record<string, string>).Authorization;
     expect(auth).toContain('Device="Navigateur"');
     expect(auth).not.toContain("Server");
   });
@@ -183,7 +190,7 @@ describe("POST /api/auth/jellyfin", () => {
       global.fetch = vi.fn().mockResolvedValue({ ok: false });
       const { POST } = await import("@/app/api/auth/jellyfin/route");
       await POST(fakeReq({ username: "victor", password: "x" }));
-      const init = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
+      const init = authenticateCall()[1] as RequestInit;
       const auth = (init.headers as Record<string, string>).Authorization;
       expect(auth).toContain(`Version="${version}"`);
       expect(auth).not.toContain('Version="1.0.0"');

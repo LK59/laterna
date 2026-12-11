@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import { rateKey } from "@/lib/ipPrefix";
 
 const WINDOW_MS = 15 * 60_000;
 const MAX_ATTEMPTS = 10;
@@ -99,24 +100,8 @@ class BoundedCounters {
 
 const attempts = new BoundedCounters(WINDOW_MS, MAX_COUNTER_ENTRIES, "evict");
 
-/**
- * La clé d'une adresse (revue de sécurité du 20/10/2026) : une adresse IPv4 telle quelle, une IPv6
- * par son préfixe /64 — un abonné en reçoit un entier, et changer d'adresse à chaque essai y est
- * gratuit : compter l'adresse exacte ne freinait rien. Une IPv4 notée en IPv6 (`::ffff:1.2.3.4`)
- * redevient l'IPv4. `prefix: 48` regroupe par /48 — ce qu'un fournisseur peut confier à un seul
- * client, et plusieurs /64 coûtent aussi peu qu'un (le passage, §119).
- */
-export function rateKey(ip: string, prefix: 64 | 48 = 64): string {
-  const raw = ip.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(raw);
-  if (mapped) return mapped[1];
-  if (!raw.includes(":")) return raw;
-  const [head, tail = ""] = raw.split("::");
-  const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
-  const groups = raw.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
-  return `${groups.slice(0, prefix / 16).map((g) => (g || "0").replace(/^0+(?=.)/, "")).join(":")}::/${prefix}`;
-}
+/** Rangée à part (`ipPrefix.ts`) pour les journaux ; lue ici comme avant. */
+export { rateKey };
 
 export function checkRateLimit(rawIp: string): boolean {
   return attempts.take(rateKey(rawIp), MAX_ATTEMPTS);
@@ -164,7 +149,7 @@ export function rateLimitedResponse(ip: string): NextResponse {
 /**
  * Par compte, en plus de l'adresse (revue de sécurité du 20/10/2026) : vingt échecs par heure pour un
  * même nom. Des adresses tournantes passaient le freinage par adresse sans limite, contre
- * l'administrateur local (chaque essai tient le serveur ~50 ms de scrypt) ou contre un compte
+ * l'administrateur local (chaque essai coûte ~50 ms de scrypt, hors de la boucle depuis la revue R3) ou contre un compte
  * Jellyfin, que son propre verrouillage aurait fini par bloquer. Comme pour l'adresse, la place est
  * prise avant l'essai et rendue au succès.
  *
@@ -181,7 +166,15 @@ const ACCOUNT_WINDOW_MS = 60 * 60_000;
 const ACCOUNT_MAX_FAILURES = 20;
 const accountAttempts = new BoundedCounters(ACCOUNT_WINDOW_MS, MAX_COUNTER_ENTRIES, "overflow");
 
-const accountKey = (name: string) => name.trim().toLowerCase();
+/**
+ * Le nom d'un compte tel que les compteurs le rangent : Jellyfin compare les noms sans la casse. Une
+ * seule écriture, lue ici et par `loginGuard.ts` (revue R3, §6) : deux copies de la règle finiraient par
+ * ranger le même compte sous deux clés, et ses essais d'un côté ne compteraient plus de l'autre.
+ */
+export function loginAccountKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+const accountKey = loginAccountKey;
 
 export function checkAccountRateLimit(name: string, now = Date.now()): boolean {
   const key = accountKey(name);

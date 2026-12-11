@@ -113,13 +113,13 @@ describe("l'assistant de premier lancement", () => {
 });
 
 describe("le compte administrateur", () => {
-  it("n'existe pas au premier lancement ; celui de l'assistant est gardé haché", () => {
+  it("n'existe pas au premier lancement ; celui de l'assistant est gardé haché", async () => {
     expect(setup.localAdmin()).toBeNull();
     setup.createSetupAdmin("victor", "un-mot-de-passe");
     expect(setup.localAdmin()).toEqual({ user: "victor", source: "setup" });
-    expect(setup.verifySetupAdmin("victor", "un-mot-de-passe")).toBe(true);
-    expect(setup.verifySetupAdmin("victor", "mauvais")).toBe(false);
-    expect(setup.verifySetupAdmin("autre", "un-mot-de-passe")).toBe(false);
+    expect(await setup.verifySetupAdmin("victor", "un-mot-de-passe")).toBe(true);
+    expect(await setup.verifySetupAdmin("victor", "mauvais")).toBe(false);
+    expect(await setup.verifySetupAdmin("autre", "un-mot-de-passe")).toBe(false);
     expect(store.readOverride("__ADMIN_PASSWORD_HASH")).not.toContain("un-mot-de-passe");
   });
 

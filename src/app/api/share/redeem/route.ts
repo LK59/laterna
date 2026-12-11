@@ -38,7 +38,9 @@ export async function POST(req: NextRequest) {
   if (!isShareCode(code) || !password || password.length > MAX_PASSWORD) {
     return NextResponse.json({ error: "Code ou mot de passe incorrect", code: "share-refused" }, { status: 400 });
   }
-  const addressKey = rateKey(ip);
+  // Par /48 en IPv6, comme le passage (revue R3, §6, F78) : un abonné reçoit souvent un /48 entier, et
+  // chacun de ses 65 536 /64 avait dix essais à lui.
+  const addressKey = rateKey(ip, 48);
   if (!perAddress(addressKey)) {
     return NextResponse.json({ error: "Trop d'essais, réessayez plus tard", code: "rate_limited" }, { status: 429 });
   }
@@ -70,6 +72,10 @@ export async function POST(req: NextRequest) {
     });
     return res;
   } catch (err) {
+    // `redeemShare` ne lève qu'après un mot de passe juste (compte du lien illisible, Jellyfin
+    // injoignable) : ce n'est pas un échec de l'invité, il garde ses places (revue R3, §6).
+    perAddress.refund(addressKey);
+    perCode.refund(code);
     logError("share.redeem", err);
     return NextResponse.json({ error: "Le serveur média ne répond pas", code: "share-unavailable" }, { status: 502 });
   }

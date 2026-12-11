@@ -110,6 +110,13 @@ can be revoked immediately rather than only on expiry. A few things are worth kn
   connection comes from a proxy listed in `TRUSTED_PROXIES` (a container name, an address or a
   network). Without it, any container on the same Docker network could claim a different address
   on every attempt. See [DEPLOYMENT.md](../DEPLOYMENT.md#3-put-it-behind-a-reverse-proxy).
+- **A stranger cannot get a Jellyfin account disabled.** Every attempt Laterna forwards counts
+  towards Jellyfin's own lockout (`LoginAttemptsBeforeLockout`), which disables the account for
+  every client. From an address the account has never signed in from, Laterna reads Jellyfin's
+  counter first and lets attempts — parallel ones included — raise it to half the threshold only,
+  keeping the rest for the addresses the account already uses. Set that threshold to 10 or more in
+  Jellyfin: at its default (3, or 5 for an administrator), once a stranger has used their share,
+  the owner has a single attempt left before Jellyfin disables the account.
 - **Signing your other devices out affects Laterna only.** The Jellyfin sessions those logins
   opened are left alone — deliberately: nobody clicking that button expects to lose Jellyfin
   with it.
