@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { offlineIndex, offlineJobFor } from "@/lib/offline/jobs";
+import { assertVisible } from "@/lib/itemVisibility";
 
 const JOB_ID = /^[0-9a-f]{32}$/;
 
@@ -17,6 +18,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ jobI
   if (!session?.u) return new NextResponse(null, { status: 401 });
   const job = offlineJobFor(session.u, jobId);
   if (!job || job.status === "failed" || job.status === "queued") return new NextResponse(null, { status: 404 });
+  // Le droit du compte sur le titre, redemandé comme pour les octets (`../file`, audit du 10/12/2026) : un
+  // titre retiré au compte depuis la demande n'est plus servi, même par son index. Même règle de panne :
+  // Jellyfin injoignable (503) ne refuse pas une version déjà accordée.
+  const refused = await assertVisible(session, job.itemId);
+  if (refused && refused.status !== 503) return new NextResponse(null, { status: 404 });
   const from = Math.max(0, Number(req.nextUrl.searchParams.get("from")) || 0);
   const index = await offlineIndex(job, from);
   return NextResponse.json({ ...index, generation: job.generation, done: job.status === "done" }, { headers: { "Cache-Control": "private, no-store" } });
