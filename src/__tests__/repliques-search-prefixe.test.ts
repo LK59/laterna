@@ -22,6 +22,7 @@ import { normalizedText } from "@/lib/repliques/text";
 
 const A = "a".repeat(32);
 const B = "b".repeat(32);
+const C = "c".repeat(32);
 const row = (itemId: string, radarrId: number, startMs: number, text: string): LineRow => ({
   itemId, radarrId, lang: "fr", startMs, endMs: startMs + 2000, text, norm: normalizedText(text),
 });
@@ -34,6 +35,8 @@ beforeAll(async () => {
     row(A, 1, 20_000, "Un pingouinet sur la glace."),
     row(B, 2, 5_000, "On va avoir besoin d'un plus gros bateau."),
     row(B, 2, 9_000, "Le doublon est rangé."),
+    row(C, 3, 4_000, "Le manchot prefixomane arrive."),
+    row(C, 3, 8_000, "Un manchot sur l'iceberg."),
   ]);
 });
 
@@ -85,5 +88,44 @@ describe("le coût d'un début de mot", () => {
     setTerm("doublons", 40_000);
     expect(searchDialogue("doublon").tooCommon).toBeUndefined();
     expect(searchDialogue("doublon").films.map((f) => f.itemId)).toEqual([B]);
+  });
+
+  /** Les expressions envoyées à FTS5 par la recherche stricte et les rattrapages (pas les coupures entre répliques). */
+  const strictExpressions = (run: () => void): string[] => {
+    const db = repliquesDb();
+    const seen: string[] = [];
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
+      const statement = prepare(sql);
+      if (!/MATCH/.test(sql) || /JOIN lines l2/.test(sql)) return statement;
+      const all = statement.all.bind(statement);
+      return new Proxy(statement, { get: (target, key) => (key === "all" ? (...args: unknown[]) => (seen.push(String(args[0])), all(...args)) : Reflect.get(target, key)) });
+    }) as typeof db.prepare);
+    run();
+    return seen;
+  };
+
+  // Le garde-fou ne juge que le mot le moins coûteux : un début de mot courant à côté d'un mot rare
+  // (« zebra thi ») passait, et rangé parmi les mots rares sur son `freq` nul, il partait quand même à
+  // FTS5 avec toute son expansion (revue adverse R4 du 11/12/2026).
+  it("un début de mot courant à côté d'un mot rare est vérifié dans les répliques du mot rare, jamais déroulé par l'index", () => {
+    setTerm("prefixomane", TOO_COMMON * 5);
+    let result: ReturnType<typeof searchDialogue> | undefined;
+    const sent = strictExpressions(() => (result = searchDialogue("manchot prefixo")));
+    expect(result?.films.map((f) => f.itemId)).toEqual([C]);
+    expect(result?.films[0].lines.map((l) => l.text)).toEqual(["Le manchot prefixomane arrive."]);
+    expect(sent.length).toBeGreaterThan(0);
+    for (const expression of sent) expect(expression).not.toContain('"prefixo"*');
+  });
+
+  it("de même pour les rattrapages approchés, quand aucune réplique n'a tous les mots", () => {
+    setTerm("prefixomane", TOO_COMMON * 5);
+    let result: ReturnType<typeof searchDialogue> | undefined;
+    const sent = strictExpressions(() => (result = searchDialogue("manchot iceberg prefixo")));
+    expect(result?.films.map((f) => f.itemId)).toEqual([C]);
+    // Comme à côté d'un mot courant, les variantes ne retirent que des mots rares : « Le manchot prefixomane
+    // arrive. » (deux mots sur trois) venait de la variante « manchot prefixo* », qui déroulait l'expansion.
+    expect(result?.films[0].lines.map((l) => l.text)).toEqual(["Un manchot sur l'iceberg."]);
+    for (const expression of sent) expect(expression).not.toContain('"prefixo"*');
   });
 });
