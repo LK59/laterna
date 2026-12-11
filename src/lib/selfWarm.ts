@@ -33,11 +33,29 @@ function token(): string {
 export function selfWarmPassFor(req: { method: string; nextUrl: { pathname: string }; headers?: { get(name: string): string | null } }): boolean {
   if (req.method !== "GET" || !SELF_WARM_PATHS.includes(req.nextUrl.pathname)) return false;
   // Le jeton d'abord : sans préchauffage dans ce processus, rien d'autre n'est lu.
+  return localWarmPassFor(req.headers);
+}
+
+/**
+ * Le même laissez-passer pour l'optimiseur d'images, que le serveur appelle sur la boucle locale pour
+ * préparer ses affiches (`posterPrewarm.ts`) — remédiation du 11/12/2026, F41.
+ *
+ * La boucle locale seule y suffisait : mais un relais installé sur la machine elle-même
+ * (`network_mode: host`, le proxy pointé sur 127.0.0.1:3000) ou un tunnel qui partage l'espace réseau
+ * du conteneur s'y connecte aussi, au nom de n'importe quel visiteur — et l'optimiseur redevenait
+ * public (audit F-009). Le jeton du processus, que seul le serveur connaît, fait la différence.
+ */
+export function localWarmHeaders(): Record<string, string> {
+  return { [SELF_WARM_HEADER]: token() };
+}
+
+/** La boucle locale, et le jeton du processus. */
+export function localWarmPassFor(headers: { get(name: string): string | null } | undefined): boolean {
   const expected = process.env[TOKEN_ENV];
-  if (!expected || !req.headers) return false;
-  const presented = req.headers.get(SELF_WARM_HEADER);
+  if (!expected || !headers) return false;
+  const presented = headers.get(SELF_WARM_HEADER);
   if (!presented) return false;
-  return fromLoopback(req.headers) === true && timingSafeEquals(presented, expected);
+  return fromLoopback(headers) === true && timingSafeEquals(presented, expected);
 }
 
 /** Le serveur n'écoute peut-être pas encore quand le démarrage l'appelle : quelques essais espacés. */

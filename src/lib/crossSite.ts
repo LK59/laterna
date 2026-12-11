@@ -26,7 +26,19 @@ export function crossSiteWrite(req: NextRequest): boolean {
   } catch {
     return true;
   }
-  if (!pathname.startsWith("/api/") || !req.headers) return false;
+  if (!pathname.startsWith("/api/")) return false;
+  return sentFromAnotherPage(req);
+}
+
+/**
+ * La même question, quelle que soit la méthode : cette requête vient-elle d'une autre page que la
+ * nôtre ? Pour les rares lectures qui *agissent* — une recherche interactive chez tous les indexeurs
+ * (F55, 11/12/2026, voir `UPSTREAM_TRIGGER_READS` dans proxy.ts) —, qu'un lien ou un `fetch` posé sur
+ * un sous-domaine voisin déclenchait au nom de l'administrateur connecté. Une adresse tapée dans la
+ * barre (`none`) reste permise, comme sans aucun de ces en-têtes.
+ */
+export function sentFromAnotherPage(req: NextRequest): boolean {
+  if (!req.headers) return false;
   const site = req.headers.get("sec-fetch-site");
   if (site) return site !== "same-origin" && site !== "none";
   const origin = req.headers.get("origin");

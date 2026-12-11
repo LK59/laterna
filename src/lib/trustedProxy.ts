@@ -30,6 +30,22 @@ function peerHeaderTrusted(): boolean {
   return process.env.CINE_PEER_HEADER === "1";
 }
 
+/**
+ * L'adresse de la connexion notée par le démarrage : `undefined` sous `next dev` (pas de démarrage,
+ * l'ancienne règle), `null` quand le démarrage tourne mais n'a rien pu noter.
+ *
+ * Ce second cas existait sans être nommé (remédiation du 11/12/2026, F81) : une connexion coupée
+ * aussitôt ouverte n'a plus d'adresse quand `boot.mjs` la lit, il notait une chaîne vide, et une
+ * chaîne vide se lisait « pas de démarrage » — l'ancienne règle, qui croit `X-Forwarded-For` et
+ * ouvre l'optimiseur d'images à qui n'en envoie pas. Une connexion sans adresse est désormais une
+ * inconnue : rien de ce qu'elle écrit n'est cru, et elle n'est pas la boucle locale.
+ */
+function notedPeer(headers: { get(name: string): string | null }): string | null | undefined {
+  if (!peerHeaderTrusted()) return undefined;
+  const raw = headers.get("x-cine-peer")?.trim();
+  return raw ? normalizeAddress(raw) : null;
+}
+
 /** `::ffff:172.20.0.16` et `172.20.0.16` sont la même adresse. */
 export function normalizeAddress(address: string): string {
   const trimmed = address.trim();
@@ -118,9 +134,38 @@ export function isPrivateAddress(address: string): boolean {
   return (g[0] & 0xffc0) === 0xfe80; // fe80::/10
 }
 
+/**
+ * Une entrée de `X-Forwarded-For` qui est bien une adresse, ou `null`.
+ *
+ * Prise telle quelle jusqu'ici (F39, 11/12/2026) : n'importe quelle chaîne — jusqu'aux 16 Ko d'un
+ * en-tête — devenait la clé d'un compteur de tentatives, gardée un quart d'heure. Un relais n'écrit
+ * que des adresses ; ce qui n'en est pas une n'est cru de personne.
+ */
+function forwardedAddress(entry: string | undefined): string | null {
+  if (!entry) return null;
+  const bare = entry.trim().replace(/^\[|\]$/g, "");
+  return isIP(bare.split("%")[0]) !== 0 ? normalizeAddress(bare) : null;
+}
+
 function lastForwarded(header: string | null): string | null {
-  const last = header?.split(",").map((p) => p.trim()).filter(Boolean).at(-1);
-  return last ?? null;
+  return forwardedAddress(header?.split(",").map((p) => p.trim()).filter(Boolean).at(-1));
+}
+
+/**
+ * Dit une fois par processus qu'un `X-Forwarded-For` est cru d'un voisin privé faute de
+ * `TRUSTED_PROXIES` (F60, 11/12/2026) — la règle par défaut, documentée (ENV.md), mais qui laisse
+ * tout conteneur du même réseau choisir l'adresse qu'il présente aux limites de connexion. Rien ne
+ * le signalait à qui installe : la ligne nomme le réglage qui la fait taire.
+ */
+const WARNED = Symbol.for("cine-app.trustedProxy.warned");
+function warnUntrustedRelay(peer: string): void {
+  const g = globalThis as { [WARNED]?: boolean };
+  if (g[WARNED]) return;
+  g[WARNED] = true;
+  console.warn(
+    `[sécurité] X-Forwarded-For cru d'un voisin privé (${peer}) faute de TRUSTED_PROXIES : déclarez le relais ` +
+      "(son nom de conteneur ou son adresse) pour que les autres voisins ne puissent pas choisir leur adresse."
+  );
 }
 
 /**
@@ -131,10 +176,11 @@ export function clientAddressOf(headers: { get(name: string): string | null }, r
   // Lu sans pouvoir lever : une configuration incomplète (des tests, une installation ancienne) garde
   // l'ancienne règle plutôt que de faire tomber une connexion.
   const raw = rawProxies ?? config.network?.trustedProxies ?? "";
-  const peerRaw = peerHeaderTrusted() ? headers.get("x-cine-peer") : null;
+  const peer = notedPeer(headers);
   const forwarded = headers.get("x-forwarded-for");
-  if (!peerRaw) return lastForwarded(forwarded);
-  const peer = normalizeAddress(peerRaw);
+  if (peer === undefined) return lastForwarded(forwarded);
+  // Le démarrage tourne mais la connexion n'a pas d'adresse : une inconnue, jamais son en-tête (F81).
+  if (peer === null) return null;
   // Lu avant `namesPending` : c'est cet appel qui lance la résolution des noms.
   const trusted = raw.trim() ? trustedEntries(raw) : [];
   // Aucun relais déclaré, ou son nom pas encore résolu (juste après un démarrage) : le dernier
@@ -143,15 +189,17 @@ export function clientAddressOf(headers: { get(name: string): string | null }, r
   // publique est le client lui-même : son en-tête ne prouve rien.
   if (!raw.trim() || namesPending(raw)) {
     if (!isPrivateAddress(peer)) return peer;
-    return lastForwarded(forwarded) ?? peer;
+    const last = lastForwarded(forwarded);
+    if (last && !raw.trim()) warnUntrustedRelay(peer);
+    return last ?? peer;
   }
   const isTrusted = (address: string) => trusted.some((entry) => addressMatches(address, entry));
   if (!isTrusted(peer)) return peer;
   const chain = (forwarded ?? "").split(",").map((p) => p.trim()).filter(Boolean);
   for (let i = chain.length - 1; i >= 0; i--) {
-    if (!isTrusted(chain[i])) return normalizeAddress(chain[i]);
+    if (!isTrusted(chain[i])) return forwardedAddress(chain[i]) ?? peer;
   }
-  return chain[0] ? normalizeAddress(chain[0]) : peer;
+  return forwardedAddress(chain[0]) ?? peer;
 }
 
 /**
@@ -162,9 +210,9 @@ export function clientAddressOf(headers: { get(name: string): string | null }, r
  */
 export function forwardedFromTrustedPeer(headers: { get(name: string): string | null }, rawProxies?: string): boolean {
   const raw = rawProxies ?? config.network?.trustedProxies ?? "";
-  const peerRaw = peerHeaderTrusted() ? headers.get("x-cine-peer") : null;
-  if (!peerRaw) return true;
-  const peer = normalizeAddress(peerRaw);
+  const peer = notedPeer(headers);
+  if (peer === undefined) return true;
+  if (peer === null) return false;
   // Lu avant `namesPending` : c'est cet appel qui lance la résolution des noms.
   const trusted = raw.trim() ? trustedEntries(raw) : [];
   if (!raw.trim() || namesPending(raw)) return isPrivateAddress(peer);
@@ -173,8 +221,7 @@ export function forwardedFromTrustedPeer(headers: { get(name: string): string | 
 
 /** La connexion vient-elle de la machine elle-même (le préchauffage des affiches) ? `null` : on ne sait pas. */
 export function fromLoopback(headers: { get(name: string): string | null }): boolean | null {
-  const peer = peerHeaderTrusted() ? headers.get("x-cine-peer") : null;
-  if (!peer) return null;
-  const ip = normalizeAddress(peer);
-  return ip === "127.0.0.1" || ip === "::1";
+  const peer = notedPeer(headers);
+  if (peer === undefined) return null;
+  return peer === "127.0.0.1" || peer === "::1";
 }
