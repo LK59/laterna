@@ -18,6 +18,13 @@ export interface BookBookmark {
 
 /** Une borne par livre : au-delà, le plus ancien laisse sa place. */
 export const MAX_BOOKMARKS = 500;
+/**
+ * Et une borne par compte, tous livres confondus (audit F50, 11/12/2026) : celle du livre seule laissait
+ * un compte poser 500 signets dans chacun des livres qu'il voit — des Go pour une grande bibliothèque,
+ * ~2,4 Ko la ligne au plus. Même règle qu'au livre : au-delà, le plus ancien du compte laisse sa place,
+ * jamais un refus. Aucun signet dans la base au 11/12/2026 : dix livres annotés à fond y tiennent.
+ */
+export const MAX_ACCOUNT_BOOKMARKS = 5000;
 
 interface Row {
   cfi: string;
@@ -66,6 +73,13 @@ export function addBookmark(account: string, itemId: string, b: { cfi: string; f
       db.prepare(
         "DELETE FROM book_bookmarks WHERE rowid IN (SELECT rowid FROM book_bookmarks WHERE account = ? AND item_id = ? ORDER BY created_at LIMIT ?)"
       ).run(account, itemId, count - MAX_BOOKMARKS);
+    }
+    // Compté sur le préfixe de la clé primaire (`account`, …) : une lecture d'index, pas de la table.
+    const total = (db.prepare("SELECT COUNT(*) AS n FROM book_bookmarks WHERE account = ?").get(account) as { n: number }).n;
+    if (total > MAX_ACCOUNT_BOOKMARKS) {
+      db.prepare(
+        "DELETE FROM book_bookmarks WHERE rowid IN (SELECT rowid FROM book_bookmarks WHERE account = ? ORDER BY created_at LIMIT ?)"
+      ).run(account, total - MAX_ACCOUNT_BOOKMARKS);
     }
   })();
 }

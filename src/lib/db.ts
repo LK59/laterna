@@ -1554,6 +1554,11 @@ export const watchlistDb = {
     return r.changes > 0;
   },
 
+  /** Le nombre de titres de la liste d'un compte (borne `WATCHLIST_MAX_ROWS`, `listLimits.ts`). */
+  countFor(userId: string): number {
+    return (getDb().prepare("SELECT COUNT(*) AS n FROM watchlist WHERE user_id = ?").get(userId) as { n: number }).n;
+  },
+
   isInWatchlist(userId: string, mediaType: string, tmdbId: number): boolean {
     const db = getDb();
     return !!(db.prepare("SELECT 1 FROM watchlist WHERE user_id = ? AND media_type = ? AND tmdb_id = ?").get(userId, mediaType, tmdbId));

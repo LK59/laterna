@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { bookIdOf, booksCaller } from "@/lib/books/guard";
 import { bookFor } from "@/lib/books/library";
 import { addBookmark, listBookmarks, removeBookmark, validBookmarkInput } from "@/lib/books/bookmarks";
+import { bookmarkWriteAllowed } from "@/lib/listLimits";
 
 /**
  * Les signets d'un livre (option, DECISIONS.md §127), pour le compte de la session et lui seul.
@@ -23,6 +24,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (caller instanceof NextResponse) return caller;
   const id = bookIdOf((await params).id);
   if (!id) return new NextResponse(null, { status: 400 });
+  // Un débit par compte (F50, `listLimits.ts`), avant tout travail — chaque écriture coûte une
+  // recherche chez Jellyfin (`bookFor`). Une 429 reste dans la file du lecteur (`bookSync.ts`).
+  if (!bookmarkWriteAllowed(caller.u)) return new NextResponse(null, { status: 429, headers: { "Retry-After": "60" } });
   const raw = await req.text().catch(() => "");
   if (raw.length > 4000) return new NextResponse(null, { status: 413 });
   let parsed: unknown = null;

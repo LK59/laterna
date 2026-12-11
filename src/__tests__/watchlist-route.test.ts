@@ -11,6 +11,8 @@ const mockWatchlistDb = {
   get: vi.fn(),
   upsert: vi.fn(),
   remove: vi.fn(),
+  // Le nombre de titres du compte, lu avant un ajout (borne F49, `listLimits.ts`) : une liste courte ici.
+  countFor: vi.fn(() => 0),
 };
 vi.mock("@/lib/db", () => ({
   watchlistDb: mockWatchlistDb,
