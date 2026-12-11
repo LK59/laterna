@@ -97,6 +97,8 @@ describe("les routes qui écrivent chez Jellyfin", () => {
     vi.doMock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
     vi.doMock("@/lib/session", () => ({ verifySessionFull: (...a: unknown[]) => mockVerify(...a) }));
     vi.doMock("@/lib/server-cache", () => ({ invalidateKey: vi.fn() }));
+    // La visibilité du titre a son propre test (`favori-vu-visibilite.test.ts`) : ici, le titre est visible.
+    vi.doMock("@/lib/itemVisibility", () => ({ assertVisible: async () => null }));
     vi.doMock("@/lib/config", () => ({ config: { player: { enabled: true }, jellyfin: { url: "http://jf.test", apiKey: "key" } } }));
     for (const fn of Object.values(mockJellyfin)) fn.mockReset();
     mockVerify.mockResolvedValue({ u: "simon", role: "user", jfId: USER, jfToken: "tok" });

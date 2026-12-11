@@ -18,6 +18,8 @@ const mockInvalidateKey = vi.fn();
 vi.mock("@/lib/server-cache", () => ({ invalidateKey: (...a: unknown[]) => mockInvalidateKey(...a) }));
 const mockVerifySessionFull = vi.fn();
 vi.mock("@/lib/session", () => ({ verifySessionFull: (...args: unknown[]) => mockVerifySessionFull(...args) }));
+// La visibilité du titre a son propre test (`favori-vu-visibilite.test.ts`) : ici, le titre est visible.
+vi.mock("@/lib/itemVisibility", () => ({ assertVisible: async () => null }));
 let playerEnabled = true;
 vi.mock("@/lib/config", () => ({
   config: {

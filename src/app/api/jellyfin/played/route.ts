@@ -8,6 +8,7 @@ import { invalidateKey } from "@/lib/server-cache";
 import { libraryIndex } from "@/lib/watched";
 import { watchedDb } from "@/lib/db";
 import { upstreamErrorResponse } from "@/lib/api-helpers";
+import { assertVisible } from "@/lib/itemVisibility";
 
 
 // « Ma liste » lit « vu » et « favoris » depuis deux requêtes ciblées, mises en cache : les
@@ -46,6 +47,13 @@ export async function POST(req: NextRequest) {
   if (!isJellyfinId(itemId) || typeof played !== "boolean") {
     return NextResponse.json(errorBody("Paramètres invalides", "invalid_request"), { status: 400 });
   }
+  // Écrit avec la clé d'administration pour l'identifiant qu'on lui donne : un titre que ce compte ne
+  // voit pas (tags bloqués, politique, lien de partage) se comporte comme un titre absent, sans rien
+  // écrire chez Jellyfin — sinon la réponse disait si le titre était dans la bibliothèque (remédiation de
+  // l'audit du 10/12/2026, même famille que F10). Verdict mis en mémoire par séance : une question à
+  // Jellyfin par titre, pas par geste.
+  const refused = await assertVisible(session, itemId);
+  if (refused) return refused;
 
   try {
     if (played) {

@@ -6,6 +6,7 @@ import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { invalidateKey } from "@/lib/server-cache";
 import { upstreamErrorResponse } from "@/lib/api-helpers";
+import { assertVisible } from "@/lib/itemVisibility";
 
 /**
  * Marquer un titre comme favori — chez Jellyfin, jamais en base locale.
@@ -37,6 +38,13 @@ export async function POST(req: NextRequest) {
   if (!isJellyfinId(itemId) || typeof favorite !== "boolean") {
     return NextResponse.json(errorBody("Paramètres invalides", "invalid_request"), { status: 400 });
   }
+  // Écrit avec la clé d'administration pour l'identifiant qu'on lui donne : un titre que ce compte ne
+  // voit pas (tags bloqués, politique, lien de partage) se comporte comme un titre absent, sans rien
+  // écrire chez Jellyfin — sinon la réponse disait si le titre était dans la bibliothèque (remédiation de
+  // l'audit du 10/12/2026, même famille que F10). Verdict mis en mémoire par séance : une question à
+  // Jellyfin par titre, pas par geste.
+  const refused = await assertVisible(session, itemId);
+  if (refused) return refused;
 
   try {
     if (favorite) await jellyfin.markFavorite(session.jfId, itemId);
