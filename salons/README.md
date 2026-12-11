@@ -83,12 +83,15 @@ une **coupure**, il attend 60 s de plus que la place du dernier, et ne figure pl
 personne n'y est connecté.
 
 **Bornes** (`LIMITS`) : 4 Kio par message, 8 personnes par salon, 64 salons, 30 messages par seconde (rafale de 60)
-— au-delà la connexion est coupée (4429).
+— au-delà la connexion est coupée (4429). Et quatre places par compte (`MAX_PLACES_PER_ACCOUNT`, `src/rooms.ts`) :
+une cinquième reprend la plus ancienne place gardée après une coupure, ou est fermée en 4429 si toutes sont
+connectées — un seul laissez-passer ne peut plus ouvrir les 64 salons. Le relais de Laterna applique les mêmes
+quatre connexions par compte et vérifie le laissez-passer avant de déranger le service.
 
 | Code de fermeture | Sens |
 |---|---|
 | 4401 | laissez-passer absent, mal signé ou expiré : en redemander un |
-| 4429 | trop de messages |
+| 4429 | trop de messages, ou trop de connexions pour ce compte |
 | 4503 | le service s'arrête : se reconnecter |
 
 En dehors de la WebSocket (`/ws`), une seule route : `GET /health`, derrière la même clé (`Authorization: Bearer

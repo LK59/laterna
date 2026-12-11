@@ -25,11 +25,13 @@ export async function GET(req: NextRequest) {
   if (!session) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
   const headers = { "Cache-Control": "private, no-store" };
   const { audience, url, key } = config.salons;
-  if (session.role === "share" || !audienceAllows(audience, session) || key.length < 32) {
-    publishSalonsRelay(null);
+  // La cible du relais suit la configuration seule : un refus propre à cette session ne la retire pas aux autres
+  // (F47 — un compte hors du public la vidait à chaque demande, et les connexions des autres tombaient en 503).
+  const configured = audience !== "off" && key.length >= 32;
+  publishSalonsRelay(configured ? { url, key } : null);
+  if (!configured || session.role === "share" || !audienceAllows(audience, session)) {
     return NextResponse.json({ available: false }, { headers });
   }
-  publishSalonsRelay(url);
   const pass = signSalonsPass(
     {
       // L'identité Jellyfin quand elle existe ; le compte local de l'administrateur sinon.

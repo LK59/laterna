@@ -150,3 +150,15 @@ test("un arrêt du service ferme chaque client en 4503 (« reconnectez-vous »)"
   assert.equal(await c.closed, CLOSE.restart);
   await stopping;
 });
+
+// Audit du 10/12/2026, F35 : un seul laissez-passer ouvrait autant de connexions qu'il voulait.
+test("au plus quatre connexions d'un même compte : la cinquième est fermée en 4429, un autre compte entre", async () => {
+  const { port } = await start();
+  const pass = passFor("Alice");
+  const mine = [0, 1, 2, 3].map(() => client(port, pass));
+  for (const c of mine) await c.next("welcome");
+  const extra = client(port, pass);
+  assert.equal(await extra.closed, CLOSE.rate);
+  const bob = client(port, passFor("Bob"));
+  await bob.next("welcome");
+});

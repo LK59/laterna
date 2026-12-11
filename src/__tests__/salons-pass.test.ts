@@ -42,14 +42,25 @@ describe("le laissez-passer des salons", () => {
     const claims = verifyPass(body.pass!, salons.key);
     expect(claims).toMatchObject({ sub: "jf-123", name: "Marie", admin: false });
     expect(claims!.exp - Date.now()).toBeGreaterThan(4 * 60_000);
-    expect(salonsRelayTarget()).toEqual({ url: "http://laterna-salons:8090" });
+    expect(salonsRelayTarget()).toEqual({ url: "http://laterna-salons:8090", key: salons.key });
   });
 
-  it("coupé, réservé aux administrateurs, clé trop courte, lien de partage : 200 et « indisponible », relais vidé", async () => {
+  it("coupé ou clé trop courte : 200 et « indisponible », relais vidé", async () => {
+    for (const setup of [() => (salons.audience = "off"), () => (salons.key = "courte")]) {
+      Object.assign(salons, { audience: "tous", key: "k".repeat(40) });
+      setup();
+      const { status, body } = await get();
+      expect(status).toBe(200);
+      expect(body).toEqual({ available: false });
+      expect(salonsRelayTarget()).toBeNull();
+    }
+  });
+
+  // Audit du 10/12/2026, F47 : la cible du relais est commune à tout le processus ; un compte hors du public la
+  // vidait à chaque demande, et la connexion d'un administrateur tombait en 503 si elle passait juste après.
+  it("réservé aux administrateurs ou lien de partage : « indisponible » pour cette session, sans retirer le relais aux autres", async () => {
     for (const setup of [
-      () => (salons.audience = "off"),
       () => (salons.audience = "admins"),
-      () => (salons.key = "courte"),
       () => mockVerifySessionFull.mockResolvedValue({ u: "lien", role: "share", sh: "abc" }),
     ]) {
       Object.assign(salons, { audience: "tous", key: "k".repeat(40) });
@@ -58,7 +69,7 @@ describe("le laissez-passer des salons", () => {
       const { status, body } = await get();
       expect(status).toBe(200);
       expect(body).toEqual({ available: false });
-      expect(salonsRelayTarget()).toBeNull();
+      expect(salonsRelayTarget()).toEqual({ url: "http://laterna-salons:8090", key: salons.key });
     }
   });
 

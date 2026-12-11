@@ -28,7 +28,7 @@ function harness() {
   const join = (name: string, resume?: string) => {
     const inbox: ServerMessage[] = [];
     const conn = { send: (m: ServerMessage) => inbox.push(m) };
-    const handle = lobby.connect({ sub: `compte-${name}`, name, admin: false, exp: Infinity }, conn, resume);
+    const handle = lobby.connect({ sub: `compte-${name}`, name, admin: false, exp: Infinity }, conn, resume)!;
     const last = <T extends ServerMessage["t"]>(t: T) => [...inbox].reverse().find((m) => m.t === t) as Extract<ServerMessage, { t: T }> | undefined;
     return { inbox, handle, last };
   };
@@ -219,7 +219,7 @@ function keyed() {
   };
   const join = (name: string) => {
     const inbox: ServerMessage[] = [];
-    const handle = lobby.connect({ sub: `compte-${name}`, name, admin: false, exp: Infinity }, { send: (m) => inbox.push(m) });
+    const handle = lobby.connect({ sub: `compte-${name}`, name, admin: false, exp: Infinity }, { send: (m) => inbox.push(m) })!;
     const last = <T extends ServerMessage["t"]>(t: T) => [...inbox].reverse().find((m) => m.t === t) as Extract<ServerMessage, { t: T }> | undefined;
     return { inbox, handle, last };
   };
@@ -387,4 +387,37 @@ test("l'apparence est relayée aux autres, et connue de qui arrive ensuite", () 
   const c = join("Chloé");
   c.handle.receive({ t: "join", code });
   assert.deepEqual(c.last("joined")!.room.members.find((m) => m.name === "Alice")!.look, [2, 1, 3, 1]);
+});
+
+// Audit du 10/12/2026, F35 : rien ne comptait les places d'un même compte — 64 connexions, un salon chacune, et
+// plus personne d'autre ne pouvait en ouvrir.
+test("un même compte tient au plus quatre places, donc quatre salons ; une place gardée est reprise avant de refuser", () => {
+  const { lobby, join } = harness();
+  const alice = { sub: "compte-Alice", name: "Alice", admin: false, exp: Infinity };
+  const mine = [0, 1, 2, 3].map(() => join("Alice"));
+  for (const m of mine) m.handle.receive({ t: "create", visibility: "public", name: "" });
+  assert.equal(lobby.stats().rooms, 4);
+  // Toutes connectées : une cinquième est refusée (le transport ferme en 4429).
+  assert.equal(lobby.connect(alice, { send: () => {} }), null);
+  // Un autre compte entre et ouvre le sien.
+  const bob = join("Bob");
+  bob.handle.receive({ t: "create", visibility: "public", name: "" });
+  assert.equal(lobby.stats().rooms, 5);
+  // Une coupure : la place reste gardée… puis une nouvelle connexion du même compte la reprend, et son salon vide
+  // ferme aussitôt — Alice ne dépasse jamais quatre salons, même en se reconnectant en boucle.
+  mine[0].handle.disconnected();
+  const fifth = join("Alice");
+  assert.equal(lobby.stats().rooms, 4);
+  fifth.handle.receive({ t: "create", visibility: "public", name: "" });
+  assert.equal(lobby.stats().rooms, 5);
+  assert.equal(lobby.connect(alice, { send: () => {} }), null);
+});
+
+test("la reprise d'une place gardée ne compte pas comme une place de plus", () => {
+  const { join } = harness();
+  const mine = [0, 1, 2, 3].map(() => join("Alice"));
+  const resume = mine[3].last("welcome")!.resume;
+  mine[3].handle.disconnected();
+  const back = join("Alice", resume);
+  assert.equal(back.last("welcome")!.you.id, mine[3].handle.id);
 });

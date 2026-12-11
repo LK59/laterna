@@ -71,6 +71,14 @@ interface Room {
   cancelTvTimeout: (() => void) | null;
 }
 
+/**
+ * Places (connectées ou gardées après une coupure) d'un même compte, au plus. Le chalet ouvre une connexion par
+ * onglet ; quatre laissent deux appareils et une reconnexion dont l'ancienne socket n'est pas encore morte (le
+ * battement la coupe en 30 s au plus). Le relais de l'application compte le même nombre de connexions par compte
+ * (`SALONS_MAX_PER_ACCOUNT`, `server-boot/salonsRelay.mjs`). Un compte tient donc au plus quatre salons.
+ */
+export const MAX_PLACES_PER_ACCOUNT = 4;
+
 const defaultSchedule = (fn: () => void, ms: number) => {
   const timer = setTimeout(fn, ms);
   timer.unref?.();
@@ -95,8 +103,13 @@ export class Lobby {
   /**
    * Une connexion ouverte avec un laissez-passer valable. Avec un jeton de reprise encore bon, pour le même
    * compte, et dont la place n'est tenue par personne : la place est rendue, salon compris.
+   *
+   * Une nouvelle place au-delà de `MAX_PLACES_PER_ACCOUNT` pour ce compte reprend la plus ancienne de ses places
+   * gardées après une coupure ; si toutes sont connectées, `null` (le transport ferme en 4429). Audit du 10/12/2026,
+   * F35 : rien ne comptait les places d'un même compte, et un seul laissez-passer ouvrait 64 connexions, un salon
+   * par connexion — tous les autres recevaient « Trop de salons ouverts ».
    */
-  connect(claims: PassClaims, conn: Connection, resume?: string | null): MemberHandle {
+  connect(claims: PassClaims, conn: Connection, resume?: string | null): MemberHandle | null {
     const kept = resume ? this.byResume.get(resume) : undefined;
     if (kept && kept.account === claims.sub && kept.conn === null) {
       kept.conn = conn;
@@ -107,10 +120,28 @@ export class Lobby {
       conn.send({ t: "welcome", you: { id: kept.id, name: kept.name }, resume: kept.resume, now: this.now(), room: kept.room ? this.view(kept.room) : null });
       return new MemberHandle(this, kept, conn);
     }
+    if (!this.makeRoomFor(claims.sub)) return null;
     const member: Member = { id: token(8), account: claims.sub, name: claims.name, admin: claims.admin, resume: token(18), conn, room: null, cancelExpiry: null, p: null, chatTimes: [], look: null };
     this.byResume.set(member.resume, member);
     conn.send({ t: "welcome", you: { id: member.id, name: member.name }, resume: member.resume, now: this.now(), room: null });
     return new MemberHandle(this, member, conn);
+  }
+
+  /**
+   * Une place de plus pour ce compte est-elle possible ? Au plafond, la plus ancienne place gardée (personne
+   * connecté dessus) est rendue — c'est la sienne : un rechargement sans jeton de reprise, une coupure — et son
+   * salon fermé aussitôt s'il n'y reste personne, comme après « Quitter ». Toutes connectées : non.
+   */
+  private makeRoomFor(account: string): boolean {
+    const places = [...this.byResume.values()].filter((m) => m.account === account);
+    if (places.length < MAX_PLACES_PER_ACCOUNT) return true;
+    const oldestAway = places.find((m) => m.conn === null);
+    if (!oldestAway) return false;
+    oldestAway.cancelExpiry?.();
+    oldestAway.cancelExpiry = null;
+    this.byResume.delete(oldestAway.resume);
+    this.removeFromRoom(oldestAway, true);
+    return true;
   }
 
   /** Les chiffres du moment, pour `/health` et le journal. */
