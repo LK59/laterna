@@ -15,6 +15,7 @@ import { withErrorHandling } from "@/lib/api-helpers";
 import { config } from "@/lib/config";
 import type { JellyfinItem } from "@/lib/clients/jellyfin";
 import { libraryIndex, syncWatched, watchedRows } from "@/lib/watched";
+import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
 import type { WatchedRow } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -99,13 +100,20 @@ export async function GET(req: NextRequest) {
     // avant — au plus une fois par minute : ce que Jellyfin a vu y entre, un titre arrivé reçoit
     // son vu, un titre parti garde le sien. Une synchronisation qui échoue laisse la copie telle quelle.
     const who = { userId, jfId: session.jfId ?? null };
-    const [lib, requests, index] = await Promise.all([
+    const [lib, requests, index, hidden] = await Promise.all([
       playableLibrary(),
       config.jellyseerr.apiKey ? getPlayerRequests(session).catch(() => []) : Promise.resolve([]),
       syncWatched(who)
         .catch(() => {})
         .then(() => libraryIndex()),
+      // Ce que la vue du compte lui cache (DECISIONS.md §54) : un titre rangé dans sa liste reste à lui,
+      // mais il y paraît absent de la bibliothèque — ni fiche, ni élément Jellyfin, ni affiche du
+      // catalogue. Sans ce retrait, ranger n'importe quel identifiant TMDB dans « À voir » ou « Vus »
+      // disait si la bibliothèque le possédait, avec son identifiant Jellyfin (audit du 10/12/2026).
+      // Comme le catalogue, pour tout compte (l'administrateur aussi, selon ses propres tags).
+      hiddenTmdbKeysFor(session.jfId),
     ]);
+    const isHidden = (type: "movie" | "series", tmdbId: number) => hidden.has(`${type}:${tmdbId}`);
 
     // Les favoris Jellyfin qui n'avaient pas encore de ligne dans la liste locale y entrent ici,
     // une fois par compte. Voir `migrateFavoritesToWatchlist` : la migration se fait à la lecture
@@ -138,15 +146,18 @@ export async function GET(req: NextRequest) {
     const owned = [
       ...local.map((w) => ({ type: w.mediaType === "series" ? ("series" as const) : ("movie" as const), tmdbId: w.tmdbId })),
       ...watched.map((row) => ({ type: row.mediaType, tmdbId: row.tmdbId })),
-    ].filter(({ type, tmdbId }) => (type === "series" ? seriesLibrary : movieLibrary).has(tmdbId));
+    ].filter(({ type, tmdbId }) => !isHidden(type, tmdbId) && (type === "series" ? seriesLibrary : movieLibrary).has(tmdbId));
     const artByTitle = await Promise.all(
       owned.map(async ({ type, tmdbId }) => [artKey(type, tmdbId), (await getTitleArt(tmdbId, type)).posterByLang] as const)
     )
       .then((rows) => new Map(rows))
       .catch(() => new Map<string, Partial<Record<string, string>> | undefined>());
+    /** Le titre dans la bibliothèque, pour ce compte : rien pour ce que sa vue lui cache. */
+    const libraryEntry = (type: "movie" | "series", tmdbId: number) =>
+      isHidden(type, tmdbId) ? undefined : type === "series" ? seriesLibrary.get(tmdbId) : movieLibrary.get(tmdbId);
     /** L'affiche d'un titre qu'on possède : exactement celle du catalogue (`cataloguePoster`). */
     const ownedPoster = (type: "movie" | "series", tmdbId: number): string | null => {
-      const entry = type === "series" ? seriesLibrary.get(tmdbId) : movieLibrary.get(tmdbId);
+      const entry = libraryEntry(type, tmdbId);
       if (!entry) return null;
       const jellyfinItem = type === "series" ? lib.seriesJellyfin?.get(tmdbId) : lib.moviesJellyfin?.get(tmdbId);
       return cataloguePoster(type, artByTitle.get(artKey(type, tmdbId)), entry.images, locale, jellyfinItem);
@@ -155,7 +166,7 @@ export async function GET(req: NextRequest) {
       local
         .filter((w) => statuses.includes(w.status))
         .map((w) => {
-          const entry = w.mediaType === "series" ? seriesLibrary.get(w.tmdbId) : movieLibrary.get(w.tmdbId);
+          const entry = libraryEntry(w.mediaType === "series" ? "series" : "movie", w.tmdbId);
           return {
             tmdbId: w.tmdbId,
             type: w.mediaType === "series" ? ("series" as const) : ("movie" as const),
@@ -179,8 +190,8 @@ export async function GET(req: NextRequest) {
     const fromWatched = (rows: WatchedRow[]) =>
       rows.map((row): PlayerListItem => {
         const type = row.mediaType;
-        const entry = type === "series" ? seriesLibrary.get(row.tmdbId) : movieLibrary.get(row.tmdbId);
-        const jellyfinId = (type === "series" ? index?.series.get(row.tmdbId) : index?.movies.get(row.tmdbId)) ?? null;
+        const entry = libraryEntry(type, row.tmdbId);
+        const jellyfinId = isHidden(type, row.tmdbId) ? null : ((type === "series" ? index?.series.get(row.tmdbId) : index?.movies.get(row.tmdbId)) ?? null);
         return {
           tmdbId: row.tmdbId,
           type,

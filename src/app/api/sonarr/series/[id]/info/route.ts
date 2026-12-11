@@ -8,6 +8,7 @@ import { cachedOmdbRating, cachedSonarrQueue, cachedTmdbIdForTvdb, cachedTmdbTvI
 import { getTitleLogoFor } from "@/lib/title-logo";
 import { cachedSeries } from "@/lib/server-cache";
 import { upstreamFailure } from "@/lib/upstreamResponse";
+import { ficheKey } from "@/lib/blockedTags";
 
 export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -27,8 +28,10 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     return upstreamFailure(err, "sonarr-info");
   }
   if (!series) return NextResponse.json({ error: "Série introuvable" }, { status: 404 });
-  // Cachée par les tags bloqués du compte : elle n'existe pas pour lui (DECISIONS.md §54).
-  if (series.tmdbId && (await hiddenFromCaller(req, `series:${series.tmdbId}`))) {
+  // Cachée par les tags bloqués du compte : elle n'existe pas pour lui (DECISIONS.md §54). Par son TMDB,
+  // et par sa fiche : le contrôle ne courait que si Sonarr connaissait le TMDB de la série, et une série
+  // sans lui livrait synopsis, distribution et affiches à qui énumérait les identifiants (audit du 10/12/2026).
+  if (await hiddenFromCaller(req, series.tmdbId ? [`series:${series.tmdbId}`, ficheKey("series", id)] : [ficheKey("series", id)])) {
     return NextResponse.json({ error: "Série introuvable" }, { status: 404 });
   }
 

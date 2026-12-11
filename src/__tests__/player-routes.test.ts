@@ -441,6 +441,25 @@ describe("GET /api/player/lists", () => {
     const { GET } = await import("@/app/api/player/lists/route");
     expect((await GET(req(null))).status).toBe(401);
   });
+
+  // Audit de sécurité du 10/12/2026 (F2) : ranger un identifiant TMDB dans « À voir » ou « Vus » disait si
+  // la bibliothèque possédait un titre que la vue du compte lui cache, avec son identifiant de fiche.
+  it("a title the account's view hides stays in its list, but reads as absent from the library", async () => {
+    watchedState.rows = [{ userId: "u", mediaType: "movie", tmdbId: 603, title: "Vu caché", year: 1999, posterPath: null, watchedAt: 1, manual: false, jfPresent: true, jfPlayed: true, updatedAt: 1 }];
+    watchlistDb.getAll.mockReturnValue([{ tmdbId: 603, mediaType: "movie", title: "À voir caché", year: 1999, posterPath: "/p.jpg", status: "to_watch" }]);
+    jellyseerr.getMe.mockResolvedValue({ id: 5 });
+    jellyseerr.getRequestsByUser.mockResolvedValue({ results: [] });
+    mockHidden.mockResolvedValue(new Set(["movie:603"]));
+
+    const { GET } = await import("@/app/api/player/lists/route");
+    const body = await (await GET(req())).json();
+    mockHidden.mockResolvedValue(new Set());
+
+    expect(body.toWatch).toHaveLength(1);
+    expect(body.toWatch[0]).toMatchObject({ title: "À voir caché", libraryId: null, jellyfinId: null, poster: "https://image.tmdb.org/t/p/w342/p.jpg" });
+    expect(body.watched).toHaveLength(1);
+    expect(body.watched[0]).toMatchObject({ libraryId: null, jellyfinId: null });
+  });
 });
 
 describe("GET /api/player/lists — posters", () => {

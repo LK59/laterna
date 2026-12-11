@@ -9,6 +9,7 @@ const s = vi.hoisted(() => ({
   episodes: [] as Record<string, unknown>[],
   inList: true,
   upserts: [] as Record<string, unknown>[],
+  hidden: new Set<string>(),
 }));
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "c" }));
 vi.mock("@/lib/session", () => ({ verifySessionFull: async () => s.session }));
@@ -21,6 +22,8 @@ vi.mock("@/lib/db", () => ({
   watchlistDb: { get: () => (s.inList ? { id: 1 } : null) },
 }));
 vi.mock("@/lib/server-cache", () => ({ getProviderIdCI: (ids: Record<string, string> | undefined) => ids?.Tmdb }));
+vi.mock("@/lib/blockedTags", () => ({ hiddenTmdbKeysFor: async () => s.hidden }));
+vi.mock("@/lib/logger", () => ({ logError: vi.fn() }));
 
 import { POST } from "@/app/api/player/watched/route";
 import { POST as FINISHED } from "@/app/api/player/watched/finished/route";
@@ -31,8 +34,9 @@ const JF = (n: number) => String(n).padStart(32, "0");
 
 beforeEach(() => {
   s.session = { u: "odile", jfId: "jf-odile", role: "user" };
-  s.setWatched.mockClear();
+  s.setWatched.mockReset().mockResolvedValue({ watched: true });
   s.upserts = [];
+  s.hidden = new Set();
   s.inList = true;
 });
 
@@ -47,6 +51,22 @@ describe("POST /api/player/watched", () => {
     s.index.byJellyfinId.set(JF(7), { type: "series", tmdbId: 97546 });
     await POST(post({ itemId: JF(7), watched: true }));
     expect(s.setWatched).toHaveBeenCalledWith(expect.anything(), "series", 97546, true, expect.anything());
+  });
+
+  // Audit de sécurité du 10/12/2026 (F10) : un élément que la vue du compte lui cache n'est pas « trouvé ».
+  it("un élément de la bibliothèque caché au compte : introuvable, comme un élément inconnu", async () => {
+    s.index.byJellyfinId.set(JF(8), { type: "movie", tmdbId: 603 });
+    s.hidden = new Set(["movie:603"]);
+    const res = await POST(post({ itemId: JF(8), watched: true }));
+    expect(res.status).toBe(404);
+    expect(s.setWatched).not.toHaveBeenCalled();
+  });
+
+  it("un échec de Jellyfin : un message fixe, sans le texte ni l'adresse de Jellyfin", async () => {
+    s.setWatched.mockRejectedValue(new Error("404 Not Found: http://jellyfin:8096/Users/x/PlayedItems/y — Item not found"));
+    const res = await POST(post({ type: "movie", tmdbId: 603, watched: true }));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "Erreur Jellyfin" });
   });
 
   it("refuse sans session, sans état, ou un titre introuvable", async () => {

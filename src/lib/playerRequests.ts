@@ -4,6 +4,7 @@ import { playableLibrary, playableId } from "@/lib/playerLibrary";
 import { resolveRequestState, isReleased, type PlayerRequestState } from "@/lib/playerRequestState";
 import type { SessionPayload } from "@/lib/auth";
 import { resolveJellyseerrIdentity } from "@/lib/jellyseerrIdentity";
+import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
 
 export interface PlayerRequest {
   /** L'identifiant de la demande chez Jellyseerr — ce qu'il faut pour l'annuler. */
@@ -47,7 +48,13 @@ export async function getPlayerRequests(session: SessionPayload): Promise<Player
   if (userId == null) return [];
 
   const data = await jellyseerr.getRequestsByUser(userId, cookie, ALL_REQUESTS).catch(() => ({ results: [] }));
-  return decorate(requestsToShow(data.results));
+  const [requests, hidden] = await Promise.all([
+    decorate(requestsToShow(data.results)),
+    hiddenTmdbKeysFor(session.jfId),
+  ]);
+  // Sa propre demande, d'un titre que sa vue lui cache désormais (tags bloqués, DECISIONS.md §54) : la
+  // demande reste à lui, mais elle ne mène à aucune fiche de la bibliothèque (audit du 10/12/2026).
+  return hidden.size === 0 ? requests : requests.map((r) => (r.tmdbId !== null && hidden.has(`${r.type}:${r.tmdbId}`) ? { ...r, libraryId: null } : r));
 }
 
 /** De quoi tenir toutes les demandes d'un compte : la plus grosse en comptait 104 le 13/11/2026. */

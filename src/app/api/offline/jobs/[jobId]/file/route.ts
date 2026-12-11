@@ -7,6 +7,7 @@ import { markOfflineFetched, offlineFile, offlineJobFor, touchOfflineJob } from 
 import { noteOfflineServed } from "@/lib/offline/events";
 import { notePassageFetched } from "@/lib/passage/service";
 import { lengthHeader } from "@/lib/responseFraming";
+import { assertVisible } from "@/lib/itemVisibility";
 
 const JOB_ID = /^[0-9a-f]{32}$/;
 
@@ -23,6 +24,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ jobI
   if (!session?.u) return new NextResponse(null, { status: 401 });
   const job = offlineJobFor(session.u, jobId);
   if (!job || job.status === "failed" || job.status === "queued") return new NextResponse(null, { status: 404 });
+  // Le droit du compte sur le titre est redemandé, comme partout où l'on sert ses octets (audit du
+  // 10/12/2026) : il n'était vérifié qu'à la demande de la version, et un titre retiré ensuite au compte
+  // (tag bloqué, bibliothèque, contrôle parental) restait téléchargeable sans fin. Verdict gardé par
+  // séance (`assertVisible`) : une question par titre, pas une par plage. Jellyfin injoignable (503) ne
+  // refuse pas : la version a été accordée, et ses octets sont chez nous — une panne n'arrête pas un
+  // téléchargement en cours.
+  const refused = await assertVisible(session, job.itemId);
+  if (refused && refused.status !== 503) return new NextResponse(null, { status: 404 });
   touchOfflineJob(jobId);
   const written = job.bytes;
   const done = job.status === "done";

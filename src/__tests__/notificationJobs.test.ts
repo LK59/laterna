@@ -48,6 +48,10 @@ vi.mock("@/lib/push", () => ({
 }));
 
 vi.mock("@/lib/logger", () => ({ logError: vi.fn() }));
+// Ce que la vue de chaque destinataire lui cache (audit de sécurité du 10/12/2026) : rien, sauf dans les
+// tests qui le disent.
+const mockHiddenKeys = vi.fn(async (_jfId?: string | null) => new Set<string>());
+vi.mock("@/lib/blockedTags", () => ({ hiddenTmdbKeysFor: (jfId?: string | null) => mockHiddenKeys(jfId) }));
 const mockTitleNames = vi.fn((): Record<string, string> => ({}));
 vi.mock("@/lib/titleNames", async (orig) => ({
   ...(await orig<typeof import("@/lib/titleNames")>()),
@@ -439,5 +443,51 @@ describe("checkRequestAvailability — dans la langue de chacun", () => {
     expect(build("en").body).toBe("A Clockwork Orange is now available");
     expect(build("de")).toMatchObject({ title: "🎬 Ihre Anfrage ist verfügbar", body: "Uhrwerk Orange ist jetzt verfügbar" });
     expect(mockPendingRequestDb.remove).toHaveBeenCalledWith(9);
+  });
+});
+
+// Audit de sécurité du 10/12/2026 (F51) : « X est disponible dans votre bibliothèque » annonçait l'arrivée
+// d'un titre que la vue du destinataire lui cache — il suffisait de le ranger dans « À voir » avant.
+describe("les annonces respectent la vue de chaque destinataire", () => {
+  const CHILD = "c".repeat(32);
+  const listedAt = Date.parse("2026-09-01T00:00:00Z");
+  beforeEach(() => {
+    mockHiddenKeys.mockReset().mockImplementation(async (jfId) => new Set(jfId === CHILD ? ["movie:42", "movie:185"] : []));
+    mockAvailabilityNotifDb.hasBeenNotified.mockReturnValue(false);
+    mockCachedSeries.mockResolvedValue([]);
+  });
+
+  it("« À voir » : rien n'est annoncé d'un titre caché, ni marqué annoncé", async () => {
+    mockGetUsers.mockResolvedValue([{ Id: CHILD, Name: "enfant" }, { Id: "d".repeat(32), Name: "parent" }]);
+    prepareReturning([
+      { user_id: CHILD, media_type: "movie", tmdb_id: 42, title: "Réservé", created_at: listedAt },
+      { user_id: "d".repeat(32), media_type: "movie", tmdb_id: 42, title: "Réservé", created_at: listedAt },
+    ]);
+    mockCachedMovies.mockResolvedValue([{ tmdbId: 42, hasFile: true, movieFile: { dateAdded: "2026-09-10T00:00:00Z" } }]);
+    const { checkWatchlistAvailability } = await import("@/lib/notificationJobs");
+    await checkWatchlistAvailability();
+    expect(mockSendPushToUser).toHaveBeenCalledTimes(1);
+    expect(mockSendPushToUser).toHaveBeenCalledWith("parent", expect.anything());
+    expect(mockAvailabilityNotifDb.markNotified).not.toHaveBeenCalledWith("watchlist:enfant:movie", 42);
+  });
+
+  it("une demande arrivée d'un titre caché au demandeur : rien n'est annoncé, la demande attend", async () => {
+    mockGetUsers.mockResolvedValue([{ Id: CHILD, Name: "enfant" }]);
+    mockPendingRequestDb.getAll.mockReturnValue([{ id: 11, userId: "enfant", mediaType: "movie", tmdbId: 185, seasons: null }]);
+    mockCachedMovies.mockResolvedValue([{ tmdbId: 185, title: "Réservé", hasFile: true }]);
+    const { checkRequestAvailability } = await import("@/lib/notificationJobs");
+    await checkRequestAvailability();
+    expect(mockSendPushToUser).not.toHaveBeenCalled();
+    expect(mockPendingRequestDb.remove).not.toHaveBeenCalled();
+  });
+
+  it("Jellyfin muet sur ses comptes : rien n'est annoncé ce passage-ci, la demande attend", async () => {
+    mockGetUsers.mockRejectedValue(new Error("down"));
+    mockPendingRequestDb.getAll.mockReturnValue([{ id: 12, userId: "enfant", mediaType: "movie", tmdbId: 300, seasons: null }]);
+    mockCachedMovies.mockResolvedValue([{ tmdbId: 300, title: "Visible", hasFile: true }]);
+    const { checkRequestAvailability } = await import("@/lib/notificationJobs");
+    await checkRequestAvailability();
+    expect(mockSendPushToUser).not.toHaveBeenCalled();
+    expect(mockPendingRequestDb.remove).not.toHaveBeenCalled();
   });
 });

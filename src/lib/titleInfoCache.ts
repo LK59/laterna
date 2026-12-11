@@ -67,10 +67,13 @@ export const cachedSonarrQueue = () => withCache("sonarr:queue", TTL.VERY_SHORT,
  * (DECISIONS.md §54) ? La description d'une fiche le livrait en entier — synopsis, distribution,
  * bande-annonce — à qui le demandait par son identifiant. L'administrateur voit tout.
  */
-export async function hiddenFromCaller(req: NextRequest, key: string): Promise<boolean> {
+export async function hiddenFromCaller(req: NextRequest, key: string | readonly string[]): Promise<boolean> {
   const session = await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session || session.role === "admin") return false;
-  return (await hiddenTmdbKeysFor(session.jfId)).has(key);
+  const hidden = await hiddenTmdbKeysFor(session.jfId);
+  // Plusieurs clés : le titre par son TMDB *et* par sa fiche (`ficheKey`) — une série que Sonarr tient
+  // sans TMDB n'a que la seconde (audit du 10/12/2026).
+  return (typeof key === "string" ? [key] : key).some((k) => hidden.has(k));
 }
 
 /**

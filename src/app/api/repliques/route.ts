@@ -3,7 +3,8 @@ import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { config } from "@/lib/config";
 import { createRateLimiter } from "@/lib/rateLimiter";
-import { blockedTagsOf, carriesBlockedTag } from "@/lib/blockedTags";
+import { OPEN_VIEW, accountViewOf, hiddenByView } from "@/lib/blockedTags";
+import { assertVisible } from "@/lib/itemVisibility";
 import { cachedJellyfinMoviesAdmin } from "@/lib/server-cache";
 import { isJellyfinId } from "@/lib/jellyfinPath";
 import { logError } from "@/lib/logger";
@@ -16,8 +17,9 @@ import { dialogueIndexHasLines, searchDialogue } from "@/lib/repliques/search";
  * puce « Répliques » n'apparaissent qu'à cette condition. Avec `q` : les films dont une réplique
  * répond, quelques répliques chacun ; avec `film` en plus, toutes celles d'un film (« voir plus »).
  *
- * Un film qu'un tag bloqué cache au compte n'apparaît jamais : il est retiré **dans la requête**
- * (§54), comme le catalogue le retire de ses réponses — l'écran ne le filtre qu'en second.
+ * Un film que la vue du compte lui cache (tags bloqués, §54, et sa politique Jellyfin) n'apparaît
+ * jamais : il est retiré **dans la requête**, comme le catalogue le retire de ses réponses — l'écran ne
+ * le filtre qu'en second.
  * Une borne par compte, la même que la recherche des titres : 120 par minute.
  */
 export const dynamic = "force-dynamic";
@@ -44,15 +46,22 @@ export async function GET(req: NextRequest) {
   const film = req.nextUrl.searchParams.get("film");
   if (film !== null && !isJellyfinId(film)) return NextResponse.json({ error: "invalid" }, { status: 400 });
 
-  const blocked = session.jfId ? await blockedTagsOf(session.jfId) : [];
+  const none = () => NextResponse.json({ available, terms: [], prefixes: [], films: [] }, { headers });
+  // La vue du compte (`accountViewOf`) : ses tags bloqués, et pour un compte limité par bibliothèques,
+  // tags autorisés ou contrôle parental, tout ce que Jellyfin ne lui montre pas. Les répliques d'un tel
+  // film lui parvenaient alors que le relais des sous-titres les lui refusait (audit du 10/12/2026).
+  const view = session.jfId ? await accountViewOf(session.jfId) : OPEN_VIEW;
   const hidden: string[] = [];
-  if (blocked.length > 0) {
+  if (view.blocked.length > 0 || view.visible !== null) {
     const items = await cachedJellyfinMoviesAdmin().catch(() => null);
-    // Jellyfin muet alors que le compte a des tags bloqués : rien plutôt qu'un titre caché.
-    if (!items) return NextResponse.json({ available, terms: [], prefixes: [], films: [] }, { headers });
-    for (const item of items) if (carriesBlockedTag(item.Tags, blocked)) hidden.push(item.Id);
+    // Jellyfin muet alors que le compte a des restrictions : rien plutôt qu'un titre caché.
+    if (!items) return none();
+    for (const item of items) if (hiddenByView(view, item)) hidden.push(item.Id);
   }
-  if (film && hidden.includes(film)) return NextResponse.json({ available, terms: [], prefixes: [], films: [] }, { headers });
+  if (film && hidden.includes(film)) return none();
+  // Un film nommé : la question posée à Jellyfin pour ce compte, comme le relais des sous-titres —
+  // quelle que soit la raison du refus, aucune réplique (verdict gardé par séance).
+  if (film && (await assertVisible(session, film))) return none();
 
   try {
     const result = searchDialogue(q, film ? { hidden, itemId: film, perFilm: 30, films: 1 } : { hidden });

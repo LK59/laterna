@@ -124,6 +124,24 @@ describe("GET /api/offline/jobs/:id/file", () => {
     expect(res.headers.get("x-offline-generation")).toBe("3");
     expect(res.headers.get("x-offline-done")).toBe("0");
   });
+
+  // Audit de sécurité du 10/12/2026 (F70) : le droit n'était vérifié qu'à la demande de la version, et un
+  // titre retiré ensuite au compte restait téléchargeable sans fin.
+  it("un titre que Jellyfin ne montre plus au compte : 404, comme une demande qui n'existe pas", async () => {
+    jobs.jobFor.mockReturnValue({ id: JOB, itemId: ITEM, status: "running", bytes: 1000, generation: 3 });
+    visible.mockResolvedValue(new Response(null, { status: 404 }));
+    const res = await fileGET(req(undefined, { range: "bytes=1000-2000" }), params);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-offline-bytes")).toBeNull();
+    expect(visible).toHaveBeenCalledWith(expect.objectContaining({ u: "simon" }), ITEM);
+    expect(jobs.touch).not.toHaveBeenCalled();
+  });
+
+  it("Jellyfin injoignable (503) n'arrête pas un téléchargement accordé : ses octets sont chez nous", async () => {
+    jobs.jobFor.mockReturnValue({ id: JOB, itemId: ITEM, status: "running", bytes: 1000, generation: 3 });
+    visible.mockResolvedValue(new Response(null, { status: 503 }));
+    expect((await fileGET(req(undefined, { range: "bytes=1000-2000" }), params)).status).toBe(416);
+  });
 });
 
 describe("DELETE /api/offline/jobs/:id", () => {

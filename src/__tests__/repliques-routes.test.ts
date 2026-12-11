@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   session: { jfId: "u1", u: "victor", role: "user" } as Record<string, unknown> | null,
   hasLines: true,
   blocked: [] as string[],
+  visible: null as Set<string> | null | "unknown",
+  refused: null as Response | null,
   search: vi.fn(),
 }));
 
@@ -19,10 +21,13 @@ vi.mock("@/lib/repliques/search", () => ({
   dialogueIndexHasLines: () => state.hasLines,
   searchDialogue: (...args: unknown[]) => state.search(...args),
 }));
-vi.mock("@/lib/blockedTags", () => ({
-  blockedTagsOf: async () => state.blocked,
-  carriesBlockedTag: (tags: string[] | undefined, blocked: string[]) => !!tags?.some((t) => blocked.includes(t.toLowerCase())),
+// La vue du compte (`accountViewOf`, audit du 10/12/2026) : ses tags bloqués, et ce que Jellyfin montre à
+// un compte restreint (`visible`) ; la règle qui en décide (`hiddenByView`) est la vraie.
+vi.mock("@/lib/blockedTags", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/blockedTags")>()),
+  accountViewOf: async () => ({ blocked: state.blocked, visible: state.visible }),
 }));
+vi.mock("@/lib/itemVisibility", () => ({ assertVisible: async () => state.refused }));
 vi.mock("@/lib/server-cache", () => ({
   cachedJellyfinMoviesAdmin: async () => [
     { Id: "a".repeat(32), Tags: ["prive"] },
@@ -43,6 +48,8 @@ beforeEach(() => {
   state.session = { jfId: "u1", u: "victor", role: "user" };
   state.hasLines = true;
   state.blocked = [];
+  state.visible = null;
+  state.refused = null;
   state.search.mockReset();
   state.search.mockReturnValue({ terms: ["pere"], prefixes: [], films: [] });
   process.env.REPLIQUES_ENABLED = "true";
@@ -72,6 +79,27 @@ describe("GET /api/repliques", () => {
     state.search.mockClear();
     const hidden = await (await GET(req({ q: "je suis", film: "a".repeat(32) }))).json();
     expect(hidden.films).toEqual([]);
+    expect(state.search).not.toHaveBeenCalled();
+  });
+
+  // Audit de sécurité du 10/12/2026 (F71) : seuls les tags bloqués étaient retirés ; un compte limité par
+  // bibliothèques ou contrôle parental lisait les répliques de films que le relais des sous-titres lui refuse.
+  it("un compte restreint : les films que Jellyfin ne lui montre pas sont retirés", async () => {
+    state.visible = new Set(["b".repeat(32)]);
+    await GET(req({ q: "je suis ton pere" }));
+    expect(state.search).toHaveBeenCalledWith("je suis ton pere", { hidden: ["a".repeat(32)] });
+  });
+
+  it("restreint, et Jellyfin muet sur ce qu'il voit : aucun film", async () => {
+    state.visible = "unknown";
+    await GET(req({ q: "je suis ton pere" }));
+    expect(state.search).toHaveBeenCalledWith("je suis ton pere", { hidden: ["a".repeat(32), "b".repeat(32)] });
+  });
+
+  it("« voir plus » sur un film que Jellyfin refuse au compte : rien, sans chercher", async () => {
+    state.refused = new Response(null, { status: 404 });
+    const body = await (await GET(req({ q: "je suis", film: "b".repeat(32) }))).json();
+    expect(body.films).toEqual([]);
     expect(state.search).not.toHaveBeenCalled();
   });
 

@@ -4,6 +4,9 @@ import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { isJellyfinId } from "@/lib/jellyfinPath";
 import { libraryIndex, setWatched, type WatchedType } from "@/lib/watched";
+import { UpstreamUnreachableError, UPSTREAM_UNREACHABLE } from "@/lib/http";
+import { logError } from "@/lib/logger";
+import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +28,9 @@ export async function POST(req: NextRequest) {
   let tmdbId = typeof body.tmdbId === "number" && Number.isInteger(body.tmdbId) && body.tmdbId > 0 ? body.tmdbId : null;
   if ((!type || !tmdbId) && isJellyfinId(body.itemId)) {
     const title = (await libraryIndex())?.byJellyfinId.get(body.itemId as string);
-    if (title) ({ type, tmdbId } = title);
+    // Un élément que la vue du compte lui cache n'est pas « trouvé » (DECISIONS.md §54).
+    const hidden = title && (await hiddenTmdbKeysFor(session.jfId)).has(`${title.type}:${title.tmdbId}`);
+    if (title && !hidden) ({ type, tmdbId } = title);
   }
   if (!type || !tmdbId) return NextResponse.json(errorBody("Titre introuvable", "title_not_found"), { status: 404 });
 
@@ -38,6 +43,10 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, type, tmdbId, ...result });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Erreur Jellyfin" }, { status: 502 });
+    // Le détail reste au journal : le message de Jellyfin (jusqu'à 300 caractères de sa réponse) ou
+    // l'adresse interne d'un hôte injoignable n'ont rien à faire sur l'écran (audit du 10/12/2026).
+    logError("player-watched", error, { type, tmdbId });
+    const unreachable = error instanceof UpstreamUnreachableError;
+    return NextResponse.json({ error: "Erreur Jellyfin", ...(unreachable ? { code: UPSTREAM_UNREACHABLE } : {}) }, { status: 502 });
   }
 }
