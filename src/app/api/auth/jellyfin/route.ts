@@ -15,6 +15,7 @@ import { forwardedFor } from "@/lib/clientAddress";
 import { logAuthEvent } from "@/lib/eventLogs";
 import { upstreamSignal } from "@/lib/http";
 import { APP_VERSION } from "@/lib/appBuild";
+import { isKnownLoginAddress, rememberLoginAddress, unknownAddressMayTry, upstreamAttempt } from "@/lib/loginGuard";
 
 /**
  * La borne de `AuthenticateByName`, plus large que les 5 s des autres appels amont : Jellyfin y
@@ -35,8 +36,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Identifiants requis" }, { status: 400 });
   }
   const { username, password } = credentials;
-  // Et par compte, d'où que viennent les essais (revue du 20/10/2026, `checkAccountRateLimit`).
-  if (!checkAccountRateLimit(username)) {
+  // Et par compte (revue du 20/10/2026, `checkAccountRateLimit`) — mais seulement depuis une adresse
+  // d'où ce compte ne s'est jamais connecté : un inconnu ne doit pas pouvoir fermer la porte à son
+  // propriétaire (F7, `loginGuard.ts`).
+  const known = isKnownLoginAddress(username, ip);
+  if (!known && !checkAccountRateLimit(username)) {
     refundRateLimit(ip);
     return accountRateLimitedResponse(username);
   }
@@ -45,6 +49,8 @@ export async function POST(req: NextRequest) {
   const device = requestDeviceLabel(req);
 
   let jellyfinRes: Response;
+  // Aucun essai n'est parti : refusé avant tout appel parce que le verrouillage de Jellyfin approche.
+  let heldBack = false;
   // DeviceId used to be a single hardcoded constant ("cine-app-server") shared by every login,
   // from every user, every browser tab, every re-login — Jellyfin treats DeviceId as identifying
   // one physical device, so every fresh AuthenticateByName call under that same DeviceId
@@ -60,25 +66,48 @@ export async function POST(req: NextRequest) {
     // La forme donnée d'abord, la forme sans espace finale seulement si la première échoue — voir
     // `passwordAttempts`. Dans le cas courant il n'y a qu'un seul appel, comme avant.
     jellyfinRes = new Response(null, { status: 401 });
-    for (const candidate of passwordAttempts(password)) {
-      jellyfinRes = await fetch(`${config.jellyfin.url}/Users/AuthenticateByName`, {
-        method: "POST",
-        headers: {
-          // Sans quoi Jellyfin inscrit chaque connexion depuis l'adresse du conteneur.
-          ...(await forwardedFor()),
-          "Content-Type": "application/json",
-          // Le vrai nom de l'appareil, plus « Server » : le tableau de bord de Jellyfin montrait
-          // tous les comptes sur un même appareil anonyme (29/09/2026).
-          Authorization: jellyfinIdentityAuth({ client: PLAYBACK_CLIENTS.stable, device: jellyfinDeviceName(device), deviceId, version: APP_VERSION }),
-        },
-        body: JSON.stringify({ Username: username, Pw: candidate }),
-        signal: upstreamSignal(JELLYFIN_AUTH_TIMEOUT_MS),
-      });
+    const candidates = passwordAttempts(password);
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = candidates[i];
+      // Chaque essai compte chez Jellyfin, la forme sans espace finale comprise (F20) : depuis une
+      // adresse inconnue, il ne part que si le compte reste loin de son verrouillage.
+      if (!known && !(await unknownAddressMayTry(username))) {
+        heldBack = i === 0;
+        break;
+      }
+      const settle = upstreamAttempt(username);
+      try {
+        jellyfinRes = await fetch(`${config.jellyfin.url}/Users/AuthenticateByName`, {
+          method: "POST",
+          headers: {
+            // Sans quoi Jellyfin inscrit chaque connexion depuis l'adresse du conteneur.
+            ...(await forwardedFor()),
+            "Content-Type": "application/json",
+            // Le vrai nom de l'appareil, plus « Server » : le tableau de bord de Jellyfin montrait
+            // tous les comptes sur un même appareil anonyme (29/09/2026).
+            Authorization: jellyfinIdentityAuth({ client: PLAYBACK_CLIENTS.stable, device: jellyfinDeviceName(device), deviceId, version: APP_VERSION }),
+          },
+          body: JSON.stringify({ Username: username, Pw: candidate }),
+          signal: upstreamSignal(JELLYFIN_AUTH_TIMEOUT_MS),
+        });
+      } finally {
+        // Sans réponse (Jellyfin injoignable) : compté comme un échec — on ne sait pas s'il l'a compté.
+        settle(jellyfinRes.ok);
+      }
       if (jellyfinRes.ok) break;
     }
   } catch {
     logAuthEvent("login-failed", { user: username, ip, device, reason: "serveur média injoignable" });
     return NextResponse.json({ error: "Impossible de contacter Jellyfin" }, { status: 502 });
+  }
+
+  if (heldBack) {
+    // Rien n'a été essayé : ni l'adresse ni le compte ne perdent de place. Le même refus que le
+    // compteur par compte — rien n'y dit que le compte existe.
+    refundRateLimit(ip);
+    refundAccountRateLimit(username);
+    logAuthEvent("login-failed", { user: username, ip, device, reason: "verrouillage Jellyfin proche (adresse inconnue)" });
+    return accountRateLimitedResponse(username);
   }
 
   if (!jellyfinRes.ok) {
@@ -106,13 +135,15 @@ export async function POST(req: NextRequest) {
   // Une connexion réussie rend sa place au compteur : seuls les échecs comptent (BUREAU-2,
   // `refundRateLimit`).
   refundRateLimit(ip);
-  refundAccountRateLimit(username);
+  if (!known) refundAccountRateLimit(username);
   const data = await jellyfinRes.json();
   const isAdmin = data.User?.Policy?.IsAdministrator === true;
   const jellyfinUsername: string = data.User?.Name ?? username;
   const jellyfinId: string = data.User?.Id ?? "";
   const jellyfinToken: string = data.AccessToken ?? "";
   const role: Role = isAdmin ? "admin" : "user";
+  // Cette adresse est désormais connue du compte, sous le nom tapé et sous le sien.
+  rememberLoginAddress([username, jellyfinUsername], ip);
 
   // Logs into Jellyseerr AS this same user, with the same credentials they just used here — the
   // only correct way to attribute a later request (e.g. from the "Demander" buttons) to them

@@ -3,7 +3,7 @@ import { taskLog } from "@/lib/taskLog";
 import { isWebPushConfigured, sendWebPush, shouldRemovePushSubscription } from "@/lib/webPush";
 import type { NotificationCategory } from "@/lib/notifications";
 import { jellyfin } from "@/lib/clients/jellyfin";
-import { config } from "@/lib/config";
+import { localAdmin } from "@/lib/settings/setup";
 import { logNotificationSent } from "@/lib/eventLogs";
 import { LOCALES, type Locale } from "@/lib/i18n";
 
@@ -149,7 +149,45 @@ export async function sendPushToUsers(userIds: Iterable<string>, payload: PushPa
  */
 export async function sendPushToAdmins(payload: PushPayload): Promise<void> {
   if (!isWebPushConfigured()) return;
-  const users = await jellyfin.getUsers().catch(() => []);
-  const admins = users.filter((u) => u.Policy?.IsAdministrator === true).map((u) => u.Name);
-  await sendPushToUsers([...admins, config.app.adminUser], payload);
+  let users: Awaited<ReturnType<typeof jellyfin.getUsers>> | null = null;
+  try {
+    users = await jellyfin.getUsers();
+  } catch {
+    users = null;
+  }
+  const admins = (users ?? []).filter((u) => u.Policy?.IsAdministrator === true).map((u) => u.Name);
+  const local = localAdminRecipient(users);
+  await sendPushToUsers(local ? [...admins, local] : admins, payload);
+}
+
+/**
+ * Le nom sous lequel le compte local de secours est abonné — s'il existe, et s'il ne se confond avec
+ * aucun compte Jellyfin ordinaire (remédiation du 11/12/2026, F76).
+ *
+ * Les abonnements sont rangés sous le nom de la session, et les comptes Jellyfin comme le compte local
+ * y écrivent le leur. `config.app.adminUser` valait « admin » même sans compte local, ou quand
+ * l'assistant l'avait créé sous un autre nom : un compte Jellyfin ordinaire nommé « admin » recevait
+ * alors chaque annonce réservée aux administrateurs — torrents, signalements avec leur auteur, demandes
+ * de livres. Le nom vient désormais du compte local réel (`localAdmin`), et une homonymie avec un compte
+ * ordinaire coupe l'envoi à ce nom plutôt que de le partager. Liste des comptes illisible (Jellyfin en
+ * panne) : le compte local reçoit, comme avant — c'est justement là qu'il sert.
+ */
+let collisionSaid = false;
+function localAdminRecipient(users: { Name?: string; Policy?: { IsAdministrator?: boolean } }[] | null): string | null {
+  let local: string | null = null;
+  try {
+    local = localAdmin()?.user ?? null;
+  } catch {
+    local = null;
+  }
+  if (!local) return null;
+  const name = local.toLowerCase();
+  const collides = (users ?? []).some((u) => u.Policy?.IsAdministrator !== true && u.Name?.toLowerCase() === name);
+  if (collides) {
+    if (collisionSaid) return null;
+    collisionSaid = true;
+    taskLog("notifications", `compte local « ${local} » homonyme d'un compte Jellyfin ordinaire : annonces des administrateurs non envoyées à ce nom`);
+    return null;
+  }
+  return local;
 }

@@ -8,6 +8,7 @@ import { passwordAttempts, hasLeadingSpace, readCredentials } from "@/lib/passwo
 import { logAuthEvent } from "@/lib/eventLogs";
 import { adminSessionResponse } from "@/lib/adminSession";
 import { verifySetupAdmin } from "@/lib/settings/setup";
+import { isKnownLoginAddress, rememberLoginAddress } from "@/lib/loginGuard";
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
@@ -20,8 +21,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Identifiants requis" }, { status: 400 });
   }
   const { username, password } = credentials;
-  // Et par compte, d'où que viennent les essais (revue du 20/10/2026, `checkAccountRateLimit`).
-  if (!checkAccountRateLimit(username)) {
+  // Et par compte (revue du 20/10/2026) — seulement depuis une adresse d'où ce compte ne s'est jamais
+  // connecté : vingt essais par heure d'un inconnu fermaient la porte à l'administrateur lui-même (F7,
+  // `loginGuard.ts`).
+  const known = isKnownLoginAddress(username, ip);
+  if (!known && !checkAccountRateLimit(username)) {
     refundRateLimit(ip);
     return accountRateLimitedResponse(username);
   }
@@ -48,6 +52,7 @@ export async function POST(req: NextRequest) {
 
   // Seuls les échecs comptent — voir `refundRateLimit` (BUREAU-2).
   refundRateLimit(ip);
-  refundAccountRateLimit(username);
+  if (!known) refundAccountRateLimit(username);
+  rememberLoginAddress([username], ip);
   return adminSessionResponse(req, username, ip);
 }

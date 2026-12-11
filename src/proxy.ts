@@ -10,14 +10,14 @@ import { SESSION_EXPIRED_HEADER } from "@/lib/sessionExpired";
 import { isPublicPath } from "@/lib/publicPaths";
 import { verifySessionFull } from "@/lib/session";
 import { castPassFor, castPreflightFor } from "@/lib/castToken";
-import { selfWarmPassFor } from "@/lib/selfWarm";
+import { localWarmPassFor, selfWarmPassFor } from "@/lib/selfWarm";
 import { fromLoopback } from "@/lib/trustedProxy";
 import { sessionDb } from "@/lib/db";
 import { forgetJellyfinToken, jellyfinAccountClosed, jellyfinTokenAlive, jellyfinTokenKnownDead } from "@/lib/jellyfinToken";
 import { forgetBeat } from "@/lib/activity/presence";
 import { revokeJellyfinDevices } from "@/lib/jellyfinRevoke";
 import { logAuthEvent } from "@/lib/eventLogs";
-import { crossSiteWrite } from "@/lib/crossSite";
+import { crossSiteWrite, sentFromAnotherPage } from "@/lib/crossSite";
 
 // Réexportée : la règle est écrite une fois, dans `crossSite.ts`, et les signalements — hors du
 // proxy (voir `HORS_PROXY`) — la posent eux-mêmes avec la même fonction.
@@ -310,6 +310,30 @@ function isAdminOnlyRead(pathname: string): boolean {
 }
 
 /**
+ * Les lectures qui déclenchent du travail chez un service — un sous-ensemble des précédentes —, et
+ * qu'aucune autre page que la nôtre ne doit pouvoir lancer (remédiation du 11/12/2026, F55).
+ *
+ * Ce sont des GET, donc hors de `crossSiteWrite` ; le cookie `SameSite=Lax` part pourtant avec une
+ * navigation venue d'un site tiers, et avec tout `fetch` d'un sous-domaine voisin (« même site »). Une
+ * page piégée ouverte par l'administrateur lançait ainsi, en boucle, des recherches interactives chez
+ * tous les indexeurs et fournisseurs de sous-titres — quotas des trackers privés, risque de
+ * bannissement. La gestion les appelle par `fetch` depuis ses propres pages (`same-origin`) : rien ne
+ * change pour elle. `/api/health` (sept sondes amont) et `/api/stats/storage` (`refresh=1`, le
+ * parcours complet des disques) sont du même tonneau.
+ */
+const UPSTREAM_TRIGGER_READS: RegExp[] = [
+  /^\/api\/radarr\/movies\/[^/]+\/releases\/?$/,
+  /^\/api\/sonarr\/series\/[^/]+\/releases\/?$/,
+  /^\/api\/bazarr\/(movies|episodes)\/[^/]+\/subtitles\/?$/,
+  /^\/api\/health\/?$/,
+  /^\/api\/stats\/storage\/?$/,
+];
+
+export function isUpstreamTriggerRead(pathname: string): boolean {
+  return UPSTREAM_TRIGGER_READS.some((re) => re.test(pathname));
+}
+
+/**
  * Les pages de la gestion — le groupe `(dashboard)` — réservées à l'administrateur.
  *
  * Les API qu'elles lisent étaient refusées à un compte ordinaire (ci-dessus), mais les pages, elles,
@@ -422,15 +446,21 @@ function setupDoneSafe(): boolean {
  * sert (connexion, assistant, état des services n'affichent pas d'affiche optimisée).
  *
  * Le serveur, lui, prépare ses propres affiches d'avance (`posterPrewarm`) en appelant son
- * optimiseur sur la boucle locale, sans cookie. Une telle demande ne porte pas d'`X-Forwarded-For` :
- * tout ce qui vient de l'extérieur passe par le relais, qui en pose toujours un.
+ * optimiseur sur la boucle locale, sans cookie, avec le jeton du processus (`localWarmPassFor`).
+ *
+ * La boucle locale suffisait seule jusqu'au 11/12/2026 (F41) : un relais installé sur la machine
+ * (`network_mode: host`, le proxy pointé sur 127.0.0.1:3000) ou un tunnel partageant l'espace réseau
+ * du conteneur s'y connecte aussi, pour n'importe quel visiteur. Et une connexion dont le démarrage
+ * n'a pas pu noter l'adresse (coupée aussitôt ouverte) n'est plus prise pour `next dev` (F81,
+ * `fromLoopback` rend alors `false`).
  */
 async function imageOptimizerAllowed(req: NextRequest): Promise<boolean> {
   // La connexion elle-même quand le démarrage l'a notée (`trustedProxy.ts`) : seule la boucle locale
-  // passe sans session. Sinon, l'ancienne règle : pas d'en-tête de relais, pas d'extérieur.
+  // munie du jeton passe sans session. Sinon (`next dev`), l'ancienne règle : pas d'en-tête de relais,
+  // pas d'extérieur.
   const loopback = fromLoopback(req.headers);
   if (loopback !== null) {
-    if (loopback) return true;
+    if (loopback && localWarmPassFor(req.headers)) return true;
   } else if (!req.headers.get("x-forwarded-for") && !req.headers.get("x-real-ip")) return true;
   try {
     return (await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value)) !== null;
@@ -455,6 +485,10 @@ export async function proxy(req: NextRequest) {
   }
 
   if (crossSiteWrite(req)) {
+    return NextResponse.json({ error: "Requête refusée" }, { status: 403 });
+  }
+  // Une lecture qui agit chez un service, demandée par une autre page : refusée comme une écriture.
+  if (isUpstreamTriggerRead(pathname) && sentFromAnotherPage(req)) {
     return NextResponse.json({ error: "Requête refusée" }, { status: 403 });
   }
 

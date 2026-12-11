@@ -6,6 +6,7 @@ import { createSessionToken } from "@/lib/auth";
 import { sessionDb, userPrefsDb } from "@/lib/db";
 import { logAuthEvent } from "@/lib/eventLogs";
 import { setSignedInCookies } from "@/lib/sessionCookies";
+import { closeRotatedLocalAdminSessions } from "@/lib/session";
 
 /**
  * Ouvre une session administrateur locale et la pose dans la réponse — la seule écriture de ces
@@ -13,6 +14,9 @@ import { setSignedInCookies } from "@/lib/sessionCookies";
  * lancement (`/api/setup/admin`) ouvrent la même session, avec les mêmes cookies.
  */
 export async function adminSessionResponse(req: NextRequest, username: string, ip: string): Promise<NextResponse> {
+  // Les identifiants de `.env` ont changé depuis les sessions ouvertes : elles sont fermées *avant*
+  // d'ouvrir celle-ci, qui ne doit pas tomber avec elles (F22, `takeLocalAdminRotation`).
+  closeRotatedLocalAdminSessions();
   const { token, jti } = await createSessionToken(username, "admin");
   const expired = sessionDb.create(jti, username, requestDeviceLabel(req));
   // Les sessions expirées effacées au passage : leurs jetons Jellyfin ne serviront plus.

@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from "node:crypto";
 import { deleteOverride, readOverride, writeOverride } from "./store";
 import { SETTINGS, SETTINGS_BY_KEY, missingRequired, urlProblem, type SettingSource, type SettingView } from "./schema";
 import { ADMIN_HASH_KEY, ADMIN_USER_KEY, MIN_ADMIN_PASSWORD, hashAdminPassword, verifyAdminPassword } from "../../../server-boot/adminAccount.mjs";
@@ -114,12 +115,93 @@ export function createSetupAdmin(user: string, password: string): void {
   writeOverride(ADMIN_HASH_KEY, hashAdminPassword(password));
 }
 
-/** Le compte de l'assistant accepte-t-il ce nom et ce mot de passe ? */
+/**
+ * Un hachage de même coût que le vrai, pour un nom qui n'est pas le bon : tiré une fois par processus.
+ *
+ * Un nom faux répondait aussitôt, le bon après un scrypt (~50 ms) : le même 401, mais le temps de la
+ * réponse disait quel nom était celui du compte administrateur (remédiation du 11/12/2026, F42).
+ */
+let decoyHash: string | null = null;
+
+/** Le compte de l'assistant accepte-t-il ce nom et ce mot de passe ? Le même travail, nom juste ou faux. */
 export function verifySetupAdmin(user: string, password: string): boolean {
   const stored = readOverride(ADMIN_HASH_KEY);
+  // Aucun compte d'assistant : il n'y a aucun nom à deviner, rien à égaliser.
+  if (!stored) return false;
   const expectedUser = readOverride(ADMIN_USER_KEY) || "admin";
-  if (!stored || user !== expectedUser) return false;
-  return verifyAdminPassword(password, stored);
+  const sameUser = user === expectedUser;
+  decoyHash ??= hashAdminPassword(randomBytes(16).toString("hex"));
+  const passwordOk = verifyAdminPassword(password, sameUser ? stored : decoyHash);
+  return sameUser && passwordOk;
+}
+
+// ─── Les sessions du compte local quand ses identifiants changent ─────────────
+
+/** L'empreinte des identifiants du compte de `.env` en vigueur quand ses sessions ont été ouvertes. */
+const LOCAL_ADMIN_FP_KEY = "__LOCAL_ADMIN_FP";
+/** Partagé par tous les exemplaires du module (proxy, routes) : la rotation n'est traitée qu'une fois. */
+const ROTATION_SEEN = Symbol.for("cine-app.localAdminRotation");
+
+/**
+ * L'empreinte du compte de `.env` : son nom et son mot de passe, scellés par `SESSION_SECRET` — la base
+ * ne garde jamais rien dont on puisse retrouver le mot de passe sans ce secret, qui signe déjà les
+ * sessions. `null` sans compte de `.env`.
+ */
+function envAdminFingerprint(): string | null {
+  const admin = localAdmin();
+  if (!admin || admin.source !== "env") return null;
+  return createHmac("sha256", `local-admin:${process.env.SESSION_SECRET ?? ""}`)
+    .update(`${admin.user}\u0000${envValue("APP_ADMIN_PASSWORD")}`)
+    .digest("base64url");
+}
+
+/**
+ * Les identifiants du compte de `.env` ont-ils changé depuis que ses sessions ont été ouvertes ?
+ * Rend les noms dont les sessions locales doivent être fermées, ou `null` (remédiation du
+ * 11/12/2026, F22).
+ *
+ * La marche à suivre d'un mot de passe compromis — « changez la ligne et relancez le conteneur »
+ * (`reset-admin-password.mjs`) — ne fermait rien : la table des sessions vit dans le volume de
+ * données, `SESSION_SECRET` ne change pas, et le cookie volé continuait de glisser. Une empreinte des
+ * identifiants est gardée en base ; la première fois qu'elle diffère de celle de `.env`, toutes les
+ * sessions du compte local sont fermées, une seule fois — les identifiants ne changent qu'avec un
+ * redémarrage, et l'empreinte retenue dans le processus (`globalThis`, partagé par les exemplaires du
+ * module) évite de refermer une session ouverte juste après. La première lecture après cette mise à
+ * jour ne fait que retenir l'empreinte : personne n'est déconnecté par un simple déploiement.
+ *
+ * Le compte de l'assistant n'en a pas besoin : son mot de passe se change dans l'application, qui
+ * ferme elle-même les autres sessions (`/api/settings/admin-password`).
+ */
+export function takeLocalAdminRotation(): string[] | null {
+  const fingerprint = envAdminFingerprint();
+  if (!fingerprint) return null;
+  const g = globalThis as { [ROTATION_SEEN]?: string };
+  if (g[ROTATION_SEEN] === fingerprint) return null;
+  g[ROTATION_SEEN] = fingerprint;
+  const stored = readOverride(LOCAL_ADMIN_FP_KEY);
+  if (stored === fingerprint) return null;
+  try {
+    writeOverride(LOCAL_ADMIN_FP_KEY, fingerprint);
+  } catch {
+    /* base indisponible : la vérification du nom (`localAdminSessionAllowed`) tient toujours */
+  }
+  // Rien de retenu : la première lecture depuis cette mise à jour, rien à fermer.
+  if (stored === null) return null;
+  return [localAdmin()!.user];
+}
+
+/** Pour les tests : oublier ce que le processus a déjà traité. */
+export function forgetLocalAdminRotationForTests(): void {
+  delete (globalThis as { [ROTATION_SEEN]?: string })[ROTATION_SEEN];
+}
+
+/**
+ * Une session administrateur sans identité Jellyfin est celle du compte local : elle ne vaut que pour
+ * le compte local *actuel* (F22). Renommer `APP_ADMIN_USER`, ou retirer le compte, laissait les
+ * sessions de l'ancien nom ouvertes — et aucun écran ne permettait de les fermer.
+ */
+export function localAdminSessionAllowed(user: string): boolean {
+  return localAdmin()?.user === user;
 }
 
 // ─── L'écriture des réglages ──────────────────────────────────────────────────
@@ -236,10 +318,33 @@ export function saveSettings(values: Record<string, unknown>): { errors: Record<
   return { errors };
 }
 
+/**
+ * Le secret de `.env` partirait-il, une fois le réglage de l'application effacé, vers une adresse
+ * qui n'est pas celle de `.env` ? (remédiation du 11/12/2026, F3.)
+ *
+ * `secretsToResubmit` exige de ressaisir les secrets quand l'adresse change ; mais l'adresse changée
+ * avec un secret bidon, effacer ensuite ce secret rendait la main à celui de `.env` — et la clé réelle
+ * partait vers l'hôte choisi, au prochain test ou au prochain appel. Revenir au secret de `.env` n'est
+ * donc permis que si l'adresse en vigueur est celle que `.env` (ou le défaut) donnerait : on revient
+ * d'abord à l'adresse de `.env`, puis à son secret.
+ */
+function resetWouldMoveSecret(key: string): boolean {
+  const def = SETTINGS_BY_KEY.get(key);
+  if (!def || def.kind !== "secret") return false;
+  const urlKey = `${def.group.toUpperCase()}_URL`;
+  const urlDef = SETTINGS_BY_KEY.get(urlKey);
+  if (!urlDef || urlDef.kind !== "url" || !urlDef.inApp) return false;
+  // Aucun secret dans `.env` : effacer le réglage n'en fait partir aucun.
+  if (envValue(key).trim() === "") return false;
+  const envUrl = process.env[urlKey] ?? urlDef.fallback;
+  return normalizeServiceUrl(settingValue(urlKey)) !== normalizeServiceUrl(envUrl);
+}
+
 /** « Revenir à la valeur du .env » : l'application rend la main. */
-export function resetSetting(key: string): boolean {
+export function resetSetting(key: string): boolean | typeof SECRET_REQUIRED {
   const def = SETTINGS_BY_KEY.get(key);
   if (!def || !def.inApp) return false;
+  if (resetWouldMoveSecret(key)) return SECRET_REQUIRED;
   deleteOverride(key);
   return true;
 }

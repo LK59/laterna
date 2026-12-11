@@ -16,6 +16,7 @@
  * démarrage, et un arrêt net si l'optimiseur se met à refuser.
  */
 
+import { localWarmHeaders } from "@/lib/selfWarm";
 import { cachedJellyfinSeriesAdmin, cachedMovies, cachedSeries } from "@/lib/server-cache";
 import { matchSeries } from "@/lib/catalogueMembers";
 import { getTitleArt, logoForLocale } from "@/lib/title-art";
@@ -177,7 +178,8 @@ export async function prewarmPosters(
       try {
         // Le même en-tête qu'un navigateur : l'optimiseur choisit le format d'après lui, et le
         // format fait partie de la clé de cache. `formats` n'étant pas réglé, c'est du WebP.
-        const res = await fetchImpl(`${options.base}${path}`, { headers: { Accept: "image/webp,image/*,*/*;q=0.8" } });
+        // Et le jeton du processus : la boucle locale seule n'ouvre plus l'optimiseur (`localWarmPassFor`).
+        const res = await fetchImpl(`${options.base}${path}`, { headers: { Accept: "image/webp,image/*,*/*;q=0.8", ...localWarmHeaders() } });
         // Lu jusqu'au bout : une réponse abandonnée garde sa connexion ouverte.
         await res.arrayBuffer().catch(() => undefined);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
