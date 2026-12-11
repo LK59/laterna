@@ -6,11 +6,36 @@
 // une ligne JSON par événement, tournée à 5 Mo (`logFile.ts`), vingt archives chacun.
 
 import path from "node:path";
-import { LOG_DIR, appendJsonLine } from "@/lib/logFile";
+import { LOG_DIR, appendJsonLine, type LogQuota } from "@/lib/logFile";
 
 export const AUTH_LOG = () => path.join(LOG_DIR, "auth.log");
 export const NOTIFICATIONS_LOG = () => path.join(LOG_DIR, "notifications.log");
 export const EVENT_LOG_KEEP = 20;
+
+/**
+ * Les bornes de ces journaux (revue de sécurité du 10/12/2026, F37, F38 ; F44 par la même cause) — voir
+ * `LogQuota` (`logFile.ts`). Vingt archives de 5 Mo chacun : une boucle d'un seul compte, ou d'une seule
+ * adresse pour ce qui s'écrit sans session, les faisait tourner et sortait de l'activité ce que les autres
+ * y avaient laissé. Mesuré le 11/12/2026, la ligne la plus lourde de chacun : 2,5 Ko (`startup.log`), 497 o
+ * (`lectures.log`), 182 o (`auth.log`), 669 o (`notifications.log`) — d'où 32 Ko, qui ne coupe rien.
+ */
+export const EVENT_LINE_MAX_BYTES = 32 * 1024;
+/** Les relevés d'un navigateur (`startup.log`) : 75 Ko au plus par compte et par jour, mesurés. */
+export const STARTUP_DAILY_BYTES = 4 * 1024 * 1024;
+/** Les lectures de livres : 9 Ko au plus par compte et par jour, mesurés. */
+export const READINGS_DAILY_BYTES = 1024 * 1024;
+/**
+ * Ce qui s'écrit dans `auth.log` **sans session** — un mot de passe refusé, un passage ou un lien de
+ * partage refusé ou freiné —, par adresse : 7 Ko au plus par adresse et par jour, mesurés. Le nom tapé
+ * n'est pas une clé (chaque essai peut en inventer un) ; l'adresse vient de la connexion
+ * (`clientAddressOf`). Le reste — connexions réussies, déconnexions, liens créés, mots de passe changés —
+ * suppose un compte et un geste réel : jamais compté, c'est la piste d'audit.
+ */
+export const AUTH_ANONYMOUS_DAILY_BYTES = 1024 * 1024;
+
+function startupQuota(user: unknown): { maxLineBytes: number; quota?: LogQuota } {
+  return { maxLineBytes: EVENT_LINE_MAX_BYTES, ...(typeof user === "string" ? { quota: { user, bytesPerDay: STARTUP_DAILY_BYTES } } : {}) };
+}
 
 /**
  * Chaque ouverture du cinéma : depuis le cache de l'appareil ou depuis le réseau, et en combien de
@@ -79,7 +104,7 @@ export function logStartupTiming(fields: {
   routes?: Record<string, Record<string, number>>;
 }): void {
   try {
-    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind: "ouverture", ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind: "ouverture", ...fields }, { keep: EVENT_LOG_KEEP, ...startupQuota(fields.user) });
   } catch {
     /* rien */
   }
@@ -92,7 +117,7 @@ export function logStartupTiming(fields: {
  */
 export function logRemoteDiag(fields: { user: string; device: string | null } & Record<string, unknown>): void {
   try {
-    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind: "télécommande", ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind: "télécommande", ...fields }, { keep: EVENT_LOG_KEEP, ...startupQuota(fields.user) });
   } catch {
     /* rien */
   }
@@ -101,7 +126,7 @@ export function logRemoteDiag(fields: { user: string; device: string | null } & 
 /** Le relevé de hauteur de l'application installée sur iOS (`viewportWatch.ts`), dans le journal des ouvertures. */
 export function logViewportDiag(fields: { user: string; device: string | null } & Record<string, unknown>, kind: "hauteur" | "retour" | "clavier" | "xray-ui" | "immersion-bench" | "immersion-auto" | "pip-test" = "hauteur"): void {
   try {
-    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind, ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind, ...fields }, { keep: EVENT_LOG_KEEP, ...startupQuota(fields.user) });
   } catch {
     /* rien */
   }
@@ -127,7 +152,7 @@ export function logDescribeSearch(fields: {
   inLibrary?: number;
 }): void {
   try {
-    appendJsonLine(SEARCH_LOG(), { timestamp: new Date().toISOString(), kind: "description", source: fields.modelMs === undefined ? "cache" : "modèle", ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(SEARCH_LOG(), { timestamp: new Date().toISOString(), kind: "description", source: fields.modelMs === undefined ? "cache" : "modèle", ...fields }, { keep: EVENT_LOG_KEEP, maxLineBytes: EVENT_LINE_MAX_BYTES });
   } catch {
     /* rien */
   }
@@ -154,7 +179,7 @@ export function logRecap(fields: {
   names?: string[];
 }): void {
   try {
-    appendJsonLine(SEARCH_LOG(), { timestamp: new Date().toISOString(), kind: "précédemment", ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(SEARCH_LOG(), { timestamp: new Date().toISOString(), kind: "précédemment", ...fields }, { keep: EVENT_LOG_KEEP, maxLineBytes: EVENT_LINE_MAX_BYTES });
   } catch {
     /* rien */
   }
@@ -211,7 +236,7 @@ export function logAskQuestion(fields: {
   meta?: "regénéré" | "réécrit" | "regénéré+réécrit";
 }): void {
   try {
-    appendJsonLine(SEARCH_LOG(), { timestamp: new Date().toISOString(), kind: "question", ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(SEARCH_LOG(), { timestamp: new Date().toISOString(), kind: "question", ...fields }, { keep: EVENT_LOG_KEEP, maxLineBytes: EVENT_LINE_MAX_BYTES });
   } catch {
     /* rien */
   }
@@ -278,7 +303,7 @@ export function logJusquici(fields: {
   meta?: "réécrit" | "regénéré";
 }): void {
   try {
-    appendJsonLine(SEARCH_LOG(), { timestamp: new Date().toISOString(), kind: "jusquici", ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(SEARCH_LOG(), { timestamp: new Date().toISOString(), kind: "jusquici", ...fields }, { keep: EVENT_LOG_KEEP, maxLineBytes: EVENT_LINE_MAX_BYTES });
   } catch {
     /* rien */
   }
@@ -291,7 +316,7 @@ export function logJusquici(fields: {
  */
 export function logRecapView(event: "affiché" | "synopsis", fields: { user: string; device: string | null } & Record<string, unknown>): void {
   try {
-    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind: "précédemment", event, ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind: "précédemment", event, ...fields }, { keep: EVENT_LOG_KEEP, ...startupQuota(fields.user) });
   } catch {
     /* une mesure perdue ne coûte rien à personne */
   }
@@ -306,7 +331,7 @@ export type NewsLogEvent = "fenêtre" | "voir-plus" | "page";
 
 export function logNewsEvent(event: NewsLogEvent, fields: { user: string; device: string | null; build: string | null; version: string | null } & Record<string, unknown>): void {
   try {
-    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind: "nouveautés", event, ...fields }, { keep: EVENT_LOG_KEEP });
+    appendJsonLine(STARTUP_LOG(), { timestamp: new Date().toISOString(), kind: "nouveautés", event, ...fields }, { keep: EVENT_LOG_KEEP, ...startupQuota(fields.user) });
   } catch {
     /* une mesure perdue ne coûte rien à personne */
   }
@@ -348,12 +373,19 @@ export type AuthEvent =
   | "passage-refused"
   | "passage-blocked";
 
+/** Ce qui s'écrit sans session, à la demande de n'importe qui : compté par adresse (`AUTH_ANONYMOUS_DAILY_BYTES`). */
+const ANONYMOUS_AUTH_EVENTS: ReadonlySet<AuthEvent> = new Set<AuthEvent>(["login-failed", "share-refused", "passage-refused", "passage-blocked"]);
+
 /** Ne lève jamais : un journal qui échoue ne doit pas empêcher quelqu'un de se connecter. */
 export function logAuthEvent(kind: AuthEvent, fields: { user: string; device?: string | null; ip?: string | null } & Record<string, unknown>): void {
   try {
     // `kind` écrit en dernier aussi : un champ du même nom (le passage écrivait `kind: "code"`, §119)
     // remplaçait l'événement, et la ligne devenait illisible pour l'activité.
-    appendJsonLine(AUTH_LOG(), Object.assign({ timestamp: new Date().toISOString(), kind }, fields, { kind }), { keep: EVENT_LOG_KEEP });
+    appendJsonLine(AUTH_LOG(), Object.assign({ timestamp: new Date().toISOString(), kind }, fields, { kind }), {
+      keep: EVENT_LOG_KEEP,
+      maxLineBytes: EVENT_LINE_MAX_BYTES,
+      ...(ANONYMOUS_AUTH_EVENTS.has(kind) ? { quota: { ip: fields.ip ?? null, bytesPerDay: AUTH_ANONYMOUS_DAILY_BYTES } } : {}),
+    });
   } catch {
     /* le disque plein ne doit pas bloquer une connexion */
   }
@@ -383,7 +415,12 @@ export type ReadingEvent =
 export function logReadingEvent(kind: ReadingEvent, fields: { user: string; account: string; book: string } & Record<string, unknown>): void {
   try {
     // `kind` posé en dernier aussi, comme `logAuthEvent` : aucun champ ne le remplace.
-    appendJsonLine(READINGS_LOG(), Object.assign({ timestamp: new Date().toISOString(), kind }, fields, { kind }), { keep: EVENT_LOG_KEEP });
+    appendJsonLine(READINGS_LOG(), Object.assign({ timestamp: new Date().toISOString(), kind }, fields, { kind }), {
+      keep: EVENT_LOG_KEEP,
+      maxLineBytes: EVENT_LINE_MAX_BYTES,
+      // Le compte de la session (`account`), jamais le nom Jellyfin affiché.
+      quota: { user: fields.account, bytesPerDay: READINGS_DAILY_BYTES },
+    });
   } catch {
     /* un disque qui refuse une note n'interrompt pas une lecture */
   }
@@ -401,7 +438,7 @@ export function logNotificationSent(fields: {
     appendJsonLine(
       NOTIFICATIONS_LOG(),
       { timestamp: new Date().toISOString(), kind: fields.category ?? "sans catégorie", ...fields },
-      { keep: EVENT_LOG_KEEP }
+      { keep: EVENT_LOG_KEEP, maxLineBytes: EVENT_LINE_MAX_BYTES }
     );
   } catch {
     /* une notification partie reste partie, journal ou pas */

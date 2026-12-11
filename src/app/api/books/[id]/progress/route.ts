@@ -8,6 +8,7 @@ import { requestDeviceLabel } from "@/lib/deviceLabel";
 import { logReadingEvent } from "@/lib/eventLogs";
 import { bookIndex } from "@/lib/books/bookIndex";
 import { bookFields } from "@/lib/books/readingLog";
+import { bookMarkAllowed } from "@/lib/writeLimits";
 
 /**
  * La position de lecture d'un livre (option, DECISIONS.md §127), pour le compte de la session et lui
@@ -91,13 +92,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 /**
  * « Retirer de Continuer la lecture » (fiche du livre) : pour le compte de la session seulement. La
  * position reste — le livre rouvre où il en était —, il revient dans la rangée à la prochaine page lue.
+ *
+ * Une ligne `retiré` seulement au retrait d'un livre qui était dans la rangée (revue de sécurité du 10/12/2026,
+ * F38) : `dismissProgress` répond dès que la position existe, si bien que répéter le geste écrivait à chaque fois,
+ * sans un appel à Jellyfin — la façon la moins chère de faire tourner `lectures.log`. Le retrait lui-même se
+ * comporte comme avant (redaté). Et la même limite par compte que « Marquer comme lu » (`bookMarkAllowed`, D12).
  */
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const caller = await booksCaller(req);
   if (caller instanceof NextResponse) return caller;
+  if (!bookMarkAllowed(caller.u)) return NextResponse.json({ error: "Trop d'envois" }, { status: 429 });
   const id = bookIdOf((await params).id);
   if (!id) return new NextResponse(null, { status: 400 });
-  if (dismissProgress(caller.u, id) !== null) {
+  const wasDismissed = dismissedAt(caller.u, id) !== null;
+  if (dismissProgress(caller.u, id) !== null && !wasDismissed) {
     // Pour l'activité (§129) : le titre lu dans l'index, sans demander Jellyfin — un retrait n'attend personne.
     const book = await bookIndex(caller)
       .then((index) => index.all.get(id) ?? null)

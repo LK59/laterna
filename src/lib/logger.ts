@@ -1,6 +1,5 @@
-import path from "node:path";
 import { redactLogText } from "@/lib/stripAccessToken";
-import { LOG_DIR, appendJsonLine } from "@/lib/logFile";
+import { SERVER_LOG_FILE, SERVER_LOG_KEEP, appendJsonLine } from "@/lib/logFile";
 
 // Minimal structured logging — no external dependency, still readable via
 // `docker logs`, but each line is a single JSON object so it can be grepped
@@ -17,16 +16,15 @@ import { LOG_DIR, appendJsonLine } from "@/lib/logFile";
  *
  * Les deux sorties, et pas l'une ou l'autre : la console reste ce qu'on regarde en direct pendant
  * qu'on travaille, le fichier ce qu'on relit après coup.
+ *
+ * Le fichier et ses soixante générations sont déclarés dans `logFile.ts` (le budget par compte y
+ * écrit ses dépassements) et réexportés ici, où on les a toujours cherchés.
+ *
+ * Trois générations jusqu'au 24/09/2026 : depuis qu'il reçoit aussi les erreurs des navigateurs, une
+ * boucle d'erreurs sur un seul téléphone pouvait remplir 5 Mo en une soirée, et l'unique archive
+ * d'avant emportait alors les erreurs serveur des jours précédents.
  */
-export const SERVER_LOG_FILE = path.join(LOG_DIR, "server.log");
-
-/**
- * Trois générations : depuis qu'il reçoit aussi les erreurs des navigateurs, une boucle d'erreurs
- * sur un seul téléphone peut remplir 5 Mo en une soirée, et l'unique archive d'avant emportait
- * alors les erreurs serveur des jours précédents.
- */
-// Soixante depuis le 24/09/2026 (≈ 300 Mo) : la même base d'historique que le lecteur. Trois avant.
-export const SERVER_LOG_KEEP = 60;
+export { SERVER_LOG_FILE, SERVER_LOG_KEEP };
 
 /**
  * Une panne amont, journalisée au plus une fois par service et par minute (14/10/2026, §92).
@@ -108,6 +106,19 @@ export function logError(scope: string, err: unknown, context?: Record<string, u
  */
 const CLIENT_FIELDS = ["source", "name", "url", "digest", "agent"] as const;
 
+/**
+ * Une erreur de navigateur, en octets écrits, et ce qu'un compte peut en écrire par jour (revue de
+ * sécurité du 10/12/2026, F52). Les coupes ci-dessous comptent des caractères : en `U+0001`, une ligne
+ * forgée pesait ~35 Ko, et la limite de 30 par minute laissait un seul compte faire tourner les 300 Mo
+ * de `server.log` en quelques heures — et avec eux les téléchargements et les actions de
+ * l'administrateur que l'activité y lit. Mesuré au 11/12/2026 : 942 octets la plus lourde, 47 en
+ * tout depuis septembre. Le budget est celui des erreurs de ce compte seulement : les lignes d'audit
+ * (`logDownload`, `logAdminAction`) n'en dépendent pas, si bien qu'un compte qui l'épuise ne fait pas
+ * taire ses propres téléchargements.
+ */
+export const CLIENT_ERROR_LINE_MAX_BYTES = 16 * 1024;
+export const CLIENT_ERROR_DAILY_BYTES = 1024 * 1024;
+
 export function logClientError(user: string, report: Record<string, unknown>): void {
   // Sans jeton (`redactLogText`, revue de sécurité du 20/10/2026) : le message d'une erreur réseau,
   // l'adresse de la page ou une pile recopient des adresses qui peuvent porter `ApiKey=` ou
@@ -130,7 +141,7 @@ export function logClientError(user: string, report: Record<string, unknown>): v
     ...entry,
     // Même forme que la pile d'une erreur serveur : six lignes, sur une seule.
     stack: stack ? stack.split("\n").slice(0, 6).map((line) => line.trim()).join(" | ") : undefined,
-  }, { keep: SERVER_LOG_KEEP });
+  }, { keep: SERVER_LOG_KEEP, maxLineBytes: CLIENT_ERROR_LINE_MAX_BYTES, quota: { user, bucket: "client", bytesPerDay: CLIENT_ERROR_DAILY_BYTES } });
 }
 
 /**

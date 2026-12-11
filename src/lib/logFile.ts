@@ -94,10 +94,221 @@ function rotate(file: string, keep: number): void {
 }
 
 /**
+ * Le journal des erreurs du serveur — ici et non dans `logger.ts` (qui le réexporte), parce que la
+ * borne par compte ci-dessous y écrit ses dépassements, et que `logger.ts` importe déjà ce module.
+ */
+export const SERVER_LOG_FILE = path.join(LOG_DIR, "server.log");
+// Soixante depuis le 24/09/2026 (≈ 300 Mo) : la même base d'historique que le lecteur. Trois avant.
+export const SERVER_LOG_KEEP = 60;
+
+/**
+ * La borne d'une ligne, en octets écrits (revue de sécurité du 10/12/2026, F9/F52).
+ *
+ * Les appelants bornaient leurs champs en caractères — 500 par champ, 4 000 pour une trace —, et c'était
+ * l'octet qu'il fallait compter : `JSON.stringify` écrit un caractère de contrôle en `\u0001`, six octets.
+ * Une ligne du lecteur forgée de quarante champs de 500 `U+0001` pesait ainsi ~360 Ko, et 120 envois par
+ * minute faisaient tourner les 600 Mo d'historique en un quart d'heure.
+ *
+ * Une ligne trop lourde est **coupée, jamais jetée** : ses chaînes les plus longues d'abord (les courtes —
+ * qui, quoi, quand — restent entières), un « … » au bout, et `cutBytes` dit combien elle pesait. Sans
+ * chaîne à couper (des milliers de clés), une ligne minimale garde qui et quand. Une ligne sous la borne
+ * est rendue telle que `JSON.stringify` l'écrit, à l'octet près.
+ *
+ * Un plafond large par défaut (un mégaoctet) : le banc d'essai de l'administrateur écrit des lignes de
+ * plusieurs dizaines de kilo-octets, et chaque journal ouvert aux navigateurs demande le sien, plus serré.
+ */
+export const DEFAULT_MAX_LINE_BYTES = 1024 * 1024;
+/** Ce qu'une ligne coupée garde quand il n'y a plus rien à couper. */
+const MINIMAL_FIELDS = ["timestamp", "at", "kind", "level", "scope", "event", "user", "account", "ip", "session", "itemId"] as const;
+const CUT = "…";
+
+const bytesOf = (text: string) => Buffer.byteLength(text, "utf8");
+const jsonBytes = (value: unknown) => bytesOf(JSON.stringify(value) ?? "");
+
+/** Chaque chaîne d'une valeur, à toute profondeur (objets simples et tableaux). */
+function eachString(value: unknown, visit: (s: string) => void, depth = 0): void {
+  if (typeof value === "string") visit(value);
+  else if (depth < 8 && value && typeof value === "object") for (const inner of Object.values(value)) eachString(inner, visit, depth + 1);
+}
+
+function mapStrings(value: unknown, map: (s: string) => string, depth = 0): unknown {
+  if (typeof value === "string") return map(value);
+  if (depth >= 8 || !value || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((inner) => mapStrings(inner, map, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value)) out[key] = mapStrings(inner, map, depth + 1);
+  return out;
+}
+
+/** Le plus long début de `s` qui, suivi de « … », s'écrit en `max` octets au plus (guillemets compris). */
+function cutTo(s: string, max: number): string {
+  let keep = s.length;
+  for (;;) {
+    const candidate = `${s.slice(0, keep)}${CUT}`;
+    const size = jsonBytes(candidate);
+    if (size <= max || keep === 0) return candidate;
+    // Au prorata, puis un de moins : la longueur décroît à chaque tour, la boucle finit.
+    keep = Math.max(0, Math.min(keep - 1, Math.floor((keep * max) / size) - 1));
+  }
+}
+
+export function boundedJsonLine(entry: Record<string, unknown>, maxBytes: number): string {
+  const text = JSON.stringify(entry);
+  const size = bytesOf(text);
+  if (size <= maxBytes) return text;
+  const lengths: number[] = [];
+  eachString(entry, (s) => lengths.push(jsonBytes(s)));
+  const strings = lengths.reduce((sum, n) => sum + n, 0);
+  // La place des chaînes : ce qui reste une fois le reste de la ligne compté, moins `cutBytes`.
+  const room = maxBytes - (size - strings) - 40;
+  if (room > lengths.length * 8) {
+    // Le plafond commun le plus haut qui fait tenir la ligne : les chaînes plus courtes restent entières.
+    let low = 0;
+    // Une boucle et non `Math.max(...)` : des dizaines de milliers de chaînes dépasseraient la pile.
+    let high = 0;
+    for (const n of lengths) if (n > high) high = n;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (lengths.reduce((sum, n) => sum + Math.min(n, mid), 0) <= room) low = mid;
+      else high = mid - 1;
+    }
+    const cap = Math.max(low, 8);
+    const cut = mapStrings(entry, (s) => (jsonBytes(s) <= cap ? s : cutTo(s, cap))) as Record<string, unknown>;
+    const out = JSON.stringify({ ...cut, cutBytes: size });
+    if (bytesOf(out) <= maxBytes) return out;
+  }
+  const minimal: Record<string, unknown> = {};
+  for (const key of MINIMAL_FIELDS) {
+    const value = entry[key];
+    if (typeof value === "number" || typeof value === "boolean") minimal[key] = value;
+    else if (typeof value === "string") minimal[key] = value.length > 200 ? cutTo(value, 200) : value;
+  }
+  return JSON.stringify({ ...minimal, cut: "ligne trop longue", cutBytes: size });
+}
+
+/**
+ * Ce qu'un compte — ou, pour une écriture anonyme, une adresse — peut écrire dans un journal par jour,
+ * en octets (revue de sécurité du 10/12/2026, F9, F37, F38, F52 ; F11 et F44 par la même cause).
+ *
+ * Les limites par minute des routes (`writeLimits.ts`, D12) comptent des requêtes, et le budget horaire
+ * du lecteur laissait passer ses lignes « essentielles » sans compter : un seul compte pouvait encore
+ * faire tourner un journal borné jusqu'à en chasser l'historique de tous les autres — la séance de la
+ * veille, une connexion, un téléchargement. La borne est ici, une fois, pour tous les journaux qui
+ * écrivent au nom de quelqu'un : chaque appelant dit qui paie, et combien par jour.
+ *
+ * Elle ne vise qu'une boucle : chaque appelant la pose très au-dessus de l'usage mesuré (`player.log` :
+ * 583 Ko au plus par compte et par jour au 11/12/2026, pour 16 Mo permis). Une fois franchie, ce compte
+ * n'écrit plus rien dans ce journal jusqu'au lendemain — toutes ses lignes, et non les seules grosses,
+ * pour ne pas laisser une séance à moitié écrite —, les autres comptes rien ne change, et
+ * le dépassement se dit **une fois** dans `server.log` (`scope: "journal"`, une alarme de l'activité),
+ * puis au lendemain avec le nombre de lignes tues. Ce qu'il a écrit avant reste, et rien de ce qu'il
+ * écrit ne peut plus chasser l'historique des autres plus vite que ce budget.
+ *
+ * En mémoire, sur `globalThis` (les routes et `instrumentation.ts` ont chacun leur copie du module) :
+ * un redémarrage rend le budget, ce qui ne profite qu'à qui peut redéployer.
+ */
+export interface LogQuota {
+  /** Qui paie : un compte… */
+  user?: string;
+  /** … ou, pour une écriture anonyme, une adresse. */
+  ip?: string | null;
+  /**
+   * Un budget à part pour une sorte de lignes du même journal : les erreurs d'un navigateur (`client`)
+   * n'entament pas celui des lignes d'audit écrites au nom du même compte dans `server.log`.
+   */
+  bucket?: string;
+  bytesPerDay: number;
+}
+
+const QUOTA_WINDOW_MS = 24 * 3600_000;
+/** Assez pour chaque compte et bien des adresses ; au-delà, les fenêtres échues partent, puis les plus anciennes. */
+const MAX_QUOTA_KEYS = 5000;
+type QuotaState = { start: number; used: number; closed: boolean; dropped: number; droppedBytes: number };
+const quotaStates = (): Map<string, QuotaState> =>
+  ((globalThis as Record<symbol, unknown>)[Symbol.for("cine-app.logQuota")] ??= new Map<string, QuotaState>()) as Map<string, QuotaState>;
+
+/** Pour les tests. */
+export function resetLogQuotas(): void {
+  quotaStates().clear();
+}
+
+function quotaNotice(file: string, quota: LogQuota, message: string, extra: Record<string, unknown>): void {
+  const entry = {
+    timestamp: new Date().toISOString(),
+    level: "error",
+    scope: "journal",
+    message,
+    file: path.basename(file),
+    ...(quota.user !== undefined ? { user: quota.user } : { ip: quota.ip ?? null }),
+    ...(quota.bucket ? { bucket: quota.bucket } : {}),
+    budgetBytes: quota.bytesPerDay,
+    ...extra,
+  };
+  console.error(JSON.stringify(entry));
+  // Sans quota : une ligne par compte et par jour au plus, par construction.
+  writeLine(SERVER_LOG_FILE, JSON.stringify(entry), SERVER_LOG_KEEP);
+}
+
+/** Vrai si la ligne passe ; compte ce qu'elle coûte. */
+function withinQuota(file: string, quota: LogQuota, bytes: number, now = Date.now()): boolean {
+  const states = quotaStates();
+  const key = `${file}\n${quota.bucket ?? ""}\n${quota.user !== undefined ? `u:${quota.user}` : `ip:${quota.ip ?? "?"}`}`;
+  let state = states.get(key);
+  if (state && now - state.start >= QUOTA_WINDOW_MS) {
+    if (state.dropped > 0) {
+      quotaNotice(file, quota, "budget de journal : lignes tues la veille", { dropped: state.dropped, droppedBytes: state.droppedBytes });
+    }
+    states.delete(key);
+    state = undefined;
+  }
+  if (!state) {
+    if (states.size >= MAX_QUOTA_KEYS) {
+      for (const [k, s] of states) if (now - s.start >= QUOTA_WINDOW_MS) states.delete(k);
+      while (states.size >= MAX_QUOTA_KEYS) states.delete(states.keys().next().value as string);
+    }
+    state = { start: now, used: 0, closed: false, dropped: 0, droppedBytes: 0 };
+    states.set(key, state);
+  }
+  if (!state.closed && state.used + bytes <= quota.bytesPerDay) {
+    state.used += bytes;
+    return true;
+  }
+  if (!state.closed) {
+    state.closed = true;
+    quotaNotice(file, quota, "budget de journal atteint : plus rien de ce compte jusqu'au lendemain", {
+      until: new Date(state.start + QUOTA_WINDOW_MS).toISOString(),
+    });
+  }
+  state.dropped += 1;
+  state.droppedBytes += bytes;
+  return false;
+}
+
+function writeLine(file: string, line: string, keep: number): void {
+  if (process.env.VITEST && !file.startsWith(os.tmpdir())) return;
+  try {
+    fs.mkdirSync(LOG_DIR, { recursive: true });
+    rotate(file, keep);
+    fs.appendFileSync(file, `${line}\n`);
+  } catch {
+    // Volontairement muet, et c'est le seul endroit de l'application où ça se justifie : signaler
+    // qu'on n'a pas pu écrire une erreur ne peut se faire qu'en écrivant une erreur.
+  }
+}
+
+export interface AppendOptions {
+  keep?: number;
+  /** La borne d'une ligne en octets écrits — `DEFAULT_MAX_LINE_BYTES` sans rien dire. */
+  maxLineBytes?: number;
+  /** Qui paie, et combien par jour — sans rien dire, une écriture du serveur lui-même, non comptée. */
+  quota?: LogQuota;
+}
+
+/**
  * Ajoute un objet, sur une ligne. Ne lève pas : un disque qui refuse une note n'est pas une
  * raison d'interrompre ce qu'on était en train de faire.
  */
-export function appendJsonLine(file: string, entry: Record<string, unknown>, options?: { keep?: number }): void {
+export function appendJsonLine(file: string, entry: Record<string, unknown>, options?: AppendOptions): void {
   /**
    * Une exécution de tests n'écrit pas dans le carnet de la production.
    *
@@ -118,11 +329,11 @@ export function appendJsonLine(file: string, entry: Record<string, unknown>, opt
    */
   if (process.env.VITEST && !file.startsWith(os.tmpdir())) return;
   try {
-    fs.mkdirSync(LOG_DIR, { recursive: true });
-    rotate(file, keepOf(options?.keep));
-    fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+    const line = boundedJsonLine(entry, options?.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES);
+    if (options?.quota && !withinQuota(file, options.quota, bytesOf(line) + 1)) return;
+    writeLine(file, line, keepOf(options?.keep));
   } catch {
-    // Volontairement muet, et c'est le seul endroit de l'application où ça se justifie : signaler
-    // qu'on n'a pas pu écrire une erreur ne peut se faire qu'en écrivant une erreur.
+    // Même silence que l'écriture elle-même : une ligne qui ne se sérialise pas (une référence
+    // circulaire) ne doit pas faire tomber ce qui l'écrivait.
   }
 }

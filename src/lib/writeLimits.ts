@@ -57,6 +57,13 @@ export const WRITE_LIMITS = {
    * heure couvre une journée de train ; au-delà, une boucle.
    */
   readingSession: { max: 60, windowMs: 3_600_000 },
+  /**
+   * « Marquer comme lu / non lu » et « Retirer de Continuer la lecture », depuis la fiche d'un livre (revue de
+   * sécurité du 10/12/2026, F37/F38) : des gestes à la main, un par livre. Ils n'avaient aucune limite, et
+   * chaque requête écrivait une ligne dans `lectures.log` — de quoi en faire tourner les vingt archives.
+   * Trente en une minute, c'est une boucle.
+   */
+  bookMarks: { max: 30, windowMs: 60_000 },
 } as const;
 
 const limiter = (name: keyof typeof WRITE_LIMITS) => createRateLimiter(WRITE_LIMITS[name].max, WRITE_LIMITS[name].windowMs);
@@ -72,3 +79,4 @@ export const newsEventAllowed = limiter("newsEvent");
 export const recapEventAllowed = limiter("recapEvent");
 export const newsSeenAllowed = limiter("newsSeen");
 export const readingSessionAllowed = limiter("readingSession");
+export const bookMarkAllowed = limiter("bookMarks");
