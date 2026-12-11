@@ -2452,6 +2452,7 @@
       "passwordOtherDevices": "Vos autres appareils devront se reconnecter avec le nouveau mot de passe — la télévision et les applications Jellyfin comprises. Celui-ci reste connecté.",
       "passwordMismatch": "Les deux mots de passe ne correspondent pas.",
       "passwordChanged": "Mot de passe modifié",
+      "passwordChangedClosed": "Mot de passe modifié · {n} autre appareil déconnecté|Mot de passe modifié · {n} autres appareils déconnectés",
       "saving": "Enregistrement…",
       "saved": "Enregistré",
       "devices": "Appareils connectés",
@@ -3408,6 +3409,7 @@
     "errors": {
       "invalid-url": "Adresse invalide (http:// ou https://).",
       "secret-required": "L'adresse a changé : saisissez de nouveau cette clé. Celle qui est enregistrée n'est jamais envoyée à une nouvelle adresse.",
+      "secret-reset-first": "Rendez d'abord l'adresse au .env : la clé du .env n'est jamais envoyée à une autre adresse.",
       "invalid": "Valeur invalide.",
       "too-long": "Trop long.",
       "unknown": "Réglage inconnu.",

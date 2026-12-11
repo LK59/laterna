@@ -2452,6 +2452,7 @@
       "passwordOtherDevices": "Your other devices will need to sign in again with the new password — including the TV and Jellyfin apps. This one stays signed in.",
       "passwordMismatch": "The two passwords don’t match.",
       "passwordChanged": "Password changed",
+      "passwordChangedClosed": "Password changed · {n} other device signed out|Password changed · {n} other devices signed out",
       "saving": "Saving…",
       "saved": "Saved",
       "devices": "Signed-in devices",
@@ -3408,6 +3409,7 @@
     "errors": {
       "invalid-url": "Invalid address (http:// or https://).",
       "secret-required": "The address changed: enter this key again. The saved one is never sent to a new address.",
+      "secret-reset-first": "Return the address to its .env value first: the .env key is never sent to another address.",
       "invalid": "Invalid value.",
       "too-long": "Too long.",
       "unknown": "Unknown setting.",

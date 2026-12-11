@@ -507,11 +507,14 @@ function PasswordSection() {
     if (!canSubmit) return;
     setSaving(true);
     try {
-      await apiAction("/api/player/account/password", {
+      const result = (await apiAction("/api/player/account/password", {
         method: "POST",
         body: JSON.stringify({ currentPassword: current, newPassword: next }),
-      });
-      toast.success(t("player.account.passwordChanged"));
+      })) as { closedSessions?: unknown } | null;
+      // Les autres sessions du compte sont fermées au changement (F43, 11/12/2026) : le dire, avec leur
+      // nombre — un appareil renvoyé à la connexion ne doit pas se lire comme une panne (P7).
+      const closed = typeof result?.closedSessions === "number" ? result.closedSessions : 0;
+      toast.success(closed > 0 ? t("player.account.passwordChangedClosed", { n: closed }) : t("player.account.passwordChanged"));
       setCurrent("");
       setNext("");
       setConfirm("");

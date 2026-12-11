@@ -2452,6 +2452,7 @@
       "passwordOtherDevices": "Tus otros dispositivos tendrán que volver a iniciar sesión con la nueva contraseña, incluidos la televisión y las aplicaciones de Jellyfin. Este seguirá conectado.",
       "passwordMismatch": "Las dos contraseñas no coinciden.",
       "passwordChanged": "Contraseña cambiada",
+      "passwordChangedClosed": "Contraseña cambiada · {n} otro dispositivo desconectado|Contraseña cambiada · {n} otros dispositivos desconectados",
       "saving": "Guardando…",
       "saved": "Guardado",
       "devices": "Dispositivos conectados",
@@ -3408,6 +3409,7 @@
     "errors": {
       "invalid-url": "Dirección no válida (http:// o https://).",
       "secret-required": "La dirección ha cambiado: vuelve a introducir esta clave. La guardada nunca se envía a una dirección nueva.",
+      "secret-reset-first": "Devuelve primero la dirección al valor del .env: la clave del .env nunca se envía a otra dirección.",
       "invalid": "Valor no válido.",
       "too-long": "Demasiado largo.",
       "unknown": "Ajuste desconocido.",

@@ -2452,6 +2452,7 @@
       "passwordOtherDevices": "Ihre anderen Geräte müssen sich mit dem neuen Passwort erneut anmelden – auch der Fernseher und die Jellyfin-Apps. Dieses Gerät bleibt angemeldet.",
       "passwordMismatch": "Die beiden Passwörter stimmen nicht überein.",
       "passwordChanged": "Passwort geändert",
+      "passwordChangedClosed": "Passwort geändert · {n} anderes Gerät abgemeldet|Passwort geändert · {n} andere Geräte abgemeldet",
       "saving": "Wird gespeichert…",
       "saved": "Gespeichert",
       "devices": "Angemeldete Geräte",
@@ -3408,6 +3409,7 @@
     "errors": {
       "invalid-url": "Ungültige Adresse (http:// oder https://).",
       "secret-required": "Die Adresse hat sich geändert: Bitte geben Sie diesen Schlüssel erneut ein. Der gespeicherte wird nie an eine neue Adresse gesendet.",
+      "secret-reset-first": "Setzen Sie zuerst die Adresse auf den Wert aus der .env zurück: Der Schlüssel aus der .env wird nie an eine andere Adresse gesendet.",
       "invalid": "Ungültiger Wert.",
       "too-long": "Zu lang.",
       "unknown": "Unbekannte Einstellung.",
