@@ -4,14 +4,21 @@ import type { NextRequest } from "next/server";
 let rateLimitAllows = true;
 vi.mock("@/lib/rateLimiter", () => ({
   createRateLimiter: () => () => rateLimitAllows,
+  // La limite par adresse regroupe les adresses par `rateKey` depuis le 11/12/2026 (audit F72).
+  rateKey: (ip: string) => ip,
 }));
+// Le compte qui paie l'appel, et le budget quotidien gardé dans `kv_cache` (audit F72) : ni l'un ni
+// l'autre n'est le sujet de ce fichier — voir `mdblist-quota.test.ts`.
+vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
+vi.mock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "victor", role: "user" }) }));
+vi.mock("@/lib/db", () => ({ kvCacheDb: { get: () => null, set: () => {} } }));
 vi.mock("@/lib/api-helpers", () => ({ getClientIp: () => "1.2.3.4" }));
 vi.mock("@/lib/server-cache", () => ({
   withPersistentCache: async (_key: string, _ttl: number, fn: () => unknown) => fn(),
 }));
 
 function fakeReq(): NextRequest {
-  return {} as unknown as NextRequest;
+  return { cookies: { get: () => ({ value: "t" }) } } as unknown as NextRequest;
 }
 
 const originalFetch = global.fetch;
