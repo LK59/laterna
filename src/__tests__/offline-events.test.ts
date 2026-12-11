@@ -74,6 +74,33 @@ describe("le journal du téléchargement hors ligne", () => {
     expect(second).toMatchObject({ user: "simon", copy: "preparing", origin: "auto" });
   });
 
+  // Audit du 10/12/2026, F11 : chaque redemande d'une version déjà en vol écrivait une ligne, et une boucle faisait
+  // tourner `server.log` entier (téléchargements de fichiers d'origine, actions des administrateurs, erreurs).
+  it("redemander une version déjà en vol n'écrit pas de nouvelle ligne ; relancer un échec ou redemander après l'avoir récupérée, si", async () => {
+    process.env.OFFLINE_DOWNLOADS = "false";
+    upstream.mockImplementation(async () => json({ Items: [episode] }));
+    const job = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    for (let i = 0; i < 20; i++) await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    // Un autre compte qui demande la même version : sa demande à lui s'écrit.
+    await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    await vi.waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines().map((l) => [l.event, l.user])).toEqual([
+      ["requested", "victor"],
+      ["requested", "simon"],
+    ]);
+    // Échouée puis relancée : une ligne `retried`.
+    getDb().prepare("UPDATE offline_jobs SET status = 'failed', error = 'x' WHERE id = ?").run(job.id);
+    await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    await vi.waitFor(() => expect(lines()).toHaveLength(3));
+    expect(lines()[2]).toMatchObject({ event: "requested", user: "victor", copy: "retried" });
+    // Prête et récupérée entière par victor, puis redemandée (effacée de son appareil) : une ligne `ready`.
+    getDb().prepare("UPDATE offline_jobs SET status = 'done' WHERE id = ?").run(job.id);
+    getDb().prepare("UPDATE offline_requests SET fetched_at = 1 WHERE account = 'victor'").run();
+    await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" });
+    await vi.waitFor(() => expect(lines()).toHaveLength(4));
+    expect(lines()[3]).toMatchObject({ event: "requested", user: "victor", copy: "ready" });
+  });
+
   it("préparation : commencée puis prête, avec durée, taille, vitesse et les comptes ; récupérée une seule fois", async () => {
     process.env.OFFLINE_DOWNLOADS = "true";
     upstream.mockImplementation(async (url: string, init?: RequestInit) => {

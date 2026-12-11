@@ -313,7 +313,13 @@ export async function requestOfflineJob(input: {
     "INSERT INTO offline_requests (account, job_id, created_at) VALUES (?, ?, ?) ON CONFLICT(account, job_id) DO UPDATE SET fetched_at = NULL"
   ).run(input.account, id, now);
   const asked = offlineJobFor(input.account, id)!;
-  void logOfflineEvent("requested", asked, { user: input.account, copy, origin: input.origin ?? "manual", expectedBytes: asked.expectedBytes });
+  // Une version que ce compte a déjà en vol, redemandée telle quelle (un onglet qui insiste, un script) : rien de
+  // neuf, pas de ligne — chaque répétition en écrivait une, et la boucle faisait tourner `server.log` (audit du
+  // 10/12/2026, F11). Une version échouée relancée (`retried`) ou récupérée puis redemandée n'est pas « en vol »
+  // pour ce compte : elle s'écrit toujours.
+  if (!alreadyInFlight) {
+    void logOfflineEvent("requested", asked, { user: input.account, copy, origin: input.origin ?? "manual", expectedBytes: asked.expectedBytes });
+  }
   pump();
   return offlineJobFor(input.account, id)!;
 }

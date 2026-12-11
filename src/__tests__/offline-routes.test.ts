@@ -104,6 +104,22 @@ describe("revue de sécurité du 20/10/2026", () => {
   });
 });
 
+// Audit du 10/12/2026, F11/F18 : rien ne bornait le nombre de demandes d'un compte (un appel à Jellyfin et une ligne
+// de `server.log` chacune).
+describe("le débit des demandes", () => {
+  it("cent vingt demandes en dix minutes passent ; la suivante est refusée (429) sans appeler Jellyfin ni la file ; un autre compte passe", async () => {
+    verify.mockResolvedValue({ u: "rafale", role: "user", jfId: "x", jti: "j" });
+    for (let i = 0; i < 120; i++) expect((await POST(req({ itemId: ITEM, audioIndex: 1, quality: "high" }))).status).toBe(200);
+    jobs.request.mockClear();
+    const refused = await POST(req({ itemId: ITEM, audioIndex: 1, quality: "high" }));
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: expect.stringMatching(/Trop de demandes/) });
+    expect(jobs.request).not.toHaveBeenCalled();
+    verify.mockResolvedValue({ u: "voisin", role: "user", jfId: "y", jti: "k" });
+    expect((await POST(req({ itemId: ITEM, audioIndex: 1, quality: "high" }))).status).toBe(200);
+  });
+});
+
 describe("bêta réservée aux administrateurs", () => {
   it("non ouvert à tous : un compte ordinaire est refusé, un administrateur passe", async () => {
     cfg.everyone = false;
