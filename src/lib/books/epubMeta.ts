@@ -64,10 +64,28 @@ const TAIL = 64 * 1024;
 const MAX_ENTRY = 2 * 1024 * 1024;
 const MAX_COVER = 8 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
+/**
+ * Le plus grand répertoire central qu'on demande. Mesuré le 11/12/2026 sur les 6 515 EPUB de la
+ * bibliothèque : 72 Kio au plus, 16 Kio au 99e centile. Sa taille et sa position viennent de la fin du
+ * zip, donc du fichier : sans borne, un EPUB forgé de plusieurs gigaoctets annonçant un répertoire de
+ * 4 Gio faisait tout télécharger et garder en mémoire au serveur — et une taille nulle donnait une
+ * plage invalide (`bytes=X-(X-1)`), à laquelle Jellyfin répond par le fichier entier (audit de sécurité
+ * du 10/12/2026, F68).
+ */
+const MAX_CENTRAL_DIRECTORY = 4 * 1024 * 1024;
 
-/** Les octets `[start, end]` du fichier, ou la fin (`start < 0`). Le serveur peut répondre en entier (200) : on s'en accommode. */
+/**
+ * Les octets `[start, end]` du fichier, ou ses `-start` derniers (`start < 0`).
+ *
+ * Le serveur peut répondre en entier (200) : on s'en accommode — mais sans garder le fichier. La réponse
+ * est lue au fil de l'eau et seule la fenêtre demandée est gardée ; une fois passée, la lecture s'arrête.
+ * On gardait toute la réponse (`arrayBuffer()`), si bien qu'une plage refusée, ou démesurée, coûtait au
+ * serveur la taille du livre en mémoire, quelle qu'elle soit (F68). Une réponse partielle (206) plus
+ * longue que demandée n'en fait pas garder davantage.
+ */
 async function range(id: string, start: number, end?: number): Promise<{ bytes: Buffer; offset: number; size: number }> {
-  const header = start < 0 ? `bytes=${start}` : `bytes=${start}-${end ?? ""}`;
+  if (start >= 0 && (end === undefined || end < start)) throw new Error(`plage invalide ${start}-${end ?? ""}`);
+  const header = start < 0 ? `bytes=${start}` : `bytes=${start}-${end}`;
   const res = await passJellyfinFetch(`${config.jellyfin.url}/Items/${jellyfinIdSegment(id)}/Download`, {
     headers: { ...jellyfinAuthHeaders(config.jellyfin.apiKey), Range: header },
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -77,10 +95,55 @@ async function range(id: string, start: number, end?: number): Promise<{ bytes: 
     await res.body?.cancel().catch(() => {});
     throw new Error(`Jellyfin a répondu ${res.status}`);
   }
-  const bytes = Buffer.from(await res.arrayBuffer());
   const m = /bytes (\d+)-(\d+)\/(\d+)/.exec(res.headers.get("content-range") ?? "");
-  if (res.status === 206 && m) return { bytes, offset: Number(m[1]), size: Number(m[3]) };
-  return { bytes, offset: 0, size: bytes.length };
+  const partial = res.status === 206 && m !== null;
+  // Où commence le corps dans le fichier : là où le serveur le dit, ou au début pour une réponse entière.
+  const bodyAt = partial ? Number(m[1]) : 0;
+  const read = await keepWindow(res, bodyAt, start < 0 ? null : start, start < 0 ? -start : end! - start + 1);
+  return { bytes: read.bytes, offset: read.offset, size: partial ? Number(m[3]) : bodyAt + read.seen };
+}
+
+/**
+ * Lit le corps d'une réponse en ne gardant que `length` octets : à partir de la position absolue
+ * `from`, ou les derniers (`from === null`). `seen` : ce qui a été lu du corps.
+ */
+async function keepWindow(res: Response, bodyAt: number, from: number | null, length: number): Promise<{ bytes: Buffer; offset: number; seen: number }> {
+  const reader = res.body?.getReader();
+  const chunks: Buffer[] = [];
+  let kept = 0;
+  let seen = 0;
+  let first = -1;
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const at = bodyAt + seen;
+      seen += value.length;
+      if (from === null) {
+        chunks.push(Buffer.from(value));
+        kept += value.length;
+        // Les morceaux qui ne peuvent plus être dans les `length` derniers octets sont lâchés.
+        while (chunks.length > 1 && kept - chunks[0].length >= length) kept -= chunks.shift()!.length;
+        continue;
+      }
+      const lo = Math.max(from, at);
+      const hi = Math.min(from + length, at + value.length);
+      if (hi > lo) {
+        if (first < 0) first = lo;
+        chunks.push(Buffer.from(value.subarray(lo - at, hi - at)));
+      }
+      if (at + value.length >= from + length) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+  }
+  const all = Buffer.concat(chunks);
+  if (from === null) {
+    const bytes = all.length > length ? all.subarray(all.length - length) : all;
+    return { bytes, offset: bodyAt + seen - bytes.length, seen };
+  }
+  return { bytes: all, offset: first < 0 ? Math.max(from, bodyAt) : first, seen };
 }
 
 /** Le répertoire central d'un zip, lu depuis sa fin. */
@@ -120,6 +183,11 @@ async function entriesOf(id: string): Promise<ZipEntry[]> {
   const tail = await range(id, -TAIL);
   const dir = centralDirectory(tail.bytes, tail.offset);
   if ("entries" in dir) return dir.entries;
+  // Un échec ordinaire, pas un défaut (`EpubDefectError`) : un défaut masque le livre, et un ZIP64
+  // (positions à 0xffffffff) que ce lecteur ne sait pas lire peut l'être par celui du livre.
+  if (dir.cdSize === 0 || dir.cdSize > MAX_CENTRAL_DIRECTORY || dir.cdOffset + dir.cdSize > tail.size) {
+    throw new Error(`répertoire central inutilisable (${dir.cdSize} octets à ${dir.cdOffset}, fichier de ${tail.size})`);
+  }
   const cd = await range(id, dir.cdOffset, dir.cdOffset + dir.cdSize - 1);
   return parseEntries(cd.bytes.subarray(dir.cdOffset - cd.offset));
 }
