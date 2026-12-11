@@ -249,6 +249,17 @@ const nextConfig = {
         source: "/api/reports/:id/images/:imageId",
         headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; img-src 'self'" }],
       },
+      {
+        // Les octets que le relais de flux sert depuis Jellyfin — fichiers, listes HLS, segments, sous-titres,
+        // aperçus — sont des médias de la bibliothèque, jamais un document de l'application. Ouverts seuls dans
+        // un onglet, ils n'y exécutent rien (remédiation de l'audit du 10/12/2026, F21, défense en profondeur :
+        // le relais ne recopie déjà plus que des types de médias, avec `nosniff`). Même raison que la règle
+        // ci-dessus pour la placer ici, après la générale. Sans effet sur la lecture : une politique de
+        // sécurité ne s'applique qu'à un document, pas à ce que `<video>`, `<track>`, hls.js, le lecteur
+        // natif (plages en `fetch`) ou un récepteur Chromecast chargent.
+        source: "/api/jellyfin/stream/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'" }],
+      },
     ];
   },
 };
