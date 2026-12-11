@@ -122,7 +122,7 @@ describe("DELETE /api/push/subscribe", () => {
 // 25/10/2026 : la notification part dans la langue de l'appareil, lue au renvoi de l'abonnement.
 describe("POST /api/push/subscribe — la langue de l'appareil", () => {
   it("garde la langue de l'interface (`cine-lang`) avec l'abonnement", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jti: "j" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jfId: "jf-1", jti: "j" });
     const { POST } = await import("@/app/api/push/subscribe/route");
     await POST(fakeReq({ cookie: "t", lang: "en", body: { endpoint: "https://web.push.apple.com/x", keys: { p256dh: "p", auth: "a" } } }));
     expect(mockPushDb.upsert).toHaveBeenCalledWith("victor", "https://web.push.apple.com/x", "p", "a", "en", null);
@@ -132,7 +132,7 @@ describe("POST /api/push/subscribe — la langue de l'appareil", () => {
 // 28/10/2026 : le site où l'appareil s'abonne, pour l'adresse complète d'une notification déclarative.
 describe("POST /api/push/subscribe — le site de l'appareil", () => {
   it("garde l'origine de l'envoi, et rien d'autre qu'une origine HTTPS", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jti: "j" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jfId: "jf-1", jti: "j" });
     const { POST } = await import("@/app/api/push/subscribe/route");
     const body = { endpoint: "https://web.push.apple.com/x", keys: { p256dh: "p", auth: "a" } };
     await POST(fakeReq({ cookie: "t", origin: "https://app.laterna.fr", body }));

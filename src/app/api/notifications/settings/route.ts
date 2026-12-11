@@ -3,6 +3,7 @@ import { errorBody } from "@/lib/apiErrorCodes";
 import { SESSION_COOKIE } from "@/lib/auth"
 import { verifySessionFull } from "@/lib/session";
 import { notificationPrefsDb } from "@/lib/db";
+import { pushAccountReady } from "@/lib/pushAccount";
 import { isNotificationCategory, isViewerNotificationCategory, type NotificationCategory } from "@/lib/notifications";
 
 async function getUser(req: NextRequest) {
@@ -15,7 +16,8 @@ export async function GET(req: NextRequest) {
   const session = await getUser(req);
   if (!session) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
 
-  return NextResponse.json({ preferences: notificationPrefsDb.getForUser(session.u) });
+  // Rangées comme les abonnements : le compte local à part des comptes Jellyfin (P6).
+  return NextResponse.json({ preferences: notificationPrefsDb.getForUser(await pushAccountReady(session)) });
 }
 
 export async function PUT(req: NextRequest) {
@@ -31,11 +33,12 @@ export async function PUT(req: NextRequest) {
   // Un compte ordinaire règle ce qu'il peut recevoir, pas les annonces de téléchargement, qui ne
   // lui parviennent jamais : les écrire ne ferait que remplir la table.
   const admin = session.role === "admin";
+  const account = await pushAccountReady(session);
   for (const [category, enabled] of Object.entries(preferences)) {
     if (isNotificationCategory(category) && (admin || isViewerNotificationCategory(category)) && typeof enabled === "boolean") {
-      notificationPrefsDb.set(session.u, category, enabled);
+      notificationPrefsDb.set(account, category, enabled);
     }
   }
 
-  return NextResponse.json({ preferences: notificationPrefsDb.getForUser(session.u) });
+  return NextResponse.json({ preferences: notificationPrefsDb.getForUser(account) });
 }

@@ -6,6 +6,7 @@ import { logStartupTiming } from "@/lib/eventLogs";
 import { startupTimingAllowed } from "@/lib/writeLimits";
 import { requestHost } from "@/lib/publicOrigin";
 import { pushDb } from "@/lib/db";
+import { pushAccountOf } from "@/lib/pushAccountKey";
 import { getLocaleFromCookie } from "@/lib/i18n";
 import { logError } from "@/lib/logger";
 
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest) {
   // une mesure ne doit pas échouer pour elle.
   try {
     const lang = getLocaleFromCookie(req.headers.get("cookie") ?? "");
-    if (lang) pushDb.fillMissingLang(session.u, lang);
+    if (lang) pushDb.fillMissingLang(pushAccountOf(session), lang);
   } catch (error) {
     logError("push.lang", error);
   }
