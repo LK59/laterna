@@ -8,6 +8,9 @@ const { player, pictureFrameFor } = vi.hoisted(() => ({
 vi.mock("@/lib/config", () => ({ config: { player } }));
 vi.mock("@/lib/pictureFrame", () => ({ pictureFrameFor: (id: string) => pictureFrameFor(id) }));
 vi.mock("@/lib/logger", () => ({ logError: vi.fn() }));
+// Le droit du compte sur le titre (audit du 10/12/2026) : accordé ici, refusé dans `player-frame-visibility.test.ts`.
+vi.mock("@/lib/session", () => ({ verifySessionFull: async () => ({ u: "victor", role: "user", jfId: "f".repeat(32), jti: "j" }) }));
+vi.mock("@/lib/itemVisibility", () => ({ assertVisible: async () => null }));
 
 import { GET } from "@/app/api/player/frame/[itemId]/route";
 
