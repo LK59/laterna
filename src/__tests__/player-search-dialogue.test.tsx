@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   titles: { library: [], tmdb: [], persons: [] } as Record<string, unknown>,
   /** La réponse de `/api/repliques?q=` ; `null` : celle par défaut. Une promesse : une réponse qui tarde. */
   dialogue: null as unknown,
+  /** Le statut de la réponse de `/api/repliques?q=` (200 par défaut). */
+  status: 200,
 }));
 vi.mock("@/lib/swr", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/swr")>()),
@@ -68,11 +70,12 @@ beforeEach(() => {
   fetches.length = 0;
   state.available = true;
   state.dialogue = null;
+  state.status = 200;
   state.titles = { library: [{ tmdbId: 603, title: "Matrix", year: 1999, posterPath: null, type: "movie", overview: "", rating: 8, radarrId: 7, sonarrId: null, inLibrary: true, sources: ["radarr"] }], tmdb: [], persons: [] };
   vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
     fetches.push({ url, signal: init!.signal! });
     if (state.dialogue instanceof Promise) return state.dialogue.then((body) => new Response(JSON.stringify(body), { status: 200 }));
-    return Promise.resolve(new Response(JSON.stringify(state.dialogue ?? DIALOGUE), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify(state.dialogue ?? DIALOGUE), { status: state.status }));
   }));
   render(
     <SWRConfig value={{ provider: homeCache, dedupingInterval: 0 }}>
@@ -161,6 +164,22 @@ describe("ce que la section dit", () => {
     type("je je je");
     expect(await screen.findByText("player.search.dialogue.tooCommon", undefined, { timeout: 2000 })).toBeTruthy();
     expect(screen.queryByText("player.search.dialogue.none")).toBeNull();
+  });
+
+  // Audit du 10/12/2026, F74 (A10 b) : la borne propre aux répliques répond 429 ; l'écran le dit, au lieu d'une panne.
+  it("trop de recherches : le dit, plutôt que « n'a pas abouti »", async () => {
+    state.status = 429;
+    state.dialogue = { available: true, error: "Trop de recherches de répliques, réessayez dans une minute.", retryAfterS: 30 };
+    type("tu choisis la pilule");
+    expect(await screen.findByText("player.search.dialogue.limited", undefined, { timeout: 2000 })).toBeTruthy();
+    expect(screen.queryByText("player.search.dialogue.failed")).toBeNull();
+  });
+
+  it("une autre erreur reste « n'a pas abouti »", async () => {
+    state.status = 500;
+    state.dialogue = { error: "boom" };
+    type("tu choisis la pilule");
+    expect(await screen.findByText("player.search.dialogue.failed", undefined, { timeout: 2000 })).toBeTruthy();
   });
 
   it("annonce des répliques approchantes", async () => {

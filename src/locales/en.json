@@ -2067,6 +2067,7 @@
       "person_not_found": "Person not found.",
       "share-streams": "This link is already playing on the maximum number of devices. Try again once a playback has finished.",
       "offline-limit": "You already have 50 downloads in progress. Let a few finish, then try again.",
+      "offline-unfetched": "Collect your ready downloads first: keep the app open and online until they reach your device, then try again.",
       "transcode-limit": "Too many playbacks are running on this account. Stop one and try again."
     }
   },
@@ -2332,6 +2333,7 @@
         "chip": "Lines",
         "loading": "Searching the dialogue…",
         "failed": "The dialogue search did not go through.",
+        "limited": "Too many line searches in a row — wait a moment, then try again.",
         "none": "No line matches.",
         "tooCommon": "These words are too common to find a line — add a more specific one.",
         "approximate": "No line contains all these words — here are the closest.",

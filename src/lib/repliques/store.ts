@@ -117,6 +117,14 @@ function migrate(conn: Database.Database): void {
     END;
 
     CREATE TABLE IF NOT EXISTS terms (term TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;
+
+    -- Les lectures commencées et jamais finies d'un film, à une signature (noteIndexAttempt).
+    CREATE TABLE IF NOT EXISTS index_attempts (
+      item_id    TEXT PRIMARY KEY,
+      signature  TEXT NOT NULL,
+      n          INTEGER NOT NULL,
+      at         INTEGER NOT NULL
+    );
   `);
   // Les fusions de l'index plein texte, faites par nous et par petits morceaux (`mergeStep`) plutôt
   // qu'au commit : laissées à FTS5, elles grossissent avec l'index — une fusion de haut niveau tenait
@@ -193,9 +201,51 @@ export interface FilmRecord {
   indexedAt: number;
 }
 
-export function filmRecords(): Map<string, { signature: string; status: string; lines: number }> {
-  const rows = repliquesDb().prepare("SELECT item_id, signature, status, lines FROM films").all() as { item_id: string; signature: string; status: string; lines: number }[];
-  return new Map(rows.map((r) => [r.item_id, { signature: r.signature, status: r.status, lines: r.lines }]));
+export function filmRecords(): Map<string, { signature: string; status: string; lines: number; error: string | null }> {
+  const rows = repliquesDb().prepare("SELECT item_id, signature, status, lines, error FROM films").all() as {
+    item_id: string;
+    signature: string;
+    status: string;
+    lines: number;
+    error: string | null;
+  }[];
+  return new Map(rows.map((r) => [r.item_id, { signature: r.signature, status: r.status, lines: r.lines, error: r.error }]));
+}
+
+/**
+ * Les lectures d'un film commencées et jamais finies (défense en profondeur, audit du 10/12/2026, F25/F26 —
+ * arbitrage A11 du 11/12/2026). Notée avant de lire le fichier, effacée dès que la lecture aboutit à une
+ * fiche (`ok`, `empty` ou `error`), rendue quand la passe s'arrête d'elle-même (pause, reconstruction) :
+ * ce qui reste compté, c'est un processus tombé ou arrêté pendant la lecture — un plantage, ou un
+ * redéploiement, que rien ne distingue. Une signature nouvelle repart de un. Rend le compte après celle-ci.
+ */
+export function noteIndexAttempt(itemId: string, signature: string, now = Date.now()): number {
+  const row = repliquesDb()
+    .prepare(
+      `INSERT INTO index_attempts (item_id, signature, n, at) VALUES (?, ?, 1, ?)
+       ON CONFLICT(item_id) DO UPDATE SET n = CASE WHEN signature = excluded.signature THEN n + 1 ELSE 1 END,
+         signature = excluded.signature, at = excluded.at
+       RETURNING n`,
+    )
+    .get(itemId, signature, now) as { n: number };
+  return row.n;
+}
+
+/** Une lecture arrêtée par la passe elle-même (pause, reconstruction) n'est pas une interruption. */
+export function undoIndexAttempt(itemId: string): void {
+  const conn = repliquesDb();
+  conn.prepare("UPDATE index_attempts SET n = n - 1 WHERE item_id = ?").run(itemId);
+  conn.prepare("DELETE FROM index_attempts WHERE item_id = ? AND n <= 0").run(itemId);
+}
+
+/** La lecture a abouti (ou le film a quitté la bibliothèque) : plus rien d'interrompu. */
+export function clearIndexAttempts(itemId: string): void {
+  repliquesDb().prepare("DELETE FROM index_attempts WHERE item_id = ?").run(itemId);
+}
+
+export function indexAttempts(): Map<string, { signature: string; n: number; at: number }> {
+  const rows = repliquesDb().prepare("SELECT item_id, signature, n, at FROM index_attempts").all() as { item_id: string; signature: string; n: number; at: number }[];
+  return new Map(rows.map((r) => [r.item_id, { signature: r.signature, n: r.n, at: r.at }]));
 }
 
 /** Combien de répliques d'un film sont réellement dans l'index (par `lines_item`, moins d'une ms). */
@@ -261,6 +311,7 @@ export function saveFilm(record: FilmRecord): void {
 
 export function forgetFilm(itemId: string): void {
   repliquesDb().prepare("DELETE FROM films WHERE item_id = ?").run(itemId);
+  clearIndexAttempts(itemId);
 }
 
 export function filmErrors(limit = 50): { itemId: string; title: string; error: string; at: number }[] {

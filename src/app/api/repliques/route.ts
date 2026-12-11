@@ -9,6 +9,7 @@ import { cachedJellyfinMoviesAdmin } from "@/lib/server-cache";
 import { isJellyfinId } from "@/lib/jellyfinPath";
 import { logError } from "@/lib/logger";
 import { dialogueIndexHasLines, searchDialogue } from "@/lib/repliques/search";
+import { dialogueRetryAfterSeconds, dialogueSearchAllowed, noteDialogueSearchTime } from "@/lib/repliques/searchLimit";
 
 /**
  * Chercher une réplique dans les films (DECISIONS.md §88).
@@ -20,7 +21,9 @@ import { dialogueIndexHasLines, searchDialogue } from "@/lib/repliques/search";
  * Un film que la vue du compte lui cache (tags bloqués, §54, et sa politique Jellyfin) n'apparaît
  * jamais : il est retiré **dans la requête**, comme le catalogue le retire de ses réponses — l'écran ne
  * le filtre qu'en second.
- * Une borne par compte, la même que la recherche des titres : 120 par minute.
+ * Une borne par compte, la même que la recherche des titres : 120 par minute ; et la sienne, plus
+ * serrée, en nombre et en temps de recherche (`searchLimit.ts`, audit du 10/12/2026, F74). Un `429`,
+ * de l'une ou de l'autre, s'affiche « trop de recherches », pas comme une panne (`useDialogueSearch`).
  */
 export const dynamic = "force-dynamic";
 
@@ -45,6 +48,14 @@ export async function GET(req: NextRequest) {
   }
   const film = req.nextUrl.searchParams.get("film");
   if (film !== null && !isJellyfinId(film)) return NextResponse.json({ error: "invalid" }, { status: 400 });
+  const account = session.jfId ?? session.u ?? "anonyme";
+  if (!dialogueSearchAllowed(account)) {
+    const retryAfterS = dialogueRetryAfterSeconds(account);
+    return NextResponse.json(
+      { available, error: "Trop de recherches de répliques, réessayez dans une minute.", retryAfterS },
+      { status: 429, headers: { ...headers, "Retry-After": String(retryAfterS) } }
+    );
+  }
 
   const none = () => NextResponse.json({ available, terms: [], prefixes: [], films: [] }, { headers });
   // La vue du compte (`accountViewOf`) : ses tags bloqués, et pour un compte limité par bibliothèques,
@@ -63,6 +74,8 @@ export async function GET(req: NextRequest) {
   // quelle que soit la raison du refus, aucune réplique (verdict gardé par séance).
   if (film && (await assertVisible(session, film))) return none();
 
+  // Le temps de la recherche seule, synchrone : c'est la boucle qu'elle tient (`searchLimit.ts`).
+  const started = performance.now();
   try {
     const result = searchDialogue(q, film ? { hidden, itemId: film, perFilm: 30, films: 1 } : { hidden });
     return NextResponse.json({ available, ...result }, { headers });
@@ -70,5 +83,7 @@ export async function GET(req: NextRequest) {
     // Une requête que FTS5 refuse (syntaxe) ne doit pas devenir une panne de la recherche.
     logError("repliques.search", error, { q });
     return NextResponse.json({ available, terms: [], prefixes: [], films: [] }, { headers });
+  } finally {
+    noteDialogueSearchTime(account, performance.now() - started);
   }
 }

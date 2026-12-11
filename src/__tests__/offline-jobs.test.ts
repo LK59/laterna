@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterAll, afterEach, beforeEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -35,6 +35,7 @@ import {
   offlineInFlight,
   offlineIndex,
   offlineJobFor,
+  offlineUnfetchedBytes,
   releaseFetchedCopies,
   requestOfflineJob,
   type OfflineJob,
@@ -505,5 +506,79 @@ describe("un compte ne prive plus les autres", () => {
       if (quota === undefined) delete process.env.OFFLINE_SERVER_QUOTA_GB;
       else process.env.OFFLINE_SERVER_QUOTA_GB = quota;
     }
+  });
+});
+
+// Arbitrage A2 du 11/12/2026 (F18, volet restant) : un compte qui laissait des versions prêtes sans jamais les récupérer
+// gardait le disque des données ; au-delà de la place des versions sur le serveur, une version neuve lui est refusée.
+describe("des versions prêtes jamais récupérées", () => {
+  const GB = 1024 ** 3;
+  const put = (id: string, status: string, bytes: number, item = ITEM, quality = "standard") =>
+    getDb()
+      .prepare(
+        `INSERT INTO offline_jobs (id, item_id, file_version, audio_index, quality, codec, status, generation, bytes, expected_bytes, runtime_s, created_at, accessed_at)
+         VALUES (?, ?, 'v1', 1, ?, 'hevc', ?, 1, ?, ?, 3, 1, 1)`
+      )
+      .run(id, item, quality, status, bytes, bytes);
+  const ask = (account: string, id: string) => getDb().prepare("INSERT INTO offline_requests (account, job_id, created_at) VALUES (?, ?, 0)").run(account, id);
+  const OTHER = "b".repeat(32);
+  let quota: string | undefined;
+  beforeEach(() => {
+    process.env.OFFLINE_DOWNLOADS = "false";
+    quota = process.env.OFFLINE_SERVER_QUOTA_GB;
+    process.env.OFFLINE_SERVER_QUOTA_GB = "1";
+    upstream.mockImplementation(async () => json(itemJson()));
+  });
+  afterEach(() => {
+    if (quota === undefined) delete process.env.OFFLINE_SERVER_QUOTA_GB;
+    else process.env.OFFLINE_SERVER_QUOTA_GB = quota;
+  });
+
+  it("au-delà de la place, une version neuve est refusée (429 offline-unfetched), sans rien écrire ; un autre compte passe", async () => {
+    put("p1", "done", 0.6 * GB, OTHER);
+    put("p2", "done", 0.6 * GB, OTHER, "high");
+    ask("victor", "p1");
+    ask("victor", "p2");
+    expect(offlineUnfetchedBytes("victor")).toBe(1.2 * GB);
+    const refused = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(OfflineRefusal);
+    expect(refused).toMatchObject({ status: 429, code: "offline-unfetched" });
+    expect(getDb().prepare("SELECT COUNT(*) AS n FROM offline_jobs").get()).toEqual({ n: 2 });
+    expect(getDb().prepare("SELECT COUNT(*) AS n FROM offline_requests WHERE account = 'victor'").get()).toEqual({ n: 2 });
+    // Les versions de « victor » ne regardent que lui.
+    expect((await requestOfflineJob({ account: "simon", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" })).status).toBe("queued");
+  });
+
+  it("ce qui existe déjà se reprend toujours : une version prête d'un autre, la même redemandée, un échec relancé", async () => {
+    put("p1", "done", 0.6 * GB, OTHER);
+    put("p2", "done", 0.6 * GB, OTHER, "high");
+    ask("victor", "p1");
+    ask("victor", "p2");
+    // Prête pour un autre compte : rien de neuf sur le disque.
+    put("ready", "done", 0.1 * GB);
+    ask("simon", "ready");
+    expect((await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" })).id).toBe("ready");
+    // La même, redemandée par lui : acceptée.
+    expect((await requestOfflineJob({ account: "victor", itemId: OTHER, audioIndex: 1, quality: "standard", codec: "hevc" })).id).toBe("p1");
+    // Un échec relancé (« Réessayer ») : la version existe, il n'est pas refusé.
+    put("failed", "failed", 0, ITEM, "high");
+    ask("victor", "failed");
+    expect((await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc" })).id).toBe("failed");
+  });
+
+  it("à la place exacte, ou une fois récupérées, une version neuve passe ; une récupérée par lui seul ne compte plus", async () => {
+    put("p1", "done", 0.5 * GB, OTHER);
+    put("p2", "done", 0.5 * GB, OTHER, "high");
+    ask("victor", "p1");
+    ask("victor", "p2");
+    // 1 Go pour 1 Go : « dépasser » la place, pas l'atteindre.
+    expect((await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" })).status).toBe("queued");
+    put("p3", "done", 0.5 * GB, OTHER, "standard");
+    getDb().prepare("UPDATE offline_jobs SET codec = 'h264' WHERE id = 'p3'").run();
+    ask("victor", "p3");
+    await expect(requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" })).rejects.toMatchObject({ code: "offline-unfetched" });
+    markOfflineFetched("victor", "p3");
+    expect(offlineUnfetchedBytes("victor")).toBe(1 * GB);
+    expect((await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" })).status).toBe("queued");
   });
 });

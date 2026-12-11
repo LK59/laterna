@@ -157,7 +157,7 @@ export class OfflineRefusal extends Error {
     message: string,
     readonly status: number,
     /** Le code que l'écran traduit (`apiErrorCodes.ts`), et ce que la réponse ajoute (`max`). */
-    readonly code?: "offline-limit",
+    readonly code?: "offline-limit" | "offline-unfetched",
     readonly extra?: Record<string, unknown>
   ) {
     super(message);
@@ -178,6 +178,27 @@ export function offlineInFlight(account: string): number {
       .get(account) as { n: number }
   ).n;
 }
+
+/**
+ * Les octets des versions prêtes que ce compte n'a pas encore récupérées entières (audit du 10/12/2026,
+ * F18, arbitrage A2 du 11/12/2026). Une version prête reste sur le serveur tant qu'un de ses demandeurs ne
+ * l'a pas récupérée, et `enforceOfflineQuota` n'efface que ce que tous ont : un compte qui demandait
+ * sans jamais récupérer (un appareil resté éteint, un script) gardait jusqu'à cinquante versions prêtes
+ * sur le disque des données, chaque plage servie repoussant leur expiration. Une version partagée avec un
+ * autre compte compte pour chacun de ceux qui ne l'ont pas encore.
+ */
+export function offlineUnfetchedBytes(account: string): number {
+  return (
+    getDb()
+      .prepare(
+        `SELECT COALESCE(SUM(j.bytes), 0) AS n FROM offline_requests r JOIN offline_jobs j ON j.id = r.job_id
+         WHERE r.account = ? AND j.status = 'done' AND r.fetched_at IS NULL`
+      )
+      .get(account) as { n: number }
+  ).n;
+}
+
+const UNFETCHED = "Récupérez d'abord vos téléchargements prêts : ils occupent déjà la place des versions sur le serveur";
 
 /** Ce que Jellyfin dit du fichier : sa version, sa durée, ses pistes son. */
 async function describeItem(itemId: string): Promise<{ fileVersion: string; mediaSourceId: string; runtimeSeconds: number; audioIndexes: number[] }> {
@@ -328,6 +349,13 @@ export async function requestOfflineJob(input: {
       db.prepare("UPDATE offline_jobs SET accessed_at = ? WHERE id = ?").run(now, id);
     }
   } else {
+    // Une version **neuve** seulement — la seule demande qui fasse écrire un fichier de plus : au-delà de
+    // la place des versions sur le serveur (`OFFLINE_SERVER_QUOTA_GB`) en versions prêtes que ce compte
+    // n'a pas récupérées, il les récupère d'abord (arbitrage A2, 11/12/2026). Reprendre une version qui
+    // existe (prête, en préparation, ou un échec relancé) passe toujours : rien de neuf sur le disque, et
+    // « Réessayer » ne se heurte pas à un refus qu'il ne saurait pas dire. L'usage mesuré (35 Go au plus en
+    // un jour, récupérés au fil de l'eau) n'aurait jamais été refusé.
+    if (offlineUnfetchedBytes(input.account) > config.player.offlineServerQuotaBytes) throw new OfflineRefusal(UNFETCHED, 429, "offline-unfetched");
     const expected = expectedBytes(item.runtimeSeconds, input.quality);
     if (!roomFor(expected, reservedAgainst(input.account))) throw new OfflineRefusal(NO_ROOM, 507);
     id = randomBytes(16).toString("hex");

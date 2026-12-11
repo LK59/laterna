@@ -550,7 +550,7 @@ export function PlayerSearchPanel({ leaving, replaced, fromTab }: { leaving?: bo
         )}
 
         {showDialogue && (
-          <DialogueResults data={dialogue.data} stale={dialogue.stale} loading={dialogue.loading} failed={dialogue.failed} query={typed} moviesByItem={moviesByItem} />
+          <DialogueResults data={dialogue.data} stale={dialogue.stale} loading={dialogue.loading} failed={dialogue.failed} limited={dialogue.limited} query={typed} moviesByItem={moviesByItem} />
         )}
 
         {/* Les livres (option, DECISIONS.md §127) : une section sous les films et les séries, rien

@@ -2067,6 +2067,7 @@
       "person_not_found": "Personne introuvable.",
       "share-streams": "Ce lien est déjà lu sur le nombre maximal d'appareils. Réessayez quand une lecture sera terminée.",
       "offline-limit": "Vous avez déjà 50 téléchargements en cours. Laissez-en finir quelques-uns, puis réessayez.",
+      "offline-unfetched": "Récupérez d'abord vos téléchargements prêts : laissez l'application ouverte et connectée le temps qu'ils arrivent sur votre appareil, puis réessayez.",
       "transcode-limit": "Trop de lectures en cours sur ce compte. Arrêtez-en une puis réessayez."
     }
   },
@@ -2332,6 +2333,7 @@
         "chip": "Répliques",
         "loading": "Recherche dans les dialogues…",
         "failed": "La recherche dans les dialogues n’a pas abouti.",
+        "limited": "Trop de recherches de répliques d’affilée — patientez un instant, puis réessayez.",
         "none": "Aucune réplique ne correspond.",
         "tooCommon": "Ces mots sont trop courants pour chercher une réplique — ajoutez-en un plus précis.",
         "approximate": "Aucune réplique ne contient tous ces mots — voici les plus proches.",

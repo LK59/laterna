@@ -11,19 +11,23 @@ import { checkMoviesMount, libraryFilms, type LibraryFilm, type MountCheck } fro
 import { mustWaitForPlayback } from "./playbackActivity";
 import { listSidecars, type Sidecar } from "./sidecar";
 import {
+  clearIndexAttempts,
   dedupeFilmLines,
   deleteFilmLines,
   filmErrors,
   filmLineCount,
   filmRecords,
   forgetFilm,
+  indexAttempts,
   indexCounts,
   readMeta,
   repairIndex,
   repliquesDb,
   repliquesDbBytes,
   repliquesDbExists,
+  noteIndexAttempt,
   saveFilm,
+  undoIndexAttempt,
   wipeRepliquesDb,
   writeLines,
   writeMeta,
@@ -254,9 +258,24 @@ export function filmSignature(size: number, mtimeMs: number, sidecars: readonly 
 
 const yieldToLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/**
+ * Combien de lectures interrompues d'un même fichier avant de ne plus le relire (défense en profondeur,
+ * audit du 10/12/2026, F25/F26 — arbitrage A11 du 11/12/2026). Un fichier dont la lecture fait tomber le
+ * processus était relu à chaque démarrage : effacé, relu, le processus retombait — sans fin. Noter
+ * l'erreur avant la lecture n'y changeait rien (les erreurs sont réessayées), et un statut définitif dès
+ * la première interruption aurait contredit la reprise : rien ne distingue un plantage d'un redéploiement
+ * (aucun `SIGTERM` n'est intercepté, et le conteneur est recréé plusieurs fois par jour). Deux de suite à
+ * la même signature : un redéploiement isolé ne le touche jamais ; un fichier qui tue le processus ne le
+ * fait plus que deux fois. Il est relu dès que sa signature change, ou par « Reconstruire ».
+ */
+const MAX_INTERRUPTIONS = 2;
+/** Le texte de la fiche d'un tel film : c'est aussi ce qui la reconnaît d'une passe à l'autre. */
+export const INTERRUPTED_ERROR = "Lecture interrompue deux fois de suite (l'application s'est arrêtée pendant ce fichier) : relu quand il change, ou par « Reconstruire »";
+
 async function plan(): Promise<{ todo: PlannedFilm[]; removed: string[] }> {
   const films = await libraryFilms();
   const records = filmRecords();
+  const attempts = indexAttempts();
   const setting = config.repliques.languages;
   const todo: PlannedFilm[] = [];
   const present = new Set<string>();
@@ -275,6 +294,17 @@ async function plan(): Promise<{ todo: PlannedFilm[]; removed: string[] }> {
     const languages = languagesForFilm(setting, film.originalLanguage);
     const signature = filmSignature(stat.size, stat.mtimeMs, sidecars, languages);
     const known = records.get(film.itemId);
+    const tries = attempts.get(film.itemId);
+    if (tries && tries.signature === signature && tries.n >= MAX_INTERRUPTIONS) {
+      // Écarté, une fiche en erreur pour le dire (et ce qu'une lecture coupée aurait laissé dans l'index,
+      // retiré) — une fois : les passes suivantes la reconnaissent à son texte.
+      if (!(known && known.signature === signature && known.status === "error" && known.error === INTERRUPTED_ERROR)) {
+        await deleteFilmLines(film.itemId);
+        saveFilm({ itemId: film.itemId, radarrId: film.radarrId, title: film.title, path: film.file, signature, status: "error", sources: null, error: INTERRUPTED_ERROR, lines: 0, bytesRead: 0, ms: 0, indexedAt: tries.at });
+        info("film écarté : lecture interrompue deux fois de suite", { itemId: film.itemId, film: film.title });
+      }
+      continue;
+    }
     if (known && known.signature === signature && known.status !== "error" && (await indexMatchesRecord(film.itemId, known.lines))) continue;
     todo.push({ film, languages, sidecars, signature });
   }
@@ -302,9 +332,14 @@ async function indexOne(item: PlannedFilm, run: RunState): Promise<void> {
   const { film } = item;
   live.currentFilms.add(film.title);
   const t0 = Date.now();
+  let attempted = false;
   try {
     // Un film relu (ou interrompu par un redémarrage) repart d'une page blanche.
     await deleteFilmLines(film.itemId);
+    // Notée avant de lire, effacée une fois la fiche écrite : un processus tombé pendant la lecture laisse
+    // la trace (`MAX_INTERRUPTIONS`).
+    noteIndexAttempt(film.itemId, item.signature);
+    attempted = true;
     const result = await indexFilm({ ...film, languages: item.languages, sidecars: item.sidecars }, (bytes) => gate(run.kind, bytes));
     await writeLines(result.rows);
     const ms = Date.now() - t0;
@@ -322,16 +357,30 @@ async function indexOne(item: PlannedFilm, run: RunState): Promise<void> {
       ms,
       indexedAt: Date.now(),
     });
+    clearIndexAttempts(film.itemId);
     run.bytesRead += result.bytesRead;
     run.activeMs += ms;
   } catch (error) {
-    if (error instanceof Stop) throw error;
+    if (error instanceof Stop) {
+      // La passe s'arrête d'elle-même (pause, reconstruction, plage de nuit finie) : pas une interruption.
+      // En garde : une base fermée par « Reconstruire » ne doit pas remplacer l'arrêt par une autre erreur.
+      if (attempted) {
+        try {
+          undoIndexAttempt(film.itemId);
+        } catch {
+          /* base effacée : plus rien à rendre */
+        }
+      }
+      throw error;
+    }
     const message = error instanceof Error ? error.message : String(error);
     run.errors++;
     run.activeMs += Date.now() - t0;
     logError("repliques.film", error, { film: film.title, file: film.file });
     try {
       saveFilm({ itemId: film.itemId, radarrId: film.radarrId, title: film.title, path: film.file, signature: item.signature, status: "error", sources: null, error: message.slice(0, 300), lines: 0, bytesRead: 0, ms: Date.now() - t0, indexedAt: Date.now() });
+      // Une erreur levée est une lecture finie : réessayée à la passe suivante, comme avant (§88).
+      clearIndexAttempts(film.itemId);
     } catch {
       /* l'erreur est au journal */
     }

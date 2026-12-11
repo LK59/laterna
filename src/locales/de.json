@@ -2067,6 +2067,7 @@
       "person_not_found": "Person nicht gefunden.",
       "share-streams": "Dieser Link wird bereits auf der maximalen Anzahl von Geräten abgespielt. Versuchen Sie es erneut, wenn eine Wiedergabe beendet ist.",
       "offline-limit": "Sie haben bereits 50 Downloads in Bearbeitung. Lassen Sie einige abschließen und versuchen Sie es dann erneut.",
+      "offline-unfetched": "Holen Sie zuerst Ihre fertigen Downloads ab: Lassen Sie die App geöffnet und online, bis sie auf Ihrem Gerät sind, und versuchen Sie es dann erneut.",
       "transcode-limit": "Auf diesem Konto laufen zu viele Wiedergaben. Beenden Sie eine und versuchen Sie es erneut."
     }
   },
@@ -2332,6 +2333,7 @@
         "chip": "Dialoge",
         "loading": "Suche in den Dialogen…",
         "failed": "Die Dialogsuche ist fehlgeschlagen.",
+        "limited": "Zu viele Dialogsuchen in kurzer Zeit – warten Sie einen Moment und versuchen Sie es dann erneut.",
         "none": "Kein Dialog passt.",
         "tooCommon": "Diese Wörter sind zu häufig, um eine Zeile zu finden – fügen Sie ein genaueres hinzu.",
         "approximate": "Keine Zeile enthält alle diese Wörter – hier die ähnlichsten.",
