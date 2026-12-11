@@ -1696,6 +1696,65 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.70.0 : la remédiation de l'audit de sécurité du 10/12/2026 (DECISIONS §203), dite en termes généraux.
+  {
+    version: "10.70.0",
+    page: "10.60",
+    group: { fr: "Sécurité", en: "Security", es: "Seguridad", de: "Sicherheit" },
+    items: [
+      {
+        fr: "La sécurité de l'application a été renforcée en profondeur : comptes, connexions, liens de partage, téléchargements et lecture.",
+        en: "The app's security has been strengthened throughout: accounts, sign-in, share links, downloads and playback.",
+        es: "Se ha reforzado a fondo la seguridad de la aplicación: cuentas, inicio de sesión, enlaces compartidos, descargas y reproducción.",
+        de: "Die Sicherheit der App wurde umfassend verstärkt: Konten, Anmeldung, Freigabelinks, Downloads und Wiedergabe.",
+      },
+      {
+        fr: "Quand un service est momentanément indisponible, l'application affiche un message clair dans votre langue.",
+        en: "When a service is briefly unavailable, the app shows a clear message in your language.",
+        es: "Cuando un servicio no está disponible por un momento, la aplicación muestra un mensaje claro en su idioma.",
+        de: "Wenn ein Dienst kurzzeitig nicht verfügbar ist, zeigt die App eine verständliche Meldung in Ihrer Sprache an.",
+      },
+    ],
+  },
+  {
+    version: "10.70.0",
+    page: "10.60",
+    group: { fr: "Compte", en: "Account", es: "Cuenta", de: "Konto" },
+    items: [
+      {
+        fr: "Après un changement de mot de passe, l'application indique combien d'autres appareils ont été déconnectés.",
+        en: "After a password change, the app tells you how many other devices were signed out.",
+        es: "Tras cambiar la contraseña, la aplicación indica cuántos otros dispositivos se han desconectado.",
+        de: "Nach einer Passwortänderung zeigt die App an, wie viele andere Geräte abgemeldet wurden.",
+      },
+    ],
+  },
+  {
+    version: "10.70.0",
+    page: "10.60",
+    group: { fr: "Téléchargements", en: "Downloads", es: "Descargas", de: "Downloads" },
+    items: [
+      {
+        fr: "Quand un nouveau téléchargement ne peut pas démarrer parce que des téléchargements prêts attendent encore d'arriver sur l'appareil, le message le dit clairement.",
+        en: "When a new download can't start because ready downloads are still waiting to reach the device, the message says so clearly.",
+        es: "Cuando una nueva descarga no puede empezar porque hay descargas listas que aún esperan llegar al dispositivo, el mensaje lo dice con claridad.",
+        de: "Wenn ein neuer Download nicht starten kann, weil fertige Downloads noch darauf warten, auf das Gerät zu gelangen, sagt die Meldung das jetzt deutlich.",
+      },
+    ],
+  },
+  {
+    version: "10.70.0",
+    page: "10.60",
+    group: { fr: "Recherche", en: "Search", es: "Búsqueda", de: "Suche" },
+    items: [
+      {
+        fr: "Après beaucoup de recherches de répliques d'affilée, un message demande de patienter un instant au lieu d'annoncer un échec.",
+        en: "After many dialogue searches in a row, a message asks you to wait a moment instead of reporting a failure.",
+        es: "Tras muchas búsquedas de diálogos seguidas, un mensaje pide esperar un momento en lugar de anunciar un error.",
+        de: "Nach vielen Dialogsuchen in kurzer Zeit bittet eine Meldung, einen Moment zu warten, statt einen Fehler zu melden.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

@@ -1730,7 +1730,11 @@ devient un lien vers `data/image-cache` (`server-boot/imageCache.mjs`) — sauf 
 comme dans le modèle avancé, qui monte ce même dossier. Le mot de passe du compte de l'assistant se
 change dans « Réglages serveur » (ancien mot de passe exigé, autres sessions fermées) et se réinitialise
 par `server-boot/reset-admin-password.mjs` ; hachage et vérification vivent dans un seul module,
-`server-boot/adminAccount.mjs`, que lisent l'application et la commande.
+`server-boot/adminAccount.mjs`, que lisent l'application et la commande. Depuis le 11/12/2026 (§203.2), la
+commande ferme, dans la même transaction que le nouveau hachage, les sessions locales du compte (`user_id` = son
+nom, sans appareil Jellyfin : un compte Jellyfin homonyme n'est jamais touché), ancien nom compris avec `--user`
+(`resetLocalAdmin`), et dit combien elle en a fermé ; avant, un cookie volé survivait sept jours à la
+réinitialisation. L'application relit la base à chaque requête : la fermeture vaut sans redémarrage.
 
 **Complété le 13/10/2026** (essai d'une installation neuve, sans `.env`). *Un service non configuré
 n'est jamais interrogé* : `serviceConfigured.ts` (côté serveur de `configuredServices`) — le client
@@ -4925,7 +4929,9 @@ films en erreur et retire ceux qui ont disparu. L'initiale part du bouton « Lan
 la nuit (`REPLIQUES_NIGHTLY`, plage `REPLIQUES_NIGHT_START`–`END`, défaut 2 h–6 h, heure du
 conteneur) ne part qu'une fois par nuit, **et seulement après une initiale terminée** — activer
 l'option ne déclenche jamais seule une passe complète. L'état est écrit à chaque film : un redémarrage
-reprend au film suivant (le film interrompu est effacé puis relu) ; une pause demandée est retenue.
+reprend au film suivant (le film interrompu est effacé puis relu — deux fois au plus : un film interrompu deux
+fois de suite à la même signature est noté en erreur et n'est plus relu avant d'avoir changé ou que l'index soit
+reconstruit, voir plus bas) ; une pause demandée est retenue.
 Pas d'ETag Jellyfin dans la signature : la taille et la date du fichier disent déjà qu'il a changé.
 
 **La source, par film et par langue** (français + VO par défaut, `REPLIQUES_LANGUAGES`) :
@@ -4997,7 +5003,8 @@ abandonnée quand la frappe change, à partir de trois mots — ou dès trois le
 scène, horodatage `h:mm:ss`, mots trouvés mis en évidence ; un appui lance le film à
 `dialogueResumeAt` = début − 5 s, jamais négatif (un nombre, §1). Les films cachés par les tags
 bloqués du compte sont retirés **dans la requête** SQL (§54) ; session exigée, 120 recherches par
-minute et par compte.
+minute et par compte — et, pour les répliques seules, 20 par minute et 3 s de recherche cumulée par minute
+(voir « Bornes par compte » plus bas).
 
 **Porteurs.** `src/lib/repliques/` — `engine.ts` (passes, `gate`, `startIndexing`, `pauseIndexing`,
 `rebuildIndex`, `repliquesStatus`, `nightlyDue`), `indexFilm.ts`, `mkvText.ts` (`openMatroskaText`,
@@ -5116,6 +5123,38 @@ pour 259 581, 5 mots sans plus aucune réplique. Les seuils de la recherche (`TO
 Tests : `repliques-repair.test.ts` (réparation, idempotence, tranches, effacement qui décompte, connexion
 partagée), `repliques-engine-queues.test.ts` (deux files, pause/reprise, réparation attendue),
 `repliques-disks.test.ts` (signaux partagés entre copies), `repliques-search.test.ts` (seuil à chaque coupure).
+
+**Bornes par compte de la recherche (11/12/2026, audit de sécurité du 10/12, F74 ; §203.8).** Une question « mot
+rare + début de mot vague » fait encore dérouler par FTS5 toute l'expansion du début de mot : sous la seule borne
+de 120, un compte pouvait tenir la boucle 13 à 20 s par minute. Le correctif à la source (ranger par `cost`) faisait
+perdre des films et a été annulé. La recherche de répliques a donc sa propre borne par compte, en plus des 120 :
+**20 recherches par minute**, et **3 s de recherche cumulée par minute**, mesurées autour de `searchDialogue`
+(`performance.now`, dans un `finally`, erreurs comprises). Le temps se juge *avant* la recherche, sur ce qui est déjà
+dépensé : une requête SQLite ne s'interrompt pas (better-sqlite3 n'expose ni `sqlite3_interrupt` ni gestionnaire de
+progression), donc une recherche commencée va à son terme et c'est la suivante qui est refusée ; un refus pour le
+temps ne prend pas de place au nombre. Il ne mord qu'au-delà de 150 ms par recherche en moyenne sur une minute
+pleine, jamais pour une recherche ordinaire (la plus lourde du banc, 106 ms). Au pire, un compte tient la boucle ~3 s
+par minute plus une recherche. Un budget *par recherche* a été écarté : la recherche stricte est la réponse, la couper
+perd des films ; les rattrapages ont déjà le leur (`EXTRA_BUDGET_MS`). Un 429 (`Retry-After`) s'affiche « trop de
+recherches de répliques d'affilée » (`limited`, `useDialogueSearch` → `DialogueResults`), jamais comme une panne. La
+question sans `q` (« la recherche existe-t-elle ? ») n'est pas comptée. `searchDialogue` n'a qu'un appelant,
+`GET /api/repliques` : une recherche que le serveur ferait un jour pour lui-même devra contourner ce module
+consciemment. Porteur : `src/lib/repliques/searchLimit.ts` (`DIALOGUE_SEARCHES_PER_MINUTE`,
+`DIALOGUE_TIME_PER_MINUTE_MS`). Tests : `repliques-routes.test.ts`, `repliques-search-limit.test.ts`,
+`player-search-dialogue.test.tsx` (429 → `limited`, 500 → toujours « n'a pas abouti »).
+
+**Un film qui fait tomber le processus n'est pas relu sans fin (11/12/2026, F25/F26, défense en profondeur).**
+`indexOne` note la tentative juste avant `indexFilm` (`index_attempts` : élément, signature, nombre, instant), l'efface
+après `saveFilm` (lu, vide, ou erreur levée — réessayée comme avant) et **la rend sur un arrêt demandé** (pause,
+reconstruction, fin de plage de nuit) : sans cela, deux pauses pendant le même film l'auraient écarté. `plan()` écarte
+un film dont la trace a la même signature et `MAX_INTERRUPTIONS` (2) essais ou plus : ses restes sont effacés, une fiche
+`error` au texte `INTERRUPTED_ERROR` apparaît dans la liste des erreurs de Configuration → Recherche de répliques, une
+ligne `[tâche]` le dit. Relu dès que la signature change, ou par « Reconstruire » (la base est effacée). **Table à part
+plutôt qu'une colonne de `films`** : un film jamais lu n'a pas de fiche, et c'est précisément le cas d'un fichier qui
+fait tomber le processus à sa première lecture. Dans `repliques.db`, `CREATE TABLE IF NOT EXISTS`, aucune migration.
+Voulu : deux redéploiements tombant chacun pendant la lecture du même film l'écarteraient jusqu'à « Reconstruire » ou
+une modification du fichier — la fiche le dit en clair. Porteurs : `store.ts` (`noteIndexAttempt`, `undoIndexAttempt`,
+`clearIndexAttempts`, `indexAttempts`), `engine.ts`. Tests : `repliques-interruptions.test.ts` (son propre `DATA_DIR`).
 
 ## 89. Jellyfin seul, et la règle de vérité
 
@@ -5499,7 +5538,9 @@ l'identifiant ou de la taille n'a aucun bit de marque (0x00 — la seule valeur 
 fenêtre complète** (tous les octets demandés, ou tous ceux jusqu'à la fin du fichier), ou un bloc lu
 entier dont le numéro de piste est dans ce cas — **là où le fichier dit qu'il reste du film** : dans une
 grappe de taille déclarée, ou, au niveau des grappes (et dans une grappe de taille inconnue), avant un
-point d'index (sans index : dans un segment de taille déclarée). Écartés exprès : une lecture courte
+point d'index (sans index : dans un segment de taille déclarée). C'est aussi, depuis le 11/12/2026 (§203.7), un
+bloc dont la taille annoncée dépasse `MAX_SAMPLE_BYTES` (64 Mio), ou qui ferait garder à sa grappe plus de
+`MAX_CLUSTER_BYTES` (256 Mio) de blocs, à la même condition : il n'est pas lu (`sampleBounds.ts`). Écartés exprès : une lecture courte
 (déjà un échec réseau depuis le 13/10, `byteSource`), un enfant qui dépasse son parent (muxers
 fautifs), des octets en trop après la dernière grappe d'un fichier sain, des zéros dans le contenu d'une
 image sans en-tête touché (rien ne les distingue d'une image — l'échelle des reprises les gère comme
@@ -6407,6 +6448,14 @@ et la navigation repart de zéro.
   servie d'abord (`enforceOfflineQuota`, ligne `evicted`). Jamais une version en préparation, en file
   ou encore téléchargée : plusieurs gros téléchargements à la fois dépassent la limite, rattrapée dès
   qu'ils finissent. Les trois jours de garde s'appliquent en plus.
+  **Par compte** (11/12/2026, §203.8) : une version **neuve** est refusée (429 `offline-unfetched`) quand les
+  versions prêtes que ce compte n'a pas encore récupérées dépassent ce même quota (`offlineUnfetchedBytes`,
+  `requestOfflineJob` ; une version partagée compte pour chaque demandeur qui ne l'a pas récupérée) ; exactement
+  au quota, elle passe. Avant, un compte qui demandait sans jamais récupérer gardait jusqu'à cinquante versions
+  sur le disque, chaque plage servie repoussant leur expiration. Reprendre une version qui existe (prête, en
+  préparation, échec relancé) passe toujours : rien de neuf sur le disque, et « Réessayer » ne se heurte pas à un
+  refus qu'il ne saurait pas dire. L'écran dit « Récupérez d'abord vos téléchargements prêts… »
+  (`errors.codes.offline-unfetched`, par `apiErrorText`). Tests : `offline-jobs.test.ts`.
 - *Déconnexion* (20/10/2026) : avec des téléchargements de ce compte sur l'appareil, les trois boutons
   « Se déconnecter » (`useSignOut`) demandent d'abord : les garder (retrouvés à la reconnexion) ou les
   effacer (`removeAccountDownloads` : demandes retirées au serveur, dossier du compte effacé).
@@ -6545,7 +6594,11 @@ lecteur serveur) : les autres sessions du lien dont le battement de lecture a mo
 demie (`playingSessionsOf`). L'appareil qui demande ne se compte pas — un épisode suivant passe toujours.
 
 **L'entrée.** `POST /api/share/redeem` (publique) : code et mot de passe contre la session. Freinée par
-adresse (10 / 15 min) et par lien (20 / h) ; un refus ne dit jamais lequel des deux était faux.
+adresse (10 / 15 min) et par lien (20 / h) ; un refus ne dit jamais lequel des deux était faux. Vingt sessions
+vivantes au plus par lien (`SHARE_MAX_LIVE_SESSIONS`, 11/12/2026, §203.8) : au-delà, la moins récemment vue ferme et
+son appareil Jellyfin est révoqué (`trimShareSessions`), jamais la nouvelle. L'entrée n'est jamais refusée : un refus
+laisserait qui connaît le mot de passe fermer la porte à l'invité. L'entrée est le seul endroit où naissent ces
+sessions (`shareGate` ne liste pas le passage). Tests : `securite-l9b-share-sessions.test.ts`.
 
 **Porteurs.** `share/store.ts`, `share/service.ts`, `share/gate.ts`, `share/scope.ts`, `share/guard.ts`,
 `share/jellyfinAccount.ts`, `share/accounts.ts`, `share/overview.ts`.
@@ -12696,10 +12749,14 @@ et la ligne de session : un administrateur rétrogradé gardait la lecture de to
 (`localAdminSessionAllowed`, lu par `session.ts`). Changer `APP_ADMIN_USER` ou `APP_ADMIN_PASSWORD` ferme ses sessions
 au redémarrage (`takeLocalAdminRotation`, empreinte HMAC gardée sous `__LOCAL_ADMIN_FP`). La première lecture ne ferme
 rien : un déploiement ne déconnecte personne. Changer le mot de passe d'un compte du foyer ferme ses autres sessions,
-sauf ses jumelles du même appareil Jellyfin (passage, §119). « Revenir à la valeur du .env » est refusé
-(`settings-secret-required`, `resetSetting`) quand une clé partirait alors vers une autre adresse que celle de `.env`.
+sauf ses jumelles du même appareil Jellyfin (passage, §119) ; le panneau Compte dit combien d'autres appareils ont
+été déconnectés (`closedSessions`). `reset-admin-password.mjs` ferme les sessions locales du compte dans la même
+transaction que le nouveau hachage (`resetLocalAdmin`, §48). « Revenir à la valeur du .env » est refusé
+(`settings-secret-required`, `resetSetting`) quand une clé partirait alors vers une autre adresse que celle de `.env`,
+et la Configuration le dit (`setup.errors.secret-reset-first`) au lieu de « L'enregistrement a échoué ».
 
-**Tests.** `securite-l3-comptes`, `securite-l3-sessions`, `session`, `settings-setup`, `reports-envois-simultanes`.
+**Tests.** `securite-l3-comptes`, `securite-l3-sessions`, `session`, `settings-setup`, `reports-envois-simultanes`,
+`securite-l9b-reset-admin`, `securite-l9b-messages`.
 
 ### 203.3 Une erreur venue d'un service amont
 
@@ -12830,8 +12887,8 @@ et `auth.log` par adresse pour les lignes anonymes : `login-failed`, refus de li
 **Tests.** `journaux-inondation`, `securite-revue-r3-quota`, `activity-relecture-bornee`, `books-journal-inondation`,
 `offline-events-quota`, `logger`.
 
-**Voulu.** Les lignes d'audit écrites par le serveur pour un geste réel (téléchargement, action d'administration,
-connexion réussie) ne sont jamais comptées. Un geste répété sans changement d'état (« marqué lu », « retiré ») n'écrit
+**Voulu.** Les connexions réussies, écrites par le serveur, ne sont jamais comptées. Les autres lignes d'audit
+(téléchargement, action d'administration, `passage-freed`) ont leur propre journal et leur propre budget (203.10). Un geste répété sans changement d'état (« marqué lu », « retiré ») n'écrit
 plus de ligne, et `passage-blocked` s'écrit une fois par adresse et par fenêtre.
 
 ### 203.7 Un fichier venu d'ailleurs ne dicte ni la taille ni le nombre
@@ -12843,6 +12900,14 @@ Au-delà, l'erreur est nommée et suit le chemin d'échec déjà existant :
   prend la suite (F77).
 - Matroska de l'index des répliques (`mkvText.ts`) : en-tête de 16 Mio, 1 024 pistes, 500 000 entrées texte,
   100 000 lignes et 16 Mi caractères par piste, sinon le film est tenu pour abîmé (F25, F26).
+- Lecture des échantillons par le lecteur (`sampleBounds.ts`, 11/12/2026) : 64 Mio par échantillon MP4 ou bloc
+  Matroska (`MAX_SAMPLE_BYTES`), 256 Mio de blocs par grappe Matroska (`MAX_CLUSTER_BYTES`) — `SampleReader` garde
+  une grappe entière avant d'en rendre le premier échantillon, si bien que borner le bloc seul ne bornait rien.
+  Mesurés sur toute la bibliothèque, en lecture seule : 1,6 Mio pour le plus gros bloc, aucune grappe au-delà de
+  64 Mio ; aucun fichier réel n'est refusé. Un MP4 est refusé à l'ouverture (`Mp4Refusal`, rien n'est lu avant) ;
+  un Matroska, pour le lecteur principal là où il reste du film, devient une zone illisible (§93) ; ailleurs
+  (transcodeurs audio, `completeParameterSets`, reprise, répliques) `OversizedSample`, qui prend le chemin d'erreur
+  de l'appelant. Dans tous les cas, le lecteur serveur prend la suite.
 - EPUB (`epubMeta.ts`) : répertoire central de 4 Mio au plus, et la réponse lue par plages ne garde jamais plus que la
   fenêtre demandée (F68). Une référence numérique hors d'Unicode devient U+FFFD (`decodeXml`) ; elle levait, et le
   livre était relu à chaque passe.
@@ -12857,7 +12922,7 @@ branchée sur foliate-js, et un type inconnu ou absent est servi en `application
 navigateur**, un identifiant collé dans une adresse passe par `itemSegment` (`src/lib/itemSegment.ts`) : un `itemId`
 forgé dans `player.log` sortait de son segment dans les pages du banc de l'administrateur (F73).
 
-**Tests.** `webcodecs-mp4Demux-bornes`, `repliques-bornes`, `books-epub-plages`, `books-opf-lineaire`
+**Tests.** `webcodecs-mp4Demux-bornes`, `webcodecs-sampleBounds`, `repliques-bornes`, `books-epub-plages`, `books-opf-lineaire`
 (`OPF_CORPUS=<dossier>` pour un corpus réel), `books-css-lineaire` (`CSS_CORPUS`), `subtitleMarkup-lineaire`,
 `books-sanitize-types`, `itemSegment`, `player-bench-routes`. Les empreintes du lecteur n'ont pas bougé.
 
@@ -12879,15 +12944,34 @@ titre pour la vie du processus est un LRU.
   d'elle-même compte (F31). Les spectateurs d'une tâche sont bornés (`noteViewer` : 4 séances par compte, 64 par
   tâche, F69).
 - Répliques : le garde-fou `TOO_COMMON` juge `Group.cost`, c'est-à-dire la fréquence plus l'expansion du début de mot
-  (`prefixFrequency`), et plus seulement la fréquence (F74, en partie, voir plus bas).
+  (`prefixFrequency`), et plus seulement la fréquence (F74, en partie). En plus des 120 recherches par minute, 20
+  recherches de répliques et 3 s de recherche cumulée par minute et par compte (`repliques/searchLimit.ts`, §88) ;
+  un 429 s'affiche « trop de recherches », pas comme une panne.
+- Fiches et images : `/api/player/title` 120 par minute, `/_next/image` 1 500 par minute et par compte
+  (`src/lib/readLimits.ts`, clé `readLimitKey` : `jf:<jfId>` ou `local:<nom>`), 429 et `Retry-After: 60`. Neuf et
+  cinq fois la pire minute relevée sur sept semaines du journal d'accès du proxy inverse ; fenêtre fixe, donc jamais
+  moins. La fiche compte avant de valider l'identifiant (un compte qui balaie des identifiants paie chaque essai) ;
+  le préchauffage des affiches par le serveur ne compte pas. Un 429 n'entre pas dans les scénarios de CrowdSec.
+- Hors ligne, par compte : une version neuve est refusée (429 `offline-unfetched`) quand les versions prêtes que le
+  compte n'a pas récupérées dépassent `OFFLINE_SERVER_QUOTA_GB` ; reprendre une version existante passe toujours
+  (§109, F18).
+- Liens de partage : vingt sessions vivantes par lien (`SHARE_MAX_LIVE_SESSIONS`) ; au-delà, la moins récemment vue
+  ferme et son appareil Jellyfin est révoqué ; l'entrée n'est jamais refusée (§112).
 
 **Identités** (F40, F76). Le compte Jellyseerr d'une session qui a un `jfId` se résout par cet identifiant seulement,
 jamais par un nom homonyme (`jellyseerrIdentity.ts`). Les annonces d'administrateur vont au compte local réel
-(`localAdminRecipient`, `push.ts`), et non à un compte Jellyfin qui porterait le même nom.
+(`localAdminRecipient`, `push.ts`), et non à un compte Jellyfin qui porterait le même nom. Depuis le 11/12/2026, les
+abonnements et préférences de notification du compte local sont rangés à part, sous `local:<nom>` (`pushAccountOf`,
+`pushAccountKey.ts` ; Jellyfin refuse « : » dans un nom), ceux des comptes Jellyfin et de partage sous le nom nu.
+Les lignes d'avant ne sont déplacées qu'une fois, et seulement si la liste des comptes Jellyfin, lue, ne porte aucun
+homonyme (`settleLocalPushAccount`, marqueur dans `migrations_done`) ; Jellyfin injoignable, rien n'est tranché.
+Une fois déplacé, un envoi adressé au nom nu du compte local l'atteint aussi (`pushKeysFor`). Toute route qui lit ou
+écrit les abonnements de l'appelant prend sa clé de `pushAccountReady(session)`.
 
 **Tests.** `listes-par-compte-bornees`, `watchlist-route`, `mdblist-quota`, `mdblist-route`, `titleNames-borne`,
 `title-art-borne`, `image-optimizer-cache-borne`, `offline-jobs`, `offline-events`, `subtitleGen-engine`,
-`repliques-search-prefixe`, `securite-l3-identites`, `push-admins`.
+`repliques-search-prefixe`, `repliques-search-limit`, `repliques-routes`, `securite-l9b-read-limits`,
+`securite-l9b-share-sessions`, `securite-l3-identites`, `securite-l9b-push-local`, `push-admins`.
 
 ### 203.9 Signalements et passage : compter avant de regarder
 
@@ -12905,20 +12989,48 @@ faire durer (formulaire, `sharp`) : des envois simultanés passaient tous les pl
 
 **Tests.** `reports-envois-simultanes`, `passage-attempts`, `passage-routes`.
 
-### 203.10 Reliquats et arbitrages en attente
+### 203.10 La piste d'audit, à part des journaux que les navigateurs font tourner
+
+**La règle.** Un geste réel qu'on voudra retrouver — un fichier d'origine téléchargé, un geste de l'administrateur,
+l'effacement d'un téléchargement après un passage (`passage-freed`, §119) — s'écrit dans `data/logs/audit.log` par
+`appendAuditLine` (`src/lib/auditLog.ts`), jamais dans `server.log`. Aucune ligne venue d'un navigateur n'y entre.
+Ces lignes vivaient dans `server.log`, sans quota, à côté de celles que les navigateurs y font écrire
+(`logClientError`, gestes hors ligne) : chaque compte y est borné (203.6), mais une poignée de comptes complices
+pouvaient encore en faire tourner les archives et emporter la trace de qui a téléchargé quoi.
+
+**Les bornes.** Soixante archives de 5 Mo, comme `server.log` ; ligne de 16 Ko au plus ; 256 Ko par auteur, par jour
+et par sorte (`scope` : `download` / `admin` / `offline`, un seau chacune : épuiser l'un ne tait pas les autres),
+des centaines de fois la pire journée mesurée. Il faut un budget même ici : chacun de ces gestes se répète depuis un
+navigateur (une plage `bytes=0-0` redemandée écrit une ligne « fichier téléchargé » à chaque fois,
+`POST /api/passage/fetched` réécrit la sienne à chaque appel). Au-delà, l'avis `scope: "journal"` s'écrit dans
+`server.log` (l'alarme de l'Activité) **et** dans la piste (`LogQuota.noticeKeep`, `logFile.ts`) : elle dit elle-même
+où elle s'arrête pour un auteur. `appendAuditLine` ne lève jamais : un disque plein ne coupe ni un téléchargement ni
+un réglage.
+
+**Appelants.** `logDownload`, `logAdminAction` (`logger.ts` ; ce dernier pose `scope`, `user` et `message` après le
+contexte, qui ne peut plus les remplacer), `api/passage/fetched`. **Lecteurs.** La `LogSource` `"audit"` (vue
+Journaux, « Audit »), `recentDownloadEvents` (vue Téléchargements) et `captureReportLogs` (signalements), qui lisent
+aussi `server.log` pour les lignes d'avant le 11/12/2026, triées par instant. Les décomptes (`accounts.ts`,
+`activityHistory.ts`, `alarmsOf`) ne lisent ces lignes que pour les exclure, et restent sur `server.log`.
+
+**Tests.** `journal-audit`, `journaux-inondation`, `passage-downloads`.
+
+**Voulu.** Les autres lignes `offline` restent dans `server.log` : elles portent des erreurs du serveur comptées dans
+les alarmes, et ont déjà leur quota (203.6). Pas de dédoublonnage des téléchargements : un téléchargement relancé
+depuis zéro doit se voir ; le budget suffit à borner la rotation.
+
+### 203.11 Reliquats et arbitrages en attente
 
 Rien de ce qui suit n'est une règle : des points connus, laissés tels quels jusqu'à une décision.
 
 - **En attente d'arbitrage.**
   - L'adresse de diffusion d'un invité de lien (6 h) peut être recopiée ailleurs ; elle compte pour un appareil (F30).
-  - Les copies hors ligne prêtes mais jamais récupérées occupent `data/` sans borne par compte (F18, volet restant).
   - Le lien de passage s'échange sans confirmation dans un navigateur déconnecté (F46). Une session jumelle créée par
     le passage survit à la déconnexion simple, comme le veut §119 (F61). Le plafond global des codes de passage peut
     être fermé depuis quelques centaines d'adresses (F45).
   - Qui a l'adresse d'un lien sans son mot de passe peut épuiser ses 20 échecs par heure (F32).
   - La politique Jellyfin (`EnableMediaPlayback`, ré-encodage) ne s'applique pas encore à `POST /api/offline/jobs` :
     l'ouverture du téléchargement à tous avait été décidée le 20/10/2026.
-  - Un `audit.log` séparé, qu'aucun navigateur ne pourrait faire tourner, est proposé et non intégré.
 - **Choix gardés, à confirmer.** La règle par défaut de §57 tant que `TRUSTED_PROXIES` n'est pas réglé (F60). Le 429 du
   propriétaire sur une adresse jamais vue pendant une attaque (203.5). Une lecture du compteur Jellyfin gardée 5 s, qui
   ne voit pas pendant ce temps les échecs des autres clients Jellyfin.
@@ -12926,9 +13038,17 @@ Rien de ce qui suit n'est une règle : des points connus, laissés tels quels ju
   - Répliques (F74) : `rareFirstRows` et la branche approchée rangent encore les mots par fréquence. Un début de mot
     courant placé à côté d'un mot rare part donc à FTS5 avec toute son expansion, comme `crossCueRows` et le repli
     au-delà de `RARE_FIRST_ROWS`. Ranger par `cost` a été essayé puis annulé : des films sortaient des résultats.
-    Les phases suivantes s'arrêtent au budget de 40 ms, mais une requête FTS5 lancée va jusqu'au bout ; seule la
-    limite de 120 recherches par minute borne le total.
-  - La taille d'un échantillon MP4 ou Matroska n'est pas bornée côté navigateur.
-  - Un film qui ferait tomber le processus à l'indexation des répliques serait relu à chaque démarrage (compteur
-    d'interruptions proposé ; les bornes de 203.7 refusent déjà ce qui le faisait tomber).
-  - `reset-admin-password.mjs` ne ferme pas les sessions du compte de l'assistant.
+    Une requête FTS5 lancée va jusqu'au bout (100 à 230 ms mesurés pour les pires) ; la borne de 20 recherches et
+    de 3 s par minute (§88) limite le total par compte, seul un index de préfixes traiterait le coût unitaire.
+  - Une grappe Matroska forgée peut encore faire garder 256 Mio à l'onglet, un échantillon MP4 64 Mio (203.7) : loin
+    de tout fichier réel, mais beaucoup pour un iPhone.
+  - « Réessayer » un téléchargement hors ligne retire la copie de l'appareil avant la nouvelle demande et n'affiche
+    pas un refus (`void retryOfflineDownload`) : la ligne disparaît sans un mot.
+  - `GET /api/player/download/<id>` n'a pas de limite de débit : la ligne d'audit est bornée (203.10), mais chaque
+    requête qui part de l'octet 0 interroge Jellyfin.
+  - Les demandes suivies, les demandes de livres et l'auteur d'un signalement restent rangés sous le nom nu : un
+    compte Jellyfin homonyme du compte local les partage (les envois, eux, sont aiguillés par `pushKeysFor`).
+- **Réglés le 11/12/2026.** Copies hors ligne prêtes jamais récupérées (F18, §109) ; `audit.log` séparé (203.10) ;
+  taille d'un échantillon (203.7) ; compteur d'interruptions de l'indexation des répliques (§88) ;
+  `reset-admin-password.mjs` ferme les sessions locales (§48) ; plafond de sessions par lien de partage (§112) ;
+  limites des fiches et des images (203.8) ; notifications du compte local rangées à part (203.8).

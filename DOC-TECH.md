@@ -1245,7 +1245,9 @@ identical, and every sample's presentation time, size, file offset and sync flag
 - **mov_text samples** lose their two-byte length prefix and trailing style boxes; an empty sample
   (the gap between two lines) is empty text, ignored like an empty Matroska block.
 - **Fragmented MP4** (`moof`/`mvex`, or sample tables with no samples) is refused with a named
-  error before any path is tried, and goes to the server player.
+  error before any path is tried, and goes to the server player. A sample larger than 64 MiB
+  (`MAX_SAMPLE_BYTES`, `sampleBounds.ts`, 11/12/2026 — the size comes from `stsz`, the file's word
+  alone) is refused the same way, at open, before anything is read: « MP4 : échantillon démesuré (N Mio) ».
 
 ### `decodeOrder` — reconstructing decode times
 
@@ -1441,8 +1443,13 @@ stretch.
   `unreadable: "throw"`): an element header whose first id or size byte has no marker bit (0x00), read
   with a complete window, or a whole block whose track number is in that state — where the file says
   film remains (a declared-size cluster; at cluster level, a cue point at or beyond; without cues, a
-  declared-size segment). Short reads, children overrunning their parent, trailing bytes after the last
-  cluster and zeros inside a picture's payload are not zones. Every other reader is unchanged.
+  declared-size segment) —, or (since 11/12/2026, DECISIONS §203.7) a block whose declared size passes
+  `MAX_SAMPLE_BYTES` (64 MiB) or would make its cluster hold more than `MAX_CLUSTER_BYTES` (256 MiB: the
+  reader keeps a whole cluster before yielding its first sample), under the same condition, never read.
+  Short reads, children overrunning their parent, trailing bytes after the last
+  cluster and zeros inside a picture's payload are not zones. Every other reader keeps its behaviour, except
+  that an oversized block or cluster raises `OversizedSample` there (and on the main reader where no film
+  is said to remain) — the caller's usual error path, the server player in the end.
 - **Named refusal**: `UnreadableZone`, message « zone illisible dans le fichier vers 234,9 s (octet
   169510505) ». `MseSource` never retries it and never declares the end: it stops reading, plays what it
   holds, tells the host (`onUnreadableZone`), and hands over once the playhead reaches the end of what is
