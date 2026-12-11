@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { reportsDb } from "@/lib/db";
-import { detail, imageQuota, isOwner, markSeenBy, notifyAdmin, seanceFor, readContext, readFields } from "@/lib/reports";
+import { claimReportImages, detail, isOwner, markSeenBy, notifyAdmin, seanceFor, readContext, readFields } from "@/lib/reports";
 import fs from "node:fs";
 import path from "node:path";
 import { imagesFromForm, REPORTS_DIR, saveReportImage } from "@/lib/reportImages";
-import { MAX_IMAGES_PER_REPORT } from "@/lib/reportLimits";
 import { captureReportLogs } from "@/lib/reportLogs";
-import { jsonField, reportCaller, reportError, reportFor } from "@/lib/reportRequest";
+import { jsonField, reportCaller, reportError, reportFor, withUploadSlot } from "@/lib/reportRequest";
 
 export const dynamic = "force-dynamic";
 
@@ -32,35 +31,42 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const report = reportFor((await params).id, who);
   if (report instanceof NextResponse) return report;
   if (!isOwner(report, who) || report.status !== "draft") return reportError("notDraft", 409, "Seul un brouillon se modifie");
-  const form = await req.formData().catch(() => null);
-  if (!form) return reportError("form", 400, "Formulaire illisible");
-  // Relu après la lecture du formulaire, qui peut prendre des secondes sur un réseau mobile : un
-  // envoi parallèle du même brouillon a pu partir pendant ce temps.
-  if (reportsDb.get(report.id)?.status !== "draft") return reportError("notDraft", 409, "Seul un brouillon se modifie");
-  const send = form.get("send") === "1";
-  const fields = readFields(jsonField(form, "report"), !send);
-  if (typeof fields === "string") return reportError("incomplete", 400, fields);
-  const images = imagesFromForm(form);
-  if ("code" in images) return reportError(images.code, 400, images.detail);
-  if (reportsDb.images(report.id).length + images.length > MAX_IMAGES_PER_REPORT) {
-    return reportError("tooMany", 400, `${MAX_IMAGES_PER_REPORT} images au plus par signalement`);
-  }
-  // Le même plafond d'images du jour que les commentaires (D12, voir `imageQuota`).
-  const overImages = imageQuota(who, images.length);
-  if (overImages) return reportError("quota", 429, overImages);
+  // Sous une place, comme la création : rien ne bornait le nombre de ces lectures de 100 Mo (F85).
+  return withUploadSlot(who, async () => {
+    const form = await req.formData().catch(() => null);
+    if (!form) return reportError("form", 400, "Formulaire illisible");
+    // Relu après la lecture du formulaire, qui peut prendre des secondes sur un réseau mobile : un
+    // envoi parallèle du même brouillon a pu partir pendant ce temps.
+    if (reportsDb.get(report.id)?.status !== "draft") return reportError("notDraft", 409, "Seul un brouillon se modifie");
+    const send = form.get("send") === "1";
+    const fields = readFields(jsonField(form, "report"), !send);
+    if (typeof fields === "string") return reportError("incomplete", 400, fields);
+    const images = imagesFromForm(form);
+    if ("code" in images) return reportError(images.code, 400, images.detail);
+    // Le plafond par signalement et celui du jour (D12, voir `imageQuota`), contrôlés et réservés
+    // d'un seul pas (F34/F58).
+    const claim = claimReportImages(who, report.id, images.length);
+    if ("code" in claim) return reportError(claim.code, claim.status, claim.detail);
 
-  reportsDb.updateDraft(report.id, fields, readContext(jsonField(form, "context"), req.headers.get("user-agent")));
-  for (const image of images) await saveReportImage(report.id, null, image.original, image.shown);
-  if (send) {
-    const logs = captureReportLogs(who.userName, { id: fields.itemId, title: fields.itemTitle });
-    if (reportsDb.send(report.id, logs)) {
-      reportsDb.setSeance(report.id, seanceFor(fields, logs));
-      const sent = reportsDb.get(report.id)!;
-      markSeenBy(sent, who);
-      void notifyAdmin(sent, "new");
+    try {
+      reportsDb.updateDraft(report.id, fields, readContext(jsonField(form, "context"), req.headers.get("user-agent")));
+      for (const image of images) if (!(await saveReportImage(report.id, null, image.original, image.shown, claim))) break;
+    } finally {
+      claim.release();
     }
-  }
-  return NextResponse.json(detail(reportsDb.get(report.id)!, who));
+    // Supprimé pendant l'envoi de ses images (F5) : il n'y a plus rien à envoyer ni à montrer.
+    if (!reportsDb.get(report.id)) return reportError("notFound", 404, "Signalement introuvable");
+    if (send) {
+      const logs = captureReportLogs(who.userName, { id: fields.itemId, title: fields.itemTitle });
+      if (reportsDb.send(report.id, logs)) {
+        reportsDb.setSeance(report.id, seanceFor(fields, logs));
+        const sent = reportsDb.get(report.id)!;
+        markSeenBy(sent, who);
+        void notifyAdmin(sent, "new");
+      }
+    }
+    return NextResponse.json(detail(reportsDb.get(report.id)!, who));
+  });
 }
 
 /**

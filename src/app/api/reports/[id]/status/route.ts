@@ -5,6 +5,8 @@ import { reportCaller, reportError, reportFor } from "@/lib/reportRequest";
 
 export const dynamic = "force-dynamic";
 
+const STATUS_BODY_LIMIT = 16 * 1024;
+
 const STATUSES: ReportStatus[] = ["open", "in_progress", "resolved", "closed"];
 
 /**
@@ -12,7 +14,8 @@ const STATUSES: ReportStatus[] = ["open", "in_progress", "resolved", "closed"];
  * résolu ou fermé. Le changement s'inscrit dans le fil, et l'autre côté en est prévenu — sauf d'une fermeture.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const who = await reportCaller(req);
+  // Un état tient en quelques octets : pas les 100 Mo d'un envoi d'images, lus par `req.json()` (F6).
+  const who = await reportCaller(req, { bodyLimit: STATUS_BODY_LIMIT });
   if (who instanceof NextResponse) return who;
   const report = reportFor((await params).id, who);
   if (report instanceof NextResponse) return report;

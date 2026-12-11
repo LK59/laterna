@@ -18,6 +18,7 @@ const KNOWN = new Set([
   "incomplete",
   "requestTooLarge",
   "quota",
+  "busy",
 ]);
 
 export function reportErrorText(error: unknown, t: (key: string) => string): string {

@@ -3313,7 +3313,8 @@
       "refused": "Ce changement n'est pas permis.",
       "incomplete": "Il manque une réponse ou la description.",
       "requestTooLarge": "Les images sont trop lourdes pour un seul envoi : retirez-en une.",
-      "quota": "Vous avez déjà envoyé beaucoup de signalements aujourd'hui, ou gardé beaucoup de brouillons : envoyez ou supprimez-en, ou réessayez demain."
+      "quota": "Vous avez déjà envoyé beaucoup de signalements aujourd'hui, ou gardé beaucoup de brouillons : envoyez ou supprimez-en, ou réessayez demain.",
+      "busy": "Un autre envoi est en cours : réessayez dans un instant."
     }
   },
   "signature": {
