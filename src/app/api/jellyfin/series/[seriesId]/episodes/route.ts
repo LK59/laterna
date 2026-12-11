@@ -3,6 +3,7 @@ import { jellyfin } from "@/lib/clients/jellyfin";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { isJellyfinId } from "@/lib/jellyfinPath";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ seriesId: string }> }) {
   const { seriesId } = await params;
@@ -23,9 +24,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ seri
     ]);
     return NextResponse.json({ episodes, nextUp });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur Jellyfin" },
-      { status: 502 }
-    );
+    // Texte de l'amont au journal, jamais à un compte ordinaire (F65) — `upstreamErrorResponse`.
+    return upstreamErrorResponse(err, "jellyfin-episodes", { status: 502 });
   }
 }

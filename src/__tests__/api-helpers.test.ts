@@ -42,7 +42,9 @@ describe("withErrorHandling", () => {
       throw new HttpError("not found upstream", 404);
     });
     expect(res.status).toBe(404);
-    expect((await res.json()).error).toBe("not found upstream");
+    // Le texte de l'amont ne va plus qu'à un administrateur (F65, 10/12/2026) : hors requête, l'appelant
+    // n'en est pas un — `api-error-exposure.test.ts` couvre les deux côtés.
+    expect((await res.json()).error).not.toContain("not found upstream");
   });
 
   it("defaults to 502 for a plain error (upstream/network failure)", async () => {

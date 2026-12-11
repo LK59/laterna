@@ -8,6 +8,7 @@ import { catalogueLinks, cinemaHrefOf } from "@/lib/sonarrLink";
 import { isJellyfinId } from "@/lib/jellyfinPath";
 import { libraryIndex, withoutWatched } from "@/lib/watched";
 import { timedRoute } from "@/lib/serverTiming";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 
 // Le temps de la route, dit au navigateur pour la ligne d'ouverture — voir `timedRoute`.
 export const GET = timedRoute(getResume);
@@ -94,6 +95,7 @@ export async function DELETE(req: NextRequest) {
     await jellyfin.resetPlaybackPosition(session.jfId, itemId);
     return NextResponse.json({ ok: true });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Erreur Jellyfin" }, { status: 502 });
+    // Texte de l'amont au journal, jamais à un compte ordinaire (F65) — `upstreamErrorResponse`.
+    return upstreamErrorResponse(err, "jellyfin-resume", { status: 502 });
   }
 }

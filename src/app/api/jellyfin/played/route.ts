@@ -7,6 +7,7 @@ import { verifySessionFull } from "@/lib/session";
 import { invalidateKey } from "@/lib/server-cache";
 import { libraryIndex } from "@/lib/watched";
 import { watchedDb } from "@/lib/db";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 
 
 // « Ma liste » lit « vu » et « favoris » depuis deux requêtes ciblées, mises en cache : les
@@ -59,9 +60,7 @@ export async function POST(req: NextRequest) {
     await mirrorMovie(session.jfId, itemId, played).catch(() => {});
     return NextResponse.json({ ok: true });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur Jellyfin" },
-      { status: 502 }
-    );
+    // Texte de l'amont au journal, jamais à un compte ordinaire (F65) — `upstreamErrorResponse`.
+    return upstreamErrorResponse(err, "jellyfin-played", { status: 502 });
   }
 }

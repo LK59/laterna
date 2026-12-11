@@ -5,6 +5,7 @@ import { isJellyfinId } from "@/lib/jellyfinPath";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { invalidateKey } from "@/lib/server-cache";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 
 /**
  * Marquer un titre comme favori — chez Jellyfin, jamais en base locale.
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
     invalidateOwnLibrary(session.jfId);
     return NextResponse.json({ ok: true });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Erreur Jellyfin" }, { status: 502 });
+    // Texte de l'amont au journal, jamais à un compte ordinaire (F65) — `upstreamErrorResponse`.
+    return upstreamErrorResponse(err, "jellyfin-favorite", { status: 502 });
   }
 }
