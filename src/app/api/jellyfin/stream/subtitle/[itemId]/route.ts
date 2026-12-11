@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { config } from "@/lib/config";
 import { jellyfinAuthHeaders } from "@/lib/jellyfinAuth";
-import { passJellyfinFetch } from "@/lib/jellyfinBreaker";
+import { relayJellyfinFetch } from "@/lib/jellyfinBreaker";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { isJellyfinId, isSubtitleStreamIndex, isUnderJellyfinPrefix } from "@/lib/jellyfinPath";
@@ -10,6 +10,7 @@ import { castPreflightResponse, withCastCors } from "@/lib/castCors";
 import { assertVisible } from "@/lib/itemVisibility";
 import { syncForSubtitleStream } from "@/lib/subtitleSync/serve";
 import { rewriteVttTimes } from "@/lib/subtitleSync";
+import { readBoundedText } from "@/lib/relayBody";
 
 type SubtitleParams = { params: Promise<{ itemId: string }> };
 
@@ -83,7 +84,10 @@ async function subtitle(req: NextRequest, { params }: SubtitleParams, notePass: 
   }
 
   try {
-    const res = await passJellyfinFetch(target, {
+    // Témoin du coupe-circuit (10/12/2026, F79) : la première extraction d'une piste d'un gros fichier
+    // peut dépasser ses 8 s, et deux de ces délais, demandés par n'importe quel compte, ouvraient le
+    // disjoncteur de toute la maison — voir `relayJellyfinFetch`.
+    const res = await relayJellyfinFetch(target, {
       signal: AbortSignal.any([req.signal, AbortSignal.timeout(8000)]),
       headers: jellyfinAuthHeaders(config.jellyfin.apiKey),
     });
@@ -99,14 +103,16 @@ async function subtitle(req: NextRequest, { params }: SubtitleParams, notePass: 
     if (req.nextUrl.searchParams.has("sync")) {
       const sync = await syncForSubtitleStream(itemId, mediaSourceId, Number(index));
       if (sync) {
-        return new NextResponse(rewriteVttTimes(await res.text(), sync), {
+        return new NextResponse(rewriteVttTimes(await readBoundedText(res), sync), {
           headers: { "Content-Type": "text/vtt", "Cache-Control": "private, max-age=3600" },
         });
       }
     }
 
-    const blob = await res.blob();
-    return new NextResponse(blob, {
+    // Lu borné (10/12/2026, F13) : une piste entière en WebVTT pèse quelques centaines de kilo-octets ;
+    // rien de plus gros ne passe en mémoire — voir `readBoundedText`.
+    const text = await readBoundedText(res);
+    return new NextResponse(text, {
       headers: {
         "Content-Type": "text/vtt",
         // `private` : servi à une session seulement — voir le relais de flux.

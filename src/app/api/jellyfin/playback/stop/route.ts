@@ -31,8 +31,6 @@ export async function POST(req: NextRequest) {
   const shareRefused = await shareRefusal(session, itemId);
   if (shareRefused) return shareRefused;
   const playSessionId = body?.playSessionId as string | undefined;
-  // Sa place parmi les cinq transcodages du compte se libère (`transcodeBudget.ts`, 20/10/2026).
-  forgetTranscode(session.jfId, playSessionId);
   const mediaSourceId = body?.mediaSourceId as string | undefined;
   const positionTicks = Number(body?.positionTicks) || 0;
   const client = currentPlaybackClient(body?.client) ?? PLAYBACK_CLIENTS.stable;
@@ -78,6 +76,9 @@ export async function POST(req: NextRequest) {
       () => true,
       () => false
     );
+    // Arrêté chez Jellyfin : sa place parmi les cinq transcodages du compte se libère — seulement
+    // maintenant (10/12/2026, F8), voir `releaseTranscodes`.
+    if (ok) forgetTranscode(session.jfId, playSessionId);
     return NextResponse.json({ stopped: ok }, { status: ok ? 200 : 502 });
   }
 
@@ -90,7 +91,28 @@ export async function POST(req: NextRequest) {
   castProgressRelay().notePageReport(jfId, itemId);
   // L'appareil de la connexion et son vrai nom, plus un appareil fantôme par compte — `playbackDevice.ts`.
   const device = playbackDevice(req, session.jti);
-  return reportPlayback({ ...session, jfId }, "stop", itemId, positionTicks, () =>
+  const response = await reportPlayback({ ...session, jfId }, "stop", itemId, positionTicks, () =>
     jellyfin.reportPlaybackStopped(jfId, itemId, jfToken, playSessionId, mediaSourceId, positionTicks, client, device)
   );
+  await releaseTranscodes(jfId, playSessionId);
+  return response;
+}
+
+/**
+ * La place de cette séance parmi les cinq transcodages du compte (`transcodeBudget.ts`) se libère —
+ * et le ffmpeg qu'elle comptait s'arrête chez Jellyfin, par sa séance, à la clé d'administration.
+ *
+ * Revue de sécurité du 10/12/2026 (F8) : la place était rendue en tête de route, avant toute
+ * vérification, y compris sur les chemins qui n'arrêtent rien (`late`, un préchauffage inconnu, des
+ * paramètres invalides). « Un segment avec une séance neuve, puis un arrêt `late` » gardait le compte
+ * sous cinq pendant que les ffmpeg s'empilaient chez Jellyfin. Désormais seule la séance d'un arrêt
+ * réel est oubliée, seulement si **ce** compte l'avait ouverte par le relais, et son transcodage est
+ * arrêté pour de bon : l'arrêt annoncé au nom du compte le fait déjà quand Jellyfin l'accepte, mais un
+ * rapport refusé (jeton révoqué, Jellyfin en erreur) le laissait tourner. Une séance que le relais ne
+ * connaît pas (lecture directe, préchauffage) ne déclenche rien.
+ */
+async function releaseTranscodes(jfId: string, playSessionId: string): Promise<void> {
+  const jobs = forgetTranscode(jfId, playSessionId);
+  // `DeviceId` est exigé par Jellyfin mais n'est pas lu quand la séance est donnée : il arrête par la séance.
+  await Promise.all(jobs.map((job) => jellyfin.stopTranscode(job.deviceId || "laterna-relais", job.playSessionId).catch(() => {})));
 }

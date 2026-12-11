@@ -245,6 +245,8 @@ describe("la route des sous-titres", () => {
     vi.doMock("@/lib/itemVisibility", () => ({ assertVisible: async () => null }));
     vi.doMock("@/lib/jellyfinBreaker", () => ({
       passJellyfinFetch: async () => new Response("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nBonjour\n", { status: 200 }),
+      // La route passe par le relais témoin du coupe-circuit (10/12/2026, F79).
+      relayJellyfinFetch: async () => new Response("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nBonjour\n", { status: 200 }),
     }));
     vi.doMock("@/lib/subtitleSync/serve", () => ({ syncForSubtitleStream: async () => ({ offset: 2, scale: 1 }) }));
     mockVerify.mockResolvedValue({ u: "victor", role: "user", jfId: "f".repeat(32) });

@@ -3,7 +3,7 @@ import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { localeOf } from "@/lib/i18n";
 import { upstreamFailure } from "@/lib/upstreamResponse";
-import { playingSessionsOf } from "@/lib/activity/presence";
+import { otherShareStreams } from "@/lib/share/guard";
 import { shareIsActive, sharesDb, type ShareKind } from "@/lib/share/store";
 import { shareTitleEntry } from "@/lib/share/title";
 import type { CinemaMovie } from "@/app/api/cinema/movies/route";
@@ -44,8 +44,9 @@ export async function GET(req: NextRequest) {
   try {
     const item = await shareTitleEntry(share, localeOf(req));
     if (!item) return NextResponse.json({ error: "Titre introuvable", code: "title_not_found" }, { status: 404 });
-    // La même clé que la garde des lectures (`shareStreamRefusal`) : le compte Jellyfin du lien.
-    const playingElsewhere = playingSessionsOf(session.jfUser ?? session.u).filter((jti) => jti !== session.jti).length;
+    // Le même compte que la garde des lectures (`shareStreamRefusal`) : une seule fonction, battements et
+    // octets servis réunis (10/12/2026) — la fiche ne doit pas annoncer une place que la lecture refusera.
+    const playingElsewhere = otherShareStreams(session).length;
     const payload = {
       kind: share.kind as ShareKind,
       item,

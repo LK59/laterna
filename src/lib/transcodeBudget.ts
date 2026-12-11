@@ -15,6 +15,19 @@
  * un second appareil — et ce n'est pas une politique d'usage, seulement un plafond contre l'abus
  * (décision du propriétaire, « très large genre 5 par compte simultané »).
  *
+ * **Une place, un ffmpeg** (revue de sécurité du 10/12/2026, F112). Jellyfin range un transcodage
+ * sous un dossier tiré du fichier, de l'appareil (`DeviceId`) et de la séance (`PlaySessionId`) :
+ * compter les seuls `PlaySessionId` laissait un compte lancer autant de ffmpeg qu'il inventait
+ * d'appareils, ou de titres, sous une même séance. La place porte donc les quatre — titre, source,
+ * appareil, séance (`transcodeJobKey`) ; une lecture ordinaire les garde identiques du maître au
+ * dernier segment, et n'occupe toujours qu'une place.
+ *
+ * **Une place ne se rend que contre un vrai arrêt** (F8) : la route d'arrêt l'oubliait avant toute
+ * vérification, sur ses chemins `late`, `prewarm` inconnu ou paramètres invalides compris — qui
+ * n'arrêtaient rien chez Jellyfin. « Un segment, puis un arrêt `late` » gardait le compte sous cinq
+ * pendant que les ffmpeg s'empilaient. `forgetTranscode` rend désormais les séances oubliées, que la
+ * route arrête chez Jellyfin (`stopTranscode`, par leur séance) ; elle n'est appelée qu'après un arrêt.
+ *
  * Tout l'état vit sur `globalThis` : la route et `instrumentation.ts` sont empaquetées séparément et
  * ce module peut exister en plusieurs copies (CLAUDE.md, `server-cache.ts`) — deux copies auraient
  * chacune leurs cinq places.
@@ -30,22 +43,53 @@ const REFUSAL_LOG_EVERY_MS = 60_000;
 /** Un identifiant démesuré ne sert de clé qu'en partie : la mémoire reste bornée quoi qu'on envoie. */
 const MAX_ID_LENGTH = 128;
 
+/** Ce qui fait un ffmpeg chez Jellyfin, tel que le relais le transmet. */
+export interface TranscodeJob {
+  itemId: string;
+  mediaSourceId: string;
+  deviceId: string;
+  playSessionId: string;
+}
+
+interface Slot {
+  /** Dernière requête, ms. */
+  seen: number;
+  playSessionId: string;
+  deviceId: string;
+}
+
 interface State {
-  /** compte → (séance → dernière requête, ms). L'ordre d'insertion du `Map` extérieur sert de LRU. */
-  accounts: Map<string, Map<string, number>>;
+  /** compte → (place → dernière requête). L'ordre d'insertion du `Map` extérieur sert de LRU. */
+  accounts: Map<string, Map<string, Slot>>;
   /** compte → dernier refus journalisé. */
   refusalLogged: Map<string, number>;
 }
 
-const STATE_KEY = Symbol.for("cine-app.transcodeBudget");
+// Clé neuve (10/12/2026) : la forme des places a changé, et une copie du module d'avant, encore
+// chargée pendant un rechargement à chaud, n'y lirait pas la sienne.
+const STATE_KEY = Symbol.for("cine-app.transcodeBudget.v2");
 
 function state(): State {
   const holder = globalThis as unknown as Record<symbol, State | undefined>;
   return (holder[STATE_KEY] ??= { accounts: new Map(), refusalLogged: new Map() });
 }
 
-function prune(sessions: Map<string, number>, now: number): void {
-  for (const [id, seen] of sessions) if (now - seen >= ACTIVE_MS) sessions.delete(id);
+function prune(sessions: Map<string, Slot>, now: number): void {
+  for (const [id, slot] of sessions) if (now - slot.seen >= ACTIVE_MS) sessions.delete(id);
+}
+
+const clip = (value: string) => value.slice(0, MAX_ID_LENGTH);
+
+/**
+ * La clé d'une place : les quatre éléments que Jellyfin distingue. Sans la casse pour les
+ * identifiants (Jellyfin les compare ainsi), la séance telle quelle.
+ */
+export function transcodeJobKey(job: TranscodeJob): string {
+  return [job.itemId.toLowerCase(), job.mediaSourceId.toLowerCase(), clip(job.deviceId), clip(job.playSessionId)].join("\n");
+}
+
+function asJob(job: TranscodeJob | string): TranscodeJob {
+  return typeof job === "string" ? { itemId: "", mediaSourceId: "", deviceId: "", playSessionId: job } : job;
 }
 
 /**
@@ -53,13 +97,14 @@ function prune(sessions: Map<string, number>, now: number): void {
  * rafraîchie : ses segments la gardent en vie) ou pour une nouvelle tant que le compte en a moins de
  * cinq ; non sinon, et rien n'est noté.
  */
-export function admitTranscode(account: string, playSessionId: string, now = Date.now()): boolean {
+export function admitTranscode(account: string, job: TranscodeJob | string, now = Date.now()): boolean {
   const { accounts } = state();
-  const id = playSessionId.slice(0, MAX_ID_LENGTH);
-  const sessions = accounts.get(account) ?? new Map<string, number>();
+  const full = asJob(job);
+  const id = transcodeJobKey(full);
+  const sessions = accounts.get(account) ?? new Map<string, Slot>();
   prune(sessions, now);
   if (!sessions.has(id) && sessions.size >= TRANSCODE_LIMIT_PER_ACCOUNT) return false;
-  sessions.set(id, now);
+  sessions.set(id, { seen: now, playSessionId: clip(full.playSessionId), deviceId: clip(full.deviceId) });
   // Remis en queue : le compte devient le plus récent, et le plafond retire les plus anciens.
   accounts.delete(account);
   accounts.set(account, sessions);
@@ -71,14 +116,25 @@ export function admitTranscode(account: string, playSessionId: string, now = Dat
   return true;
 }
 
-/** La lecture est arrêtée (`/api/jellyfin/playback/stop`) : sa place se libère tout de suite. */
-export function forgetTranscode(account: string | null | undefined, playSessionId: unknown): void {
-  if (!account || typeof playSessionId !== "string" || !playSessionId) return;
+/**
+ * La lecture est arrêtée : les places de cette séance, pour ce compte seulement, se libèrent tout de
+ * suite. Rend ce qui a été oublié — l'appareil et la séance de chaque ffmpeg, pour que l'appelant
+ * l'arrête chez Jellyfin. À n'appeler qu'avec un arrêt réel (voir l'en-tête, F8).
+ */
+export function forgetTranscode(account: string | null | undefined, playSessionId: unknown): Array<{ deviceId: string; playSessionId: string }> {
+  if (!account || typeof playSessionId !== "string" || !playSessionId) return [];
   const { accounts } = state();
   const sessions = accounts.get(account);
-  if (!sessions) return;
-  sessions.delete(playSessionId.slice(0, MAX_ID_LENGTH));
+  if (!sessions) return [];
+  const wanted = clip(playSessionId);
+  const forgotten: Array<{ deviceId: string; playSessionId: string }> = [];
+  for (const [id, slot] of sessions) {
+    if (slot.playSessionId !== wanted) continue;
+    sessions.delete(id);
+    forgotten.push({ deviceId: slot.deviceId, playSessionId: slot.playSessionId });
+  }
   if (sessions.size === 0) accounts.delete(account);
+  return forgotten;
 }
 
 /** Faut-il journaliser ce refus ? Une fois par compte et par minute. */

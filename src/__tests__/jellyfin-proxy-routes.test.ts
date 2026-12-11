@@ -93,7 +93,7 @@ describe("GET /api/jellyfin/stream/[itemId]/[...path]", () => {
       text: async () => `#EXTM3U\nhttp://jellyfin.local/videos/${validId}/segment1.ts\n/videos/${validId}/segment2.ts\n`,
     });
     const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
-    const res = await GET(fakeReq(), { params: Promise.resolve({ itemId: validId, path: ["master.m3u8"] }) });
+    const res = await GET(fakeReq({ search: "PlaySessionId=p" }), { params: Promise.resolve({ itemId: validId, path: ["master.m3u8"] }) });
     const text = await res.text();
     expect(text).toContain(`/api/jellyfin/stream/${validId}/segment1.ts`);
     expect(text).toContain(`/api/jellyfin/stream/${validId}/segment2.ts`);
@@ -108,7 +108,8 @@ describe("GET /api/jellyfin/stream/[itemId]/[...path]", () => {
       headers: new Headers({ "Content-Type": "video/mp2t" }),
     });
     const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
-    const res = await GET(fakeReq(), { params: Promise.resolve({ itemId: validId, path: ["segment1.ts"] }) });
+    // Une forme que Jellyfin écrit vraiment (10/12/2026, F14 : le relais ne sert plus que celles-là).
+    const res = await GET(fakeReq({ search: "PlaySessionId=p" }), { params: Promise.resolve({ itemId: validId, path: ["hls1", "main", "1.ts"] }) });
     expect(res.headers.get("cache-control")).toContain("immutable");
   });
 

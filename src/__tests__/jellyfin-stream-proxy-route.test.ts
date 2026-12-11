@@ -14,13 +14,16 @@ vi.mock("@/lib/config", () => ({
 const mockLogError = vi.fn();
 vi.mock("@/lib/logger", () => ({ logError: (...args: unknown[]) => mockLogError(...args) }));
 // Le compte des lectures d'un lien de partage a ses propres tests ; ici, sa réponse est choisie.
-const mockShareStreamRefusal = vi.fn((..._args: unknown[]): Response | null => null);
-vi.mock("@/lib/share/guard", () => ({ shareStreamRefusal: (...args: unknown[]) => mockShareStreamRefusal(...args) }));
+// Le relais l'interroge par `shareStreamAdmission` (10/12/2026) — compte serveur des appareils, `share-core.test.ts`.
+const mockShareStreamAdmission = vi.fn((..._args: unknown[]): Response | null => null);
+vi.mock("@/lib/share/guard", () => ({ shareStreamAdmission: (...args: unknown[]) => mockShareStreamAdmission(...args) }));
 
 const mockFetch = vi.fn();
 const validId = "b".repeat(32);
 
-function fakeReq(url = `http://app/api/jellyfin/stream/${validId}/hls1/main/0.mp4`): NextRequest {
+// Un `PlaySessionId`, comme toute adresse que Jellyfin écrit : un transcodage sans séance est refusé
+// depuis le 10/12/2026 (F29).
+function fakeReq(url = `http://app/api/jellyfin/stream/${validId}/hls1/main/0.mp4?PlaySessionId=p0`): NextRequest {
   const parsed = new URL(url);
   return {
     cookies: { get: (name: string) => (name === "cine_session" ? { value: "t" } : undefined) },
@@ -30,13 +33,17 @@ function fakeReq(url = `http://app/api/jellyfin/stream/${validId}/hls1/main/0.mp
   } as unknown as NextRequest;
 }
 
-function upstream(status: number) {
+function upstream(status: number, text = "", contentType: string | null = null) {
   return {
     ok: status >= 200 && status < 300,
     status,
-    body: new ReadableStream({ start: (c) => c.close() }),
-    headers: { get: () => null },
-    text: async () => "",
+    // Un corps neuf à chaque lecture, fait du texte servi : le relais lit désormais le flux, borné
+    // (10/12/2026, F13), et non plus `text()`.
+    get body() {
+      return new Response(text).body;
+    },
+    headers: { get: (h: string) => (h.toLowerCase() === "content-type" ? contentType : null) },
+    text: async () => text,
   };
 }
 
@@ -56,7 +63,7 @@ async function get(path: string[] = ["hls1", "main", "0.mp4"]) {
 
 describe("GET /api/jellyfin/stream/[itemId]/[...path]", () => {
   it("passes a successful segment straight through", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     const res = await get();
     expect(res.status).toBe(200);
     // Servi à une session seulement : aucun cache partagé ne doit le garder (25/09/2026).
@@ -192,7 +199,7 @@ describe("traversée de chemin sur /api/jellyfin/stream/[itemId]/[...path]", () 
 
   it("laisse passer les formes légitimes", async () => {
     for (const path of [["master.m3u8"], ["main.m3u8"], ["hls1", "main", "0.mp4"], ["stream.mkv"]]) {
-      mockFetch.mockResolvedValue(upstream(200));
+      mockFetch.mockImplementation(async () => upstream(200));
       expect((await get(path)).status).toBe(200);
     }
   });
@@ -212,7 +219,7 @@ describe("GET /api/jellyfin/stream — jeton dans l'adresse", () => {
   }
 
   it("ne transmet pas l'ApiKey de la requête à Jellyfin, et s'authentifie par l'en-tête", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     await getUrl(`http://app/api/jellyfin/stream/${validId}/hls1/main/0.mp4?PlaySessionId=p&ApiKey=jeton&runtimeTicks=0`, ["hls1", "main", "0.mp4"]);
     const [target, init] = mockFetch.mock.calls[0] as [string, RequestInit];
     expect(target).toBe(`http://jf.test/videos/${validId}/hls1/main/0.mp4?PlaySessionId=p&runtimeTicks=0`);
@@ -228,8 +235,8 @@ describe("GET /api/jellyfin/stream — jeton dans l'adresse", () => {
       "hls1/main/0.mp4?ApiKey=jeton",
       "",
     ].join("\n");
-    mockFetch.mockResolvedValue({ ...upstream(200), text: async () => manifest });
-    const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/master.m3u8?ApiKey=jeton`, ["master.m3u8"]);
+    mockFetch.mockResolvedValue(upstream(200, manifest));
+    const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/master.m3u8?ApiKey=jeton&PlaySessionId=p`, ["master.m3u8"]);
     const text = await res.text();
     expect(text).not.toMatch(/api_?key/i);
     expect(text).toContain("main.m3u8?DeviceId=d&PlaySessionId=p");
@@ -241,20 +248,23 @@ describe("GET /api/jellyfin/stream — jeton dans l'adresse", () => {
   // des segments, tel quel, avec la clé d'administration écrite dans chaque adresse.
   it("une liste en majuscules est traitée comme une liste : sans jeton", async () => {
     const playlist = ["#EXTM3U", "stream.vtt?CopyTimestamps=true&ApiKey=key", "stream.vtt?x=1&api_key=key", ""].join("\n");
-    mockFetch.mockResolvedValue({ ...upstream(200), text: async () => playlist });
+    mockFetch.mockResolvedValue(upstream(200, playlist));
     const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/${validId}/Subtitles/3/SUBTITLES.M3U8?SegmentLength=30`, [validId, "Subtitles", "3", "SUBTITLES.M3U8"]);
     const text = await res.text();
     expect(text).not.toMatch(/api_?key/i);
     expect(text).not.toContain("key\n");
   });
 
+  // `stream.txt` n'est plus une forme servie (10/12/2026, F13/F21 — voir plus bas) : le même verrou est
+  // éprouvé sur le fichier d'un vrai conteneur que Jellyfin renverrait en texte.
   it("un texte venu de Jellyfin hors des listes ne repart jamais avec la clé, même en « static »", async () => {
     const body = "erreur : http://jf/videos/x?api_key=key&a=1 et Token=key";
-    mockFetch.mockResolvedValue({ ...upstream(200), headers: { get: (h: string) => (h.toLowerCase() === "content-type" ? "text/plain" : null) }, text: async () => body });
-    const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.txt?static=true`, ["stream.txt"]);
+    mockFetch.mockResolvedValue(upstream(200, body, "text/plain"));
+    const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.mkv?static=true`, ["stream.mkv"]);
     const text = await res.text();
     expect(text).not.toContain("key");
     expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
   });
 });
 
@@ -272,7 +282,7 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
     getUrl(`http://app/api/jellyfin/stream/${validId}/master.m3u8?PlaySessionId=${ps}&MediaSourceId=${validId}${extra}`, ["master.m3u8"]);
 
   it("transmet tels quels les paramètres qu'écrit Jellyfin, options de codec comprises, sans la casse", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     const query = [
       "DeviceId=d", `MediaSourceId=${validId}`, "VideoCodec=hevc,h264", "AudioCodec=aac", "AudioStreamIndex=1", "VideoBitrate=139616000",
       "AudioBitrate=384000", "MaxWidth=3840", "MaxHeight=2160", "MaxFramerate=23.976", "PlaySessionId=p", "SegmentContainer=mp4",
@@ -286,7 +296,7 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
   });
 
   it("écarte un paramètre inconnu, sans refuser la requête, et le nomme une seule fois au journal", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/hls1/main/0.mp4?PlaySessionId=p&CpuCoreLimit=64&runtimeTicks=0&UserId=x&Params=a;b`, ["hls1", "main", "0.mp4"]);
     expect(res.status).toBe(200);
     expect(mockFetch.mock.calls[0][0]).toBe(`http://jf.test/videos/${validId}/hls1/main/0.mp4?PlaySessionId=p&runtimeTicks=0`);
@@ -298,20 +308,20 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
   });
 
   it("le laissez-passer et les jetons sont retirés comme avant, sans être signalés comme écartés", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     await getUrl(`http://app/api/jellyfin/stream/${validId}/hls1/main/0.mp4?PlaySessionId=p&api_key=k&ApiKey=k`, ["hls1", "main", "0.mp4"]);
     expect(mockFetch.mock.calls[0][0]).toBe(`http://jf.test/videos/${validId}/hls1/main/0.mp4?PlaySessionId=p`);
     expect(mockLogError).not.toHaveBeenCalled();
   });
 
   it("un nom répété ne garde que son premier exemplaire — celui que Jellyfin lit", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     await getUrl(`http://app/api/jellyfin/stream/${validId}/main.m3u8?PlaySessionId=a&playsessionid=b`, ["main.m3u8"]);
     expect(mockFetch.mock.calls[0][0]).toBe(`http://jf.test/videos/${validId}/main.m3u8?PlaySessionId=a`);
   });
 
   it("refuse en 429 une sixième séance de transcodage du même compte ; un autre compte n'en est pas touché", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     for (const ps of ["p1", "p2", "p3", "p4", "p5"]) expect((await master(ps)).status).toBe(200);
     const refused = await master("p6");
     expect(refused.status).toBe(429);
@@ -319,8 +329,9 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
     expect(mockFetch).toHaveBeenCalledTimes(5);
     expect(mockLogError.mock.calls.filter((c) => c[0] === "stream.transcode-limit")).toHaveLength(1);
 
-    // Une séance déjà ouverte continue : ses segments et ses variantes passent.
-    expect((await getUrl(`http://app/api/jellyfin/stream/${validId}/hls1/main/3.mp4?PlaySessionId=p2&runtimeTicks=0`, ["hls1", "main", "3.mp4"])).status).toBe(200);
+    // Une séance déjà ouverte continue : ses segments et ses variantes passent — sous la même place,
+    // celle du même ffmpeg (titre, source, appareil, séance : F112).
+    expect((await getUrl(`http://app/api/jellyfin/stream/${validId}/hls1/main/3.mp4?PlaySessionId=p2&MediaSourceId=${validId}&runtimeTicks=0`, ["hls1", "main", "3.mp4"])).status).toBe(200);
 
     mockVerifySessionFull.mockResolvedValue({ jfId: "jf-2" });
     expect((await master("p6")).status).toBe(200);
@@ -337,13 +348,13 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
   });
 
   it("`static=true` ajouté à une adresse HLS ne la fait pas échapper au compte", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     for (const ps of ["p1", "p2", "p3", "p4", "p5"]) expect((await master(ps, "&static=true")).status).toBe(200);
     expect((await master("p6", "&static=true")).status).toBe(429);
   });
 
   it("un flux progressif sans `static` compte, lui", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     for (const ps of ["p1", "p2", "p3", "p4", "p5"]) {
       expect((await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.mp4?PlaySessionId=${ps}&VideoCodec=h264`, ["stream.mp4"])).status).toBe(200);
     }
@@ -351,7 +362,7 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
   });
 
   it("les sous-titres ne comptent pas", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     for (const ps of ["p1", "p2", "p3", "p4", "p5"]) await master(ps);
     const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/${validId}/Subtitles/3/subtitles.m3u8?SegmentLength=30&PlaySessionId=autre`, [validId, "Subtitles", "3", "subtitles.m3u8"]);
     expect(res.status).toBe(200);
@@ -360,7 +371,7 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
   it("une séance sans nouvelles depuis trois minutes rend sa place", async () => {
     vi.useFakeTimers();
     try {
-      mockFetch.mockResolvedValue(upstream(200));
+      mockFetch.mockImplementation(async () => upstream(200));
       for (const ps of ["p1", "p2", "p3", "p4", "p5"]) await master(ps);
       expect((await master("p6")).status).toBe(429);
       vi.advanceTimersByTime(3 * 60_000 + 1);
@@ -371,7 +382,7 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
   });
 
   it("une séance arrêtée (`forgetTranscode`, appelé par la route d'arrêt) libère sa place tout de suite", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+    mockFetch.mockImplementation(async () => upstream(200));
     for (const ps of ["p1", "p2", "p3", "p4", "p5"]) await master(ps);
     expect((await master("p6")).status).toBe(429);
     (await import("@/lib/transcodeBudget")).forgetTranscode("jf-1", "p3");
@@ -386,20 +397,28 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
     mockFetch.mockResolvedValue(upstream(206));
     const session = { jfId: "jf-share", role: "share", sh: "s1", jti: "j1" };
     mockVerifySessionFull.mockResolvedValue(session);
-    mockShareStreamRefusal.mockReturnValueOnce(new Response(JSON.stringify({ code: "share-streams" }), { status: 429 }));
+    mockShareStreamAdmission.mockReturnValueOnce(new Response(JSON.stringify({ code: "share-streams" }), { status: 429 }));
     const file = `http://app/api/jellyfin/stream/${validId}/stream.mkv?static=true&mediaSourceId=${validId}`;
     expect((await getUrl(file, ["stream.mkv"])).status).toBe(429);
-    expect(mockShareStreamRefusal).toHaveBeenCalledWith(session);
+    expect(mockShareStreamAdmission).toHaveBeenCalledWith(session);
     expect(mockFetch).not.toHaveBeenCalled();
     // L'appareil déjà en lecture (refus `null`) passe.
     expect((await getUrl(file, ["stream.mkv"])).status).toBe(206);
   });
 
-  it("le compte des lectures d'un lien ne regarde ni les comptes du foyer, ni les segments HLS", async () => {
-    mockFetch.mockResolvedValue(upstream(200));
+  /**
+   * Changé le 10/12/2026 (F57) : le compte d'un lien regardait le seul fichier lu par plages — un maître
+   * HLS demandé à la main, avec une séance neuve, lançait un transcodage hors de la limite du lien. Les
+   * listes et les segments comptent désormais ; les comptes du foyer, toujours pas.
+   */
+  it("le compte des lectures d'un lien ne regarde pas les comptes du foyer, mais compte aussi les listes HLS d'un lien", async () => {
+    mockFetch.mockImplementation(async () => upstream(200));
     await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.mkv?static=true`, ["stream.mkv"]);
-    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-share", role: "share", sh: "s1", jti: "j1" });
+    await master("p0");
+    expect(mockShareStreamAdmission).not.toHaveBeenCalled();
+    const share = { jfId: "jf-share", role: "share", sh: "s1", jti: "j1" };
+    mockVerifySessionFull.mockResolvedValue(share);
     await master("p1");
-    expect(mockShareStreamRefusal).not.toHaveBeenCalled();
+    expect(mockShareStreamAdmission).toHaveBeenCalledWith(share);
   });
 });

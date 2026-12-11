@@ -21,7 +21,17 @@ import { jellyfinIdSegment } from "@/lib/jellyfinPath";
 const TTL_MS = 2 * 60 * 1000;
 const TIMEOUT_MS = 5000;
 
-const cache = new Map<string, { allowed: boolean; download: boolean; at: number }>();
+interface PolicyFacts {
+  allowed: boolean;
+  download: boolean;
+  /** `Policy.EnableAudioPlaybackTranscoding` — absent : oui, le défaut de Jellyfin. */
+  audio: boolean;
+  /** `Policy.EnableMediaPlayback` — absent : oui. */
+  playback: boolean;
+  at: number;
+}
+
+const cache = new Map<string, PolicyFacts>();
 
 /** Pour les tests. */
 export function forgetTranscodePolicy(): void {
@@ -46,11 +56,20 @@ async function readPolicy(jfId: string, fallback: boolean, now: number): Promise
       cache: "no-store",
     });
     if (!res.ok) return fallback;
-    const user = (await res.json()) as { Policy?: { EnableVideoPlaybackTranscoding?: boolean; EnableContentDownloading?: boolean } };
+    const user = (await res.json()) as {
+      Policy?: {
+        EnableVideoPlaybackTranscoding?: boolean;
+        EnableAudioPlaybackTranscoding?: boolean;
+        EnableMediaPlayback?: boolean;
+        EnableContentDownloading?: boolean;
+      };
+    };
     const allowed = user.Policy?.EnableVideoPlaybackTranscoding !== false;
     // Absent, refusé : un fichier entier ne part qu'avec un oui explicite de Jellyfin.
     const download = user.Policy?.EnableContentDownloading === true;
-    cache.set(jfId, { allowed, download, at: now });
+    const audio = user.Policy?.EnableAudioPlaybackTranscoding !== false;
+    const playback = user.Policy?.EnableMediaPlayback !== false;
+    cache.set(jfId, { allowed, download, audio, playback, at: now });
     return allowed;
   } catch {
     return fallback;
@@ -105,4 +124,61 @@ export async function contentDownloadingAllowed(jfId: string | null | undefined,
   // Une lecture échouée ne remplit rien : il ne reste qu'une réponse périmée, qui ne vaut pas un oui.
   const read = cache.get(jfId);
   return !!read && now - read.at < TTL_MS ? read.download : false;
+}
+
+/**
+ * Ce que la politique Jellyfin du compte permet au relais de flux (revue de sécurité du 10/12/2026,
+ * F24, F75) : lire tout court (`EnableMediaPlayback`), et faire ré-encoder l'image ou le son
+ * (`EnableVideoPlaybackTranscoding`, `EnableAudioPlaybackTranscoding`).
+ *
+ * Le relais signe chaque requête de la clé d'administration ; Jellyfin applique ces droits au
+ * principal qui le sollicite — ici l'administrateur — et ne les voyait donc jamais. Un compte que
+ * l'administrateur de Jellyfin avait privé de transcodage obtenait ses ffmpeg quand même ; privé de
+ * lecture, il lisait et téléchargeait tous les fichiers qu'il pouvait parcourir.
+ *
+ * **Sur le chemin de chaque requête d'octets** — chaque plage du lecteur natif, chaque segment : jamais
+ * d'attente pour une réponse déjà connue, même périmée. Une politique de plus de deux minutes est
+ * relue **en arrière-plan** et la dernière connue sert entre-temps ; sans aucune réponse encore, la
+ * question attend au plus `WAIT_MS`, puis tout est permis — le défaut de Jellyfin, et la règle de
+ * `videoTranscodingAllowed` : un Jellyfin lent ne doit couper la lecture de personne. Le refus vaut
+ * dès que Jellyfin l'a dit une fois.
+ */
+export interface StreamPolicy {
+  playback: boolean;
+  videoTranscoding: boolean;
+  audioTranscoding: boolean;
+}
+
+const ALL_ALLOWED: StreamPolicy = { playback: true, videoTranscoding: true, audioTranscoding: true };
+
+function asStreamPolicy(facts: PolicyFacts): StreamPolicy {
+  return { playback: facts.playback, videoTranscoding: facts.allowed, audioTranscoding: facts.audio };
+}
+
+export async function streamPolicyFor(jfId: string | null | undefined, now = Date.now()): Promise<StreamPolicy> {
+  if (!jfId) return ALL_ALLOWED;
+  const known = cache.get(jfId);
+  if (known) {
+    if (now - known.at >= TTL_MS && !inflight.has(jfId)) {
+      const refresh = readPolicy(jfId, known.allowed, now).finally(() => inflight.delete(jfId));
+      inflight.set(jfId, refresh);
+    }
+    return asStreamPolicy(known);
+  }
+  let pending = inflight.get(jfId);
+  if (!pending) {
+    pending = readPolicy(jfId, true, now).finally(() => inflight.delete(jfId));
+    inflight.set(jfId, pending);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, WAIT_MS);
+  });
+  try {
+    await Promise.race([pending, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+  const read = cache.get(jfId);
+  return read ? asStreamPolicy(read) : ALL_ALLOWED;
 }

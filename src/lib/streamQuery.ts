@@ -132,3 +132,145 @@ export function logDroppedStreamParams(dropped: string[], context: Record<string
 export function resetDroppedStreamParamLog(): void {
   (globalThis as unknown as Record<symbol, Set<string> | undefined>)[LOGGED_KEY]?.clear();
 }
+
+/**
+ * Les formes de chemin que le relais de flux sert — et elles seules (revue de sécurité du 10/12/2026,
+ * F13, F14, F15, F21).
+ *
+ * Le dernier segment, choisi par le client, décidait seul du traitement : `stream.vtt?static=true`
+ * faisait servir par Jellyfin le **film entier**, que la branche des sous-titres lisait en mémoire
+ * (`res.text()`, plusieurs gigaoctets — le conteneur tué, toute la maison privée d'application) ;
+ * `stream.html?static=true` le renvoyait sous le type que Jellyfin tire de l'extension demandée,
+ * `text/html`, sur l'origine de l'application ; `hls1/subtitles/0.mp4` passait pour des sous-titres et
+ * lançait un ffmpeg hors du compte des transcodages ; `Trickplay/…?MediaSourceId=<autre>` lisait les
+ * aperçus d'un titre masqué. La forme se décide désormais ici, sur une liste fermée — celle de ce que
+ * Jellyfin écrit lui-même dans ses adresses et ses listes :
+ *
+ *   - `stream` ou `stream.<conteneur vidéo/son>` — le fichier (`static=true`), ou un flux progressif ;
+ *   - `master.m3u8`, `main.m3u8`, `hls1/main/<n>.mp4|ts` — le maître, la variante, les segments ;
+ *   - `<source>/Subtitles/<n>/subtitles.m3u8` et `…/stream.vtt` — les sous-titres d'un maître ;
+ *   - `Trickplay/<largeur>/tiles.m3u8` et `…/<n>.jpg` — les aperçus qu'un maître annonce aux lecteurs
+ *     qui les lisent (Apple TV).
+ *
+ * Tout autre chemin est refusé, et nommé une fois dans `server.log` (`stream.path-refused`) : si
+ * Jellyfin se met à écrire une forme que la liste ne connaît pas, la ligne dit laquelle.
+ */
+export type StreamShape =
+  | { kind: "file" }
+  | { kind: "master" }
+  | { kind: "variant" }
+  | { kind: "segment" }
+  | { kind: "subtitle-playlist"; mediaSourceId: string }
+  | { kind: "subtitle-segment"; mediaSourceId: string }
+  | { kind: "trickplay-playlist" }
+  | { kind: "trickplay-tile" };
+
+/**
+ * Les conteneurs d'un fichier de bibliothèque, tels que Jellyfin les nomme (`MediaSource.Container`,
+ * premier élément) : vidéo et son seulement — jamais un format que le navigateur afficherait comme un
+ * document ni un texte que la branche des listes lirait en entier. Large exprès : un conteneur qui
+ * manquerait ne casserait qu'une lecture directe, et le lecteur serveur prendrait la suite.
+ */
+const MEDIA_CONTAINERS = new Set([
+  "mkv", "mk3d", "mka", "webm", "mp4", "m4v", "m4a", "mov", "qt", "3gp", "3g2", "avi", "divx", "xvid",
+  "ts", "mts", "m2ts", "m2t", "mpegts", "tp", "trp", "mpeg", "mpg", "mpe", "m2v", "m1v", "vob", "evo",
+  "ogv", "ogg", "ogm", "oga", "opus", "wmv", "wma", "asf", "flv", "f4v", "rm", "rmvb", "wtv", "dvr-ms",
+  "mxf", "dv", "iso", "mp3", "aac", "ac3", "eac3", "dts", "flac", "wav", "mp2",
+]);
+
+/** Une source média dans un chemin : l'identifiant Jellyfin, nu ou en forme GUID. */
+const SOURCE_ID = /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+export function classifyStreamPath(path: readonly string[]): StreamShape | null {
+  const lower = path.map((segment) => segment.toLowerCase());
+  if (lower.length === 1) {
+    const [name] = lower;
+    if (name === "master.m3u8") return { kind: "master" };
+    if (name === "main.m3u8") return { kind: "variant" };
+    const file = /^stream(?:\.([a-z0-9_-]{1,10}))?$/.exec(name);
+    if (file && (file[1] === undefined || MEDIA_CONTAINERS.has(file[1]))) return { kind: "file" };
+    return null;
+  }
+  if (lower.length === 3 && lower[0] === "hls1" && lower[1] === "main" && /^-?\d{1,6}\.(?:mp4|ts)$/.test(lower[2])) {
+    return { kind: "segment" };
+  }
+  if (lower.length === 3 && lower[0] === "trickplay" && /^\d{1,5}$/.test(lower[1])) {
+    if (lower[2] === "tiles.m3u8") return { kind: "trickplay-playlist" };
+    if (/^\d{1,6}\.jpg$/.test(lower[2])) return { kind: "trickplay-tile" };
+    return null;
+  }
+  if (lower.length === 4 && SOURCE_ID.test(path[0]) && lower[1] === "subtitles" && /^\d{1,4}$/.test(lower[2])) {
+    if (lower[3] === "subtitles.m3u8") return { kind: "subtitle-playlist", mediaSourceId: path[0] };
+    if (lower[3] === "stream.vtt") return { kind: "subtitle-segment", mediaSourceId: path[0] };
+  }
+  return null;
+}
+
+/**
+ * Cette forme fait-elle tourner (ou garde-t-elle en vie) un ffmpeg chez Jellyfin ? Le maître, la
+ * variante, un segment — `static` n'y change rien, Jellyfin l'ignore là — ou un `stream.*` progressif
+ * qui n'est pas `static`. Jamais les sous-titres ni les aperçus, et seulement sur la forme exacte :
+ * un `subtitles/` glissé dans un chemin de segment n'en fait plus des sous-titres (F14).
+ */
+export function isTranscodeShape(shape: StreamShape, isStatic: boolean): boolean {
+  if (shape.kind === "master" || shape.kind === "variant" || shape.kind === "segment") return true;
+  if (shape.kind === "file") return !isStatic;
+  return false;
+}
+
+/** Les octets d'un titre partent-ils vers un lecteur (ce que compte la limite d'un lien de partage) ? */
+export function isMediaShape(shape: StreamShape): boolean {
+  return shape.kind === "file" || shape.kind === "master" || shape.kind === "variant" || shape.kind === "segment";
+}
+
+const REFUSED_PATHS_KEY = Symbol.for("cine-app.streamPathRefused");
+
+/**
+ * Un chemin refusé, journalisé une fois par forme (`server.log`, `stream.path-refused`) — les nombres
+ * et les identifiants ramenés à `N` et `ID`, pour qu'une forme ne s'écrive qu'une fois quel que soit le
+ * titre, et que la mémoire reste bornée.
+ */
+export function logRefusedStreamPath(path: readonly string[]): void {
+  const shape = path
+    .map((segment) => segment.slice(0, 40).replace(/[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, "ID").replace(/\d+/g, "N"))
+    .join("/");
+  const holder = globalThis as unknown as Record<symbol, Set<string> | undefined>;
+  const logged = (holder[REFUSED_PATHS_KEY] ??= new Set());
+  if (logged.has(shape) || logged.size >= MAX_LOGGED_NAMES) return;
+  logged.add(shape);
+  logError("stream.path-refused", `Chemin de flux refusé : ${shape}`, { shape });
+}
+
+/** Pour les tests. */
+export function resetRefusedStreamPathLog(): void {
+  (globalThis as unknown as Record<symbol, Set<string> | undefined>)[REFUSED_PATHS_KEY]?.clear();
+}
+
+/**
+ * La chaîne de requête d'un transcodage, l'image et/ou le son forcés en copie (10/12/2026, F24) : pour
+ * un compte que la politique Jellyfin prive de ré-encodage (`streamPolicyFor`). Jellyfin refuse ce
+ * ré-encodage au compte lui-même, mais le relais lui parle sous la clé d'administration ; `copy` lui
+ * fait faire exactement ce qu'il permettrait au compte — remuxer sans ré-encoder. La négociation, faite
+ * au nom du compte, ne lui propose de toute façon jamais mieux : une lecture légitime d'un tel compte
+ * est déjà une copie, et n'en est pas changée. Les autres paires partent telles quelles.
+ */
+export function forceStreamCopy(search: string, force: { video: boolean; audio: boolean }): string {
+  if (!force.video && !force.audio) return search;
+  const body = search.startsWith("?") ? search.slice(1) : search;
+  const forced = new Map<string, string>();
+  if (force.video) forced.set("videocodec", "VideoCodec=copy");
+  if (force.audio) forced.set("audiocodec", "AudioCodec=copy");
+  const out: string[] = [];
+  for (const pair of body.split("&")) {
+    if (!pair) continue;
+    const lower = decodedName(pair).toLowerCase();
+    const replacement = forced.get(lower);
+    if (replacement === undefined) out.push(pair);
+    else if (replacement) {
+      out.push(replacement);
+      forced.set(lower, "");
+    }
+  }
+  for (const replacement of forced.values()) if (replacement) out.push(replacement);
+  return out.length ? `?${out.join("&")}` : "";
+}

@@ -389,9 +389,12 @@ export async function POST(req: NextRequest) {
     // Hors diffusion demandée, un échec de signature ne coûte que l'AirPlay des commandes de la
     // vidéo — jamais la lecture elle-même (voir `castUrl`).
     // Lié à la session qui le demande : il meurt avec elle — voir `CastClaims.s`.
+    // Une session de lien de partage y inscrit son lien (10/12/2026, F30) : le relais compte alors chaque
+    // appareil qui lit avec ce laissez-passer parmi les lectures du lien, et le refuse dès la fin du lien.
+    const shareId = session.role === "share" ? session.sh : undefined;
     const castPass = forCast
-      ? await signCastToken(itemId, session.u, Date.now(), session.jti, session.jfId)
-      : await signCastToken(itemId, session.u, Date.now(), session.jti, session.jfId).catch(() => null);
+      ? await signCastToken(itemId, session.u, Date.now(), session.jti, session.jfId, shareId)
+      : await signCastToken(itemId, session.u, Date.now(), session.jti, session.jfId, shareId).catch(() => null);
     /**
      * Les **faits** des pistes, et non une étiquette déjà écrite.
      *

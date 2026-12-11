@@ -75,17 +75,43 @@ interface CastClaims {
    * tait alors, comme avant.
    */
   j?: string;
+  /**
+   * Le lien de partage de la session qui l'a demandé, quand c'en est une (10/12/2026, F30) : le relais
+   * compte alors ce laissez-passer parmi les lectures du lien (`shareStreamAdmission`) et le refuse dès
+   * que le lien est révoqué ou passé. Il ne comptait rien : un invité au maximum de ses lectures tendait
+   * l'adresse signée de son téléphone à d'autres appareils, qui lisaient sans cookie ni mot de passe.
+   * Absent des jetons d'avant et de ceux du foyer.
+   */
+  sh?: string;
 }
 
 /** Ce qu'un laissez-passer valable dit de qui l'a demandé. */
 export interface CastPass {
   user: string;
   jfId: string | null;
+  /** La session qui l'a demandé (`jti`), quand le jeton la porte. */
+  session: string | null;
+  /** Son lien de partage, quand cette session en est une. */
+  shareId: string | null;
 }
 
 /** Le laissez-passer pour ce titre, à coller dans l'adresse donnée au téléviseur. */
-export async function signCastToken(itemId: string, userId: string, now = Date.now(), sessionJti?: string, jfId?: string): Promise<string> {
-  const claims: CastClaims = { i: itemId, u: userId, e: now + LIFETIME_MS, ...(sessionJti ? { s: sessionJti } : {}), ...(jfId ? { j: jfId } : {}) };
+export async function signCastToken(
+  itemId: string,
+  userId: string,
+  now = Date.now(),
+  sessionJti?: string,
+  jfId?: string,
+  shareId?: string
+): Promise<string> {
+  const claims: CastClaims = {
+    i: itemId,
+    u: userId,
+    e: now + LIFETIME_MS,
+    ...(sessionJti ? { s: sessionJti } : {}),
+    ...(jfId ? { j: jfId } : {}),
+    ...(shareId ? { sh: shareId } : {}),
+  };
   const payload = base64url(new TextEncoder().encode(JSON.stringify(claims)));
   const signature = base64url(await crypto.subtle.sign("HMAC", await getKey(), new TextEncoder().encode(payload)));
   return `${payload}.${signature}`;
@@ -136,7 +162,13 @@ export async function verifyCastPass(
     if (typeof claims.e !== "number" || claims.e <= now) return null;
     if (typeof claims.u !== "string" || !claims.u) return null;
     if (claims.s !== undefined && (typeof claims.s !== "string" || !sessionAlive(claims.s))) return null;
-    return { user: claims.u, jfId: typeof claims.j === "string" && claims.j ? claims.j : null };
+    if (claims.sh !== undefined && (typeof claims.sh !== "string" || !claims.sh || typeof claims.s !== "string")) return null;
+    return {
+      user: claims.u,
+      jfId: typeof claims.j === "string" && claims.j ? claims.j : null,
+      session: typeof claims.s === "string" ? claims.s : null,
+      shareId: typeof claims.sh === "string" ? claims.sh : null,
+    };
   } catch {
     return null;
   }
