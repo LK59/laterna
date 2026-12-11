@@ -15,21 +15,32 @@
  * La règle : une **adresse connue** du compte — d'où il s'est déjà connecté avec succès (son /64 en
  * IPv6), ces 90 derniers jours — n'est jamais freinée par compte, et garde pour elle la seconde moitié
  * du crédit de Jellyfin. Une adresse inconnue est freinée par compte (vingt échecs par heure) et ne peut
- * faire monter le compteur de Jellyfin qu'à la moitié de son seuil. Le propriétaire chez lui se connecte
- * donc toujours ; un inconnu ne peut ni désactiver le compte, ni le fermer à son propriétaire.
+ * faire monter le compteur de Jellyfin qu'à la moitié de son seuil (deux essais au moins quand le seuil
+ * le permet, `unknownAddressCeiling`), lu chez Jellyfin et réservé d'un seul pas, essais en vol compris
+ * (`reserveLoginAttempts`). Le propriétaire chez lui se connecte donc toujours ; un inconnu ne peut ni
+ * désactiver le compte, ni le fermer à son propriétaire.
  *
  * Le prix, assumé : pendant une attaque — ou après la moitié du seuil d'échecs depuis des adresses
  * inconnues —, une connexion depuis une adresse jamais vue (un téléphone en itinérance) est refusée
  * jusqu'à une connexion réussie depuis une adresse connue, ou ailleurs chez Jellyfin (ce qui remet son
- * compteur à zéro). Avant, la même situation désactivait le compte.
+ * compteur à zéro). Avant, la même situation désactivait le compte. Réglez `LoginAttemptsBeforeLockout`
+ * à dix ou plus chez Jellyfin : au défaut (trois), le propriétaire n'a qu'un essai après ceux d'un inconnu.
  */
 import { getDb } from "@/lib/db";
 import { jellyfin } from "@/lib/clients/jellyfin";
-import { rateKey } from "@/lib/rateLimiter";
+import { loginAccountKey, rateKey } from "@/lib/rateLimiter";
 
-/** Le nom d'un compte tel que les compteurs le rangent : Jellyfin compare les noms sans la casse. */
-export function loginAccountKey(name: string): string {
-  return name.trim().toLowerCase();
+export { loginAccountKey };
+
+/**
+ * Le compte local (`.env` ou assistant), tel que les compteurs de connexion le rangent : à part des comptes
+ * Jellyfin (revue R3, §6). Rangé sous son nom nu, un compte Jellyfin ordinaire du même nom rendait ses
+ * propres adresses « connues » du compte local — et, depuis chez lui, essayait le mot de passe
+ * administrateur sans compteur par compte. Le caractère nul ne peut figurer dans aucun nom que Jellyfin
+ * accepte : aucun compte Jellyfin ne peut porter cette clé.
+ */
+export function localLoginAccount(user: string): string {
+  return `\u0000local:${user}`;
 }
 
 // ─── Les adresses connues ─────────────────────────────────────────────────────
@@ -114,30 +125,86 @@ export function rememberLoginAddress(names: readonly string[], ip: string, now =
 // ─── Le crédit de Jellyfin ────────────────────────────────────────────────────
 
 /**
- * Les comptes qui ont échoué chez Jellyfin depuis leur dernière connexion réussie — seuls ceux-là font
- * lire à Jellyfin où en est son compteur. Le premier essai d'un compte sans échec ne coûte donc aucun
- * appel de plus ; le second (la forme sans espace finale comprise) le lit. Bornée : pleine, tout nom
- * nouveau est traité comme ayant échoué (lu à chaque fois) plutôt que d'oublier un compte attaqué.
+ * Combien de temps une lecture du compteur de Jellyfin sert à toutes les connexions d'un même compte.
+ *
+ * Revue R3 du 11/12/2026, §2 : un compte « retenu » (sa moitié atteinte) relisait `/Users` à chaque
+ * requête refusée, sans plafond — une lecture avec la clé d'administration par requête anonyme, vers le
+ * serveur qui sert aussi la lecture. Relue au plus toutes les cinq secondes, et chaque échec réglé entre
+ * deux lectures est ajouté à la main : la valeur gardée ne sous-estime que ce que d'autres clients de
+ * Jellyfin (la télévision) ratent dans ces cinq secondes.
  */
-const MAX_FAILED_ACCOUNTS = 20_000;
-const failedSinceSuccess = new Map<string, number>();
-let failedOverflow = false;
-/** Les essais partis chez Jellyfin et pas encore revenus : une rafale parallèle ne lit pas le même compteur. */
-const inFlight = new Map<string, number>();
-
-/** Pour les tests : repartir de rien. */
-export function resetLoginGuardForTests(): void {
-  failedSinceSuccess.clear();
-  inFlight.clear();
-  failedOverflow = false;
-  tableReady = false;
-}
+const STATE_TTL_MS = 5_000;
+/**
+ * Les comptes suivis en même temps. Une entrée ne vit que tant qu'un essai est en vol ou que sa lecture
+ * sert encore (`STATE_TTL_MS`) : la table ne retient que l'activité des dernières secondes. Pleine, tout
+ * nom nouveau partage une case commune — ses essais en vol et ses échecs comptent pour tous les noms qui
+ * la partagent, ce qui ne peut que freiner davantage, jamais oublier un compte attaqué.
+ */
+const MAX_TRACKED_ACCOUNTS = 20_000;
+const OVERFLOW_KEY = "\u0000débordement";
 
 interface LockoutState {
   /** Le seuil de verrouillage du compte, `null` quand Jellyfin n'en applique aucun. */
   threshold: number | null;
   /** Ses échecs depuis sa dernière connexion réussie, selon Jellyfin. */
   count: number;
+}
+
+interface Reading {
+  /** `null` : aucun compte de ce nom chez Jellyfin (il ne comptera rien). */
+  state: LockoutState | null;
+  at: number;
+  /** `failures` au moment où la lecture est *partie* : ce qui a échoué depuis est ajouté à son compte. */
+  failuresAtRead: number;
+}
+
+interface Tracked {
+  /** Les essais réservés et pas encore réglés — partis chez Jellyfin ou sur le point de l'être. */
+  inFlight: number;
+  /** Les échecs réglés depuis la création de l'entrée ; ne vaut que comparé à `failuresAtRead`. */
+  failures: number;
+  /** Les requêtes qui attendent une lecture : l'entrée ne doit pas être balayée sous elles. */
+  waiting: number;
+  reading: Reading | null;
+  pending: Promise<Reading | undefined> | null;
+  touchedAt: number;
+}
+
+const tracked = new Map<string, Tracked>();
+let lastSweep = 0;
+
+function sweep(now: number): void {
+  lastSweep = now;
+  for (const [key, t] of tracked) {
+    if (t.inFlight === 0 && t.waiting === 0 && !t.pending && now - t.touchedAt >= STATE_TTL_MS) tracked.delete(key);
+  }
+}
+
+function trackedFor(key: string, now: number): { key: string; t: Tracked } {
+  let slot = key;
+  if (!tracked.has(slot) && tracked.size >= MAX_TRACKED_ACCOUNTS) {
+    if (now - lastSweep >= 1000) sweep(now);
+    if (tracked.size >= MAX_TRACKED_ACCOUNTS) slot = OVERFLOW_KEY;
+  }
+  let t = tracked.get(slot);
+  if (!t) {
+    t = { inFlight: 0, failures: 0, waiting: 0, reading: null, pending: null, touchedAt: now };
+    tracked.set(slot, t);
+  }
+  t.touchedAt = now;
+  return { key: slot, t };
+}
+
+/** Pour les tests : repartir de rien. */
+export function resetLoginGuardForTests(): void {
+  tracked.clear();
+  lastSweep = 0;
+  tableReady = false;
+}
+
+/** Pour les tests : combien de comptes sont suivis. */
+export function trackedAccountsForTests(): number {
+  return tracked.size;
 }
 
 type JellyfinPolicy = { IsAdministrator?: boolean; InvalidLoginAttemptCount?: number; LoginAttemptsBeforeLockout?: number };
@@ -168,48 +235,128 @@ async function lockoutState(name: string): Promise<LockoutState | null | undefin
 }
 
 /**
- * Cet essai peut-il partir chez Jellyfin depuis une adresse inconnue du compte ?
+ * Jusqu'où les adresses inconnues peuvent faire monter le compteur de Jellyfin.
  *
- * Seulement tant que le compteur de Jellyfin, essais en vol compris, reste sous la moitié de son seuil :
- * l'autre moitié est gardée aux adresses connues. Une liste illisible laisse passer — Jellyfin injoignable
- * refusera de toute façon la connexion, et une clé d'administration en panne ne doit pas fermer la porte.
+ * La moitié du seuil — mais jamais moins de deux essais quand le seuil en laisse au moins un après eux
+ * (revue R3, §5). Au seuil par défaut de Jellyfin (trois), la moitié valait **un** : une seule faute de
+ * frappe, d'où que ce soit, fermait toute adresse jamais vue — le premier appareil, le nouveau
+ * téléphone — jusqu'à un succès ailleurs, et la forme sans espace finale d'un mot de passe juste n'était
+ * plus essayée. Trois → deux, cinq → deux, dix → cinq (inchangé), deux → un, un → aucun.
  */
-export async function unknownAddressMayTry(name: string): Promise<boolean> {
-  const key = loginAccountKey(name);
-  if (!key) return true;
-  if (!failedSinceSuccess.has(key) && !failedOverflow) return true;
-  const state = await lockoutState(name);
-  if (state === undefined) return true;
-  if (state === null) {
-    // Aucun compte de ce nom : Jellyfin ne comptera rien, inutile de relire sa liste au prochain essai.
-    failedSinceSuccess.delete(key);
-    return true;
-  }
-  if (state.threshold === null) return true;
-  const ceiling = Math.floor(state.threshold / 2);
-  return state.count + (inFlight.get(key) ?? 0) + 1 <= ceiling;
+export function unknownAddressCeiling(threshold: number): number {
+  return Math.max(Math.floor(threshold / 2), Math.min(2, threshold - 1));
 }
 
-/** Un essai part chez Jellyfin : rend la fonction qui note sa réponse (réussi ou non). */
-export function upstreamAttempt(name: string): (ok: boolean) => void {
-  const key = loginAccountKey(name);
-  inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
-  let settled = false;
-  return (ok: boolean) => {
-    if (settled) return;
-    settled = true;
-    const left = (inFlight.get(key) ?? 1) - 1;
-    if (left > 0) inFlight.set(key, left);
-    else inFlight.delete(key);
-    if (ok) {
-      failedSinceSuccess.delete(key);
-      return;
-    }
-    if (failedSinceSuccess.has(key)) return;
-    if (failedSinceSuccess.size >= MAX_FAILED_ACCOUNTS) {
-      failedOverflow = true;
-      return;
-    }
-    failedSinceSuccess.set(key, Date.now());
+/** Les essais accordés à une connexion, et ce qu'elle en fait. */
+export interface LoginAttempts {
+  /** Combien de formes du mot de passe peuvent partir chez Jellyfin : 0, la connexion est retenue. */
+  readonly granted: number;
+  /** Un essai est revenu (réussi ou non) — à appeler une fois par essai parti. */
+  settle(ok: boolean): void;
+  /** Rend les essais accordés et pas faits (la première forme a réussi, ou une exception). */
+  release(): void;
+}
+
+/** La lecture qui sert à ce compte : celle gardée, celle en cours, ou une nouvelle. */
+function readingFor(t: Tracked, shared: boolean, name: string, now: number): Reading | Promise<Reading | undefined> {
+  // La case commune du débordement mêle plusieurs noms : sa lecture ne vaut pour aucun autre.
+  if (!shared) {
+    if (t.reading && now - t.reading.at < STATE_TTL_MS) return t.reading;
+    if (t.pending) return t.pending;
+  }
+  // Pris au départ de la lecture : un échec réglé pendant qu'elle court y est peut-être déjà, peut-être
+  // pas — il est compté en plus. Compter deux fois freine un instant ; une fois de moins désactiverait.
+  const failuresAtRead = t.failures;
+  const pending = lockoutState(name).then((state) => (state === undefined ? undefined : { state, at: now, failuresAtRead }));
+  if (shared) return pending;
+  t.pending = pending;
+  void pending.then((r) => {
+    // Une connexion réussie pendant la lecture l'a écartée : sa valeur date d'avant la remise à zéro.
+    if (t.pending !== pending) return;
+    t.pending = null;
+    t.reading = r ?? null;
+  });
+  return pending;
+}
+
+/**
+ * Réserve les essais d'une connexion avant qu'ils partent chez Jellyfin (F20, revue R3 §1).
+ *
+ * Depuis une adresse **connue**, tout est accordé sans lecture : le propriétaire chez lui garde la part du
+ * seuil que les inconnus ne peuvent pas prendre. Ses essais sont tout de même comptés en vol, pour que
+ * ceux d'une adresse inconnue les voient.
+ *
+ * Depuis une adresse **inconnue**, toujours d'après le compteur de Jellyfin — qui survit aux redémarrages,
+ * lui : une mémoire d'ici qui repartait de zéro à chaque déploiement rouvrait un essai sans lecture à
+ * chaque fois (revue R3, §1, défaut 3). Le contrôle et la réservation se font **dans le même pas
+ * synchrone**, après la lecture : vérifier dans une fonction et compter dans l'appelant laissait toutes
+ * les requêtes d'une rafale parallèle lire le même compteur avant qu'aucune ne l'incrémente — dix
+ * `POST` simultanés d'une seule adresse partaient tous, et désactivaient le compte.
+ *
+ * Compté : le compteur de Jellyfin à la lecture, les échecs réglés depuis, les essais en vol. Une liste
+ * illisible laisse passer — Jellyfin injoignable refusera de toute façon la connexion, et une clé
+ * d'administration en panne ne doit pas fermer la porte. Les deux formes d'un mot de passe (`wanted` = 2,
+ * celle sans espace finale) sont réservées ensemble ; s'il ne reste qu'une place, seule la forme donnée
+ * part — jamais un essai au-delà du plafond.
+ */
+export async function reserveLoginAttempts(name: string, wanted: number, known: boolean, now = Date.now()): Promise<LoginAttempts> {
+  const accountKey = loginAccountKey(name);
+  if (!accountKey) return attemptsFor(null, wanted);
+  if (known) {
+    const { t } = trackedFor(accountKey, now);
+    return attemptsFor(t, wanted);
+  }
+  const { key, t } = trackedFor(accountKey, now);
+  t.waiting++;
+  let reading: Reading | undefined;
+  try {
+    const r = readingFor(t, key === OVERFLOW_KEY, name, now);
+    reading = r instanceof Promise ? await r : r;
+  } finally {
+    t.waiting--;
+  }
+  // ── Rien ne rend la main d'ici au retour : le contrôle et la réservation sont un seul pas. ──
+  let granted = wanted;
+  const state = reading?.state;
+  if (reading && state && state.threshold !== null) {
+    const used = state.count + Math.max(0, t.failures - reading.failuresAtRead) + t.inFlight;
+    granted = Math.max(0, Math.min(wanted, unknownAddressCeiling(state.threshold) - used));
+  }
+  t.touchedAt = Date.now();
+  return attemptsFor(t, granted);
+}
+
+function attemptsFor(t: Tracked | null, granted: number): LoginAttempts {
+  if (t) t.inFlight += granted;
+  let open = granted;
+  const give = (n: number) => {
+    if (!t || n <= 0) return;
+    t.inFlight = Math.max(0, t.inFlight - n);
+    t.touchedAt = Date.now();
+  };
+  return {
+    granted,
+    settle(ok: boolean) {
+      if (open <= 0) return;
+      open--;
+      give(1);
+      if (!t) return;
+      if (ok) {
+        // Jellyfin vient de remettre son compteur à zéro : la valeur gardée, et celle qu'une lecture en
+        // cours rapporterait, datent d'avant.
+        t.reading = null;
+        t.pending = null;
+      } else {
+        // Sans réponse (Jellyfin injoignable) aussi : on ne sait pas s'il l'a compté.
+        t.failures++;
+      }
+    },
+    release() {
+      give(open);
+      open = 0;
+    },
   };
 }
+
+// Les entrées refroidies partent d'elles-mêmes : sans quoi la table ne serait balayée que pleine.
+setInterval(() => sweep(Date.now()), 60_000).unref?.();

@@ -15,7 +15,7 @@ import { forwardedFor } from "@/lib/clientAddress";
 import { logAuthEvent } from "@/lib/eventLogs";
 import { upstreamSignal } from "@/lib/http";
 import { APP_VERSION } from "@/lib/appBuild";
-import { isKnownLoginAddress, rememberLoginAddress, unknownAddressMayTry, upstreamAttempt } from "@/lib/loginGuard";
+import { isKnownLoginAddress, rememberLoginAddress, reserveLoginAttempts } from "@/lib/loginGuard";
 
 /**
  * La borne de `AuthenticateByName`, plus large que les 5 s des autres appels amont : Jellyfin y
@@ -67,34 +67,38 @@ export async function POST(req: NextRequest) {
     // `passwordAttempts`. Dans le cas courant il n'y a qu'un seul appel, comme avant.
     jellyfinRes = new Response(null, { status: 401 });
     const candidates = passwordAttempts(password);
-    for (let i = 0; i < candidates.length; i++) {
-      const candidate = candidates[i];
-      // Chaque essai compte chez Jellyfin, la forme sans espace finale comprise (F20) : depuis une
-      // adresse inconnue, il ne part que si le compte reste loin de son verrouillage.
-      if (!known && !(await unknownAddressMayTry(username))) {
-        heldBack = i === 0;
-        break;
+    // Chaque essai compte chez Jellyfin, la forme sans espace finale comprise (F20) : depuis une adresse
+    // inconnue, les deux formes sont réservées d'un seul pas, avant tout appel, et seulement tant que le
+    // compte reste loin de son verrouillage — essais en vol compris (`reserveLoginAttempts`).
+    const attempts = await reserveLoginAttempts(username, candidates.length, known);
+    heldBack = attempts.granted === 0;
+    try {
+      for (let i = 0; i < attempts.granted; i++) {
+        let settled = false;
+        try {
+          jellyfinRes = await fetch(`${config.jellyfin.url}/Users/AuthenticateByName`, {
+            method: "POST",
+            headers: {
+              // Sans quoi Jellyfin inscrit chaque connexion depuis l'adresse du conteneur.
+              ...(await forwardedFor()),
+              "Content-Type": "application/json",
+              // Le vrai nom de l'appareil, plus « Server » : le tableau de bord de Jellyfin montrait
+              // tous les comptes sur un même appareil anonyme (29/09/2026).
+              Authorization: jellyfinIdentityAuth({ client: PLAYBACK_CLIENTS.stable, device: jellyfinDeviceName(device), deviceId, version: APP_VERSION }),
+            },
+            body: JSON.stringify({ Username: username, Pw: candidates[i] }),
+            signal: upstreamSignal(JELLYFIN_AUTH_TIMEOUT_MS),
+          });
+          attempts.settle(jellyfinRes.ok);
+          settled = true;
+        } finally {
+          // Sans réponse (Jellyfin injoignable) : compté comme un échec — on ne sait pas s'il l'a compté.
+          if (!settled) attempts.settle(false);
+        }
+        if (jellyfinRes.ok) break;
       }
-      const settle = upstreamAttempt(username);
-      try {
-        jellyfinRes = await fetch(`${config.jellyfin.url}/Users/AuthenticateByName`, {
-          method: "POST",
-          headers: {
-            // Sans quoi Jellyfin inscrit chaque connexion depuis l'adresse du conteneur.
-            ...(await forwardedFor()),
-            "Content-Type": "application/json",
-            // Le vrai nom de l'appareil, plus « Server » : le tableau de bord de Jellyfin montrait
-            // tous les comptes sur un même appareil anonyme (29/09/2026).
-            Authorization: jellyfinIdentityAuth({ client: PLAYBACK_CLIENTS.stable, device: jellyfinDeviceName(device), deviceId, version: APP_VERSION }),
-          },
-          body: JSON.stringify({ Username: username, Pw: candidate }),
-          signal: upstreamSignal(JELLYFIN_AUTH_TIMEOUT_MS),
-        });
-      } finally {
-        // Sans réponse (Jellyfin injoignable) : compté comme un échec — on ne sait pas s'il l'a compté.
-        settle(jellyfinRes.ok);
-      }
-      if (jellyfinRes.ok) break;
+    } finally {
+      attempts.release();
     }
   } catch {
     logAuthEvent("login-failed", { user: username, ip, device, reason: "serveur média injoignable" });
@@ -102,9 +106,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (heldBack) {
-    // Rien n'a été essayé : ni l'adresse ni le compte ne perdent de place. Le même refus que le
+    // Rien n'a été essayé : le compte ne perd pas de place — mais l'adresse, si (revue R3, §2). Rendue
+    // elle aussi, rien ne bornait plus une boucle anonyme sur un compte retenu : une lecture de Jellyfin
+    // et une ligne d'`auth.log` par requête, sans fin, depuis une seule adresse. Le même refus que le
     // compteur par compte — rien n'y dit que le compte existe.
-    refundRateLimit(ip);
     refundAccountRateLimit(username);
     logAuthEvent("login-failed", { user: username, ip, device, reason: "verrouillage Jellyfin proche (adresse inconnue)" });
     return accountRateLimitedResponse(username);
