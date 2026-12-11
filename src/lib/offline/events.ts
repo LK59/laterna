@@ -150,6 +150,9 @@ export async function resolveOfflineTitles(itemIds: string[]): Promise<Map<strin
  * Écrit une ligne. `user` pour un geste d'un compte ; `accounts` pour ce qui arrive à la version
  * elle-même (prête, échouée, expirée), qui sert tous ceux qui l'ont demandée.
  */
+/** Budget de lignes hors ligne par compte et par jour dans `server.log` (F11). */
+export const OFFLINE_LOG_DAILY_BYTES = 1024 * 1024;
+
 export async function logOfflineEvent(
   event: OfflineEvent,
   job: OfflineEventJob,
@@ -179,7 +182,16 @@ export async function logOfflineEvent(
     const details = { compte: rest.user ?? rest.accounts, qualité: job.quality, codec: job.codec, Mo: typeof rest.bytes === "number" ? Math.round(rest.bytes / 1e6) : null };
     if (level === "error") taskError("hors ligne", line, details);
     else taskLog("hors ligne", line, details);
-    appendJsonLine(SERVER_LOG_FILE, entry, { keep: SERVER_LOG_KEEP });
+    // Une ligne due au geste d'un compte compte dans son budget du jour (F11, remédiation de l'audit du
+    // 10/12/2026, `LogQuota` de `logFile.ts`) : en plus du limiteur de demandes (`requestLimit.ts`), un
+    // compte ne peut plus faire tourner seul `server.log` et en chasser les autres traces. 1 Mo par jour,
+    // des centaines de fois une journée réelle ; ce qui arrive à la version elle-même (`accounts` : prête,
+    // échouée, expirée) n'est jamais compté.
+    const account = typeof rest.user === "string" ? rest.user : null;
+    appendJsonLine(SERVER_LOG_FILE, entry, {
+      keep: SERVER_LOG_KEEP,
+      ...(account ? { quota: { user: account, bucket: "offline", bytesPerDay: OFFLINE_LOG_DAILY_BYTES } } : {}),
+    });
   } catch {
     /* une ligne perdue ne coûte rien au téléchargement */
   }
