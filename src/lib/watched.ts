@@ -3,6 +3,8 @@ import { watchedDb, type WatchedRow } from "@/lib/db";
 import { cachedJellyfinMoviesAdmin, cachedJellyfinPlayed, cachedJellyfinSeriesAdmin, getProviderIdCI, invalidateKey } from "@/lib/server-cache";
 import { logError } from "@/lib/logger";
 import { catalogueLinksState } from "@/lib/sonarrLink";
+import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
+import { HttpError } from "@/lib/http";
 
 /**
  * Le « vu » d'un compte — la règle décidée le 06/10/2026 (DECISIONS.md §51), qui remplace « le vu
@@ -96,6 +98,16 @@ function invalidatePlayed(jfId: string) {
   invalidateKey(`jf:played:${jfId}`);
 }
 
+/** Ce que la vue du compte lui cache, en clés TMDB — rien sans identité Jellyfin, ni si on ne sait pas. */
+function hiddenFor(who: Who): Promise<Set<string>> {
+  return who.jfId ? hiddenTmdbKeysFor(who.jfId).catch(() => new Set<string>()) : Promise.resolve(new Set<string>());
+}
+
+/** Jellyfin refuse l'élément à ce compte : ses droits, pas une panne. */
+function refusedByRights(error: unknown): boolean {
+  return error instanceof HttpError && (error.status === 401 || error.status === 403 || error.status === 404);
+}
+
 /**
  * Marquer ou démarquer un titre — le seul chemin d'écriture (fiches, découverte, liste).
  *
@@ -103,17 +115,28 @@ function invalidatePlayed(jfId: string) {
  * épisodes sont vus dans Jellyfin, dont l'état de série ne fait qu'enlever le marquage manuel.
  */
 export async function setWatched(who: Who, type: WatchedType, tmdbId: number, on: boolean, meta: TitleMeta = {}): Promise<{ watched: boolean; stillWatched?: boolean }> {
-  const index = await libraryIndex();
-  const jellyfinId = index ? (type === "movie" ? index.movies.get(tmdbId) : index.series.get(tmdbId)) ?? null : null;
-  const present = jellyfinId !== null;
+  const [index, hidden] = await Promise.all([libraryIndex(), hiddenFor(who)]);
+  // Un titre que la vue du compte lui cache (DECISIONS.md §54) est, pour lui, absent de la bibliothèque :
+  // même chemin, même réponse. Il le marquait chez Jellyfin sous son identité, et le refus (404) de
+  // Jellyfin remontait en 502 quand un titre absent répondait 200 — de quoi dresser la liste de ce
+  // qu'on lui cache (audit de sécurité du 10/12/2026).
+  const jellyfinId = index && !hidden.has(`${type}:${tmdbId}`) ? (type === "movie" ? index.movies.get(tmdbId) : index.series.get(tmdbId)) ?? null : null;
+  let present = jellyfinId !== null;
   const existing = watchedDb.get(who.userId, type, tmdbId);
 
   if (type === "movie") {
-    // Chez Jellyfin d'abord : s'il refuse, rien n'est écrit chez nous, et l'erreur remonte.
+    // Chez Jellyfin d'abord : s'il refuse, rien n'est écrit chez nous, et l'erreur remonte — sauf un
+    // refus de *droits* (401/403/404) : le compte ne voit pas ce film (bibliothèque, contrôle parental),
+    // il est donc absent pour lui, comme ci-dessus.
     if (present && who.jfId) {
-      if (on) await jellyfin.markPlayed(who.jfId, jellyfinId!);
-      else await jellyfin.markUnplayed(who.jfId, jellyfinId!);
-      invalidatePlayed(who.jfId);
+      try {
+        if (on) await jellyfin.markPlayed(who.jfId, jellyfinId!);
+        else await jellyfin.markUnplayed(who.jfId, jellyfinId!);
+        invalidatePlayed(who.jfId);
+      } catch (error) {
+        if (!refusedByRights(error)) throw error;
+        present = false;
+      }
     }
     if (on) {
       watchedDb.upsert({ userId: who.userId, mediaType: type, tmdbId, title: meta.title ?? "", year: meta.year ?? null, posterPath: meta.posterPath ?? null, manual: false, jfPresent: present, jfPlayed: present && !!who.jfId, watchedAt: existing ? undefined : Date.now() });
@@ -202,10 +225,13 @@ export async function syncWatched(who: Who, opts: { force?: boolean; now?: numbe
   }
 
   if (!index) return; // présence inconnue : rien de ce qui suit ne se décide sans elle
+  // Un titre que la vue du compte lui cache est absent pour lui (voir `setWatched`) : son vu reste, et
+  // rien n'est reporté chez Jellyfin, qui le refuserait à chaque passage.
+  const hidden = await hiddenFor(who);
   for (const row of rows) {
     const key = `${row.mediaType}:${row.tmdbId}`;
     if (playedKeys.has(key)) continue;
-    const jellyfinId = row.mediaType === "movie" ? index.movies.get(row.tmdbId) : index.series.get(row.tmdbId);
+    const jellyfinId = hidden.has(key) ? undefined : row.mediaType === "movie" ? index.movies.get(row.tmdbId) : index.series.get(row.tmdbId);
     if (!jellyfinId) {
       if (row.jfPresent) watchedDb.upsert({ ...row, jfPresent: false, watchedAt: undefined }, now);
       continue;

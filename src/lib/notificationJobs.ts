@@ -8,6 +8,28 @@ import { logError } from "@/lib/logger";
 import { sendPushToUser } from "@/lib/push";
 import { LOCALES, loadLocaleDict, type Locale } from "@/lib/i18n";
 import { getTitleNames, localizedTitle } from "@/lib/titleNames";
+import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
+import { isJellyfinId } from "@/lib/jellyfinPath";
+
+/**
+ * Ce que la vue de chaque destinataire lui cache (tags bloqués, DECISIONS.md §54), lu une fois par
+ * compte et par passage. « X est disponible dans votre bibliothèque » annonçait l'arrivée d'un titre
+ * que le catalogue, la recherche et les fiches cachent à ce compte : il suffisait de le ranger dans
+ * « À voir » avant son arrivée (audit de sécurité du 10/12/2026). Un titre caché n'est pas annoncé —
+ * ni marqué annoncé : s'il lui devient visible, l'annonce part à ce moment-là.
+ */
+function hiddenForRecipients(): (jfId: string | null | undefined) => Promise<Set<string>> {
+  const seen = new Map<string, Promise<Set<string>>>();
+  return (jfId) => {
+    if (!jfId) return Promise.resolve(new Set());
+    let hidden = seen.get(jfId);
+    if (!hidden) {
+      hidden = hiddenTmdbKeysFor(jfId).catch(() => new Set<string>());
+      seen.set(jfId, hidden);
+    }
+    return hidden;
+  };
+}
 
 /**
  * Où mène une notification.
@@ -63,10 +85,13 @@ export async function checkWatchlistAvailability(): Promise<void> {
     // passage de l'un à l'autre est ici. Un identifiant inconnu de Jellyfin (le compte local) est
     // déjà un nom.
     const nameOf = new Map(users.map((u) => [u.Id, u.Name]));
+    const hiddenOf = hiddenForRecipients();
 
     for (const row of rows) {
       const arrivedAt = (row.media_type === "movie" ? arrivedMovie : arrivedSeries).get(row.tmdb_id);
       if (arrivedAt === undefined || arrivedAt <= row.created_at) continue;
+      // La liste range un compte sous son identifiant Jellyfin (le compte local, sous son nom : rien ne lui est caché).
+      if (isJellyfinId(row.user_id) && (await hiddenOf(row.user_id)).has(`${row.media_type === "movie" ? "movie" : "series"}:${row.tmdb_id}`)) continue;
 
       const userName = nameOf.get(row.user_id) ?? row.user_id;
       /**
@@ -294,6 +319,16 @@ export async function checkRequestAvailability(): Promise<void> {
       cachedMovies().catch(() => []),
       cachedSeries().catch(() => []),
     ]);
+    // Les demandes rangent un compte sous son nom : son identifiant Jellyfin n'est lu que si une demande
+    // est arrivée, pour la vue du destinataire (`hiddenForRecipients`).
+    // Jellyfin muet : rien n'est annoncé ce passage-ci — la demande attend le suivant, cinq minutes plus tard.
+    let jfIdOf: Promise<Map<string, string> | null> | null = null;
+    const idOf = (name: string) =>
+      (jfIdOf ??= jellyfin
+        .getUsers()
+        .then((users) => new Map(users.map((u) => [u.Name, u.Id])))
+        .catch(() => null)).then((m) => (m ? (m.get(name) ?? null) : undefined));
+    const hiddenOf = hiddenForRecipients();
 
     for (const req of pending) {
       let available = false;
@@ -313,6 +348,9 @@ export async function checkRequestAvailability(): Promise<void> {
       }
 
       if (!available || !title) continue;
+      const recipient = await idOf(req.userId);
+      if (recipient === undefined) continue;
+      if ((await hiddenOf(recipient)).has(`${req.mediaType === "movie" ? "movie" : "series"}:${req.tmdbId}`)) continue;
 
       // Dans la langue de chaque appareil, titre compris (25/10/2026) : Radarr et Sonarr ne
       // connaissent que le titre anglais — « A Clockwork Orange » pour un compte en français.

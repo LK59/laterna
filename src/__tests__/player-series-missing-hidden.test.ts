@@ -13,6 +13,7 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/blockedTags", () => ({
   hiddenTmdbKeysFor: async (jfId?: string | null) => new Set(jfId === "jf-bloque" ? ["series:900"] : []),
+  ficheKey: (type: string, id: number) => `fiche:${type}:${id}`,
 }));
 vi.mock("@/lib/server-cache", () => ({
   cachedSeries: async () => [{ id: 12, tmdbId: 900 }],

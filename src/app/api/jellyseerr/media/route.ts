@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jellyseerr } from "@/lib/clients/jellyseerr";
+import { hiddenTmdbKeysFor, requestSession } from "@/lib/blockedTags";
 
 export const dynamic = "force-dynamic";
 
@@ -21,16 +22,27 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Missing params" }, { status: 400 });
   }
 
+  // Un titre que la vue du compte lui cache (tags bloqués, DECISIONS.md §54) n'a aucun état pour lui :
+  // la réponse d'un titre que Jellyseerr ne connaît pas — ni « disponible », ni « en cours », saison par
+  // saison —, comme `/api/player/title` (audit de sécurité du 10/12/2026). Cette route sert aussi la
+  // fenêtre de demande de la recherche du cinéma, d'où le contrôle ici plutôt qu'une lecture réservée à
+  // l'administrateur. L'administrateur voit tout.
+  const session = await requestSession(req);
+  const hidden =
+    session && session.role !== "admin" && (await hiddenTmdbKeysFor(session.jfId)).has(`${type === "movie" ? "movie" : "series"}:${Number(tmdbId)}`);
+
   // L'état d'un titre est le même pour tout le monde : lu avec la clé d'API, et non avec le cookie
   // de session, qui peut avoir expiré — Jellyseerr répondait alors 403 (23/09/2026).
   try {
     if (type === "movie") {
+      if (hidden) return NextResponse.json({ status: 1 });
       const data = await jellyseerr.getMovieMedia(Number(tmdbId));
       return NextResponse.json({ status: data.mediaInfo?.status ?? 1 });
     }
 
     const data = await jellyseerr.getTvMedia(Number(tmdbId));
-    const statusBySeason = new Map((data.mediaInfo?.seasons ?? []).map((s) => [s.seasonNumber, s.status]));
+    // Les saisons restent (elles sont celles de TMDB, publiques) ; leur état, non.
+    const statusBySeason = new Map(hidden ? [] : (data.mediaInfo?.seasons ?? []).map((s) => [s.seasonNumber, s.status]));
     const seasons: SeasonInfo[] = (data.seasons ?? [])
       // Jellyseerr's own request modal excludes season 0 (specials) from "all" by convention —
       // matched here too rather than offering something Jellyseerr itself treats as edge-case.
@@ -42,7 +54,7 @@ export async function GET(req: NextRequest) {
         status: statusBySeason.get(s.seasonNumber) ?? null,
       }));
 
-    return NextResponse.json({ status: data.mediaInfo?.status ?? 1, seasons });
+    return NextResponse.json({ status: hidden ? 1 : (data.mediaInfo?.status ?? 1), seasons });
   } catch {
     return NextResponse.json({ status: 1, seasons: [] });
   }
