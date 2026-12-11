@@ -269,8 +269,8 @@ background with the element's state — a decode failure just after an unlock re
 (`src/lib/staleBuild.ts`) — by navigating to the same address rather than `location.reload()` when there
 is no `#` (`refreshPage`, `BuildRefresh.tsx`, 26/10/2026): on a reload WebKit revalidates every image
 already cached, and the home banner stood empty for a round trip to TMDB on a slow link. Both files are one
-JSON object per line, rotated at 5 MB (`src/lib/logFile.ts`) — `player.log` keeping five archives
-(`.1` newest … `.5`), `server.log` three — and read with `tail`/`jq`; `logGenerations` lists a log
+JSON object per line, rotated at 5 MB (`src/lib/logFile.ts`) — `player.log` keeping 120 archives
+(`.1` newest … `.120`, `PLAYER_LOG_KEEP`), `server.log` 60 (`SERVER_LOG_KEEP`, since 24/09/2026) — and read with `tail`/`jq`; `logGenerations` lists a log
 and its archives oldest first for any reader. **A line written on behalf of an account or an anonymous address is
 bounded in bytes** (DECISIONS §203.6): it goes through `appendJsonLine` with `maxLineBytes` and, when its author can
 repeat it, a `quota` (`LogQuota`, bytes per author per day, essential player kinds included) — a new log or line kind a
