@@ -25,7 +25,9 @@ vi.mock("@/lib/clients/jellyfin", () => ({
     ],
   },
 }));
-vi.mock("@/lib/config", () => ({ config: { app: { adminUser: "admin" } } }));
+// Le compte local de secours existe, sous le nom « admin » : les annonces le visent par ce compte réel
+// (`localAdmin`), plus par le seul nom de `config.app.adminUser` (F76, 11/12/2026).
+vi.mock("@/lib/settings/setup", () => ({ localAdmin: () => ({ user: "admin", source: "env" }) }));
 
 beforeEach(() => sendWebPush.mockClear());
 

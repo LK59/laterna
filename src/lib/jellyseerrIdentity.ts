@@ -25,6 +25,12 @@ import type { SessionPayload } from "@/lib/auth";
  *
  * Les comptes sont reconnus par leur identifiant Jellyfin, pas par leur nom : un nom se renomme,
  * l'identifiant non. Le nom ne sert qu'aux sessions qui n'ont pas d'identifiant.
+ *
+ * Et seulement pour un compte Jellyseerr qui n'est lié à aucun identifiant (remédiation du
+ * 11/12/2026, F40). Le nom servait de secours même quand la session avait un identifiant que
+ * Jellyseerr ne connaissait pas : un compte Jellyfin supprimé puis recréé sous le même nom pour une
+ * autre personne, ou renommé, héritait du compte Jellyseerr de l'ancien — ses demandes, ses droits,
+ * l'annulation de ses demandes — et l'import par identifiant n'avait plus jamais lieu.
  */
 
 export interface JellyseerrIdentity {
@@ -56,13 +62,14 @@ export function findJellyseerrUser(
   jfId: string | undefined,
   jfUser: string | undefined,
 ): JellyseerrUser | undefined {
-  if (jfId) {
-    const byId = users.find((u) => u.jellyfinUserId && guid(u.jellyfinUserId) === guid(jfId));
-    if (byId) return byId;
-  }
+  // Une session qui a un identifiant n'est reconnue que par lui : introuvable, son compte est importé
+  // par identifiant (`ensureJellyseerrUserId`), jamais emprunté à un homonyme.
+  if (jfId) return users.find((u) => u.jellyfinUserId && guid(u.jellyfinUserId) === guid(jfId));
   if (jfUser) {
     const name = jfUser.toLowerCase();
-    return users.find((u) => u.jellyfinUsername?.toLowerCase() === name);
+    // Et sans identifiant, seulement un compte qui n'est lié à personne : un compte lié est celui de
+    // cette personne-là, quel que soit son nom aujourd'hui.
+    return users.find((u) => !u.jellyfinUserId && u.jellyfinUsername?.toLowerCase() === name);
   }
   return undefined;
 }
