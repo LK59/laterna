@@ -197,3 +197,21 @@ describe("la lecture de l'OPF en une passe (F17)", () => {
     console.log(`OPF comparés : ${files.length}`);
   });
 });
+
+describe("une référence numérique hors d'Unicode (N4)", () => {
+  // Elle levait une RangeError : le livre passait pour un échec passager, relu à chaque analyse.
+  const series = (entity: string) => parseOpf(`<metadata><meta name="calibre:series" content="A${entity}B"/></metadata>`).series;
+
+  it("devient U+FFFD, comme dans un navigateur, au lieu de lever", () => {
+    for (const entity of ["&#1114112;", "&#99999999;", "&#" + "9".repeat(400) + ";", "&#0;", "&#000;", "&#55296;", "&#57343;"]) {
+      expect(series(entity), entity).toBe("A\ufffdB");
+    }
+  });
+
+  it("laisse les autres telles qu'avant", () => {
+    expect(series("&#233;")).toBe("AéB");
+    expect(series("&#1114111;")).toBe("A\u{10ffff}B");
+    expect(series("&#55295;&#57344;")).toBe("A\ud7ff\ue000B");
+    expect(series("&#039;&#9;")).toBe("A'\tB");
+  });
+});
