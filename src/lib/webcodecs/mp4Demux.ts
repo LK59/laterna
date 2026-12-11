@@ -22,6 +22,7 @@ import type { ByteSource } from "./byteSource";
 import type { CuePoint, MatroskaFile, MatroskaTrack, MediaSample, TrackColour } from "./matroska";
 import { trace } from "./trace";
 import { rememberedHeaders } from "./rememberedHeaders";
+import { MAX_SAMPLE_BYTES, oversizedMp4SampleMessage } from "./sampleBounds";
 
 /**
  * Où vit chaque échantillon d'une piste, et quand il passe — le pendant, pour un MP4, des grappes
@@ -981,6 +982,14 @@ async function readMp4(source: ByteSource): Promise<MatroskaFile> {
   }
 
   const indexes = raw.map((r) => r.index).filter((i): i is Mp4TrackIndex => i !== null);
+  // `Mp4SampleReader.next` lit chaque échantillon d'un tenant, à la taille que dit `stsz` : un
+  // échantillon forgé de 4 Gio était téléchargé et gardé par l'onglet (P8, sampleBounds.ts). Tout
+  // est connu ici, avant la moindre lecture : le fichier part au lecteur serveur comme tout refus.
+  // Seules les pistes que le lecteur lira comptent — une pochette écartée plus haut n'est jamais lue.
+  for (const index of indexes) {
+    const sizes = index.sizes;
+    for (let i = 0; i < sizes.length; i++) if (sizes[i] > MAX_SAMPLE_BYTES) throw new Mp4Refusal(oversizedMp4SampleMessage(sizes[i]));
+  }
   const starts = new Map<number, number>();
   const videoIndex = main?.index ?? null;
   const cues = videoIndex ? buildCues(videoIndex, indexes, starts) : [];
