@@ -68,13 +68,33 @@ const nextConfig = {
     // renvoient le `remoteUrl` de Radarr/Sonarr, et mesuré en direct sur cette bibliothèque les
     // 134 séries de Sonarr y ont 100 % de leurs affiches — Radarr, lui, est entièrement sur TMDB.
     // L'oublier viderait toute la grille séries. Le préfixe de chemin est relevé de la même façon.
+    //
+    // `search: ""` sur chaque motif (audit F27, 11/12/2026) : sans lui, Next acceptait n'importe quelle
+    // chaîne de requête, et la clé de son cache hache l'adresse entière — `…/w92/x.jpg?n=1`, `?n=2`…
+    // faisaient chacune une entrée neuve sur `data/image-cache`, par largeur et par format, à la portée
+    // de toute session (lien de partage compris). Aucune adresse que l'application émet n'en porte
+    // (relevé le 11/12/2026 : 2 042 visuels Radarr, 804 Sonarr, tous sans requête). Chez TMDB, le chemin
+    // est toujours `/t/p/<taille>/<fichier>` (TMDB_IMAGE_BASE, tmdbResize) : `/t/p/*/*` refuse en plus
+    // les segments vides ou surnuméraires, autres adresses de la même image.
     remotePatterns: [
-      { protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" },
-      { protocol: "https", hostname: "artworks.thetvdb.com", pathname: "/banners/**" },
+      { protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/*/*", search: "" },
+      { protocol: "https", hostname: "artworks.thetvdb.com", pathname: "/banners/**", search: "" },
     ],
-    // Next.js 16 defaults local image patterns to an empty query string;
-    // our Jellyfin image proxy passes itemId/tag as query params.
-    localPatterns: [{ pathname: "/api/jellyfin/image" }],
+    // Aucune image locale par l'optimiseur (hors images importées, que Next ajoute de lui-même à toute
+    // liste fournie). Il demande une image locale par une requête interne sans cookie : `/api/jellyfin/image`
+    // y répondait par un refus, et `PosterImage` la sert donc sans lui (`skipOptimizer`). Le motif
+    // `{ pathname: "/api/jellyfin/image" }`, sans `search`, ne servait plus qu'à ouvrir un chemin de plus
+    // à n'importe quelle chaîne de requête (F27). Une liste vide n'est pas l'absence de liste : absente,
+    // Next autoriserait tout chemin local sans requête.
+    localPatterns: [],
+    // Un budget fixe pour le cache disque de l'optimiseur (F27). Par défaut, Next le fixe à la moitié de
+    // l'espace libre mesuré au démarrage — ~100 Go ici, sur le volume `./data` partagé avec la base — et
+    // ne compte que les octets de l'image : une entrée de 1 Ko y occupe un dossier, un fichier, deux
+    // inodes et 8 Ko de blocs. Mesuré le 11/12/2026 : ~200 Mo pour ~6 200 entrées ; 1 Gio en laisse cinq
+    // fois la marge. Au-delà, Next évince les moins demandées (un ré-encodage à leur prochaine demande),
+    // et le pire cas — n'importe quelles affiches réelles de TMDB demandées en rafale — reste borné à
+    // quelques Go. Jamais 0 : ce serait couper le cache, et ré-encoder chaque affiche à chaque demande.
+    maximumDiskCacheSize: 1024 * 1024 * 1024,
     // Every image the optimizer produces is written under .next/cache/images and re-served from
     // there — but only until its TTL expires, which defaults to 60s. On a self-hosted box that
     // means the server re-encodes the same posters all day long (and, on the Cinema grid, several

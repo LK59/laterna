@@ -3,6 +3,7 @@ import { errorBody } from "@/lib/apiErrorCodes";
 import { SESSION_COOKIE } from "@/lib/auth"
 import { verifySessionFull } from "@/lib/session";
 import { watchlistDb, type WatchlistStatus } from "@/lib/db";
+import { WATCHLIST_MAX_ROWS, watchlistWriteAllowed } from "@/lib/listLimits";
 
 async function resolveUserId(req: NextRequest): Promise<string | null> {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
@@ -65,12 +66,22 @@ function readWatchlistEntry(body: unknown) {
 export async function POST(req: NextRequest) {
   const userId = await resolveUserId(req);
   if (!userId) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  // Un débit et une borne par compte (F49, `listLimits.ts`) : chaque ajout est une ligne de plus dans
+  // `cine.db`, et rien n'arrêtait un script qui bouclait sur des identifiants inventés.
+  if (!watchlistWriteAllowed(userId)) {
+    return NextResponse.json({ error: "Trop de demandes" }, { status: 429, headers: { "Retry-After": "60" } });
+  }
 
   // Un corps illisible levait hors de tout `catch` : un 500 au lieu d'un 400 (26/09/2026).
   const body = await req.json().catch(() => null);
   const entry = readWatchlistEntry(body);
   if (typeof entry === "string") return NextResponse.json(errorBody(entry, "invalid_request"), { status: 400 });
 
+  // Un titre déjà dans la liste se met à jour quelle que soit sa longueur ; un nouveau n'entre que s'il
+  // y a de la place. Tout est synchrone entre le compte et l'écriture : deux ajouts ne passent pas ensemble.
+  if (!watchlistDb.get(userId, entry.mediaType, entry.tmdbId) && watchlistDb.countFor(userId) >= WATCHLIST_MAX_ROWS) {
+    return NextResponse.json({ error: "Liste pleine" }, { status: 409 });
+  }
   const item = watchlistDb.upsert({ userId, ...entry, status: "to_watch", note: null });
 
   return NextResponse.json({ item });

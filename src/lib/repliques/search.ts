@@ -146,6 +146,20 @@ function frequency(word: string): number {
 }
 
 /**
+ * Le nombre d'occurrences de tous les mots qui commencent par `prefix` — lui compris s'il est connu :
+ * ce que `"prefix"*` fait lire à FTS5 (audit F74, 11/12/2026). Une tranche de l'index du vocabulaire,
+ * comme `corrections` : 2 140 mots au plus pour un début de trois lettres (« con », mesuré sur l'index
+ * réel le 11/12/2026), une fraction de milliseconde.
+ */
+function prefixFrequency(prefix: string): number {
+  const last = prefix.codePointAt(prefix.length - 1)!;
+  const head = prefix.slice(0, prefix.length - (last > 0xffff ? 2 : 1));
+  const next = head + String.fromCodePoint(last + 1);
+  const row = repliquesDb().prepare("SELECT SUM(n) AS n FROM terms WHERE term >= ? AND term < ?").get(prefix, next) as { n: number | null };
+  return row.n ?? 0;
+}
+
+/**
  * Un mot vu moins souvent que ça est peut-être lui-même une faute — des sous-titres en contiennent :
  * « whats » (2), « cant » (1) ou « cest » (5) sont « connus ». Il est gardé, et ses voisins proposés
  * avec lui ; avant, un mot connu n'était jamais corrigé.
@@ -212,6 +226,15 @@ interface Group {
   quoted: number | null;
   /** Combien de répliques ce mot peut toucher, à peu près : le coût et le sens de la question. */
   freq: number;
+  /**
+   * Ce que le mot fait lire à l'index, début de mot compris : `freq` plus l'expansion de `prefix`
+   * (audit F74, 11/12/2026). C'est lui que le garde-fou `TOO_COMMON` juge. `freq` ne comptait pas
+   * l'expansion : « thi » (this, think, thing… 92 000 répliques) passait pour un mot rare, et « thi »,
+   * « the thi » ou « you the i a to tha » tenaient la boucle 90 à 220 ms (index réel, 11/12/2026) — ce
+   * que le seuil refuse pour « the ». `freq` reste ce qu'il était pour tout le reste (mots rares d'abord,
+   * rattrapages) : une question qui passe le garde-fou est cherchée exactement comme avant.
+   */
+  cost: number;
 }
 
 /** Les mots de la question, en notant ceux qui sont entre guillemets (droits, typographiques, chevrons). */
@@ -237,8 +260,8 @@ function buildGroups(query: string, k: number): Group[] {
     const own = frequency(word);
     if (quoted !== null) {
       // Entre guillemets : le mot tel quel, ni correction ni coupure ni début de mot.
-      if (own > 0) groups.push({ word, forms: [word], pairs: [], prefix: null, known: true, quoted, freq: own });
-      else groups.push({ word, forms: [], pairs: [], prefix: null, known: false, quoted, freq: 0 });
+      if (own > 0) groups.push({ word, forms: [word], pairs: [], prefix: null, known: true, quoted, freq: own, cost: own });
+      else groups.push({ word, forms: [], pairs: [], prefix: null, known: false, quoted, freq: 0, cost: 0 });
       return;
     }
     const forms = own > 0 ? [word] : [];
@@ -247,8 +270,10 @@ function buildGroups(query: string, k: number): Group[] {
     const isLast = index === typed.length - 1;
     const prefix = isLast && word.length >= 3 && own <= PREFIX_MAX * k ? word : null;
     const freq = forms.reduce((sum, f) => sum + (f === word ? own : frequency(f)), 0) + pairs.reduce((sum, p) => sum + Math.min(frequency(p.left), frequency(p.right)), 0);
+    // L'expansion du début de mot compte le mot tapé lui-même s'il est connu : il n'est pas compté deux fois.
+    const cost = prefix ? freq - (forms.includes(word) ? own : 0) + prefixFrequency(prefix) : freq;
     // Un mot qui ne mène à rien n'empêche pas les autres de trouver — sauf s'il est seul.
-    if (forms.length + pairs.length > 0 || prefix) groups.push({ word, forms, pairs, prefix, known: own > 0, quoted: null, freq });
+    if (forms.length + pairs.length > 0 || prefix) groups.push({ word, forms, pairs, prefix, known: own > 0, quoted: null, freq, cost });
   });
   return groups;
 }
@@ -446,7 +471,8 @@ interface SearchOptions {
   films?: number;
 }
 
-const rarest = (groups: readonly Group[]) => Math.min(...groups.map((g) => g.freq));
+/** Le coût du mot le moins coûteux, début de mot compris : ce que juge `TOO_COMMON` (voir `Group.cost`). */
+const cheapest = (groups: readonly Group[]) => Math.min(...groups.map((g) => g.cost));
 
 export function searchDialogue(query: string, options: SearchOptions = {}): DialogueSearch {
   const empty: DialogueSearch = { terms: [], prefixes: [], films: [] };
@@ -455,8 +481,8 @@ export function searchDialogue(query: string, options: SearchOptions = {}): Dial
   if (groups.length === 0) return empty;
   const expression = matchExpression(groups);
   if (!expression) return empty;
-  // Que des mots parmi les plus courants : rien à chercher (voir `TOO_COMMON`).
-  if (rarest(groups) > TOO_COMMON * k) return { ...empty, tooCommon: true };
+  // Que des mots parmi les plus courants : rien à chercher (voir `TOO_COMMON`) — début de mot compris.
+  if (cheapest(groups) > TOO_COMMON * k) return { ...empty, tooCommon: true };
 
   const t0 = performance.now();
   const strict: Scored[] = [];
@@ -487,7 +513,7 @@ export function searchDialogue(query: string, options: SearchOptions = {}): Dial
       const head = groups.slice(0, cut);
       const tail = groups.slice(cut);
       // Une moitié faite d'un seul mot très courant coûterait sans rien apprendre.
-      if (rarest(head) > TOO_COMMON * k || rarest(tail) > TOO_COMMON * k) continue;
+      if (cheapest(head) > TOO_COMMON * k || cheapest(tail) > TOO_COMMON * k) continue;
       const a = matchExpression(head);
       const b = matchExpression(tail);
       if (!a || !b) continue;
