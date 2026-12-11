@@ -231,8 +231,8 @@ interface Group {
    * (audit F74, 11/12/2026). C'est lui que le garde-fou `TOO_COMMON` juge. `freq` ne comptait pas
    * l'expansion : « thi » (this, think, thing… 92 000 répliques) passait pour un mot rare, et « thi »,
    * « the thi » ou « you the i a to tha » tenaient la boucle 90 à 220 ms (index réel, 11/12/2026) — ce
-   * que le seuil refuse pour « the ». Il range aussi les mots rares (`rareGroups`) ; `freq` reste le
-   * sens de la question pour le reste.
+   * que le seuil refuse pour « the ». `freq` reste ce qu'il était pour tout le reste (mots rares d'abord,
+   * rattrapages) : une question qui passe le garde-fou est cherchée exactement comme avant.
    */
   cost: number;
 }
@@ -445,21 +445,6 @@ function crossCueRows(first: string, second: string, options: SearchOptions): Ca
 const RARE_FIRST_ROWS = 5000;
 
 /**
- * Les mots assez rares pour passer seuls par l'index — jugés sur ce qu'ils lui font lire (`cost`),
- * début de mot compris. Ils l'étaient sur `freq`, qui ignore l'expansion : « thi » (this, think…) a
- * `freq` nul et passait pour rare, si bien qu'à côté d'un mot rare (« zebra thi ») le garde-fou laissait
- * passer et FTS5 déroulait quand même toute l'expansion — 89 ms sur 400 000 répliques contre 0,01 ms pour
- * « zebra » seul (revue adverse R4 du 11/12/2026, F74). Rangé parmi les mots courants, le début de mot
- * est vérifié dans les répliques du mot rare (`align` connaît `prefix`). Sans début de mot, `cost` et
- * `freq` sont égaux : rien d'autre ne change — mesuré sur une copie de l'index réel, 3 113 questions,
- * aucune différence hors des 224 où un début de mot change de classe. Parmi celles-ci, le prix voulu :
- * les rattrapages approchés ne retirent plus que des mots rares, et 71 questions « mot courant, mot
- * rare, début de mot » qui ne vivaient que d'un rattrapage « mot rare + début de mot » ne rendent plus
- * rien tant que le dernier mot n'est pas fini.
- */
-const rareGroups = (groups: readonly Group[], k: number) => groups.filter((g) => g.cost < RARE * k);
-
-/**
  * Les mots rares d'abord. FTS5 lit, pour un `AND`, la liste entière de chaque mot — celle de « de »
  * ou « you » compte des centaines de milliers d'entrées, et le coût croît avec l'index : mesuré sur
  * 10,3 M répliques (l'index réel recopié sept fois), « la vie c'est comme une boîte de chocolat »
@@ -471,7 +456,7 @@ const rareGroups = (groups: readonly Group[], k: number) => groups.filter((g) =>
  */
 function rareFirstRows(groups: readonly Group[], options: SearchOptions, k: number): Candidate[] | null {
   if (groups.some((g) => g.quoted !== null)) return null;
-  const rare = rareGroups(groups, k);
+  const rare = groups.filter((g) => g.freq < RARE * k);
   if (rare.length === 0 || rare.length === groups.length) return null;
   const expression = matchExpression(rare);
   if (!expression) return null;
@@ -545,7 +530,7 @@ export function searchDialogue(query: string, options: SearchOptions = {}): Dial
   let pool = strict;
   let approximate = false;
   if (strict.length === 0 && groups.length >= 3 && !quoted) {
-    const rare = rareGroups(groups, k);
+    const rare = groups.filter((g) => g.freq < RARE * k);
     const variants: Group[][] = [];
     if (rare.length >= 2 && rare.length < groups.length) variants.push(rare);
     if (rare.length >= 3) for (let i = 0; i < rare.length; i++) variants.push(rare.filter((_, j) => j !== i));
