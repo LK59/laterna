@@ -105,6 +105,9 @@ is understood.
 `set -e` and no pipes: `npm test | grep` swallows the exit code, and a red test has been pushed
 that way before. Read the gate's exit status before committing.
 
+Never `git stash` in a worktree: `refs/stash` is shared by every worktree of the repository, and two sessions popped
+each other's work on 11/12/2026. To compare with the previous state, copy the file (`git show HEAD:f > f`) and restore it.
+
 Tests default to the `node` environment; a component test opts into jsdom with a
 `// @vitest-environment jsdom` docblock on its first line. Files run in worker threads (`pool: "threads"`, isolated as
 before) under the household's time zone, set once in `vitest.config.ts` (`process.env.TZ`): a
@@ -268,7 +271,10 @@ is no `#` (`refreshPage`, `BuildRefresh.tsx`, 26/10/2026): on a reload WebKit re
 already cached, and the home banner stood empty for a round trip to TMDB on a slow link. Both files are one
 JSON object per line, rotated at 5 MB (`src/lib/logFile.ts`) — `player.log` keeping five archives
 (`.1` newest … `.5`), `server.log` three — and read with `tail`/`jq`; `logGenerations` lists a log
-and its archives oldest first for any reader.
+and its archives oldest first for any reader. **A line written on behalf of an account or an anonymous address is
+bounded in bytes** (DECISIONS §203.6): it goes through `appendJsonLine` with `maxLineBytes` and, when its author can
+repeat it, a `quota` (`LogQuota`, bytes per author per day, essential player kinds included) — a new log or line kind a
+browser can trigger needs both; only the server's audit lines for a real gesture go uncounted.
 Since 2026-09-28 `stall` and `stop` also carry `diag.*` (`src/lib/webcodecs/playbackDiagnosis.ts`,
 under its own field budget): throughput received and while the link was busy against the file's
 bitrate, time the remuxer waited for bytes, time spent building segments, re-encoding sound and
@@ -390,7 +396,10 @@ to a `user`; a `user` is redirected to `/`, and a test walks the route group), t
 `Lax` cookie rides along with sibling subdomains' POSTs), and the
 `x-session-expired: 1` header. **It is that header's only
 emitter** (with the one exception below): a bare 401 may come from an upstream service whose key
-is wrong, and only this header means the viewer's own session is gone.
+is wrong, and only this header means the viewer's own session is gone. The rule « Jellyfin refuses this session's
+token » lives in `src/lib/sessionRevocation.ts` (`apiSessionVerdict`), called by the proxy and by `reportCaller` —
+never a second copy. GETs that make a service act (interactive searches, `/api/health`, `/api/stats/storage`) are
+refused when another page sends them (`UPSTREAM_TRIGGER_READS`, `sentFromAnotherPage`; DECISIONS §203.2, §203.5).
 
 **The only accesses without a session are a television's** (`castToken.ts`): a `GET` on the stream
 or subtitle routes carrying a valid cast pass for that title (`castPassFor`), and since 2026-10-11 the
@@ -418,7 +427,20 @@ resolves — the last entry is believed only from a loopback or private peer (a 
 Docker network); a direct client's own address is used otherwise (20/10/2026).
 `getClientIp`, `forwardedFor` and the proxy all read it. Under `next dev` there is no boot script, so
 `x-cine-peer` is ignored and the old rule applies. `/_next/image` needs a session since 2026-10-08
-(anyone could fill `data/image-cache`); only the loopback (`posterPrewarm`) passes without one.
+(anyone could fill `data/image-cache`); without one, only the loopback carrying the per-process token passes
+(`localWarmPassFor`, sent by `posterPrewarm`) — loopback alone no longer does, since any relay on the host is loopback.
+Its `remotePatterns` carry `search: ""` (one image, one cache key) and `maximumDiskCacheSize` is a fixed 1 GiB.
+
+**Sign-in attempts are reserved before they reach Jellyfin** (DECISIONS §203.5): `reserveLoginAttempts`
+(`src/lib/loginGuard.ts`) reads Jellyfin's lockout counter from an unknown address and checks and reserves in one
+synchronous step, so a stranger can neither lock the owner out nor get the account disabled. Never forward a
+password to Jellyfin by another path.
+
+**The stream relay serves only the shapes Jellyfin writes** (DECISIONS §203.4): `classifyStreamPath`
+(`src/lib/streamQuery.ts`) is a closed list — `stream.<container>?static=true`, HLS master/variant/segments, subtitle and
+trickplay lists — and anything else answers 400; a new address shape in a player is added there first. A transcode
+needs a strict `PlaySessionId` (`playSessionIdOf`), and its slot in `transcodeBudget.ts` is given back only after
+Jellyfin's `DELETE /Videos/ActiveEncodings` succeeded.
 
 **A route never writes `Content-Encoding` or `Content-Length` itself** (DECISIONS §131, 06/11/2026).
 Next 16.4.5 (GHSA-pc58-hwjq-p385) strips both, and `Transfer-Encoding`, from every route response
@@ -448,7 +470,9 @@ an HLS list, a relayed 206 and a HEAD byte for byte — run it before any Next u
 **`/api/reports*` is outside the proxy's matcher** (`HORS_PROXY`) and carries its checks itself, in
 `reportCaller` (`src/lib/reportRequest.ts`), before any body is read: `crossSiteWrite` (the same
 function, `src/lib/crossSite.ts`), the session with `x-session-expired`, and a declared-size cap
-(a chunked body with no `Content-Length` answers 411).
+(a chunked body with no `Content-Length` answers 411), the proxy's Jellyfin-token revocation (`apiSessionVerdict`),
+and, for the routes that read images, an upload slot taken before the body is read (two per account, four in all,
+else 429 `busy` — `reportUploads.ts`) with the image caps checked and reserved in one synchronous step (§203.9).
 Next buffers every body the proxy covers up to `proxyClientMaxBodySize` before the proxy decides
 anything; raised to 100 MB for report screenshots, it let anonymous POSTs fill the container's
 memory, so that setting stays at Next's default.
@@ -470,7 +494,9 @@ checks every file the manifest, `layout.tsx`, `sw.js` and the push code name exi
 - `src/lib/clients/*` — one module per upstream service. Jellyfin is authenticated through
   `src/lib/jellyfinAuth.ts` and nowhere else: `Authorization: MediaBrowser Token="…"`. The old
   `X-Emby-Token` header is refused by default from Jellyfin 12 onwards, and a test forbids it
-  reappearing anywhere in `src/`.
+  reappearing anywhere in `src/`. **An upstream error reaches a response through `upstreamErrorResponse`**
+  (`src/lib/api-helpers.ts`, also behind `withErrorHandling`): the upstream's words — internal `host:port`, its error
+  body — go to an admin only, never `NextResponse.json({ error: err.message })` (DECISIONS §203.3).
 - `src/lib/server-cache.ts` — TTL-keyed caching in front of them. Prefer `cachedMovies` /
   `cachedSeries` over hitting a client directly from a route. **Bounded** since 2026-10-08 (LRU of
   4 000 entries, 1 500 stale, swept every 10 min): it used to keep every key ever produced — one per
@@ -490,7 +516,8 @@ checks every file the manifest, `layout.tsx`, `sw.js` and the push code name exi
   the stale store; the disk is their fallback. Cache *projections* of TMDB answers (versioned keys:
   `search:person-credits:v2:`, `credits:v2:`), never whole responses — 75 MB of `kv_cache` was
   filmographies and credits nobody read past five fields. Consultation caches are pruned after 14
-  days, the rest after 30 (`tmdb:titles` lives 14 days, spread).
+  days, the rest after 30 (`tmdb:titles` lives 14 days, spread). A process-lifetime memory keyed per title
+  (`titleNames.ts`, `title-art.ts`) is an `LruMap` / `LruSet` (`src/lib/lruMap.ts`) — routes accept any TMDB id.
 - `src/lib/db.ts` — SQLite through better-sqlite3, `migrate()` creating tables idempotently.
   **Every query is synchronous and holds the event loop.** Deletes over large tables are batched
   under a time budget for exactly that reason. The daily backup skips its startup run when today's
@@ -498,7 +525,9 @@ checks every file the manifest, `layout.tsx`, `sw.js` and the push code name exi
   caches out of the copy.
 
 **Per-account limits where one account could cost everyone:** search 120/min, watchlist ratings
-30/min and 50 uncached titles per request (OMDb's daily quota is shared), player-log detail lines
+30/min and 50 uncached titles per request (OMDb's daily quota is shared), MDBList 100 uncached lookups a day and 800
+for the household (counted in `kv_cache`), « Ma liste » 120 writes/min and 2 000 titles, book bookmarks 300 writes/min
+and 5 000 (`src/lib/listLimits.ts`), offline requests 120 per 10 min, player-log detail lines
 400/hour (`start`/`stop`/`error`/`fallback`/`cast` always written). A Jellyseerr request from a
 non-admin whose Jellyseerr identity cannot be resolved answers 503 — filed under the API key it
 would be Jellyseerr's administrator's, auto-approved and outside quotas. `/api/jellyfin/image` with a
@@ -508,7 +537,10 @@ would be Jellyseerr's administrator's, auto-approved and outside quotas. `/api/j
 answer; the title's own routes (`radarr|sonarr/.../info`, `/api/player/title`) answer as if it did not
 exist. New Jellyfin accounts receive `NEW_ACCOUNT_BLOCKED_TAGS` once (`src/lib/newAccountTags.ts`,
 every 5 min, §56): the first pass only records existing accounts in `known_accounts`; administrators
-are never touched; a recorded account is never modified again.
+are never touched; a recorded account is never modified again. **Since 11/12/2026 the whole Jellyfin policy counts**
+(library folders, allowed tags, parental rating — DECISIONS §203.1), with one decision for lists, `accountViewOf` /
+`hiddenByView` (`blockedTags.ts`), and one per item, `assertVisible` (`itemVisibility.ts`): **every route that serves
+an item by id calls `assertVisible`**, and a hidden title answers exactly like an absent one, writing nothing upstream.
 
 **One place per fact.** "Favorite" is Jellyfin's (`useJellyfinItemState`); "to watch" is local. A
 second copy always diverges — a film finished on the TV read as unwatched here for weeks before that
@@ -1043,6 +1075,10 @@ dictionaries' values.
 - **A pathological file is the normal case here.** The library holds six-audio-track files mixing
   FLAC / AC-3 / DTS / TrueHD at 1, 6 and 8 channels, 24-bit FLAC, mono defaults, Dolby Vision 4K.
   Test player changes against `The Exorcist (1973)` before believing them.
+- **A file from elsewhere dictates neither the size nor the count** (DECISIONS §203.7). The MP4, Matroska
+  (dialogue index) and EPUB parsers cap what they read at once and how many objects they build, and refuse by
+  name beyond; text from a file is never parsed with an unanchored `X[^Y]*Y` regex (quadratic) but with `indexOf`
+  walks. An identifier pasted into a browser-side URL goes through `itemSegment`.
 
 ## The sheet lifecycle
 

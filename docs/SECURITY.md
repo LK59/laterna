@@ -40,7 +40,10 @@ Cinema reads its own routes, which apply the account's restrictions.
 **Jellyfin's parental control is honoured everywhere.** A tag blocked in an account's Jellyfin policy
 (*Blocked tags*) hides the tagged titles in Laterna as it does in Jellyfin: from the catalogue, the
 search, the discovery rows, filmographies, sagas and similar titles, and the title's own routes
-answer as if it did not exist. New Jellyfin accounts can receive a set of blocked tags
+answer as if it did not exist. The rest of the account's policy applies the same way: libraries it
+cannot access, *Allowed tags* and the maximum parental rating. When Jellyfin cannot say what a
+restricted account may see, that account gets its last known filtered view, never the whole library.
+New Jellyfin accounts can receive a set of blocked tags
 automatically: list them in *Management → Configuration → New accounts* (`NEW_ACCOUNT_BLOCKED_TAGS`). Within five
 minutes, any account the server has not seen before gets them in its Jellyfin policy, once —
 existing accounts are left untouched, administrators always, and removing the tag by hand later is
@@ -98,7 +101,13 @@ can be revoked immediately rather than only on expiry. A few things are worth kn
   decoded under a pixel limit; push subscriptions are accepted only for known push services, ten
   per account; searches (120 a minute), ratings lookups (30 a minute, 50 new titles each) and
   player-log detail lines (400 an hour) are limited per account; the server's in-memory cache is
-  bounded, so no stream of distinct queries can fill it.
+  bounded, so no stream of distinct queries can fill it. Every log line written on behalf of an
+  account or an anonymous address is capped in bytes, per line and per author per day, so no
+  account can push the others' history out of a log.
+- **The stream relay serves only what Jellyfin itself writes**: the file, HLS playlists and segments,
+  subtitles and trickplay images, each by its exact address shape; anything else is refused, and
+  upstream content types are passed on only when they are media types. The Jellyfin policy of the
+  account applies there too (no playback, no transcoding).
 - **Requests are always someone's.** When Jellyseerr cannot tell which account is asking, a request
   is refused with a message rather than filed under the API key, which Jellyseerr would treat as
   its administrator (approved, outside quotas).

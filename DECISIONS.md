@@ -12630,3 +12630,305 @@ du relais natif. Stockage refusé, ou hors WebKit : la relance dans la page d'av
 **Pas fait :** empêcher la route de tomber. Les quinze pertes de route de ce compte depuis octobre sont toutes arrivées
 la page cachée (`H` dans `timeline`), après 6 à 100 minutes : c'est iOS qui la coupe, pas la lecture — rien côté
 serveur ne s'arrête avant.
+
+## 203. Audit de sécurité du 10/12/2026 : une décision par question, et ce qu'elle refuse (11/12/2026)
+
+**Le constat.** 90 constats, de criticité faible ou moyenne, dont une revue contradictoire a rouvert plusieurs
+correctifs. Une cause presque toujours : une question de sécurité (« ce compte voit-il ce titre ? », « cette séance
+vaut-elle encore ? », « combien cet auteur a-t-il écrit ? ») tranchée à plusieurs endroits, ou nulle part, et
+oubliée par une copie sur un chemin. Rangés ici par point de décision ; le détail par constat est resté hors du dépôt.
+
+### 203.1 Ce compte voit-il ce titre ?
+
+**La règle.** Pour un compte, un titre caché se comporte en tout point comme un titre absent : même statut, même
+corps, et rien n'est écrit chez Jellyfin. « Caché » ne veut plus seulement dire les tags bloqués (§54). Cela couvre
+toute la politique Jellyfin du compte : bibliothèques non cochées, `AllowedTags`, `MaxParentalRating`,
+`BlockUnratedItems`, `BlockedMediaFolders`. Avant, le catalogue n'appliquait que les tags bloqués, et chaque route
+voisine refaisait, oubliait ou contournait ce contrôle (état Jellyseerr, « Ma liste », « vu », notifications
+« disponible », fiches Sonarr ou Radarr sans TMDB, cadre de l'image, fichier hors ligne, répliques). Le catalogue
+lisait aussi un autre cookie que le proxy : avec deux cookies de session, le catalogue sortait sans aucun filtre.
+
+**Porteurs.** Deux formes, selon ce que la route sert.
+- **Une liste** : `accountViewOf(jfId)` / `hiddenByView(view, item)` (`src/lib/blockedTags.ts`). La vue vaut
+  `{ blocked, visible }`. `visible` est `null` pour un compte sans restriction de politique, qui garde pour vue ses
+  seuls tags sans requête de plus. Pour un compte restreint, c'est l'ensemble des éléments que Jellyfin lui montre
+  (`/Users/{id}/Items`, gardé 2 min, une lecture en vol par compte, la liste périmée servie pendant sa relecture).
+  Aucune règle de classement n'est recopiée.
+- **Un élément** : `assertVisible(session, itemId)` (`src/lib/itemVisibility.ts`) pose la question à Jellyfin
+  élément par élément. L'administrateur passe ; un lien de partage ne passe que pour son titre ; un refus donne 404 ;
+  Jellyfin muet donne 503, sauf si un verdict « visible » a déjà été obtenu dans la même séance.
+
+**Appelants.** Le catalogue (`hiddenForRequest`), qui lit la session avec l'analyseur du proxy (`sessionTokenOf` /
+`requestSession`) : un cookie présenté qui ne se vérifie plus répond 401 (`CatalogueSessionError`), jamais le
+catalogue entier. `hiddenTmdbKeysFor`, dont les clés comprennent `fiche:<type>:<id>` (`ficheKey`) pour les titres
+sans TMDB : recherche, découverte, fiches, filmographies, listes, « vu », notifications, `jellyseerr/media`,
+missing, similaires. Les répliques (vue, plus `assertVisible` pour un film nommé), `jellyfinOnlyInfo.ts` et
+`radarr/movies/[id]/info` sans TMDB. `assertVisible` est appelé par toutes les routes qui servent un élément par
+identifiant : relais de flux et de sous-titres, image, aperçus, cadre (`player/frame`), téléchargement, fichier et
+index hors ligne, favori et vu (contrôle avant écriture), génération de sous-titres, X-Ray, journal du lecteur.
+
+**La panne** (§92). Pour un compte restreint, une vue inconnue est une panne nommée (`visibilite-inconnue`) : on sert
+la copie de secours de ce compte, jamais le catalogue entier. Un refus 4xx de Jellyfin sur la politique suit la même
+règle (il effaçait les tags). Pendant l'attente bornée de `hiddenTmdbKeysFor` (1,5 s), « restreint » se lit aussi dans
+la politique déjà en mémoire : seule la copie sur disque comptait, et un compte qu'on venait de restreindre voyait
+tout tant que sa vue tardait (revue, R2-I1). Les copies sur disque (tags, index des étiquetés, clés restreintes) sont
+réécrites au moins une fois par jour, pour survivre au ménage de trente jours de `kv_cache` ; la copie restreinte est
+effacée quand le compte est recalculé libre.
+
+**Tests.** `visibilite-compte`, `visibilite-repli-restreint`, `jellyseerr-media-visibilite`, `watched-visibilite`,
+`favori-vu-visibilite`, `sonarr-info-visibilite`, `radarr-info-visibilite`, `player-frame-visibility`,
+`offline-index-visibilite`, `offline-routes`, `repliques-routes`, `notificationJobs`, `jellyfin-seul`.
+
+**Voulu.** Le laissez-passer de diffusion ne passe pas par `assertVisible` (il ne porte pas le `jfId`) : il est émis
+par `playback/start`, qui négocie sous l'identité du compte. L'administrateur voit toute la bibliothèque.
+
+### 203.2 Cette session vaut-elle encore ?
+
+**La règle.** Si Jellyfin refuse le jeton d'une session, celle-ci est fermée aussitôt pour un administrateur (il a pu
+être rétrogradé, ou son cookie a pu être volé) et pour un compte désactivé ou supprimé. Un compte ordinaire garde son
+flux en cours, mais sa session n'est plus prolongée.
+
+**Porteur.** `apiSessionVerdict` / `closeRevokedSession` (`src/lib/sessionRevocation.ts`). **Appelants.** `src/proxy.ts`
+et `reportCaller` (`reportRequest.ts`). Les signalements sont hors du matcher du proxy et n'avaient que la signature
+et la ligne de session : un administrateur rétrogradé gardait la lecture de tous les signalements (F48).
+
+**Le compte local.** Une session administrateur sans identité Jellyfin ne vaut que pour le compte local actuel
+(`localAdminSessionAllowed`, lu par `session.ts`). Changer `APP_ADMIN_USER` ou `APP_ADMIN_PASSWORD` ferme ses sessions
+au redémarrage (`takeLocalAdminRotation`, empreinte HMAC gardée sous `__LOCAL_ADMIN_FP`). La première lecture ne ferme
+rien : un déploiement ne déconnecte personne. Changer le mot de passe d'un compte du foyer ferme ses autres sessions,
+sauf ses jumelles du même appareil Jellyfin (passage, §119). « Revenir à la valeur du .env » est refusé
+(`settings-secret-required`, `resetSetting`) quand une clé partirait alors vers une autre adresse que celle de `.env`.
+
+**Tests.** `securite-l3-comptes`, `securite-l3-sessions`, `session`, `settings-setup`, `reports-envois-simultanes`.
+
+### 203.3 Une erreur venue d'un service amont
+
+**La règle.** Le journal garde tout. La réponse ne recopie la parole de l'amont qu'à un administrateur : statut et corps
+de l'erreur, ou « hôte:port ne répond pas (détail) ». Un compte ordinaire reçoit une phrase fixe, le statut et un code,
+que l'écran traduit (`apiErrorText`). Un `HttpError` avec code (un refus rédigé par la route) reste lisible, et un
+service injoignable porte `upstream_unreachable`. Avant, `withErrorHandling` et les routes favori, vu, reprise,
+épisodes et `playback/start` renvoyaient `err.message` brut à tout compte : l'adresse interne d'un service, le corps
+de ses erreurs.
+
+**Porteur.** `upstreamErrorResponse(err, scope, { status })` (`src/lib/api-helpers.ts`). Le rôle n'est lu que sur le
+chemin d'erreur, et tout échec de cette lecture vaut non-administrateur. **Appelants.** `withErrorHandling`, `favorite`,
+`played`, `resume`, `series/[seriesId]/episodes`, `playback/start` (qui garde son `jellyfin_reauth_required` sur un 401).
+**Tests.** `api-error-exposure`, `api-helpers`, `jellyfin-playback-start-route`.
+
+**Voulu.** Les pages de gestion gardent le texte entier (leur diagnostic). Une `Error` hors HTTP garde son message.
+
+### 203.4 Le relais de flux ne sert que ce que l'application émet
+
+`/api/jellyfin/stream/<id>/…` relaie avec la clé d'administration. C'est la forme du chemin qui décide de ce qu'on lit
+en mémoire, de ce qui compte comme un transcodage et du type de la réponse, et non l'extension écrite par le client.
+
+**Les formes permises** (`classifyStreamPath`, `src/lib/streamQuery.ts`, une liste fermée) :
+- `stream.<conteneur vidéo/son>`, avec `static=true` et seulement ainsi ;
+- `master.m3u8`, `main.m3u8`, `hls1/main/<n>.(mp4|ts)` ;
+- `<source>/Subtitles/<n>/(subtitles.m3u8|stream.vtt)` ;
+- `Trickplay/<largeur>/(tiles.m3u8|<n>.jpg)`.
+
+Tout le reste répond 400 (jamais 404, à cause de CrowdSec) et est nommé une fois par forme dans `server.log`
+(`stream.path-refused`). Sont refusés en particulier : `stream` sans extension, le flux progressif (`stream.<x>` sans
+`static`, `isRefusedProgressive`) et le paramètre `Container` : chacun ouvrait un ffmpeg de plus sous une seule place
+(F112), ou faisait servir le film entier sous un type textuel lu en mémoire (F13). Personne ne les émet (lecture
+directe en `static=true`, transcodage en HLS, hors ligne sans le relais), ni ne les a demandés au relais inverse.
+
+**Ce qui est lu, et comment.** Le `Content-Type` amont n'est recopié que s'il est celui d'un média
+(`safeRelayContentType`, `relayBody.ts`, avec `nosniff`). Une CSP `sandbox` est posée sur tout le chemin par
+`next.config.js` : la ressource ouverte seule dans un onglet ne peut rien exécuter (F21). Listes, WebVTT et vignettes
+sont lus en flux, 16 Mio au plus (`readBoundedText`). Un 2xx de type textuel sur la forme `file` est annulé sans être
+lu et répond 502. Une `MediaSourceId` doit être une version du titre de l'adresse (`mediaSourceBelongs`,
+`streamMediaSource.ts`), sinon 403. Pendant une panne de Jellyfin, la dernière liste connue du titre sert encore.
+La politique Jellyfin du compte s'applique (`streamPolicyFor`, `transcodePolicy.ts`) : un compte privé de lecture
+reçoit 403 `playback-not-allowed`, un compte privé de ré-encodage une copie (`forceStreamCopy`). Le délai dépassé d'un
+relais n'ouvre plus le disjoncteur (`relayJellyfinFetch`) : deux sous-titres lents le faisaient pour la maison (F79).
+
+**Les places de transcodage** (§113, `transcodeBudget.ts`). Une place correspond à un ffmpeg de Jellyfin : titre,
+source, appareil et séance (`transcodeJobKey`), cinq par compte. Une forme de transcodage exige un `PlaySessionId`
+strict et transmis tel quel (`playSessionIdOf`, `src/lib/playSessionId.ts` : 1 à 128 caractères `[A-Za-z0-9._-]`,
+sinon 400 `play-session-required`), parce que Jellyfin tient une séance blanche pour absente et coupe alors tous les
+transcodages de l'appareil nommé (F29, rouvert par `PlaySessionId=%20`). Une place n'est rendue qu'après un
+`DELETE /Videos/ActiveEncodings` réussi (`sessionTranscodes`, puis `forgetTranscode` dans la route d'arrêt) ; un arrêt
+`late`, des paramètres invalides ou un préchauffage inconnu ne rendent rien. Les routes `playing`, `progress` et
+`stop` lisent la séance sans les espaces autour et refusent une séance blanche, sans imposer le format strict (le
+lecteur hors ligne écrit `cine-offline-<id>`). La séance d'une préparation hors ligne est tirée au hasard : déduite de
+l'identifiant du job, elle laissait un co-demandeur arrêter ce transcodage.
+
+**Les liens de partage** (§112). La limite de lectures d'un lien se compte d'après ce que le relais sert, et non d'après
+ce que le lecteur déclare. Toute requête d'octets média d'un appareil de lien prend un bail d'une minute
+(`share/streamLeases.ts`, `shareStreamAdmission`), compté avec les battements (`otherShareStreams`, `share/guard.ts`).
+Un appareil déjà servi n'est jamais coupé. Le laissez-passer d'un invité porte son lien (`sh`) et compte pour la
+session qui l'a obtenu.
+
+**Tests.** `securite-l1-relais-flux`, `securite-revue-r1-relais`, `securite-revue-r1-arret`, `securite-l1-arret-partage`,
+`relais-flux-bac-a-sable`, `jellyfin-stream-proxy-route`, `offline-jobs`.
+
+**Voulu.** La relance qui remplace une séance dans `playback/start` oublie la place *avant* d'arrêter l'ancien ffmpeg,
+pour ne pas rouvrir l'incident AirPlay du §201. La séance remplacée vient de Jellyfin, pas du client. **Une nouvelle
+forme d'adresse dans un lecteur s'ajoute d'abord à `classifyStreamPath`**, sinon le relais la refuse.
+
+### 203.5 La connexion : un inconnu ne ferme pas la porte au propriétaire
+
+**La règle.** Une adresse d'où le compte s'est connecté avec succès ces 90 jours (`login_addresses`, /64 en IPv6,
+dix par compte) échappe au compteur par compte (20 échecs par heure) et garde pour elle la seconde moitié du crédit
+de verrouillage de Jellyfin. Depuis toute autre adresse, un essai ne part chez Jellyfin que si son
+`InvalidLoginAttemptCount`, plus les échecs réglés depuis sa lecture et les essais en vol, reste sous
+`unknownAddressCeiling(seuil)` = max(⌊seuil/2⌋, min(2, seuil − 1)). Avant, vingt requêtes anonymes par heure
+fermaient la connexion d'un compte nommé (F7), et une rafale parallèle faisait désactiver le compte chez Jellyfin,
+pour tous ses clients (F20, rouvert par la revue).
+
+**Porteur.** `reserveLoginAttempts` (`src/lib/loginGuard.ts`). Depuis une adresse inconnue, le compteur est toujours
+lu chez Jellyfin : c'est lui qui survit aux redémarrages. La lecture est gardée 5 s par compte et partagée par les
+requêtes simultanées. Le contrôle et la réservation se font ensuite dans le même pas synchrone. Les deux formes du
+mot de passe (avec et sans espace final) sont réservées ensemble ; s'il ne reste qu'une place, seule la forme donnée
+part. Un Jellyfin injoignable à cette lecture répond 502, sans tenter l'authentification. Une liste de comptes
+illisible (clé d'administration en panne) laisse passer. **Appelants.** `api/auth/jellyfin`. `api/auth/login` (compte
+local) n'en prend que les adresses connues, sous la clé `localLoginAccount` (`\0local:<nom>`, qu'aucun nom Jellyfin
+ne peut prendre).
+
+**Le compte local.** Mot de passe vérifié hors de la boucle (`verifySetupAdmin`, scrypt asynchrone), une vérification
+à la fois, file de 32 attentes puis 429 ; une adresse connue passe devant. Même travail pour un nom juste ou faux,
+contre un leurre aléatoire : le temps de réponse ne dit plus le nom (F42).
+
+**Adresses et compteurs.** Une entrée de `X-Forwarded-For` qui n'est pas une adresse n'est jamais crue ; le port est
+retiré. Une connexion dont `boot.mjs` n'a pas noté l'adresse (`x-cine-peer` vide) n'est ni la boucle locale ni
+`next dev`. Sans `TRUSTED_PROXIES`, la règle du voisin privé (§57) s'annonce une fois dans `docker logs`. Tous les
+compteurs sont bornés en entrées ; ceux des liens de partage, du passage et des journaux anonymes regroupent l'IPv6
+par /48 (`rateKey`, `ipPrefix.ts`), un abonné en recevant souvent un entier. Les GET qui font agir un service (recherches
+interactives, `/api/health`, `/api/stats/storage`) sont refusés quand une autre page les envoie
+(`UPSTREAM_TRIGGER_READS`, `sentFromAnotherPage`). `/_next/image` sans session exige aussi le jeton du processus
+(`localWarmPassFor`), puisque tout relais posé sur l'hôte vient de la boucle locale.
+
+**Tests.** `securite-l3-connexion`, `securite-revue-r3-rafale`, `securite-revue-r3-retenue`, `securite-revue-r3-local`,
+`securite-l3-limiteurs`, `securite-l3-adresses`, `auth-jellyfin-route`, `amont-delais`.
+
+**Voulu.** Le compteur par adresse (10 par 15 min) s'applique à tous. Pendant une attaque, le propriétaire qui se
+présente depuis une adresse jamais vue (un téléphone en itinérance) reçoit le 429 habituel ; avant, son compte était
+désactivé. `docs/SECURITY.md` recommande de régler `LoginAttemptsBeforeLockout` à 10 ou plus.
+
+### 203.6 Un journal écrit au nom de quelqu'un est borné en octets, par auteur
+
+**La règle.** Toute ligne écrite au nom d'un compte, ou d'une adresse anonyme, passe par `appendJsonLine` avec
+`maxLineBytes`. Si cet auteur peut la répéter, elle porte aussi un `quota: { user | ip, bucket?, bytesPerDay }`.
+Une ligne trop lourde est coupée (`cutBytes`), jamais jetée. Au-delà de son budget, un auteur n'écrit plus rien dans
+ce journal jusqu'à la fin de sa fenêtre de 24 h, lignes essentielles comprises, et un avis `scope: "journal"` part une
+fois dans `server.log` (une alarme de l'Activité). Les bornes comptaient des requêtes ou des lignes, jamais des
+octets : un compte ou un invité de lien chassait en un quart d'heure l'historique de `player.log` (F9).
+
+**Porteurs.** `boundedJsonLine`, `LogQuota` (`src/lib/logFile.ts`). L'état vit sur `globalThis`, dans deux tables
+bornées : les comptes, et les adresses regroupées par /48. Aucun budget vivant n'en est jamais évincé : une table
+pleine envoie les clés nouvelles dans une case commune qui a le même budget. Sans cette règle, un compte reprenait un
+budget neuf en remplissant la table (revue, R3 §3). **Appelants.** `logPlaybackEvent` (`player.log` seul, 32 Ko par
+ligne, 16 Mo par compte et par jour), `logClientError` (seau `client`), `eventLogs.ts` (`startup.log`, `lectures.log`,
+et `auth.log` par adresse pour les lignes anonymes : `login-failed`, refus de lien et de passage), `offline/events.ts`
+(seau `offline`).
+
+**Côté lecture.** `readRecords` ouvre au plus `MAX_READ_GENERATIONS` (12) archives pour une période, et
+`MAX_READ_GENERATIONS_ALL` (40) pour « tout l'historique » (F88).
+
+**Tests.** `journaux-inondation`, `securite-revue-r3-quota`, `activity-relecture-bornee`, `books-journal-inondation`,
+`offline-events-quota`, `logger`.
+
+**Voulu.** Les lignes d'audit écrites par le serveur pour un geste réel (téléchargement, action d'administration,
+connexion réussie) ne sont jamais comptées. Un geste répété sans changement d'état (« marqué lu », « retiré ») n'écrit
+plus de ligne, et `passage-blocked` s'écrit une fois par adresse et par fenêtre.
+
+### 203.7 Un fichier venu d'ailleurs ne dicte ni la taille ni le nombre
+
+**La règle.** Les analyseurs de fichiers (torrents, lots de livres) bornent à la fois ce qu'ils lisent d'un tenant et
+le nombre d'objets qu'ils construisent. Les bornes ont été mesurées sur la bibliothèque, avec une large marge.
+Au-delà, l'erreur est nommée et suit le chemin d'échec déjà existant :
+- MP4 (`mp4Demux.ts`) : `moov` de 64 Mio et 8 Mi échantillons au plus, sinon `Mp4Refusal`, et le lecteur serveur
+  prend la suite (F77).
+- Matroska de l'index des répliques (`mkvText.ts`) : en-tête de 16 Mio, 1 024 pistes, 500 000 entrées texte,
+  100 000 lignes et 16 Mi caractères par piste, sinon le film est tenu pour abîmé (F25, F26).
+- EPUB (`epubMeta.ts`) : répertoire central de 4 Mio au plus, et la réponse lue par plages ne garde jamais plus que la
+  fenêtre demandée (F68). Une référence numérique hors d'Unicode devient U+FFFD (`decodeXml`) ; elle levait, et le
+  livre était relu à chaque passe.
+
+**Pas d'expression `X[^Y]*Y` non ancrée sur un texte venu d'un fichier**, car elle reparcourt le texte depuis chaque
+position. Ces analyseurs sont écrits en parcours `indexOf` : `delimitedSpans` pour le balisage des sous-titres, côté
+navigateur (F56) ; `quotedAfter` et les balises de l'OPF, côté serveur (F17) ; `cssUrls` pour les `url(…)` d'une
+feuille de style EPUB (`sanitize.ts`). Chacun a été prouvé équivalent à l'ancienne expression, figée dans son test
+comme référence. **Côté livres** (§127), le type d'une ressource se lit par son essence (`mediaTypeEssence` : sans
+casse, sans paramètres, type absent compris). `sanitizeDataDetail` / `refuseScriptLoad` restent la seule garde
+branchée sur foliate-js, et un type inconnu ou absent est servi en `application/octet-stream` (F80). **Côté
+navigateur**, un identifiant collé dans une adresse passe par `itemSegment` (`src/lib/itemSegment.ts`) : un `itemId`
+forgé dans `player.log` sortait de son segment dans les pages du banc de l'administrateur (F73).
+
+**Tests.** `webcodecs-mp4Demux-bornes`, `repliques-bornes`, `books-epub-plages`, `books-opf-lineaire`
+(`OPF_CORPUS=<dossier>` pour un corpus réel), `books-css-lineaire` (`CSS_CORPUS`), `subtitleMarkup-lineaire`,
+`books-sanitize-types`, `itemSegment`, `player-bench-routes`. Les empreintes du lecteur n'ont pas bougé.
+
+### 203.8 Listes, caches et quotas partagés
+
+**La règle.** Ce qu'un compte peut faire grandir porte une borne et un débit par compte. Ce qui garde une entrée par
+titre pour la vie du processus est un LRU.
+- « Ma liste » : 120 écritures par minute et 2 000 titres, puis 409 (pas d'éviction : la liste est un choix). Signets
+  de livres : 300 écritures par minute et 5 000 par compte, le plus ancien partant (`src/lib/listLimits.ts`).
+- MDBList : 100 recherches non gardées par compte et par jour, 800 pour le foyer, comptées dans `kv_cache` pour qu'un
+  déploiement ne les remette pas à zéro (`clients/mdblist.ts`, F72).
+- Mémoires par titre (`titleNames.ts`, `upgraded` de `title-art.ts`) : `LruMap` / `LruSet` (`src/lib/lruMap.ts`,
+  5 000 entrées), puisque `/api/player/title/<type>/<id>` accepte n'importe quel identifiant TMDB (F28).
+- Optimiseur d'images : `search: ""` sur chaque motif de `remotePatterns` (une image, une clé de cache),
+  `localPatterns: []`, et `maximumDiskCacheSize` fixé à 1 Gio. Le défaut de Next vaut la moitié du disque libre (F27).
+- Téléchargements hors ligne : 120 demandes par compte et par dix minutes (`offline/requestLimit.ts`). Une version déjà
+  en vol, demandée à nouveau, n'écrit pas de ligne (F11). Les préparations alternent entre comptes (`nextQueued`, F18).
+- Sous-titres générés : 50 générations lancées par jour et par compte (`DAILY_LIMIT`). Relancer une tâche qui a échoué
+  d'elle-même compte (F31). Les spectateurs d'une tâche sont bornés (`noteViewer` : 4 séances par compte, 64 par
+  tâche, F69).
+- Répliques : le garde-fou `TOO_COMMON` juge `Group.cost`, c'est-à-dire la fréquence plus l'expansion du début de mot
+  (`prefixFrequency`), et plus seulement la fréquence (F74, en partie, voir plus bas).
+
+**Identités** (F40, F76). Le compte Jellyseerr d'une session qui a un `jfId` se résout par cet identifiant seulement,
+jamais par un nom homonyme (`jellyseerrIdentity.ts`). Les annonces d'administrateur vont au compte local réel
+(`localAdminRecipient`, `push.ts`), et non à un compte Jellyfin qui porterait le même nom.
+
+**Tests.** `listes-par-compte-bornees`, `watchlist-route`, `mdblist-quota`, `mdblist-route`, `titleNames-borne`,
+`title-art-borne`, `image-optimizer-cache-borne`, `offline-jobs`, `offline-events`, `subtitleGen-engine`,
+`repliques-search-prefixe`, `securite-l3-identites`, `push-admins`.
+
+### 203.9 Signalements et passage : compter avant de regarder
+
+**La règle.** Un plafond se contrôle et se réserve dans le même pas synchrone, avant tout `await` que le client peut
+faire durer (formulaire, `sharp`) : des envois simultanés passaient tous les plafonds, et remplissaient la mémoire.
+- **Signalements.** Un envoi d'images (`POST /api/reports`, `PUT /api/reports/[id]`, `POST …/messages`) prend une
+  place avant de lire son corps : deux par compte, quatre pour l'installation, sinon 429 `busy` sans rien lire. La
+  place est rendue en fin de requête. Les images sont contrôlées et réservées d'un seul pas, contre le plafond par
+  signalement et celui du jour. `saveReportImage` relit le signalement à chaque écriture : un brouillon supprimé
+  pendant l'envoi ne laisse ni fichier ni ligne hors quota (F5). Porteurs : `takeUploadSlot` / `reserveImages`
+  (`reportUploads.ts`), `withUploadSlot` (`reportRequest.ts`), `claimReportImages`, `saveReportImage`.
+- **Passage** (§119). L'essai est compté avant d'être regardé (`reservePassageAttempt`, `passage/attempts.ts`), et rendu
+  sur une réussite ou un 409. La carte des adresses est rangée par fin de fenêtre, plafonnée à 10 000 entrées et
+  regroupée par /48. Ce qui n'est pas une IP compte sous une seule clé (F23, F62).
+
+**Tests.** `reports-envois-simultanes`, `passage-attempts`, `passage-routes`.
+
+### 203.10 Reliquats et arbitrages en attente
+
+Rien de ce qui suit n'est une règle : des points connus, laissés tels quels jusqu'à une décision.
+
+- **En attente d'arbitrage.**
+  - L'adresse de diffusion d'un invité de lien (6 h) peut être recopiée ailleurs ; elle compte pour un appareil (F30).
+  - Les copies hors ligne prêtes mais jamais récupérées occupent `data/` sans borne par compte (F18, volet restant).
+  - Le lien de passage s'échange sans confirmation dans un navigateur déconnecté (F46). Une session jumelle créée par
+    le passage survit à la déconnexion simple, comme le veut §119 (F61). Le plafond global des codes de passage peut
+    être fermé depuis quelques centaines d'adresses (F45).
+  - Qui a l'adresse d'un lien sans son mot de passe peut épuiser ses 20 échecs par heure (F32).
+  - La politique Jellyfin (`EnableMediaPlayback`, ré-encodage) ne s'applique pas encore à `POST /api/offline/jobs` :
+    l'ouverture du téléchargement à tous avait été décidée le 20/10/2026.
+  - Un `audit.log` séparé, qu'aucun navigateur ne pourrait faire tourner, est proposé et non intégré.
+- **Choix gardés, à confirmer.** La règle par défaut de §57 tant que `TRUSTED_PROXIES` n'est pas réglé (F60). Le 429 du
+  propriétaire sur une adresse jamais vue pendant une attaque (203.5). Une lecture du compteur Jellyfin gardée 5 s, qui
+  ne voit pas pendant ce temps les échecs des autres clients Jellyfin.
+- **Reliquats techniques.**
+  - Répliques (F74) : `rareFirstRows` et la branche approchée rangent encore les mots par fréquence. Un début de mot
+    courant placé à côté d'un mot rare part donc à FTS5 avec toute son expansion, comme `crossCueRows` et le repli
+    au-delà de `RARE_FIRST_ROWS`. Ranger par `cost` a été essayé puis annulé : des films sortaient des résultats.
+    Les phases suivantes s'arrêtent au budget de 40 ms, mais une requête FTS5 lancée va jusqu'au bout ; seule la
+    limite de 120 recherches par minute borne le total.
+  - La taille d'un échantillon MP4 ou Matroska n'est pas bornée côté navigateur.
+  - Un film qui ferait tomber le processus à l'indexation des répliques serait relu à chaque démarrage (compteur
+    d'interruptions proposé ; les bornes de 203.7 refusent déjà ce qui le faisait tomber).
+  - `reset-admin-password.mjs` ne ferme pas les sessions du compte de l'assistant.
