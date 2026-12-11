@@ -196,10 +196,43 @@ export function noteViewer(jobId: string, key: string, position: number | undefi
     const expected = before.position + (now - before.seenAt) / 1000;
     const jump = Math.min(Math.abs(position - expected), Math.abs(position - before.position));
     if (jump > SEEK_NOISE_S) noteSeek(jobId, key, before.position, position, now);
-  }
+  } else boundViewers(viewers, key, now);
   viewers.set(key, { key, position, seenAt: now });
   jobsDb.update(jobId, { last_position: position });
   kick();
+}
+
+/** Un spectateur sans sondage depuis cinq minutes est oublié (l'ordonnanceur l'ignore déjà après `ACTIVE_MS`). */
+const VIEWER_FORGET_MS = 5 * 60_000;
+/** Séances d'un même compte suivies par tâche : deux appareils et une séance rouverte y tiennent largement. */
+const VIEWER_SESSIONS_PER_ACCOUNT = 4;
+/** Spectateurs suivis par tâche, tous comptes confondus. */
+const MAX_VIEWERS = 64;
+
+/**
+ * Fait de la place avant un nouveau spectateur. Audit du 10/12/2026, F69 : la clé vient du client
+ * (`compte:séance`, la séance choisie par le navigateur) et chaque séance nouvelle ajoutait une entrée
+ * jamais retirée tant que la tâche courait — un compte qui sondait avec une séance neuve à chaque requête
+ * gonflait la mémoire du processus et allongeait chaque passage de l'ordonnanceur. Les oubliés d'abord,
+ * puis la plus ancienne séance du même compte, puis le moins récent de tous.
+ */
+function boundViewers(viewers: Map<string, Viewer>, key: string, now: number): void {
+  for (const [k, v] of viewers) if (now - v.seenAt > VIEWER_FORGET_MS) viewers.delete(k);
+  const account = accountOfViewer(key);
+  const leastRecent = (keep: (k: string) => boolean) => {
+    let oldest: Viewer | null = null;
+    for (const [k, v] of viewers) if (keep(k) && (!oldest || v.seenAt < oldest.seenAt)) oldest = v;
+    if (oldest) viewers.delete(oldest.key);
+  };
+  const mine = () => [...viewers.keys()].filter((k) => accountOfViewer(k) === account).length;
+  while (mine() >= VIEWER_SESSIONS_PER_ACCOUNT) leastRecent((k) => accountOfViewer(k) === account);
+  while (viewers.size >= MAX_VIEWERS) leastRecent(() => true);
+}
+
+/** Le compte d'une clé de spectateur (`compte:séance` ou `compte`, `src/app/api/subtitle-gen/jobs`). */
+function accountOfViewer(key: string): string {
+  const colon = key.indexOf(":");
+  return colon < 0 ? key : key.slice(0, colon);
 }
 
 interface SeekIntent {
@@ -297,6 +330,11 @@ function seekLane(jobId: string, intent: SeekIntent, now = Date.now()): "launche
 
 export function viewersOf(jobId: string, now = Date.now()): Viewer[] {
   return activeViewers([...(S().viewers.get(jobId)?.values() ?? [])], now);
+}
+
+/** Pour les tests : toutes les clés gardées pour une tâche, actives ou non. */
+export function viewerKeysForTests(jobId: string): string[] {
+  return [...(S().viewers.get(jobId)?.keys() ?? [])].sort();
 }
 
 // ─── Pauses ───────────────────────────────────────────────────────────────────
@@ -902,6 +940,8 @@ export function markStale(job: JobRow, why: string): void {
   jobsDb.update(job.id, { status: "stale", reason: why });
   logGen("pause", { job: job.id, reason: "stale", why });
   S().cues.delete(job.id);
+  // Une tâche obsolète ne repart jamais : ses spectateurs ne seraient plus jamais retirés (F69).
+  S().viewers.delete(job.id);
   if (job.present_state === "presented" && job.present_path && job.present_index !== null) void track(cleanupPresented(job));
 }
 
@@ -1009,6 +1049,7 @@ export function cancelJob(jobId: string): JobRow | null {
   if (job.status === "done" || job.status === "stale" || job.status === "failed") return job;
   jobsDb.update(jobId, { status: "failed", reason: "cancelled" });
   logGen("pause", { job: jobId, reason: "cancelled" });
+  S().viewers.delete(jobId);
   return jobsDb.get(jobId);
 }
 

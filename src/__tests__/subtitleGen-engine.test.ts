@@ -27,7 +27,7 @@ vi.mock("@/lib/clients/jellyfin", () => ({
 
 import { getDb } from "@/lib/db";
 import { setProviderFactoryForTests, ProviderError, type TranslationCall, type TranslationReply } from "@/lib/subtitleGen/providers";
-import { cleanupPresented, engineBusy, noteViewer, presentTick, resetEngineForTests, setSeekSettleForTests, setTransientDelaysForTests, startEngine, startForTests, whenIdle } from "@/lib/subtitleGen/engine";
+import { cancelJob, cleanupPresented, engineBusy, noteViewer, presentTick, resetEngineForTests, setSeekSettleForTests, setTransientDelaysForTests, startEngine, startForTests, viewerKeysForTests, whenIdle } from "@/lib/subtitleGen/engine";
 import { adminSummary, createOrJoin, genOptions, pollJob, resume } from "@/lib/subtitleGen/service";
 import { cuesDb, jobsDb, quotaDb } from "@/lib/subtitleGen/store";
 import { sourceHash } from "@/lib/subtitleGen/source";
@@ -761,5 +761,108 @@ describe("le lot de saut", () => {
     expect(logLines().some((l) => l.kind === "seekFirst" && l.job === jobId)).toBe(false);
     release(12);
     await settle();
+  });
+});
+
+// ─── Audit du 10/12/2026 ──────────────────────────────────────────────────────
+
+describe("F31 : un échec reproductible ne se redemande pas en boucle hors quota", () => {
+  const sameLanguageSource = () => {
+    // Une piste texte sans étiquette, qui est en réalité déjà en français : le glossaire le reconnaît.
+    streams = [{ Type: "Audio", Index: 1, Language: "eng", IsDefault: true, Codec: "eac3" }, { Type: "Subtitle", Index: 3, Codec: "subrip" }];
+    behavior = async (call) =>
+      call.schemaName === "subtitle_glossary" ? { json: { ...GLOSSARY, source_language: "fr" }, text: "{}", usage: usageFor(call) } : translateAll(call);
+  };
+
+  it("une source déjà dans la langue voulue (échec `exists`) : la langue n'est plus proposée, et la redemander répond 409 sans appel payant", async () => {
+    sameLanguageSource();
+    const first = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 0 }, "odile:s1");
+    if (!first.ok) throw new Error("création refusée");
+    await settle();
+    expect(jobsDb.get(first.jobId)).toMatchObject({ status: "failed", reason: "exists" });
+    const paid = calls.length;
+    expect(paid).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) {
+      expect(await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 0 }, "odile:s1")).toMatchObject({ ok: false, status: 409, error: "exists" });
+    }
+    await settle();
+    expect(calls.length).toBe(paid);
+    expect(quotaDb.used("odile")).toBe(1);
+    const options = await genOptions(caller, ITEM);
+    expect(options.existing).toContain("fr");
+    expect(options.targets).not.toContain("fr");
+    // Une autre langue reste possible depuis la même piste.
+    expect(options.targets).toContain("de");
+  });
+
+  it("le fichier remplacé : la langue redevient possible (l'échec portait sur l'ancien fichier)", async () => {
+    sameLanguageSource();
+    const first = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 0 }, "odile:s1");
+    if (!first.ok) throw new Error("création refusée");
+    await settle();
+    etag = "etag-2";
+    behavior = translateAll;
+    expect((await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 0 }, "odile:s1")).ok).toBe(true);
+    await settle();
+  });
+
+  it("refaire après un échec de la tâche elle-même compte dans le quota ; après une annulation par un administrateur, non", async () => {
+    // Trop courte : la préparation échoue `no-source`, sans appel payant.
+    sourceVtt = vttOf(fixtureCues.slice(0, 10));
+    const first = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 0 }, "odile:s1");
+    if (!first.ok) throw new Error("création refusée");
+    await settle();
+    expect(jobsDb.get(first.jobId)).toMatchObject({ status: "failed", reason: "no-source" });
+    expect(quotaDb.used("odile")).toBe(1);
+    expect((await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 0 }, "odile:s1")).ok).toBe(true);
+    await settle();
+    expect(quotaDb.used("odile")).toBe(2);
+
+    // Une tâche annulée par un administrateur se relance sans compter.
+    sourceVtt = vttOf(fixtureCues);
+    behavior = async () => {
+      throw new ProviderError("auth", "clé");
+    };
+    const live = await createOrJoin(caller, { itemId: ITEM, target: "de", position: 0 }, "odile:s1");
+    if (!live.ok) throw new Error("création refusée");
+    expect(quotaDb.used("odile")).toBe(3);
+    await settle();
+    cancelJob(live.jobId);
+    expect((await createOrJoin(caller, { itemId: ITEM, target: "de", position: 0 }, "odile:s1")).ok).toBe(true);
+    await settle();
+    expect(quotaDb.used("odile")).toBe(3);
+  });
+});
+
+describe("F69 : les spectateurs d'une tâche sont bornés", () => {
+  it("une séance neuve à chaque sondage ne fait pas grossir la liste : quatre par compte, les autres comptes gardés", () => {
+    const job = "f".repeat(32);
+    const now = 1_000_000;
+    noteViewer(job, "cyril:s1", 10, now);
+    for (let i = 0; i < 1000; i++) noteViewer(job, `odile:${i}`, 10, now);
+    const viewers = viewerKeysForTests(job);
+    expect(viewers.filter((k) => k.startsWith("odile:"))).toEqual(["odile:996", "odile:997", "odile:998", "odile:999"]);
+    expect(viewers).toContain("cyril:s1");
+  });
+
+  it("au plus 64 par tâche, et un spectateur silencieux depuis cinq minutes est oublié", () => {
+    const job = "e".repeat(32);
+    const now = 2_000_000;
+    for (let i = 0; i < 100; i++) noteViewer(job, `compte${i}:s`, 10, now + i);
+    expect(viewerKeysForTests(job)).toHaveLength(64);
+    expect(viewerKeysForTests(job)).toContain("compte99:s");
+    expect(viewerKeysForTests(job)).not.toContain("compte0:s");
+    const quiet = "c".repeat(32);
+    noteViewer(quiet, "ancien:s", 10, now);
+    noteViewer(quiet, "recent:s", 10, now + 4 * 60_000);
+    noteViewer(quiet, "nouveau:s", 10, now + 6 * 60_000);
+    expect(viewerKeysForTests(quiet)).toEqual(["nouveau:s", "recent:s"]);
+  });
+
+  it("un spectateur qui revient n'occupe qu'une place", () => {
+    const job = "d".repeat(32);
+    noteViewer(job, "odile:s1", 100, 3_000_000);
+    noteViewer(job, "odile:s1", 102, 3_002_000);
+    expect(viewerKeysForTests(job)).toEqual(["odile:s1"]);
   });
 });

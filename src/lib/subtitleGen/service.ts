@@ -98,10 +98,18 @@ function jobsForFile(itemId: string, source: JellyfinMediaSource): JobRow[] {
   return [...latest.values()];
 }
 
-/** Les langues déjà là : pistes texte complètes, et nos copies servies depuis `data/`. */
+/**
+ * Les langues déjà là : pistes texte complètes, nos copies servies depuis `data/`, et — pour ce même fichier — une
+ * langue dont la tâche a constaté que la source y était déjà (échec `exists` : le glossaire a reconnu la langue
+ * voulue dans une piste sans étiquette ou mal étiquetée). Audit du 10/12/2026, F31 : cette langue restait proposée,
+ * et chaque nouvelle demande refaisait un glossaire et un premier lot payants pour échouer pareil, hors quota.
+ */
 function existingLanguages(streams: JellyfinMediaStream[], jobs: JobRow[]): string[] {
   const out = new Set(presentLanguages(streams));
-  for (const job of jobs) if (job.status === "done" && job.present_state === "failed") out.add(job.target);
+  for (const job of jobs) {
+    if (job.status === "done" && job.present_state === "failed") out.add(job.target);
+    if (job.status === "failed" && job.reason === "exists") out.add(job.target);
+  }
   return [...out];
 }
 
@@ -153,9 +161,12 @@ export async function createOrJoin(
   const candidates = orderCandidates(facts.streams, body.target, originalLanguage(facts.streams));
   if (candidates.length === 0) return { ok: false, status: 422, error: "no-source" };
   if (spendDb.month().cost >= budgetOf(config.subtitleGen.budgetUsd)) return { ok: false, status: 402, error: "budget" };
-  // Une tâche refaite (obsolète, annulée, échouée) pour le même titre et la même langue n'est pas
-  // une génération de plus : seul un premier lancement compte.
-  const fresh = !jobsDb.hadAny(body.itemId, body.target);
+  // Une tâche refaite pour le même titre et la même langue après ce qui ne dépend pas du compte (fichier ou
+  // source remplacés — obsolète —, annulée par un administrateur, ou une autre version du fichier) n'est pas une
+  // génération de plus. Après un échec de la tâche elle-même (`no-source`, `exists`), si : sans cela un échec
+  // reproductible se redemandait en boucle hors quota (audit du 10/12/2026, F31).
+  const previous = jobsDb.latestFor(body.itemId, body.target);
+  const fresh = !previous || (previous.status === "failed" && previous.reason !== "cancelled");
   if (fresh) {
     if (quotaDb.used(caller.user) >= DAILY_LIMIT) return { ok: false, status: 429, error: "quota" };
     quotaDb.add(caller.user);

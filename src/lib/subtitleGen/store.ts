@@ -97,9 +97,13 @@ export const jobsDb = {
     );
   },
 
-  /** Une tâche a-t-elle déjà existé pour ce titre et cette langue (quelle que soit son issue) ? */
-  hadAny(itemId: string, target: string): boolean {
-    return !!db().prepare("SELECT 1 FROM subtitle_gen_jobs WHERE item_id = ? AND target = ? LIMIT 1").get(itemId, target);
+  /** La dernière tâche pour ce titre et cette langue, toutes versions du fichier et toutes issues confondues. */
+  latestFor(itemId: string, target: string): JobRow | null {
+    return (
+      (db().prepare("SELECT * FROM subtitle_gen_jobs WHERE item_id = ? AND target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(itemId, target) as
+        | JobRow
+        | undefined) ?? null
+    );
   },
 
   forItem(itemId: string): JobRow[] {

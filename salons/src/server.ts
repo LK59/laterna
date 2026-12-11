@@ -68,19 +68,29 @@ export function createSalonsServer({ key, lobby, version, log = (line) => consol
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
       const claims = verifyPass(url.searchParams.get("pass") ?? "", key);
-      if (!claims) {
-        ws.close(CLOSE.pass, "laissez-passer refusé");
-        return;
-      }
+      if (!claims) return refuse(ws, CLOSE.pass, "laissez-passer refusé");
       attach(ws, claims, url.searchParams.get("resume"));
     });
   });
+
+  /**
+   * Ferme une connexion refusée — et la coupe pour de bon si le client ne répond pas à la fermeture : `ws` la
+   * garderait sinon 30 s (audit du 10/12/2026, F12 — des connexions sans laissez-passer tenaient ainsi les places
+   * du relais ; il vérifie désormais le laissez-passer lui-même, ceci en est la seconde ligne).
+   */
+  function refuse(ws: WebSocket, code: number, reason: string) {
+    ws.close(code, reason);
+    setTimeout(() => ws.terminate(), 2000).unref();
+  }
 
   function attach(ws: WebSocket, claims: NonNullable<ReturnType<typeof verifyPass>>, resume: string | null) {
     const send = (message: ServerMessage) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
     };
     const member = lobby.connect(claims, { send }, resume);
+    // Toutes les places de ce compte sont connectées (F35) : la même fermeture qu'un débit dépassé, que le chalet
+    // sait lire (il réessaie, de plus en plus patiemment).
+    if (!member) return refuse(ws, CLOSE.rate, "trop de connexions pour ce compte");
     let tokens: number = LIMITS.bucketSize;
     let refilledAt = Date.now();
     let alive = true;

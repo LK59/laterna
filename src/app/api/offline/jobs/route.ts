@@ -6,6 +6,7 @@ import { isJellyfinId } from "@/lib/jellyfinPath";
 import { assertVisible } from "@/lib/itemVisibility";
 import { OfflineRefusal, requestOfflineJob, type OfflineCodec, type OfflineQuality } from "@/lib/offline/jobs";
 import { OFFLINE_ORIGINS, type OfflineOrigin } from "@/lib/offline/quality";
+import { OFFLINE_REQUEST_LIMITED, offlineRequestAllowed } from "@/lib/offline/requestLimit";
 
 /**
  * Demander un téléchargement hors ligne (bêta) : Jellyfin prépare la version, l'appareil la suit par
@@ -15,7 +16,8 @@ import { OFFLINE_ORIGINS, type OfflineOrigin } from "@/lib/offline/quality";
  * Le droit Jellyfin « Autoriser les téléchargements » ne s'applique **pas** ici (Victor, 20/10/2026) :
  * le téléchargement dans l'application est ouvert à tout le monde ; ce droit ne règle que le fichier
  * d'origine (« Télécharger le fichier », `/api/player/download`). Au plus `OFFLINE_MAX_IN_FLIGHT`
- * versions en vol par compte (429 `offline-limit`, `jobs.ts`).
+ * versions en vol par compte (429 `offline-limit`, `jobs.ts`), et `OFFLINE_REQUEST_LIMIT` demandes par dix minutes
+ * (429, `requestLimit.ts`).
  */
 export async function POST(req: NextRequest) {
   if (!config.player.enabled || !config.player.offlineDownloads) return NextResponse.json({ error: "Téléchargement hors ligne désactivé" }, { status: 404 });
@@ -25,6 +27,8 @@ export async function POST(req: NextRequest) {
   if (!config.player.offlineDownloadsForEveryone && session.role !== "admin") {
     return NextResponse.json({ error: "Téléchargement hors ligne réservé aux administrateurs" }, { status: 403 });
   }
+  // Avant Jellyfin et le journal : un compte qui boucle ne fait plus tourner `server.log` (F11, `requestLimit.ts`).
+  if (!offlineRequestAllowed(session.u)) return NextResponse.json({ error: OFFLINE_REQUEST_LIMITED }, { status: 429 });
   const body = (await req.json().catch(() => null)) as { itemId?: unknown; audioIndex?: unknown; quality?: unknown; codec?: unknown; origin?: unknown } | null;
   const itemId = body?.itemId;
   const audioIndex = body?.audioIndex;
