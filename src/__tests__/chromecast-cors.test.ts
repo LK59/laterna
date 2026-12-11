@@ -41,7 +41,10 @@ function upstream(body = "", headers: Record<string, string> = {}) {
   return {
     ok: true,
     status: 200,
-    body: new ReadableStream({ start: (c) => c.close() }),
+    // Un corps neuf à chaque lecture, fait du texte servi : le relais lit désormais le flux, borné (10/12/2026, F13).
+    get body() {
+      return new Response(body).body;
+    },
     headers: new Headers({ "Content-Type": "application/vnd.apple.mpegurl", ...headers }),
     text: async () => body,
     blob: async () => new Blob([body]),
@@ -65,7 +68,7 @@ describe("route des segments — GET", () => {
   it("avec un laissez-passer : Access-Control-Allow-Origin *, sans identifiants", async () => {
     mockFetch.mockResolvedValue(upstream());
     const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
-    const res = await GET(req("GET", `https://cine.example/api/jellyfin/stream/${itemId}/hls1/main/0.mp4?castToken=${await pass()}`, null), {
+    const res = await GET(req("GET", `https://cine.example/api/jellyfin/stream/${itemId}/hls1/main/0.mp4?PlaySessionId=p&castToken=${await pass()}`, null), {
       params: Promise.resolve({ itemId, path: segment }),
     });
     expect(res.status).toBe(200);
@@ -77,7 +80,7 @@ describe("route des segments — GET", () => {
   it("le manifeste aussi, avec le laissez-passer reporté dans ses adresses", async () => {
     mockFetch.mockResolvedValue(upstream(`#EXTM3U\nhls1/main/0.mp4\n`));
     const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
-    const res = await GET(req("GET", `https://cine.example/api/jellyfin/stream/${itemId}/main.m3u8?castToken=${await pass()}`, null), {
+    const res = await GET(req("GET", `https://cine.example/api/jellyfin/stream/${itemId}/main.m3u8?PlaySessionId=p&castToken=${await pass()}`, null), {
       params: Promise.resolve({ itemId, path: ["main.m3u8"] }),
     });
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
@@ -88,7 +91,7 @@ describe("route des segments — GET", () => {
     mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1" });
     mockFetch.mockResolvedValue(upstream());
     const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
-    const res = await GET(req("GET", `https://cine.example/api/jellyfin/stream/${itemId}/hls1/main/0.mp4`, "t"), {
+    const res = await GET(req("GET", `https://cine.example/api/jellyfin/stream/${itemId}/hls1/main/0.mp4?PlaySessionId=p`, "t"), {
       params: Promise.resolve({ itemId, path: segment }),
     });
     expect(res.status).toBe(200);

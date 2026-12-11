@@ -62,7 +62,10 @@ function upstream(body: string, type = "application/vnd.apple.mpegurl") {
   return {
     ok: true,
     status: 200,
-    body: new ReadableStream({ start: (c) => c.close() }),
+    // Un corps neuf à chaque lecture, fait du texte servi : le relais lit désormais le flux, borné (10/12/2026, F13).
+    get body() {
+      return new Response(body).body;
+    },
     headers: new Headers({ "Content-Type": type }),
     text: async () => body,
   };
@@ -170,7 +173,7 @@ describe("route de flux — compression des listes .m3u8", () => {
   it("un petit maître part en clair : la compression n'y gagnerait rien", async () => {
     const master = `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain.m3u8?PlaySessionId=p\n`;
     mockFetch.mockResolvedValue(upstream(master));
-    const { res, bytes } = await get(`https://cine.example/api/jellyfin/stream/${itemId}/master.m3u8`, ["master.m3u8"], {
+    const { res, bytes } = await get(`https://cine.example/api/jellyfin/stream/${itemId}/master.m3u8?PlaySessionId=p`, ["master.m3u8"], {
       cookie: "t",
       acceptEncoding: "gzip, br",
     });

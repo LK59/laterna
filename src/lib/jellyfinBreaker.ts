@@ -241,3 +241,20 @@ export function jellyfinFetch(input: string, init: RequestInit = {}, mode: "guar
 export function passJellyfinFetch(input: string, init: RequestInit = {}): Promise<Response> {
   return jellyfinFetch(input, init, "pass");
 }
+
+/**
+ * Une requête du relais de flux ou de sous-titres, dont un spectateur choisit la cible : jamais
+ * retenue, et **témoin** — son délai dépassé n'ouvre pas le coupe-circuit (revue de sécurité du
+ * 10/12/2026, F79).
+ *
+ * N'importe quel compte, un invité de lien, un téléviseur muni d'un laissez-passer pouvait l'ouvrir
+ * à volonté : deux pistes de sous-titres pas encore extraites d'un gros fichier dépassaient chacune
+ * leurs 8 s, et le second délai ouvrait le disjoncteur pour toute la maison — catalogue, recherche,
+ * images, aperçus en échec pendant 30 s, prolongés à chaque nouveau délai. Une opération lourde
+ * qu'on a demandée ne prouve pas que Jellyfin est tombé. Un échec **certain** (nom introuvable,
+ * connexion refusée) compte toujours, une réponse referme comme avant, et un Jellyfin vraiment figé
+ * se voit sur les appels retenus (le catalogue, la recherche), qui ouvrent d'eux-mêmes.
+ */
+export function relayJellyfinFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  return asJellyfinWitness(() => passJellyfinFetch(input, init));
+}

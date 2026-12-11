@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { config } from "@/lib/config";
 import { jellyfinAuthHeaders } from "@/lib/jellyfinAuth";
-import { passJellyfinFetch } from "@/lib/jellyfinBreaker";
+import { relayJellyfinFetch } from "@/lib/jellyfinBreaker";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { isJellyfinId, isStreamPath, isUnderJellyfinPrefix } from "@/lib/jellyfinPath";
@@ -14,9 +14,21 @@ import { fixVttTimestampMap } from "@/lib/vttTimestampMap";
 import { assertVisible } from "@/lib/itemVisibility";
 import { encodePlaylist } from "@/lib/playlistEncoding";
 import { noteMediaRead } from "@/lib/repliques/playbackActivity";
-import { filterStreamQuery, logDroppedStreamParams } from "@/lib/streamQuery";
+import {
+  classifyStreamPath,
+  filterStreamQuery,
+  forceStreamCopy,
+  isMediaShape,
+  isTranscodeShape,
+  logDroppedStreamParams,
+  logRefusedStreamPath,
+} from "@/lib/streamQuery";
 import { admitTranscode, shouldLogRefusal } from "@/lib/transcodeBudget";
-import { shareStreamRefusal } from "@/lib/share/guard";
+import { shareStreamAdmission } from "@/lib/share/guard";
+import { mediaSourceBelongs } from "@/lib/streamMediaSource";
+import { streamPolicyFor } from "@/lib/transcodePolicy";
+import { isTextualContentType, readBoundedText, safeRelayContentType } from "@/lib/relayBody";
+import type { SessionPayload } from "@/lib/auth";
 import { logError } from "@/lib/logger";
 import { errorBody } from "@/lib/apiErrorCodes";
 import { lengthHeader, upstreamLengthHeader } from "@/lib/responseFraming";
@@ -37,7 +49,8 @@ const UPSTREAM_RETRY_DELAYS_MS = [200, 500, 1000];
 const UPSTREAM_HEADERS_TIMEOUT_MS = 30_000;
 
 async function fetchWithRetry(target: string, headers: Record<string, string>, signal: AbortSignal) {
-  let res = await passJellyfinFetch(target, { signal, headers });
+  // Témoin du coupe-circuit, jamais retenu : voir `relayJellyfinFetch` (F79).
+  let res = await relayJellyfinFetch(target, { signal, headers });
   for (const delay of UPSTREAM_RETRY_DELAYS_MS) {
     // 5xx only. The race above surfaces as a transient 500 from Jellyfin, and that is worth
     // waiting out. A 4xx is a definite answer — a segment past the end of a finished transcode
@@ -48,7 +61,7 @@ async function fetchWithRetry(target: string, headers: Record<string, string>, s
     // ramasse-miettes, une par nouvel essai (08/10/2026).
     await res.body?.cancel().catch(() => {});
     await new Promise((resolve) => setTimeout(resolve, delay));
-    res = await passJellyfinFetch(target, { signal, headers });
+    res = await relayJellyfinFetch(target, { signal, headers });
   }
   return res;
 }
@@ -104,6 +117,14 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
   // Next) et `path.join("/")` reconstituerait alors la traversée, quelle que soit l'étape où le
   // décodage a eu lieu. Refusé ici, la chaîne n'est jamais assemblée.
   if (!isStreamPath(path)) return new NextResponse(null, { status: 400 });
+  // La forme du chemin, sur une liste fermée (10/12/2026, F13/F14/F15/F21) : c'est elle, et non
+  // l'extension que le client écrit, qui décide de ce qu'on lit en mémoire, de ce qui compte comme un
+  // transcodage et du type de la réponse — voir `classifyStreamPath`.
+  const shape = classifyStreamPath(path);
+  if (!shape) {
+    logRefusedStreamPath(path);
+    return new NextResponse(null, { status: 400 });
+  }
 
   /**
    * La chaîne de requête réduite à ce que Jellyfin comprend (20/10/2026, revue de sécurité) — voir
@@ -117,6 +138,16 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
   // le laissez-passer d'un téléviseur désigne — le même, quand la page et le téléviseur lisent la
   // même séance.
   let account = pass ? (pass.jfId ?? `cast:${pass.user}`) : "";
+  // Le compte Jellyfin dont la politique s'applique (F24, F75) — inconnu pour un laissez-passer d'avant
+  // le 11/10/2026, qui ne le portait pas : tout est alors permis, comme avant.
+  let policyAccount: string | null = pass?.jfId ?? null;
+  /**
+   * L'appareil d'un lien de partage, compté parmi les lectures du lien (`shareStreamAdmission`) : la
+   * session par son cookie, ou celle dont le laissez-passer porte le lien (F30) — un téléviseur, ou
+   * n'importe qui à qui l'adresse signée a été tendue, lit au compte de cette session-là.
+   */
+  let shareDevice: Pick<SessionPayload, "role" | "sh" | "jti" | "jfUser" | "u"> | null =
+    pass?.shareId && pass.session ? { role: "share", sh: pass.shareId, jti: pass.session, u: pass.user } : null;
 
   // Un téléviseur en diffusion n'a pas de cookie : son laissez-passer répond à sa place. Même
   // fonction que le proxy, jamais une seconde formulation — voir `castPassFor` (posée par `GET`).
@@ -129,17 +160,40 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     // laissez-passer de diffusion n'y passe pas (il ne porte pas le `jfId`, voir là-bas).
     const refused = await assertVisible(session, itemId);
     if (refused) return refused;
-    /**
-     * Un lien de partage : trois lectures en même temps (DECISIONS.md §112), comptées aussi ici,
-     * sur le fichier lu par plages (20/10/2026). Le contrôle de l'ouverture (fiche, négociation)
-     * ne voyait pas un appareil qui rouvrait l'adresse du fichier, déjà connue, sans repasser par
-     * elle. L'appareil qui demande ne se compte pas : une lecture en cours n'est jamais coupée.
-     */
-    if (session.role === "share" && isStatic) {
-      const tooMany = shareStreamRefusal(session);
-      if (tooMany) return tooMany;
-    }
+    if (session.role === "share") shareDevice = session;
     account = session.jfId;
+    policyAccount = session.jfId;
+  }
+
+  /**
+   * La source nommée doit être ce titre ou l'une de ses versions (F15) : Jellyfin résout les aperçus
+   * par `MediaSourceId` avant l'identifiant du chemin, sous la clé d'administration — un titre masqué
+   * au compte s'y lisait. Voir `mediaSourceBelongs`.
+   */
+  const sourceId = shape.kind === "subtitle-playlist" || shape.kind === "subtitle-segment" ? shape.mediaSourceId : query.params.get("mediasourceid");
+  if (!(await mediaSourceBelongs(itemId, sourceId))) return new NextResponse(null, { status: 403 });
+
+  /**
+   * La politique Jellyfin du compte (F75, F24) — voir `streamPolicyFor`. Privé de lecture : rien ne
+   * part. Privé de ré-encodage : le transcodage est demandé en copie (`forceStreamCopy`), ce que
+   * Jellyfin lui-même lui aurait permis. Jamais d'attente pour une politique déjà lue.
+   */
+  const policy = await streamPolicyFor(policyAccount);
+  if (!policy.playback) {
+    return NextResponse.json({ error: "La lecture n'est pas permise à ce compte", code: "playback-not-allowed" }, { status: 403 });
+  }
+  const transcode = isTranscodeShape(shape, isStatic);
+  const search = transcode ? forceStreamCopy(query.search, { video: !policy.videoTranscoding, audio: !policy.audioTranscoding }) : query.search;
+
+  /**
+   * Un lien de partage : trois lectures en même temps (DECISIONS.md §112), comptées sur **toute**
+   * requête d'octets du titre — fichier, maître, variante, segment — et d'après ce que le relais sert,
+   * plus seulement d'après les battements que l'appareil veut bien envoyer (10/12/2026, F33, F57,
+   * F30). Un appareil déjà servi passe toujours : une lecture en cours n'est jamais coupée.
+   */
+  if (shareDevice && isMediaShape(shape)) {
+    const tooMany = shareStreamAdmission(shareDevice);
+    if (tooMany) return tooMany;
   }
 
   // Des octets d'un film partent : l'indexation des répliques se tait (DECISIONS.md §88).
@@ -148,7 +202,7 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
   const restPath = path.join("/");
   // Le jeton d'une adresse ancienne ou recopiée ne repart pas : l'en-tête ci-dessous authentifie
   // la requête, et Jellyfin le lit avant la requête — voir `stripAccessToken`.
-  const target = `${config.jellyfin.url}/videos/${itemId}/${restPath}${query.search}`;
+  const target = `${config.jellyfin.url}/videos/${itemId}/${restPath}${search}`;
   // Ceinture et bretelles : la question est reposée sur l'URL assemblée, celle que `fetch`
   // normalisera, et non sur les morceaux dont elle sort.
   if (!isUnderJellyfinPrefix(target, `${config.jellyfin.url}/videos/${itemId}/`)) {
@@ -156,14 +210,13 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
   }
 
   /**
-   * Les décisions sur le chemin se prennent sans la casse (20/10/2026, revue de sécurité) : les routes
-   * de Jellyfin n'y sont pas sensibles. `SUBTITLES.M3U8` échappait au test `.m3u8`, partait par la
-   * branche des segments, tel quel — et la liste de sous-titres que Jellyfin y écrit porte, dans
-   * chaque adresse, la clé d'administration avec laquelle ce relais l'interroge. N'importe quel
-   * compte, un invité de lien, un téléviseur la recevaient en clair.
+   * Une liste : le maître, la variante, celle des sous-titres ou des aperçus. Décidé par la forme, qui
+   * ne tient pas compte de la casse (20/10/2026, revue de sécurité) : `SUBTITLES.M3U8` échappait au test
+   * `.m3u8`, partait par la branche des segments, tel quel — et la liste de sous-titres que Jellyfin y
+   * écrit porte, dans chaque adresse, la clé d'administration avec laquelle ce relais l'interroge.
    */
-  const lowerPath = restPath.toLowerCase();
-  const isManifest = lowerPath.endsWith(".m3u8");
+  const isManifest = shape.kind === "master" || shape.kind === "variant" || shape.kind === "subtitle-playlist" || shape.kind === "trickplay-playlist";
+  const isVtt = shape.kind === "subtitle-segment";
 
   logDroppedStreamParams(query.dropped, { path: restPath.slice(0, 120) });
 
@@ -171,10 +224,26 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
    * Cinq transcodages en même temps par compte (20/10/2026, revue de sécurité) : chaque
    * `PlaySessionId` nouveau lançait un ffmpeg de plus chez Jellyfin, sans borne — voir
    * `transcodeBudget.ts`. Une séance déjà active passe toujours ; seule une sixième est refusée.
+   *
+   * Une place est un ffmpeg — titre, source, appareil, séance (10/12/2026, F112) —, et un transcodage
+   * sans `PlaySessionId` est refusé (F29) : Jellyfin arrête alors, avant de démarrer, **tous** les
+   * transcodages de l'appareil nommé, quel que soit leur compte — `DeviceId=cine-offline` coupait les
+   * téléchargements hors ligne de toute la maison. Jellyfin écrit toujours la séance dans ses adresses.
    */
-  if (isTranscodeRequest(lowerPath, isStatic)) {
-    const playSessionId = query.params.get("playsessionid") || `sans-id:${lowerPath}`;
-    if (!admitTranscode(account, playSessionId)) {
+  if (transcode) {
+    const playSessionId = query.params.get("playsessionid");
+    if (!playSessionId) {
+      if (shouldLogRefusal(`sans-séance:${account}`)) logError("stream.play-session-missing", "Transcodage demandé sans PlaySessionId", { account, itemId, shape: shape.kind });
+      return NextResponse.json({ error: "Séance de lecture manquante", code: "play-session-required" }, { status: 400 });
+    }
+    const job = {
+      itemId,
+      // Sans source nommée, Jellyfin lit celle du titre : la même place.
+      mediaSourceId: query.params.get("mediasourceid") || itemId,
+      deviceId: query.params.get("deviceid") ?? "",
+      playSessionId,
+    };
+    if (!admitTranscode(account, job)) {
       if (shouldLogRefusal(account)) logError("stream.transcode-limit", "Transcodages simultanés refusés pour ce compte", { account, itemId });
       return NextResponse.json(errorBody("Trop de lectures transcodées en même temps sur ce compte", "transcode-limit"), { status: 429 });
     }
@@ -223,17 +292,29 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
       return new NextResponse(null, { status: res.status || 502 });
     }
 
-    const contentType = res.headers.get("Content-Type") ?? "application/octet-stream";
+    const upstreamType = res.headers.get("Content-Type") ?? "application/octet-stream";
+    /**
+     * Le type de la réponse, jamais un type qu'un navigateur afficherait comme un document actif
+     * (10/12/2026, F21) : Jellyfin le tire de l'extension demandée, et `stream.html` en faisait du HTML
+     * sur l'origine de l'application. Vidéo, son, listes, WebVTT, images : tels quels ; un texte, en
+     * clair ; le reste, en octets — voir `safeRelayContentType`. Une liste ou des sous-titres que Jellyfin
+     * nommerait mal gardent le type de ce qu'ils sont, puisqu'on les lit et réécrit.
+     */
+    const contentType = isManifest
+      ? safeOr(upstreamType, "application/vnd.apple.mpegurl")
+      : isVtt
+        ? safeOr(upstreamType, "text/vtt")
+        : safeRelayContentType(upstreamType);
 
     /**
      * Second verrou, indépendant du chemin : un texte venu de Jellyfin ne repart jamais tel quel.
      * Une liste, des sous-titres, un message d'erreur peuvent recopier la clé d'administration de la
-     * requête ; ce qui n'est ni la liste ni un segment de sous-titres traités plus bas est lu en
-     * entier et nettoyé ici — même avec `static=true`. Les octets d'un film (vidéo, son, flux brut)
-     * ne sont jamais du texte et passent sans être lus.
+     * requête ; ce qui n'est ni la liste ni un segment de sous-titres traités plus bas est lu — borné,
+     * `readBoundedText` — et nettoyé ici, même avec `static=true`. Les octets d'un film (vidéo, son,
+     * flux brut) ne sont jamais du texte et passent sans être lus.
      */
-    if (!isManifest && !lowerPath.endsWith(".vtt") && isTextual(contentType)) {
-      const buf = Buffer.from(withoutAdminKey(stripAccessToken(await res.text())), "utf-8");
+    if (!isManifest && !isVtt && isTextualContentType(upstreamType)) {
+      const buf = Buffer.from(withoutAdminKey(stripAccessToken(await readBoundedText(res))), "utf-8");
       return new NextResponse(buf, { headers: { "Content-Type": contentType, "Cache-Control": "no-store", ...lengthHeader(buf.length) } });
     }
 
@@ -242,7 +323,9 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
       // absolute "/videos/{itemId}/..." path (rather than one relative to this
       // manifest's own URL) — rewrite those back through our own proxy so the
       // browser never needs to know Jellyfin's real host.
-      const text = await res.text();
+      // Lue en entier pour être réécrite, mais bornée (F13) : une liste fait au plus quelques centaines
+      // de kilo-octets, et rien de plus gros ne passe en mémoire — voir `readBoundedText`.
+      const text = await readBoundedText(res);
       // Et sans jeton : Jellyfin recopie la requête du maître dans chaque variante et chaque
       // segment, et peut écrire le sien dans une piste de sous-titres — voir `stripAccessToken`.
       const rewritten = stripAccessToken(
@@ -293,8 +376,8 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
 
     // Un segment de sous-titres HLS : lu en entier (quelques centaines d'octets) pour corriger le
     // repère de temps que Jellyfin y écrit pour des segments `.ts` — voir `fixVttTimestampMap`.
-    if (lowerPath.endsWith(".vtt")) {
-      const buf = Buffer.from(withoutAdminKey(fixVttTimestampMap(await res.text())), "utf-8");
+    if (isVtt) {
+      const buf = Buffer.from(withoutAdminKey(fixVttTimestampMap(await readBoundedText(res))), "utf-8");
       return new NextResponse(buf, {
         headers: { "Content-Type": contentType, "Cache-Control": "private, max-age=21600", ...lengthHeader(buf.length) },
       });
@@ -359,21 +442,10 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
   }
 }
 
-/**
- * Une requête qui fait tourner (ou garde en vie) un transcodage chez Jellyfin : le maître, une
- * variante ou un segment HLS — `static` n'y change rien, Jellyfin l'ignore là et un client qui
- * l'ajouterait échapperait sinon au compte —, ou un `stream.*` progressif qui n'est pas `static`.
- * Les sous-titres (`…/Subtitles/…`) n'en sont pas : une extraction de texte, pas une vidéo.
- */
-function isTranscodeRequest(lowerPath: string, isStatic: boolean): boolean {
-  if (/(^|\/)subtitles\//.test(lowerPath)) return false;
-  if (lowerPath.endsWith(".m3u8") || lowerPath.startsWith("hls")) return true;
-  return !isStatic;
-}
-
-/** Un corps que Jellyfin écrit en texte — liste HLS, sous-titres, JSON, message d'erreur. */
-function isTextual(contentType: string): boolean {
-  return /mpegurl|^text\/|json|xml|javascript/i.test(contentType);
+/** Le type de Jellyfin s'il est sûr, sinon celui de ce qu'on sert vraiment — voir `safeRelayContentType`. */
+function safeOr(upstreamType: string, fallback: string): string {
+  const safe = safeRelayContentType(upstreamType);
+  return safe === upstreamType.trim() ? safe : fallback;
 }
 
 /**
