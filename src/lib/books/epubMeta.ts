@@ -205,13 +205,25 @@ async function readEntry(id: string, entry: ZipEntry, max = MAX_ENTRY): Promise<
   return raw;
 }
 
+/**
+ * Le caractère d'une référence numérique. Hors d'Unicode (`&#99999999;`), `fromCodePoint` levait une
+ * RangeError : le livre passait pour un échec passager, relu et noté au journal à chaque analyse, sans
+ * jamais de métadonnées (audit de sécurité du 11/12/2026, N4). Un navigateur, en HTML, met U+FFFD à la
+ * place — et de même pour `&#0;` et une moitié de paire (U+D800 à U+DFFF), que XML interdit aussi ;
+ * une moitié seule serait de toute façon devenue U+FFFD à l'écriture en UTF-8.
+ */
+const characterReference = (digits: string) => {
+  const code = Number(digits);
+  return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? "\ufffd" : String.fromCodePoint(code);
+};
+
 const decodeXml = (s: string) =>
   s
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;|&#0*39;/g, "'")
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#(\d+);/g, (_, n: string) => characterReference(n))
     .replace(/&amp;/g, "&")
     .trim();
 

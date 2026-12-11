@@ -90,16 +90,96 @@ function srcsetStaysInBook(value: string, origin: string | null): boolean {
     .every((url) => staysInBook(url, origin));
 }
 
+/** `\s` des expressions JavaScript, pris caractère par caractère (unités UTF-16, comme sans drapeau `u`). */
+const CSS_BLANK = /\s/;
+const QUOTE_DOUBLE = 0x22;
+const QUOTE_SINGLE = 0x27;
+const PAREN_CLOSE = 0x29;
+const isUrlDelimiter = (c: number) => c === QUOTE_DOUBLE || c === QUOTE_SINGLE || c === PAREN_CLOSE;
+
+/**
+ * Chaque `url(…)` qui sort du livre devient `none`, en une passe.
+ *
+ * C'était `/url\(\s*(["']?)([^"')]*)\1\s*\)/gi` : juste, mais chaque `url(` sans `)` derrière relisait
+ * tout le reste de la feuille, et des blancs autour multipliaient encore les retours en arrière (audit
+ * de sécurité du 11/12/2026, N3) — 100 Ko de `url(` répété tenaient la boucle 9,8 s, 100 Ko de blancs
+ * après un seul `url(` plus de trois minutes. Une feuille vient du livre, donc de n'importe qui.
+ *
+ * Ce que l'expression acceptait, réécrit à la main et prouvé identique (`books-css-lineaire.test.ts`,
+ * 5 553 feuilles réelles et un tirage aléatoire) : après `url(` et ses blancs,
+ * - un guillemet ouvre l'adresse, qui court jusqu'au premier `"`, `'` ou `)` ; ce doit être le même
+ *   guillemet, suivi de blancs puis de `)` ;
+ * - sinon l'adresse court jusqu'au premier `"`, `'` ou `)`, et ce doit être `)` (ses blancs de fin
+ *   restent dans l'adresse, comme avant — `staysInBook` les retire).
+ * Aucun autre découpage n'aboutissait : l'adresse ne peut contenir aucun des trois délimiteurs.
+ *
+ * Le premier délimiteur à partir d'une position est gardé : les essais avancent toujours, et tant
+ * qu'on reste avant ce délimiteur la réponse ne change pas — ainsi rien n'est relu.
+ */
+function cssUrls(css: string, origin: string | null): string {
+  const length = css.length;
+  let delimFrom = 0;
+  let delimAt = -1;
+  const nextDelimiter = (from: number): number => {
+    if (from < delimFrom || from > delimAt) {
+      delimFrom = from;
+      delimAt = from;
+      while (delimAt < length && !isUrlDelimiter(css.charCodeAt(delimAt))) delimAt++;
+    }
+    return delimAt;
+  };
+  const skipBlanks = (from: number): number => {
+    let at = from;
+    while (at < length && CSS_BLANK.test(css[at] ?? "")) at++;
+    return at;
+  };
+  const opener = /url\(/gi;
+  let out = "";
+  let copied = 0;
+  for (let found = opener.exec(css); found; found = opener.exec(css)) {
+    const start = found.index;
+    const first = skipBlanks(start + 4);
+    const quote = css.charCodeAt(first);
+    let url: string | null = null;
+    let end = -1;
+    if (quote === QUOTE_DOUBLE || quote === QUOTE_SINGLE) {
+      const close = nextDelimiter(first + 1);
+      if (close < length && css.charCodeAt(close) === quote) {
+        const paren = skipBlanks(close + 1);
+        if (css.charCodeAt(paren) === PAREN_CLOSE) {
+          url = css.slice(first + 1, close);
+          end = paren + 1;
+        }
+      }
+    } else {
+      const close = nextDelimiter(first);
+      if (close < length && css.charCodeAt(close) === PAREN_CLOSE) {
+        url = css.slice(first, close);
+        end = close + 1;
+      }
+    }
+    // Sans correspondance, la recherche reprend après ce `url(` — il ne peut pas en recommencer un
+    // autre avant sa fin, comme l'expression qui réessayait caractère par caractère.
+    if (url === null) continue;
+    out += css.slice(copied, start) + (staysInBook(url, origin) ? css.slice(start, end) : "none");
+    copied = end;
+    opener.lastIndex = end;
+  }
+  return copied === 0 ? css : out + css.slice(copied);
+}
+
 /**
  * Une feuille de style sans rien qui sorte du livre : `@import` et `url(…)` vers ailleurs, et les
  * vieilles portes vers du code (`expression()`, `-moz-binding`, `behavior`).
  */
 export function sanitizeCss(css: string, origin: string | null = currentOrigin()): string {
+  const withoutImports = css
+    // `@import` : la règle entière part si sa cible sort du livre. Linéaire telle quelle (mesuré le
+    // 11/12/2026 sur 100 Ko d'`@import` sans `;`, de guillemets ouverts, de blancs : 0 à 4 ms) — tout
+    // ce qui suit `\s+` est facultatif, l'expression ne revient donc jamais en arrière au-delà d'une règle.
+    .replace(/@import\s+(?:url\(\s*)?(["']?)([^"')\s;]*)\1\s*\)?[^;]*;?/gi, (rule, _q: string, url: string) => (staysInBook(url, origin) ? rule : ""));
   return (
-    css
-      // `@import` : la règle entière part si sa cible sort du livre.
-      .replace(/@import\s+(?:url\(\s*)?(["']?)([^"')\s;]*)\1\s*\)?[^;]*;?/gi, (rule, _q: string, url: string) => (staysInBook(url, origin) ? rule : ""))
-      .replace(/url\(\s*(["']?)([^"')]*)\1\s*\)/gi, (whole, _q: string, url: string) => (staysInBook(url, origin) ? whole : "none"))
+    cssUrls(withoutImports, origin)
       .replace(/expression\s*\(/gi, "invalid(")
       .replace(/-moz-binding\s*:/gi, "-invalid-binding:")
       .replace(/(^|[;{\s])behavior\s*:/gi, "$1-invalid-behavior:")
