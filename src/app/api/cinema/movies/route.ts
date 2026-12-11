@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hiddenForRequest, withoutHidden } from "@/lib/blockedTags";
+import { CatalogueSessionError, hiddenForRequest, withoutHidden } from "@/lib/blockedTags";
 import { upstreamFailure } from "@/lib/upstreamResponse";
 import { catalogueFallbackResponse, catalogueResponse, type CatalogueOutageFlags } from "@/lib/catalogueFallback";
 import { logError } from "@/lib/logger";
@@ -154,6 +154,12 @@ export interface CinemaMoviesWire {
  * `cachedJellyfinMovies(userId)`
  * existe déjà pour ce jour-là ; le prix à payer sera un cache par compte au lieu d'un seul, pour
  * une charge utile qui ne se partagera plus.
+ *
+ * **Les règles, elles, s'appliquent déjà (audit de sécurité du 10/12/2026)** : la vue serveur reste la
+ * source, mais chaque réponse retire ce que la vue du compte cache (`accountViewOf`) — ses tags
+ * bloqués (§54) et, pour un compte limité par bibliothèques, tags autorisés ou contrôle parental, tout
+ * ce que Jellyfin ne lui montre pas. Un tel compte a sa propre réponse préparée ; les autres partagent
+ * toujours la même.
  */
 // Le temps de la route, dit au navigateur pour la ligne d'ouverture — voir `timedRoute`.
 export const GET = timedRoute(getMovies);
@@ -213,10 +219,10 @@ async function getMovies(req: Request) {
     // Sans ce que les tags bloqués du compte lui cachent (DECISIONS.md §54) : construit une fois en
     // entier — le classement du jour est gardé par sorte, pas par compte —, puis retiré.
     const tagged = [
-      ...matched.map((x) => ({ id: x.m.id, tags: x.jfItem.Tags })),
-      ...onlyInJellyfin.map((t) => ({ id: t.id, tags: t.item.Tags })),
+      ...matched.map((x) => ({ id: x.m.id, tags: x.jfItem.Tags, itemId: x.jfItem.Id })),
+      ...onlyInJellyfin.map((t) => ({ id: t.id, tags: t.item.Tags, itemId: t.item.Id })),
     ];
-    const { hidden, signature, jfId } = await hiddenForRequest(req, tagged, (x) => x.tags, (x) => x.id);
+    const { hidden, signature, jfId } = await hiddenForRequest(req, tagged, (x) => x.tags, (x) => x.id, (x) => x.itemId);
     // Et la copie de secours du compte, tenue à jour au passage (DECISIONS.md §92).
     return catalogueResponse(req, {
       kind: "movies",
@@ -226,6 +232,8 @@ async function getMovies(req: Request) {
       payload: withoutHidden(payload, hidden, (item) => item.radarrId),
     });
   } catch (err) {
+    // Une session qui ne se vérifie plus ici : jamais le catalogue entier (`CatalogueSessionError`).
+    if (err instanceof CatalogueSessionError) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     // Le dernier catalogue servi à ce compte, marqué périmé, plutôt qu'un écran vide (§92) — sinon
     // une panne amont se nomme, elle ne sort pas en 500 nu (`upstreamFailure`).
     const kept = await catalogueFallbackResponse(req, "movies", localeOf(req), err);

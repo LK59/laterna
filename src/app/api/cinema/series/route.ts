@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hiddenForRequest, withoutHidden } from "@/lib/blockedTags";
+import { CatalogueSessionError, hiddenForRequest, withoutHidden } from "@/lib/blockedTags";
 import { upstreamFailure } from "@/lib/upstreamResponse";
 import { catalogueFallbackResponse, catalogueResponse, type CatalogueOutageFlags } from "@/lib/catalogueFallback";
 import { logError } from "@/lib/logger";
@@ -135,10 +135,10 @@ async function getSeries(req: Request) {
 
     // Le compte de la requête : ses tags bloqués (§54), et ce qu'il a déjà vu (§75).
     const tagged = [
-      ...matched.map((x) => ({ id: x.s.id, tags: x.jfItem.Tags })),
-      ...onlyInJellyfin.map((t) => ({ id: t.id, tags: t.item.Tags })),
+      ...matched.map((x) => ({ id: x.s.id, tags: x.jfItem.Tags, itemId: x.jfItem.Id })),
+      ...onlyInJellyfin.map((t) => ({ id: t.id, tags: t.item.Tags, itemId: t.item.Id })),
     ];
-    const { hidden, signature, jfId } = await hiddenForRequest(req, tagged, (x) => x.tags, (x) => x.id);
+    const { hidden, signature, jfId } = await hiddenForRequest(req, tagged, (x) => x.tags, (x) => x.id, (x) => x.itemId);
 
     // La date de chaque série pour ce compte (DECISIONS.md §75). Le catalogue est commun, mais « déjà
     // vu » appartient au compte : décidé ici, où l'identité est connue, plutôt que sur l'appareil, qui
@@ -230,6 +230,8 @@ async function getSeries(req: Request) {
       payload: withoutHidden(payload, hidden, (item) => item.sonarrId),
     });
   } catch (err) {
+    // Une session qui ne se vérifie plus ici : jamais le catalogue entier (`CatalogueSessionError`).
+    if (err instanceof CatalogueSessionError) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     // Le dernier catalogue servi à ce compte, marqué périmé (§92) — sinon l'erreur nommée.
     const kept = await catalogueFallbackResponse(req, "series", localeOf(req), err);
     if (kept) {
