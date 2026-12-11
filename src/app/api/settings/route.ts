@@ -79,7 +79,20 @@ export async function PUT(req: NextRequest) {
 /** « Revenir à la valeur du .env » : `?key=RADARR_URL`. */
 export async function DELETE(req: NextRequest) {
   const key = req.nextUrl.searchParams.get("key") ?? "";
-  if (!resetSetting(key)) return NextResponse.json({ error: "unknown" }, { status: 400 });
+  const reset = resetSetting(key);
+  if (reset === false) return NextResponse.json({ error: "unknown" }, { status: 400 });
+  // Le secret de `.env` partirait vers une adresse qui n'est pas la sienne (F3, 11/12/2026) : l'adresse
+  // d'abord. Le même code que l'enregistrement, que la page sait déjà dire.
+  if (reset === SECRET_REQUIRED) {
+    return NextResponse.json({ error: "invalid", code: SECRET_REQUIRED_CODE, fields: [key], errors: { [key]: SECRET_REQUIRED } }, { status: 400 });
+  }
+  // Qui a rendu la main à `.env`, et pour quel réglage — un secret compris (jamais sa valeur). Gardé.
+  try {
+    const session = await verifySessionFull(req.cookies?.get(SESSION_COOKIE)?.value).catch(() => null);
+    logAdminAction(session?.u ?? "?", "réglage rendu au .env", { setting: key });
+  } catch {
+    /* rien : le réglage est rendu */
+  }
   invalidateByPrefix("");
   return NextResponse.json({ ok: true, settings: allSettingViews(), missing: missingRequiredSettings() });
 }

@@ -36,11 +36,20 @@ describe("verifySessionFull", () => {
   });
 
   it("accepts a token whose jti is registered in the session store", async () => {
-    const { token, jti } = await auth.createSessionToken("victor", "admin");
-    db.sessionDb.create(jti, "victor");
-    const payload = await session.verifySessionFull(token);
-    expect(payload?.u).toBe("victor");
-    expect(payload?.role).toBe("admin");
+    // Une session administrateur sans identité Jellyfin est celle du compte local : elle ne vaut que
+    // si ce compte existe sous ce nom (F22, 11/12/2026) — le test le déclare, comme le ferait `.env`.
+    process.env.APP_ADMIN_USER = "victor";
+    process.env.APP_ADMIN_PASSWORD = "mot-de-passe-de-test";
+    try {
+      const { token, jti } = await auth.createSessionToken("victor", "admin");
+      db.sessionDb.create(jti, "victor");
+      const payload = await session.verifySessionFull(token);
+      expect(payload?.u).toBe("victor");
+      expect(payload?.role).toBe("admin");
+    } finally {
+      delete process.env.APP_ADMIN_USER;
+      delete process.env.APP_ADMIN_PASSWORD;
+    }
   });
 
   it("rejects a token whose jti has been revoked server-side", async () => {
