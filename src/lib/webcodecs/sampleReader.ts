@@ -9,6 +9,7 @@ import { forEachChild, readElementHeader, readUint, UNREADABLE } from "./ebml";
 import { ID } from "./matroskaIds";
 import { parseBlock, type MatroskaFile, type MediaSample } from "./matroska";
 import { UnreadableZone } from "./unreadableZone";
+import { MAX_CLUSTER_BYTES, MAX_SAMPLE_BYTES, OversizedSample } from "./sampleBounds";
 
 export interface SampleReaderOptions {
   /**
@@ -129,6 +130,26 @@ export class SampleReader {
     const checkBlock = (data: Uint8Array, size: number, at: number) => {
       if (unreadable && data.length === size && data.length > 0 && data[0] === 0) unreadable(at);
     };
+    /**
+     * Ce que la grappe a fait lire jusqu'ici — elle est gardée entière dans `queue` avant que son
+     * premier échantillon ne parte.
+     */
+    let held = 0;
+    /**
+     * Avant toute lecture d'un enfant de la grappe : sa taille vient du fichier, et rien d'autre ne la
+     * bornait (P8, sampleBounds.ts). Un bloc ou une grappe au-delà n'est pas lu : pour le lecteur
+     * principal, là où il reste du film, c'est une zone illisible (§93 — jamais relue, la main passe
+     * au lecteur serveur à la fin de ce qui est sûr) ; sinon un refus nommé.
+     */
+    const admit = (size: number, at: number, kept = true) => {
+      const what = size > MAX_SAMPLE_BYTES ? "bloc" : kept && held + size > MAX_CLUSTER_BYTES ? "grappe" : null;
+      if (what === null) {
+        if (kept) held += size;
+        return;
+      }
+      unreadable?.(at);
+      throw new OversizedSample(at, what === "bloc" ? size : held + size, what);
+    };
 
     await forEachChild(this.source, element.offset, end, async (child) => {
       if (element.size === null && TOP_LEVEL.has(child.id)) {
@@ -137,6 +158,7 @@ export class SampleReader {
       }
       switch (child.id) {
         case ID.Timestamp:
+          admit(child.size ?? 0, child.offset, false);
           clusterTime = readUint(await this.source.read(child.offset, child.size ?? 0));
           if (this.strict) {
             thisClusterUs = Math.round((clusterTime * this.file.timestampScaleNs) / 1000);
@@ -147,6 +169,7 @@ export class SampleReader {
 
         case ID.SimpleBlock: {
           if (child.size === null) return "stop";
+          admit(child.size, child.offset);
           const data = await this.source.read(child.offset, child.size);
           checkBlock(data, child.size, child.offset);
           const samples = parseBlock(data, clusterTime, this.file.timestampScaleNs, true, false);
@@ -168,11 +191,15 @@ export class SampleReader {
             child.offset + child.size,
             async (g) => {
               if (g.id === ID.Block && g.size !== null) {
+                admit(g.size, g.offset);
                 block = new Uint8Array(await this.source.read(g.offset, g.size));
                 checkBlock(block, g.size, g.offset);
               }
               if (g.id === ID.ReferenceBlock) hasReference = true;
-              if (g.id === ID.BlockDuration && g.size !== null) durationTicks = readUint(await this.source.read(g.offset, g.size));
+              if (g.id === ID.BlockDuration && g.size !== null) {
+                admit(g.size, g.offset, false);
+                durationTicks = readUint(await this.source.read(g.offset, g.size));
+              }
               return "continue";
             },
             // Un groupe a sa taille : ses octets sont déclarés, un en-tête illisible y est une zone.
