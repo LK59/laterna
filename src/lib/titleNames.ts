@@ -4,6 +4,7 @@ import { logError } from "@/lib/logger";
 import { LOCALES, getTmdbLocale, type Locale } from "@/lib/i18n";
 import { withSlot } from "@/lib/title-art";
 import { spreadTtl } from "@/lib/cacheSpread";
+import { LruMap, PER_TITLE_MEMORY_MAX } from "@/lib/lruMap";
 
 /**
  * Le titre d'un film ou d'une série dans chacune des langues de l'interface.
@@ -69,15 +70,28 @@ function byReferenceCountry(candidates: readonly TmdbTranslation[], locale: Loca
   return [...candidates].sort((a, b) => rank(a) - rank(b));
 }
 
-const memory = new Map<string, { names: TitleNames; fetchedAt: number }>();
+/**
+ * Mémoires bornées (audit F28, 11/12/2026) : `/api/player/title/<type>/<tmdbId>` accepte tout identifiant
+ * TMDB, et un compte qui bouclait sur N = 1…1 000 000 laissait chacun ici jusqu'au redémarrage. Voir
+ * `LruMap` ; une entrée lâchée est relue dans `kv_cache` à la demande suivante.
+ */
+const memory = new LruMap<string, { names: TitleNames; fetchedAt: number }>(PER_TITLE_MEMORY_MAX);
 const refreshing = new Set<string>();
+/**
+ * Les recherches en attente d'une place chez TMDB (`withSlot`), au plus (F28). Sans borne, la même
+ * boucle empilait une fermeture par identifiant dans la file, qui passait devant les titres de la
+ * bibliothèque. 3 000 couvre le premier remplissage complet (~1 200 titres, après un changement de
+ * clé) ; au-delà, la recherche n'est pas lancée — ni comptée comme un échec : elle repartira à la
+ * demande suivante, une fois la file redescendue.
+ */
+export const MAX_PENDING_REFRESH = 3000;
 /**
  * Un titre dont la recherche vient d'échouer n'est pas redemandé avant une heure : pendant une
  * panne de TMDB, ou pour un identifiant qu'il ne connaît plus, chaque ouverture du catalogue
  * relançait l'appel — et écrivait une ligne d'erreur de plus.
  */
 const RETRY_AFTER_FAILURE_MS = 3600_000;
-const failedAt = new Map<string, number>();
+const failedAt = new LruMap<string, number>(PER_TITLE_MEMORY_MAX);
 
 /** Pour les tests. */
 export function resetTitleNames(): void {
@@ -142,7 +156,7 @@ export function overviewsFromTranslations(data: TmdbTranslations): TitleOverview
   return out;
 }
 
-const overviewMemory = new Map<string, TitleOverviews>();
+const overviewMemory = new LruMap<string, TitleOverviews>(PER_TITLE_MEMORY_MAX);
 const overviewKey = (namesKey: string) => namesKey.replace(NAMES_PREFIX, "tmdb:overviews:v1:");
 
 /**
@@ -173,7 +187,7 @@ export interface TitleExtras {
    */
   cast?: string[];
 }
-const extrasMemory = new Map<string, TitleExtras>();
+const extrasMemory = new LruMap<string, TitleExtras>(PER_TITLE_MEMORY_MAX);
 // `v3` : la durée des épisodes (v2) puis la distribution s'y ajoutent (08/10/2026) — une entrée plus
 // ancienne relue laisserait les titres sans.
 const extrasKey = (namesKey: string) => namesKey.replace(NAMES_PREFIX, "tmdb:extras:v3:");
@@ -208,7 +222,7 @@ export function extrasFromTranslations(data: TmdbTranslations): TitleExtras {
 }
 
 function refresh(key: string, tmdbId: number, mediaType: "movie" | "series"): void {
-  if (refreshing.has(key)) return;
+  if (refreshing.has(key) || refreshing.size >= MAX_PENDING_REFRESH) return;
   refreshing.add(key);
   void withSlot(() => (mediaType === "movie" ? tmdb.getMovieTranslations(tmdbId) : tmdb.getTvTranslations(tmdbId)))
     .then((data) => {

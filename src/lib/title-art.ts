@@ -5,6 +5,7 @@ import { kvCacheDb } from "@/lib/db";
 import { logoIsDark, logoLook, type LogoLook } from "@/lib/logoLuminance";
 import type { TitleNames } from "@/lib/titleNames";
 import { LOCALES, type Locale } from "@/lib/i18n";
+import { LruSet, PER_TITLE_MEMORY_MAX } from "@/lib/lruMap";
 
 export interface TitleArt {
   /** Le logo du titre — une image transparente, pas une affiche. `null` s'il n'y en a pas. */
@@ -83,8 +84,12 @@ export async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
  * s'affiche à la place, alors qu'un logo noir ne se verrait nulle part (fiche, bannière et lecteur
  * sont tous sombres). Seuls les logos nécessaires sont mesurés : on s'arrête au premier lisible.
  */
-/** Les titres dont la valeur `v3` a été vérifiée dans ce processus — voir `getTitleArt`. */
-const upgraded = new Set<string>();
+/**
+ * Les titres dont la valeur `v3` a été vérifiée dans ce processus — voir `getTitleArt`. Borné (audit
+ * F28, 11/12/2026) : une clé par identifiant TMDB jamais demandé y restait jusqu'au redémarrage. Un
+ * titre lâché coûte une lecture de `kv_cache` de plus à sa demande suivante, rien d'autre.
+ */
+const upgraded = new LruSet<string>(PER_TITLE_MEMORY_MAX);
 
 export async function pickLogo(
   logos: readonly TmdbImage[],
