@@ -143,9 +143,41 @@ export async function redeemShare(
   const signedIn = await signInShareAccount(share.jfUserName, jfPassword, context.device ?? "Partage", context.forwarded);
   const { token, jti } = await createShareSessionToken(share.id, share.jfUserName, signedIn.userId, signedIn.token, share.expiresAt);
   sessionDb.create(jti, signedIn.userId, context.device, signedIn.deviceId);
+  const evicted = trimShareSessions(signedIn.userId, jti);
   sharesDb.noteRedeemed(share.id, context.ip, context.device, now);
-  logAuthEvent("share-redeemed", { user: share.jfUserName, share: share.id, label: share.label, ip: context.ip, device: context.device });
+  logAuthEvent("share-redeemed", { user: share.jfUserName, share: share.id, label: share.label, ip: context.ip, device: context.device, ...(evicted ? { closedSessions: evicted } : {}) });
   return { token, share };
+}
+
+/**
+ * Combien de sessions un lien de partage garde vivantes (P2, remédiation de l'audit, 11/12/2026).
+ *
+ * Chaque entrée réussie ouvre une session et un appareil Jellyfin, et les succès ne comptent plus au
+ * limiteur par lien (F32) : qui a le code et le mot de passe pouvait en ouvrir sans fin — la table des
+ * sessions et la liste des appareils de Jellyfin grossissaient d'autant. Au-delà, la session vue le moins
+ * récemment ferme et son appareil est révoqué : l'entrée n'est jamais refusée (refuser laisserait qui
+ * connaît le mot de passe fermer la porte à l'invité), et l'appareil évincé retape le mot de passe.
+ * Vingt : un compte du foyer, sept jours de sessions, en tenait 11 au plus le jour de la mesure (aucun
+ * lien actif) ; un invité, c'est une famille et quelques retours.
+ */
+export const SHARE_MAX_LIVE_SESSIONS = 20;
+
+/** Ferme les sessions de ce compte de partage au-delà du plafond, la nouvelle jamais. Rend leur nombre. */
+function trimShareSessions(jfUserId: string, keepJti: string): number {
+  try {
+    const excess = sessionDb
+      .listForUser(jfUserId)
+      .filter((s) => s.jti !== keepJti)
+      .slice(SHARE_MAX_LIVE_SESSIONS - 1);
+    if (excess.length === 0) return 0;
+    const devices = excess.map((s) => sessionDb.delete(s.jti));
+    void revokeJellyfinDevices(devices, "plafond de sessions du lien de partage");
+    return excess.length;
+  } catch (error) {
+    // L'entrée est faite : un ménage qui lèverait ne doit pas la dire ratée.
+    logError("share.sessions", error);
+    return 0;
+  }
 }
 
 /** Ferme les sessions du lien et ses appareils chez Jellyfin. */

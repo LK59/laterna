@@ -4,6 +4,7 @@ import { verifySessionFull } from "@/lib/session";
 import { pushDb } from "@/lib/db";
 import { isWebPushConfigured, sendWebPush, shouldRemovePushSubscription } from "@/lib/webPush";
 import { APP_NAME } from "@/lib/appBuild";
+import { pushAccountReady } from "@/lib/pushAccount";
 
 export async function POST(req: NextRequest) {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "VAPID non configuré" }, { status: 503 });
   }
 
-  const subs = pushDb.getByUser(session.u);
+  const subs = pushDb.getByUser(await pushAccountReady(session));
   if (subs.length === 0) {
     return NextResponse.json({ error: "Aucune subscription trouvée pour cet utilisateur" }, { status: 404 });
   }

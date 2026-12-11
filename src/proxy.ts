@@ -15,6 +15,7 @@ import { fromLoopback } from "@/lib/trustedProxy";
 import { sessionDb } from "@/lib/db";
 import { apiSessionVerdict, closeRevokedSession, tokenStillAccepted } from "@/lib/sessionRevocation";
 import { crossSiteWrite, sentFromAnotherPage } from "@/lib/crossSite";
+import { imageOptimizerReadAllowed, readLimitKey } from "@/lib/readLimits";
 
 // Réexportée : la règle est écrite une fois, dans `crossSite.ts`, et les signalements — hors du
 // proxy (voir `HORS_PROXY`) — la posent eux-mêmes avec la même fonction.
@@ -438,8 +439,11 @@ function setupDoneSafe(): boolean {
  * du conteneur s'y connecte aussi, pour n'importe quel visiteur. Et une connexion dont le démarrage
  * n'a pas pu noter l'adresse (coupée aussitôt ouverte) n'est plus prise pour `next dev` (F81,
  * `fromLoopback` rend alors `false`).
+ *
+ * Une session compte ses images (P3, `readLimits.ts`) : au-delà de 1 500 par minute pour un même compte —
+ * cinq fois la pire grille relevée —, `"limited"`. Le préchauffage du serveur ne compte pas.
  */
-async function imageOptimizerAllowed(req: NextRequest): Promise<boolean> {
+async function imageOptimizerAllowed(req: NextRequest): Promise<boolean | "limited"> {
   // La connexion elle-même quand le démarrage l'a notée (`trustedProxy.ts`) : seule la boucle locale
   // munie du jeton passe sans session. Sinon (`next dev`), l'ancienne règle : pas d'en-tête de relais,
   // pas d'extérieur.
@@ -447,11 +451,14 @@ async function imageOptimizerAllowed(req: NextRequest): Promise<boolean> {
   if (loopback !== null) {
     if (loopback && localWarmPassFor(req.headers)) return true;
   } else if (!req.headers.get("x-forwarded-for") && !req.headers.get("x-real-ip")) return true;
+  let session: Awaited<ReturnType<typeof verifySessionFull>>;
   try {
-    return (await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value)) !== null;
+    session = await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value);
   } catch {
     return false;
   }
+  if (!session) return false;
+  return imageOptimizerReadAllowed(readLimitKey(session)) ? true : "limited";
 }
 
 export async function proxy(req: NextRequest) {
@@ -494,7 +501,9 @@ export async function proxy(req: NextRequest) {
 
   // L'optimiseur d'images, avant la règle générale de `/_next` — voir `imageOptimizerAllowed`.
   if (pathname.startsWith("/_next/image")) {
-    return (await imageOptimizerAllowed(req)) ? NextResponse.next() : NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const allowed = await imageOptimizerAllowed(req);
+    if (allowed === "limited") return new NextResponse(null, { status: 429, headers: { "Retry-After": "60" } });
+    return allowed ? NextResponse.next() : NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   if (

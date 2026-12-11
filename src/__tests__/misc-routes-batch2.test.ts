@@ -79,7 +79,7 @@ describe("/api/notifications/settings", () => {
   });
 
   it("PUT only applies known notification categories, ignoring unknown keys", async () => {
-    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", role: "admin", jfId: "jf-1" });
     mockNotificationPrefsDb.getForUser.mockReturnValue({});
     const { PUT } = await import("@/app/api/notifications/settings/route");
     await PUT(fakeReq({ body: { preferences: { "push-torrent": false, "not-a-real-category": true } } }));

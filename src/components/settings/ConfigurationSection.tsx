@@ -89,7 +89,11 @@ export function ConfigurationSection({ cards, showMissing = false }: { cards: re
     // Un refus ou une coupure se disent : la remise à zéro échouait sans un mot (08/10/2026).
     const res = await fetch(`/api/settings?key=${encodeURIComponent(key)}`, { method: "DELETE" }).catch(() => null);
     if (!res?.ok) {
-      toast.error(t("setup.errors.save"));
+      // Une clé rendue au .env alors que son adresse est réglée ici partirait vers cette adresse : le
+      // serveur refuse (F3, 11/12/2026). L'écran dit l'ordre à suivre — l'adresse d'abord —, et non
+      // « l'enregistrement a échoué », qui laissait croire à une panne (P7).
+      const body = res ? ((await res.json().catch(() => null)) as { code?: string } | null) : null;
+      toast.error(t(body?.code === "settings-secret-required" ? "setup.errors.secret-reset-first" : "setup.errors.save"));
       return;
     }
     setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key)));

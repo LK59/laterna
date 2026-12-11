@@ -16,6 +16,7 @@ import { titleDownloadProgress } from "@/lib/downloadProgress";
 import { tvEpisodeRuntime } from "@/lib/tvRuntime";
 import { isWatchedLocally } from "@/lib/watched";
 import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
+import { playerTitleReadAllowed, readLimitKey } from "@/lib/readLimits";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +86,11 @@ export async function GET(req: NextRequest, props: { params: Promise<{ type: str
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const session = await verifySessionFull(token);
   if (!session) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  // Avant toute validation : un compte qui boucle sur les identifiants paie chaque essai (P3,
+  // `readLimits.ts` — neuf fois le pire usage relevé).
+  if (!playerTitleReadAllowed(readLimitKey(session))) {
+    return NextResponse.json({ error: "Trop de requêtes, réessayez dans un instant" }, { status: 429, headers: { "Retry-After": "60" } });
+  }
 
   const type = params.type === "series" ? "series" : params.type === "movie" ? "movie" : null;
   const tmdbId = Number.parseInt(params.tmdbId, 10);

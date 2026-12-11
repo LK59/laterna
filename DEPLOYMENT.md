@@ -338,7 +338,8 @@ Management. Use your own Jellyfin account to watch. Lost its password?
 docker exec -it laterna node server-boot/reset-admin-password.mjs
 ```
 
-It asks for the new password twice, without showing it. With Jellyseerr configured, a Jellyfin
+It asks for the new password twice, without showing it, and signs that account out everywhere it
+was still signed in. With Jellyseerr configured, a Jellyfin
 account it does not know yet is imported the first time it signs in or makes a request.
 
 **Check the services** at `/status`, readable without signing in: signed out it says whether

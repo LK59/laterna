@@ -4,6 +4,7 @@ import { isWebPushConfigured, sendWebPush, shouldRemovePushSubscription } from "
 import type { NotificationCategory } from "@/lib/notifications";
 import { jellyfin } from "@/lib/clients/jellyfin";
 import { localAdmin } from "@/lib/settings/setup";
+import { localPushAccount, pushKeysFor, settleLocalPushAccount } from "@/lib/pushAccount";
 import { logNotificationSent } from "@/lib/eventLogs";
 import { LOCALES, type Locale } from "@/lib/i18n";
 
@@ -128,13 +129,14 @@ export async function sendPushToAll(payload: PushPayload): Promise<void> {
 
 export async function sendPushToUser(userId: string, payload: PushPayload | LocalizedPush): Promise<void> {
   if (!isWebPushConfigured()) return;
-  await dispatchPush(pushDb.getByUser(userId), payload);
+  // Le nom nu du compte local atteint aussi ses abonnements rangés à part (`pushKeysFor`, P6).
+  await dispatchPush(pushKeysFor(userId).flatMap((key) => pushDb.getByUser(key)), payload);
 }
 
 /** Plusieurs comptes nommés, chacun selon ses propres préférences. */
 export async function sendPushToUsers(userIds: Iterable<string>, payload: PushPayload): Promise<void> {
   if (!isWebPushConfigured()) return;
-  const wanted = new Set(userIds);
+  const wanted = new Set([...userIds].flatMap(pushKeysFor));
   if (wanted.size === 0) return;
   await dispatchPush(pushDb.getAll().filter((sub) => wanted.has(sub.userId)), payload);
 }
@@ -156,38 +158,41 @@ export async function sendPushToAdmins(payload: PushPayload): Promise<void> {
     users = null;
   }
   const admins = (users ?? []).filter((u) => u.Policy?.IsAdministrator === true).map((u) => u.Name);
-  const local = localAdminRecipient(users);
-  await sendPushToUsers(local ? [...admins, local] : admins, payload);
+  await sendPushToUsers([...admins, ...(await localAdminRecipients(users))], payload);
 }
 
 /**
- * Le nom sous lequel le compte local de secours est abonné — s'il existe, et s'il ne se confond avec
- * aucun compte Jellyfin ordinaire (remédiation du 11/12/2026, F76).
+ * Les clés sous lesquelles le compte local de secours reçoit les annonces des administrateurs — s'il
+ * existe.
  *
- * Les abonnements sont rangés sous le nom de la session, et les comptes Jellyfin comme le compte local
- * y écrivent le leur. `config.app.adminUser` valait « admin » même sans compte local, ou quand
- * l'assistant l'avait créé sous un autre nom : un compte Jellyfin ordinaire nommé « admin » recevait
- * alors chaque annonce réservée aux administrateurs — torrents, signalements avec leur auteur, demandes
- * de livres. Le nom vient désormais du compte local réel (`localAdmin`), et une homonymie avec un compte
- * ordinaire coupe l'envoi à ce nom plutôt que de le partager. Liste des comptes illisible (Jellyfin en
- * panne) : le compte local reçoit, comme avant — c'est justement là qu'il sert.
+ * Ses abonnements sont rangés à part depuis P6 (`local:<nom>`, `pushAccount.ts`) : un compte Jellyfin ne
+ * peut pas s'y trouver, l'envoi y part toujours. Restent ses lignes d'avant, sous le nom nu : on les
+ * déplace dès qu'on sait qu'aucun compte Jellyfin ne porte ce nom (`settleLocalPushAccount`, une fois).
+ * Tant que ce n'est pas tranché (Jellyfin injoignable), le nom nu reçoit encore — c'est là que le compte
+ * local sert —, sauf homonymie avec un compte ordinaire connue (F76, 11/12/2026). `config.app.adminUser`
+ * valait « admin » même sans compte local : un compte Jellyfin ordinaire nommé « admin » recevait alors
+ * chaque annonce réservée aux administrateurs — torrents, signalements avec leur auteur, demandes de
+ * livres. Le nom vient du compte local réel (`localAdmin`).
  */
 let collisionSaid = false;
-function localAdminRecipient(users: { Name?: string; Policy?: { IsAdministrator?: boolean } }[] | null): string | null {
+async function localAdminRecipients(users: { Name?: string; Policy?: { IsAdministrator?: boolean } }[] | null): Promise<string[]> {
   let local: string | null = null;
   try {
     local = localAdmin()?.user ?? null;
   } catch {
     local = null;
   }
-  if (!local) return null;
+  if (!local) return [];
+  const settled = await settleLocalPushAccount(local, users);
+  if (settled) return [localPushAccount(local)];
   const name = local.toLowerCase();
   const collides = (users ?? []).some((u) => u.Policy?.IsAdministrator !== true && u.Name?.toLowerCase() === name);
   if (collides) {
-    if (collisionSaid) return null;
-    collisionSaid = true;
-    taskLog("notifications", `compte local « ${local} » homonyme d'un compte Jellyfin ordinaire : annonces des administrateurs non envoyées à ce nom`);
-    return null;
+    if (!collisionSaid) {
+      collisionSaid = true;
+      taskLog("notifications", `compte local « ${local} » homonyme d'un compte Jellyfin ordinaire : annonces des administrateurs non envoyées à ce nom`);
+    }
+    return [localPushAccount(local)];
   }
-  return local;
+  return [localPushAccount(local), local];
 }

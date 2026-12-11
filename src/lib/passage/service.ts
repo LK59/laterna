@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createSessionToken, decryptSecret, encryptSecret, type Role, type SessionPayload } from "@/lib/auth";
 import { getDb, pushDb, sessionDb } from "@/lib/db";
+import { pushAccountOf } from "@/lib/pushAccountKey";
 import { config } from "@/lib/config";
 import { jellyfinAuthHeaders } from "@/lib/jellyfinAuth";
 import { passJellyfinFetch } from "@/lib/jellyfinBreaker";
@@ -106,7 +107,7 @@ export async function createPassage(
   // L'abonnement de cet appareil sur l'ancienne adresse, s'il est bien rangé sous ce compte : seul
   // celui-là pourra être retiré à l'arrivée.
   const endpoint =
-    typeof input.pushEndpoint === "string" && input.pushEndpoint.length <= 1024 && pushDb.getByUser(session.u).some((s) => s.endpoint === input.pushEndpoint)
+    typeof input.pushEndpoint === "string" && input.pushEndpoint.length <= 1024 && pushDb.getByUser(pushAccountOf(session)).some((s) => s.endpoint === input.pushEndpoint)
       ? input.pushEndpoint
       : null;
 
@@ -335,16 +336,18 @@ export async function availablePassageItems(session: Pick<SessionPayload, "role"
  * l'ancienne, emporté par le passage, est retiré — **de ce compte seulement** (`removeForUser`), et
  * jamais le nouveau. Plus de double réception. Rend vrai si quelque chose a été retiré.
  */
-export function replaceArrivedPushEndpoint(jti: string, user: string, newEndpoint: string): boolean {
+export function replaceArrivedPushEndpoint(jti: string, user: string, newEndpoint: string, pushUser: string = user): boolean {
   const db = getDb();
   const row = db.prepare("SELECT push_endpoint FROM passage_arrivals WHERE jti = ? AND user_id = ?").get(jti, user) as
     | { push_endpoint: string | null }
     | undefined;
   const old = row?.push_endpoint;
   if (!old || old === newEndpoint) return false;
-  const before = pushDb.countForUser(user);
-  pushDb.removeForUser(user, old);
+  // Les abonnements du compte local sont rangés sous `local:<nom>` (`pushAccount.ts`, P6) ; l'arrivée,
+  // elle, reste sous le nom de la session.
+  const before = pushDb.countForUser(pushUser);
+  pushDb.removeForUser(pushUser, old);
   // Les autres arrivées de ce compte qui portaient le même ancien abonnement : il n'existe plus.
   db.prepare("UPDATE passage_arrivals SET push_endpoint = NULL WHERE user_id = ? AND push_endpoint = ?").run(user, old);
-  return pushDb.countForUser(user) < before;
+  return pushDb.countForUser(pushUser) < before;
 }
