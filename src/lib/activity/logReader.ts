@@ -17,17 +17,20 @@ import { playerLogFile, benchPlayerLogFile, devPlayerLogFile, PLAYER_LOG_KEEP, B
 import { BENCH_LOG, BENCH_LOG_KEEP } from "@/lib/playerBench/benchLog";
 import { AUTH_LOG, NOTIFICATIONS_LOG, READINGS_LOG, SEARCH_LOG, STARTUP_LOG, EVENT_LOG_KEEP } from "@/lib/eventLogs";
 import { SUBTITLE_GEN_LOG, SUBTITLE_GEN_LOG_KEEP } from "@/lib/subtitleGen/log";
+import { AUDIT_LOG, AUDIT_LOG_KEEP } from "@/lib/auditLog";
 
-export type LogSource = "player" | "server" | "auth" | "notifications" | "startup" | "bench" | "benchPlayer" | "subtitleGen" | "readings" | "search" | "devPlayer";
+export type LogSource = "player" | "server" | "audit" | "auth" | "notifications" | "startup" | "bench" | "benchPlayer" | "subtitleGen" | "readings" | "search" | "devPlayer";
 /**
  * `startup` (les ouvertures du cinéma, la télécommande d'un Fire TV, les Nouveautés) depuis le
  * 14/10/2026 : le journal était écrit depuis le 25/09 et ne se lisait qu'au terminal, avec `jq` —
  * c'est pourtant lui qui a montré les 1,7 à 4,8 s de « Reprendre » vide (§86). `readings` (les lectures
  * de livres, §129) depuis le 29/10/2026 — l'écran ne la propose que les livres allumés. `search` (la
  * recherche par description, §135, une ligne par phrase sans la phrase) et `devPlayer` (les lignes du
- * lecteur sous `next dev`) depuis le 07/11/2026 : tout fichier de `data/logs` se lit d'ici.
+ * lecteur sous `next dev`) depuis le 07/11/2026 : tout fichier de `data/logs` se lit d'ici. `audit` (les
+ * téléchargements, les gestes de l'administrateur, `passage-freed` — `auditLog.ts`) depuis le 11/12/2026 :
+ * leurs lignes d'avant restent sous `server` tant que ses archives les gardent.
  */
-export const LOG_SOURCES: LogSource[] = ["player", "server", "auth", "notifications", "startup", "bench", "benchPlayer", "subtitleGen", "readings", "search", "devPlayer"];
+export const LOG_SOURCES: LogSource[] = ["player", "server", "audit", "auth", "notifications", "startup", "bench", "benchPlayer", "subtitleGen", "readings", "search", "devPlayer"];
 
 function generationsOf(source: LogSource): string[] {
   switch (source) {
@@ -35,6 +38,8 @@ function generationsOf(source: LogSource): string[] {
       return logGenerations(playerLogFile(), PLAYER_LOG_KEEP);
     case "server":
       return logGenerations(SERVER_LOG_FILE, SERVER_LOG_KEEP);
+    case "audit":
+      return logGenerations(AUDIT_LOG(), AUDIT_LOG_KEEP);
     case "auth":
       return logGenerations(AUTH_LOG(), EVENT_LOG_KEEP);
     case "notifications":

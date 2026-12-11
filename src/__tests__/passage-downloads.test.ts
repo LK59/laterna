@@ -264,8 +264,9 @@ describe("l'attestation de l'ancienne adresse", () => {
     const route = await import("@/app/api/passage/fetched/route");
     const res = await route.POST(request("POST", "/api/passage/fetched", { cookie: origin.cookie, body: { removed: [A, B] } }));
     expect(await res.json()).toEqual({ ok: true, logged: 1 });
-    const { SERVER_LOG_FILE } = await import("@/lib/logger");
-    const last = JSON.parse(fs.readFileSync(SERVER_LOG_FILE, "utf8").trim().split("\n").at(-1)!);
+    // Dans la piste d'audit depuis le 11/12/2026 (remédiation P1) : `server.log` avant.
+    const { AUDIT_LOG } = await import("@/lib/auditLog");
+    const last = JSON.parse(fs.readFileSync(AUDIT_LOG(), "utf8").trim().split("\n").at(-1)!);
     expect(last).toMatchObject({ scope: "offline", event: "passage-freed", user: origin.user, items: [A] });
     // D'un autre site : refusée avant tout.
     const cross = await route.POST(request("POST", "/api/passage/fetched", { cookie: origin.cookie, body: { removed: [A] }, headers: { "sec-fetch-site": "cross-site" } }));

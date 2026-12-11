@@ -594,6 +594,7 @@
       "sources": {
         "player": "Player",
         "server": "Server",
+        "audit": "Audit",
         "bench": "Prüfstand",
         "benchPlayer": "Prüfstand-Player",
         "auth": "Anmeldungen",

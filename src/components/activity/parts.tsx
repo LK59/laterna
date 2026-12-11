@@ -617,7 +617,7 @@ export function size(bytes: number | null | undefined): string | null {
 }
 
 /**
- * Une ligne de téléchargement (`server.log`) : hors ligne (`scope: "offline"`, `offline/events.ts`)
+ * Une ligne de téléchargement (`server.log`, ou `audit.log` depuis le 11/12/2026) : hors ligne (`scope: "offline"`, `offline/events.ts`)
  * ou fichier d'origine (`scope: "download"`, `logDownload`). Le geste, le titre, la qualité, puis ce
  * qui le précise — la version déjà prête sur le serveur, le temps de préparation et sa vitesse, la
  * raison d'un échec. Une ligne qui concerne une version et non un compte nomme ceux qui l'attendaient.

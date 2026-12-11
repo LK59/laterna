@@ -28,7 +28,7 @@ export async function GET(req: NextRequest, { params }: Params) {
  *  - `closeSessions` : toutes ses sessions, ou une seule (`jti`) ; il devra se reconnecter.
  *  - `markPlayed` / `markUnplayed` : l'état « vu » d'un titre.
  *  - `setPosition` : où il en est d'un titre, en secondes ; 0 le retire de « Reprendre ».
- * Chacune est écrite au journal du serveur (`scope: "admin"`).
+ * Chacune est écrite à la piste d'audit (`audit.log`, `scope: "admin"` ; `server.log` avant le 11/12/2026).
  */
 export async function POST(req: NextRequest, { params }: Params) {
   const session = await adminOnly(req);

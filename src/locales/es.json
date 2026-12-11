@@ -594,6 +594,7 @@
       "sources": {
         "player": "Reproductor",
         "server": "Servidor",
+        "audit": "Auditoría",
         "bench": "Banco de pruebas",
         "benchPlayer": "Reproductor del banco",
         "auth": "Inicios de sesión",

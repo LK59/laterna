@@ -5,8 +5,7 @@ import { isJellyfinId } from "@/lib/jellyfinPath";
 import { passageArrivedFrom, passageFetchedFor } from "@/lib/passage/service";
 import { PASSAGE_DOWNLOADS_MAX } from "@/lib/passage/downloads";
 import { crossSiteWrite } from "@/lib/crossSite";
-import { appendJsonLine } from "@/lib/logFile";
-import { SERVER_LOG_FILE, SERVER_LOG_KEEP } from "@/lib/logger";
+import { appendAuditLine } from "@/lib/auditLog";
 import { requestHost } from "@/lib/publicOrigin";
 
 /**
@@ -35,8 +34,10 @@ export async function GET(req: NextRequest) {
 
 /**
  * `POST { removed: [<itemId>…] }` : l'ancienne adresse a effacé ces titres de l'appareil après
- * l'attestation — une ligne au journal (`server.log`, `scope: "offline"`, `event: "passage-freed"`),
- * à côté des autres gestes du hors ligne. Seuls les titres attestés pour cette session y sont écrits.
+ * l'attestation — une ligne à la piste d'audit (`audit.log`, `scope: "offline"`, `event: "passage-freed"` ;
+ * `server.log` jusqu'au 11/12/2026, où l'activité la lit encore tant qu'il la garde). Seuls les titres
+ * attestés pour cette session y sont écrits ; l'appel se répète depuis le navigateur, d'où le budget par
+ * compte de `appendAuditLine`.
  */
 export async function POST(req: NextRequest) {
   if (crossSiteWrite(req)) return NextResponse.json({ error: "Requête refusée" }, { status: 403 });
@@ -47,24 +48,17 @@ export async function POST(req: NextRequest) {
   const attested = passageFetchedFor(session.jti, session.u, asked.map((id) => id.toLowerCase()));
   const items = Object.keys(attested);
   if (items.length) {
-    try {
-      appendJsonLine(
-        SERVER_LOG_FILE,
-        {
-          timestamp: new Date().toISOString(),
-          level: "info",
-          scope: "offline",
-          event: "passage-freed",
-          message: `${items.length} téléchargement(s) effacé(s) de l'ancienne adresse : récupérés sur la nouvelle`,
-          user: session.u,
-          host: requestHost(req.headers),
-          items,
-        },
-        { keep: SERVER_LOG_KEEP }
-      );
-    } catch {
-      /* une ligne perdue ne coûte rien */
-    }
+    // Ne lève jamais : une ligne perdue ne coûte rien.
+    appendAuditLine({
+      timestamp: new Date().toISOString(),
+      level: "info",
+      scope: "offline",
+      event: "passage-freed",
+      message: `${items.length} téléchargement(s) effacé(s) de l'ancienne adresse : récupérés sur la nouvelle`,
+      user: session.u,
+      host: requestHost(req.headers),
+      items,
+    });
   }
   return NextResponse.json({ ok: true, logged: items.length });
 }

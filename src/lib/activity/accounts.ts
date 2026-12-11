@@ -407,8 +407,9 @@ export function tallySignals(seances: readonly Seance[], allServer: readonly Log
     if (!fresh(r)) continue;
     if (r.scope === "client") t.clientErrors += 1;
     else if (r.scope === "jellyfin-token") t.tokenRefusals += 1;
-    // Les gestes de l'administrateur (`logAdminAction`, niveau « info ») vivent dans le même
-    // journal : chaque session fermée comptait comme une erreur serveur (relu le 24/09/2026).
+    // Les gestes de l'administrateur (`logAdminAction`, niveau « info ») vivaient dans le même
+    // journal : chaque session fermée comptait comme une erreur serveur (relu le 24/09/2026). Ils sont
+    // dans `audit.log` depuis le 11/12/2026, mais `server.log` garde les anciens dans ses archives.
     else if (isError(r)) {
       const scope = String(r.scope ?? "?");
       t.serverErrors[scope] = (t.serverErrors[scope] ?? 0) + 1;

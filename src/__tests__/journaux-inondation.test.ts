@@ -175,13 +175,15 @@ describe("F52 — server.log : les erreurs d'un navigateur ne chassent plus les 
     const client = rows("server.log").filter((l) => l.scope === "client");
     const clientBytes = client.reduce((s, l) => s + Buffer.byteLength(JSON.stringify(l)) + 1, 0);
     expect(clientBytes).toBeLessThanOrEqual(CLIENT_ERROR_DAILY_BYTES);
-    // Le compte qui a épuisé son budget d'erreurs ne peut pas, par là, effacer ou taire ses téléchargements.
+    // Le compte qui a épuisé son budget d'erreurs ne peut pas, par là, effacer ou taire ses téléchargements —
+    // écrits depuis le 11/12/2026 dans la piste d'audit (`audit.log`, remédiation P1), où ses erreurs n'entrent pas.
     logDownload("intrus", { itemId: "a".repeat(32), title: "Film", sizeBytes: 1 });
     logAdminAction("admin", "sessions fermées", { target: "intrus" });
-    const after = rows("server.log");
-    expect(after.some((l) => l.scope === "download" && l.user === "intrus")).toBe(true);
-    expect(after.some((l) => l.scope === "admin")).toBe(true);
-    expect(after.filter((l) => l.scope === "journal")).toHaveLength(1);
+    const audit = rows("audit.log");
+    expect(audit.some((l) => l.scope === "download" && l.user === "intrus")).toBe(true);
+    expect(audit.some((l) => l.scope === "admin")).toBe(true);
+    expect(audit.some((l) => l.scope === "client")).toBe(false);
+    expect(rows("server.log").filter((l) => l.scope === "journal")).toHaveLength(1);
   });
 
   it("une erreur honnête s'écrit comme avant", async () => {

@@ -51,7 +51,14 @@ export function captureReportLogs(userName: string, item: { id: string | null; t
     capturedAt: now,
     seances: recent,
     itemSeances,
-    errors: readRecords("server", recentStart).filter((r) => r._t >= recentStart && mine(r)).slice(-40).map(slim),
+    // Ses lignes de `server.log` et, depuis le 11/12/2026, de la piste d'audit (`audit.log` : ses
+    // téléchargements, `passage-freed`), qui y étaient avant : le ticket fige ce qu'il figeait. Sans l'avis
+    // de budget recopié dans la piste (`scope: "journal"`) : il est déjà dans `server.log`.
+    errors: [...readRecords("server", recentStart), ...readRecords("audit", recentStart).filter((r) => r.scope !== "journal")]
+      .filter((r) => r._t >= recentStart && mine(r))
+      .sort((a, b) => a._t - b._t)
+      .slice(-40)
+      .map(slim),
     // `readRecords` rend en entier la génération qui chevauche `since` : sans ce second filtre sur
     // `_t`, un auth.log récent qui remontait à un mois figeait dans le ticket des connexions et des
     // notifications de trente jours au lieu des sept annoncés (même forme que les erreurs).

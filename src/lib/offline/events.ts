@@ -10,8 +10,9 @@ import { SERVER_LOG_FILE, SERVER_LOG_KEEP } from "@/lib/logger";
  * Le journal du téléchargement hors ligne (bêta, 19/10/2026) : qui a demandé quoi, quand la version
  * a été prête, en combien de temps, qui l'a récupérée, et quand elle a quitté le serveur.
  *
- * Dans `server.log`, `scope: "offline"`, à côté des lignes `scope: "download"` du fichier d'origine
- * (`logDownload`) — et non dans un journal à lui ni dans ceux de `eventLogs.ts`. Les deux gestes
+ * Dans `server.log`, `scope: "offline"` — et non dans un journal à lui ni dans ceux de `eventLogs.ts`. Les
+ * lignes `scope: "download"` du fichier d'origine (`logDownload`) et `passage-freed` sont dans la piste
+ * d'audit (`audit.log`) depuis le 11/12/2026 ; `recentDownloadEvents` relit les deux. Les deux gestes
  * répondent à la même question (« qui a emporté quoi »), et l'Activité les lit déjà dans ce fichier :
  * la vue Journaux, le filtre par compte, et la liste des erreurs du serveur, où une préparation qui
  * échoue apparaissait déjà sous `offline` (c'était un `logError`). Soixante générations : le même
