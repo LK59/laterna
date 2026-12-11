@@ -59,7 +59,8 @@ function jellyfinFetch(url: string, init?: RequestInit): Promise<Response> {
   if (Username.toLowerCase() !== u.Name.toLowerCase() || u.disabled) return Promise.resolve(new Response("", { status: 401 }));
   if (Pw !== u.password) {
     u.count++;
-    if (u.lockout > 0 && u.count >= u.lockout) u.disabled = true;
+    const limit = u.lockout === 0 ? (u.admin ? 5 : 3) : u.lockout;
+    if (limit > 0 && u.count >= limit) u.disabled = true;
     return Promise.resolve(new Response("", { status: 401 }));
   }
   u.count = 0;
@@ -106,6 +107,18 @@ describe("un inconnu ne fait pas désactiver un compte chez Jellyfin (F20)", () 
     }
     expect(jf.user.disabled).toBe(false);
     expect(jf.user.count).toBeLessThanOrEqual(1);
+  });
+
+  it("un seuil laissé à 0 vaut le défaut de Jellyfin : trois essais, cinq pour un administrateur", async () => {
+    const { POST } = await import("@/app/api/auth/jellyfin/route");
+    for (const admin of [false, true]) {
+      Object.assign(jf.user, { lockout: 0, count: 0, disabled: false, admin });
+      for (let i = 0; i < 10; i++) {
+        client.ip = freshAttackerIp();
+        await POST(req({ username: "victor", password: `essai-${admin}-${i}` }));
+      }
+      expect(jf.user.count).toBe(admin ? 2 : 1);
+    }
   });
 
   it("le propriétaire, depuis une adresse d'où il s'est déjà connecté, garde l'autre moitié et entre", async () => {
