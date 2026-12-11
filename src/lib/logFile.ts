@@ -219,6 +219,13 @@ export interface LogQuota {
    */
   bucket?: string;
   bytesPerDay: number;
+  /**
+   * Écrire aussi l'avis de dépassement dans ce journal-ci, avec ce nombre d'archives (`audit.log`,
+   * remédiation P1 du 11/12/2026). Une piste d'audit dont un compte a épuisé son budget doit dire
+   * elle-même où elle s'arrête pour lui : sans cela, le trou ne se lisait que dans `server.log`, que
+   * les navigateurs font tourner — une ligne par compte et par jour au plus, plus le bilan du lendemain.
+   */
+  noticeKeep?: number;
 }
 
 const QUOTA_WINDOW_MS = 24 * 3600_000;
@@ -306,6 +313,7 @@ function quotaNotice(file: string, quota: LogQuota, message: string, extra: Reco
   console.error(JSON.stringify(entry));
   // Sans quota : une ligne par compte et par jour au plus, par construction.
   writeLine(SERVER_LOG_FILE, JSON.stringify(entry), SERVER_LOG_KEEP);
+  if (quota.noticeKeep !== undefined && file !== SERVER_LOG_FILE) writeLine(file, JSON.stringify(entry), keepOf(quota.noticeKeep));
 }
 
 /** Vrai si la ligne passe ; compte ce qu'elle coûte. */

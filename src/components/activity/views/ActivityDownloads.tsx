@@ -94,7 +94,8 @@ function CopyRow({ c, now, onDelete }: { c: OfflineCopyView; now: number; onDele
 /**
  * Les téléchargements vus de l'activité (19/10/2026) : les versions hors ligne que le serveur garde
  * en ce moment — prêtes, en préparation, échouées — et les derniers gestes de chacun, depuis
- * `server.log` (`offline/events.ts`, `logDownload`). Effacer une version la retire du serveur ; les
+ * `server.log` (`offline/events.ts`) et `audit.log` (`logDownload`, `passage-freed`, depuis le 11/12/2026 —
+ * `recentDownloadEvents` fond les deux). Effacer une version la retire du serveur ; les
  * appareils qui l'ont déjà entière la gardent.
  */
 export function ActivityDownloads() {

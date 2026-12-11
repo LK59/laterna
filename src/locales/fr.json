@@ -594,6 +594,7 @@
       "sources": {
         "player": "Lecteur",
         "server": "Serveur",
+        "audit": "Audit",
         "bench": "Banc d'essai",
         "benchPlayer": "Lecteur du banc",
         "auth": "Connexions",

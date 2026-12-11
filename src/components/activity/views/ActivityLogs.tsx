@@ -23,7 +23,7 @@ interface LogPage {
   facets?: { users: string[]; types: { name: string; count: number }[]; recentLines: number; partial?: boolean };
 }
 
-const SOURCES = ["player", "server", "auth", "notifications", "startup", "bench", "benchPlayer", "subtitleGen", "readings", "search", "devPlayer"] as const;
+const SOURCES = ["player", "server", "audit", "auth", "notifications", "startup", "bench", "benchPlayer", "subtitleGen", "readings", "search", "devPlayer"] as const;
 const PERIODS = [1, 7, 30, 0] as const;
 /** Le rafraîchissement automatique : assez vif pour suivre une séance en cours, sans tenir le serveur. */
 const LIVE_REFRESH_MS = 20_000;

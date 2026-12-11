@@ -6,7 +6,8 @@ import { resolveOfflineTitles } from "@/lib/offline/events";
  * Les téléchargements vus de l'Activité (19/10/2026, demandé par l'administrateur : « les logs
  * doivent indiquer les téléchargements des gens […] où on doit aussi voir les fichiers actuellement
  * faits et prêts »). Deux choses côte à côte : les versions que le serveur garde en ce moment
- * (`offline_jobs`), et ce qui s'est passé — les lignes `offline` et `download` de `server.log`.
+ * (`offline_jobs`), et ce qui s'est passé — les lignes `offline` et `download` de `server.log` et, depuis
+ * le 11/12/2026, de la piste d'audit (`audit.log` : les fichiers d'origine et `passage-freed`).
  */
 
 /** Jusqu'où remontent les gestes affichés ; la vue Journaux va plus loin. */
@@ -44,9 +45,16 @@ export function isDownloadLine(r: Record<string, unknown>): boolean {
   return r.scope === "offline" || r.scope === "download";
 }
 
+/**
+ * Les deux journaux, fondus par l'instant. Les lignes d'avant le 11/12/2026 ne sont que dans `server.log`,
+ * celles d'après dans l'un ou l'autre selon leur sorte (`auditLog.ts`) : aucune n'est dans les deux. Le tri
+ * est stable — à la même milliseconde, `server.log` d'abord, comme avant.
+ */
 export function recentDownloadEvents(now: number, days = DOWNLOAD_EVENTS_DAYS, max = DOWNLOAD_EVENTS_MAX): LogRecord[] {
   const since = now - days * 24 * 3600_000;
-  const lines = readRecords("server", since).filter((r) => r._t >= since && isDownloadLine(r));
+  const lines = [...readRecords("server", since), ...readRecords("audit", since)]
+    .filter((r) => r._t >= since && isDownloadLine(r))
+    .sort((a, b) => a._t - b._t);
   return lines.slice(-max).reverse();
 }
 

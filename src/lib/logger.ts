@@ -1,5 +1,6 @@
 import { redactLogText } from "@/lib/stripAccessToken";
 import { SERVER_LOG_FILE, SERVER_LOG_KEEP, appendJsonLine } from "@/lib/logFile";
+import { appendAuditLine } from "@/lib/auditLog";
 
 // Minimal structured logging — no external dependency, still readable via
 // `docker logs`, but each line is a single JSON object so it can be grepped
@@ -146,25 +147,28 @@ export function logClientError(user: string, report: Record<string, unknown>): v
 
 /**
  * Une action de l'administrateur sur le compte de quelqu'un — fermer ses sessions, corriger une
- * position, marquer un titre vu. Écrite au même journal, en `info` : ce n'est pas une erreur, mais
- * c'est ce qu'on veut retrouver le jour où quelqu'un demande pourquoi sa reprise a changé.
+ * position, marquer un titre vu. En `info` : ce n'est pas une erreur, mais c'est ce qu'on veut
+ * retrouver le jour où quelqu'un demande pourquoi sa reprise a changé. Dans la piste d'audit
+ * (`audit.log`, `auditLog.ts`) depuis le 11/12/2026 — `server.log` avant, que les navigateurs font tourner.
+ * `scope`, `user` et `message` posés après le contexte : aucun champ de celui-ci ne les remplace.
  */
 export function logAdminAction(admin: string, action: string, context: Record<string, unknown>): void {
-  const entry = { timestamp: new Date().toISOString(), level: "info", scope: "admin", user: admin, message: action, ...context };
+  const entry = { timestamp: new Date().toISOString(), level: "info", ...context, scope: "admin" as const, user: admin, message: action };
   console.log(JSON.stringify(entry));
-  appendJsonLine(SERVER_LOG_FILE, entry, { keep: SERVER_LOG_KEEP });
+  appendAuditLine(entry);
 }
 
 /**
  * Un fichier téléchargé depuis le lecteur (« Télécharger le fichier », 19/10/2026) : qui, quel titre,
- * quelle taille. Au même journal, en `info`, lisible dans Activité comme les actions de l'administrateur.
- * Une ligne par téléchargement, pas par plage : une reprise après coupure n'en écrit pas d'autre.
+ * quelle taille. En `info`, dans la piste d'audit (`audit.log`) avec les actions de l'administrateur,
+ * lisible dans Activité. Une ligne par téléchargement, pas par plage : une reprise après coupure n'en
+ * écrit pas d'autre.
  */
 export function logDownload(user: string, context: { itemId: string; title: string | null; sizeBytes: number | null }): void {
   try {
-    const entry = { timestamp: new Date().toISOString(), level: "info", scope: "download", user, message: "fichier téléchargé", ...context };
+    const entry = { timestamp: new Date().toISOString(), level: "info", scope: "download" as const, user, message: "fichier téléchargé", ...context };
     console.log(JSON.stringify(entry));
-    appendJsonLine(SERVER_LOG_FILE, entry, { keep: SERVER_LOG_KEEP });
+    appendAuditLine(entry);
   } catch {
     /* un disque plein ne doit pas couper un téléchargement */
   }
