@@ -157,7 +157,50 @@ export function sanitizeDocument(doc: Document, origin: string | null = currentO
   }
 }
 
-const MARKUP_TYPES = new Set(["application/xhtml+xml", "text/html", "image/svg+xml"]);
+/**
+ * Le type d'un média réduit à son essence : minuscules, sans paramètre (`; charset=…`), sans blancs.
+ *
+ * Le manifeste de l'EPUB donne le type tel que l'auteur l'a écrit, et foliate-js le reprend tel quel.
+ * On ne nettoyait que les quatre chaînes exactes (`text/html`, `application/xhtml+xml`, `image/svg+xml`,
+ * `text/css`) : un chapitre déclaré `text/html; charset=utf-8` ou `TEXT/HTML`, une illustration
+ * `image/svg+xml;charset=utf-8`, passaient sans être réécrits — et le navigateur, qui lit le type d'un
+ * `blob:` sans tenir compte de la casse ni des paramètres, les affichait quand même comme une page
+ * (audit de sécurité du 10/12/2026, F80). Restaient le cadre sans `allow-scripts` et la politique de
+ * la page : deux barrières sur trois.
+ */
+export function mediaTypeEssence(type: string): string {
+  return type.split(";")[0].trim().toLowerCase();
+}
+
+type ResourceKind = "css" | "html" | "xhtml" | "svg" | "xml" | "inert" | "unknown";
+
+/**
+ * Ce que le navigateur ferait d'une ressource de ce type, ouverte comme document ou chargée par une page :
+ * du balisage ou du style (réécrits), des octets inertes (images, polices, son, texte brut), ou rien de
+ * connu. Mesuré le 11/12/2026 sur les 6 456 manifestes de la bibliothèque : tous les types y sont dans
+ * l'une des deux premières familles, sauf 25 ressources sans type, une animation Flash et un `.epub` —
+ * aucune dans l'ordre de lecture.
+ */
+function kindOf(type: string): ResourceKind {
+  const essence = mediaTypeEssence(type);
+  if (essence === "text/css") return "css";
+  if (essence === "text/html") return "html";
+  if (essence === "application/xhtml+xml") return "xhtml";
+  if (essence === "image/svg+xml") return "svg";
+  if (essence === "text/xml" || essence === "application/xml" || essence.endsWith("+xml")) return "xml";
+  if (/^(image|font|audio|video)\//.test(essence)) return "inert";
+  if (/^application\/(x-)?(font|truetype)|^application\/x-truetype-font$|^application\/vnd[.-]ms-(opentype|fontobject)$/.test(essence)) return "inert";
+  if (essence === "application/octet-stream" || essence === "text/plain") return "inert";
+  return "unknown";
+}
+
+/** Le type avec lequel chaque famille de balisage est relue. */
+const PARSE_AS: Partial<Record<ResourceKind, DOMParserSupportedType>> = {
+  html: "text/html",
+  xhtml: "application/xhtml+xml",
+  svg: "image/svg+xml",
+  xml: "application/xml",
+};
 
 /**
  * Le texte d'une ressource du livre, nettoyé selon son type ; tout autre type est rendu tel quel
@@ -167,16 +210,67 @@ const MARKUP_TYPES = new Set(["application/xhtml+xml", "text/html", "image/svg+x
  * l'afficherait comme une page d'erreur de syntaxe au lieu du chapitre.
  */
 export function sanitizeResource(text: string, type: string, origin: string | null = currentOrigin()): string {
-  if (type === "text/css") return sanitizeCss(text, origin);
-  if (!MARKUP_TYPES.has(type)) return text;
+  const kind = kindOf(type);
+  if (kind === "css") return sanitizeCss(text, origin);
+  const parseAs = PARSE_AS[kind];
+  if (!parseAs) return text;
   const parser = new DOMParser();
-  let doc = parser.parseFromString(text, type as DOMParserSupportedType);
-  if (type !== "text/html" && doc.querySelector("parsererror")) doc = parser.parseFromString(text, "text/html");
+  let doc = parser.parseFromString(text, parseAs);
+  if (parseAs !== "text/html" && doc.querySelector("parsererror")) doc = parser.parseFromString(text, "text/html");
   sanitizeDocument(doc, origin);
   return new XMLSerializer().serializeToString(doc);
 }
 
 /** Les types que `sanitizeResource` réécrit. */
 export function isSanitizedType(type: string): boolean {
-  return type === "text/css" || MARKUP_TYPES.has(type);
+  const kind = kindOf(type);
+  return kind !== "inert" && kind !== "unknown";
+}
+
+/** Le jeu de caractères déclaré dans un type (`; charset=…`), s'il y en a un que le navigateur connaît. */
+function declaredDecoder(type: string): TextDecoder {
+  const charset = /;\s*charset\s*=\s*"?([^";\s]+)/i.exec(type)?.[1];
+  try {
+    return new TextDecoder(charset ?? "utf-8");
+  } catch {
+    return new TextDecoder("utf-8");
+  }
+}
+
+/**
+ * La première barrière, branchée sur l'évènement `data` de foliate-js : ce que devient chaque ressource
+ * du livre avant d'exister comme `blob:`.
+ *
+ * - Balisage et style, quel que soit l'habit de leur type : réécrits. foliate-js ne remplace lui-même
+ *   que les quatre types exacts et donne alors un texte ; pour tout autre il donne les octets (`Blob`),
+ *   qu'on décode avec le jeu de caractères déclaré, puis qu'on rend en UTF-8 sous le type essentiel.
+ * - Octets inertes : intacts.
+ * - Type inconnu ou absent : les octets restent, mais sous `application/octet-stream`. Un `blob:` sans
+ *   type est flairé par le navigateur, qui peut y reconnaître une page — un tel type ne sera jamais
+ *   affiché comme document ; une image ou une police ainsi nommée se charge toujours.
+ * - Une valeur qui n'est ni texte ni octets (jamais vue) : rien, plutôt qu'un contenu non nettoyé.
+ */
+export function sanitizeDataDetail(detail: { type: string; data: unknown }, origin: string | null = currentOrigin()): void {
+  const kind = kindOf(detail.type);
+  if (kind === "inert") return;
+  if (kind === "unknown") {
+    detail.type = "application/octet-stream";
+    return;
+  }
+  const type = detail.type;
+  detail.data = Promise.resolve(detail.data).then(async (value) => {
+    if (typeof value === "string") return sanitizeResource(value, type, origin);
+    if (value instanceof Blob) {
+      const text = sanitizeResource(declaredDecoder(type).decode(await value.arrayBuffer()), type, origin);
+      // foliate-js lit le type après les données (`createURL`) : celui des octets réécrits en UTF-8.
+      detail.type = `${mediaTypeEssence(type)}; charset=utf-8`;
+      return text;
+    }
+    return "";
+  });
+}
+
+/** La garde de l'évènement `load` : aucun script, quel que soit l'habit de son type. */
+export function refuseScriptLoad(detail: { type: string; isScript: boolean; allow: boolean | Promise<boolean> }): void {
+  if (detail.isScript || /\/(x-)?(javascript|ecmascript)$/.test(mediaTypeEssence(detail.type))) detail.allow = false;
 }

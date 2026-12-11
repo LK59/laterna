@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Bookmark, ChevronLeft, List, Search, Type } from "lucide-react";
 import { useT } from "@/components/TranslationProvider";
 import { usePointerCapture } from "@/lib/usePointerCapture";
-import { isSanitizedType, sanitizeResource } from "@/lib/books/sanitize";
+import { refuseScriptLoad, sanitizeDataDetail } from "@/lib/books/sanitize";
 import { turnPage, type TurnSide } from "@/lib/books/pageTurn";
 import {
   FONT_SIZE_RANGE,
@@ -456,16 +456,9 @@ export function BookReader({
         book = await foliate.makeBook(new File([blob], `${id}.epub`, { type: "application/epub+zip" }));
         if (cancelled) return;
         // La première barrière, avant que le moindre chapitre ne devienne un document.
-        book.transformTarget?.addEventListener("load", (ev) => {
-          const detail = (ev as CustomEvent<FoliateLoadDetail>).detail;
-          if (detail.isScript) detail.allow = false;
-        });
-        book.transformTarget?.addEventListener("data", (ev) => {
-          const detail = (ev as CustomEvent<FoliateDataDetail>).detail;
-          if (!isSanitizedType(detail.type)) return;
-          const type = detail.type;
-          detail.data = Promise.resolve(detail.data).then((value) => (typeof value === "string" ? sanitizeResource(value, type) : value));
-        });
+        // Le type de chaque ressource y est lu sans tenir compte de la casse ni des paramètres (F80).
+        book.transformTarget?.addEventListener("load", (ev) => refuseScriptLoad((ev as CustomEvent<FoliateLoadDetail>).detail));
+        book.transformTarget?.addEventListener("data", (ev) => sanitizeDataDetail((ev as CustomEvent<FoliateDataDetail>).detail));
 
         view = document.createElement("foliate-view") as FoliateView;
         view.style.display = "block";
