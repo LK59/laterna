@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
-import { blockedTagsOf, carriesBlockedTag } from "@/lib/blockedTags";
+import { accountViewOf, hiddenByView } from "@/lib/blockedTags";
 import { jellyfinOnlyTitle } from "@/lib/catalogueMembers";
 import { createTmdbClient, pickTrailer } from "@/lib/clients/tmdb";
 import { getTmdbLocale, localeOf } from "@/lib/i18n";
@@ -27,11 +27,13 @@ export async function jellyfinOnlyInfo(req: NextRequest, type: "movie" | "series
   const title = await jellyfinOnlyTitle(type, id).catch(() => null);
   if (!title) return notFound();
 
-  // Caché par les tags bloqués du compte : il n'existe pas pour lui (DECISIONS.md §54). La règle de
-  // Jellyfin, sur l'élément lui-même — un titre sans TMDB n'a pas d'autre nom.
+  // Caché au compte : il n'existe pas pour lui (DECISIONS.md §54). La règle de Jellyfin, sur l'élément
+  // lui-même — un titre sans TMDB n'a pas d'autre nom —, par la vue du compte (`accountViewOf`) : tags
+  // bloqués, et pour un compte restreint, bibliothèques, tags autorisés et contrôle parental (audit du
+  // 10/12/2026 ; seuls les tags bloqués étaient appliqués ici).
   const session = await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value);
   if (session && session.role !== "admin" && session.jfId) {
-    if (carriesBlockedTag(title.item.Tags, await blockedTagsOf(session.jfId))) return notFound();
+    if (hiddenByView(await accountViewOf(session.jfId), title.item)) return notFound();
   }
 
   const lang = getTmdbLocale(req.cookies.get("cine-lang")?.value);

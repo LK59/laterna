@@ -6,6 +6,7 @@ import { jellyfinOnlyInfo } from "@/lib/jellyfinOnlyInfo";
 import { getTmdbLocale, localeOf } from "@/lib/i18n";
 import { cachedOmdbRating, cachedRadarrQueue, cachedTmdbMovieInfo, callerManages, hiddenFromCaller } from "@/lib/titleInfoCache";
 import { getTitleLogoFor } from "@/lib/title-logo";
+import { ficheKey } from "@/lib/blockedTags";
 import { cachedMovies } from "@/lib/server-cache";
 import { upstreamFailure } from "@/lib/upstreamResponse";
 
@@ -33,8 +34,9 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     return upstreamFailure(err, "radarr-info");
   }
   if (!movie) return NextResponse.json({ error: "Film introuvable" }, { status: 404 });
-  // Caché par les tags bloqués du compte : il n'existe pas pour lui (DECISIONS.md §54).
-  if (movie.tmdbId && (await hiddenFromCaller(req, `movie:${movie.tmdbId}`))) {
+  // Caché au compte : il n'existe pas pour lui (DECISIONS.md §54). Par son TMDB *et* par sa fiche, comme la
+  // route jumelle des séries — un film que Radarr tient sans TMDB n'a que la seconde, et passait sans contrôle.
+  if (await hiddenFromCaller(req, movie.tmdbId ? [`movie:${movie.tmdbId}`, ficheKey("movie", id)] : [ficheKey("movie", id)])) {
     return NextResponse.json({ error: "Film introuvable" }, { status: 404 });
   }
 
