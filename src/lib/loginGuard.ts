@@ -29,6 +29,7 @@
 import { getDb } from "@/lib/db";
 import { jellyfin } from "@/lib/clients/jellyfin";
 import { loginAccountKey, rateKey } from "@/lib/rateLimiter";
+import { UpstreamUnreachableError } from "@/lib/http";
 
 export { loginAccountKey };
 
@@ -222,7 +223,11 @@ async function lockoutState(name: string): Promise<LockoutState | null | undefin
     const listed: unknown = await jellyfin.getUsers();
     if (!Array.isArray(listed)) return undefined;
     users = listed as typeof users;
-  } catch {
+  } catch (err) {
+    // Jellyfin lui-même ne répond pas : la connexion échouerait de toute façon, et l'essayer quand même
+    // ajoutait son propre délai à celui de cette lecture — 8 s puis 10 s, quand un Jellyfin figé devait
+    // répondre 502 en moins de 11 (`amont-delais.test.ts`). La panne remonte, la route répond 502.
+    if (err instanceof UpstreamUnreachableError) throw err;
     return undefined;
   }
   const key = loginAccountKey(name);
@@ -270,12 +275,18 @@ function readingFor(t: Tracked, shared: boolean, name: string, now: number): Rea
   const pending = lockoutState(name).then((state) => (state === undefined ? undefined : { state, at: now, failuresAtRead }));
   if (shared) return pending;
   t.pending = pending;
-  void pending.then((r) => {
-    // Une connexion réussie pendant la lecture l'a écartée : sa valeur date d'avant la remise à zéro.
-    if (t.pending !== pending) return;
-    t.pending = null;
-    t.reading = r ?? null;
-  });
+  void pending.then(
+    (r) => {
+      // Une connexion réussie pendant la lecture l'a écartée : sa valeur date d'avant la remise à zéro.
+      if (t.pending !== pending) return;
+      t.pending = null;
+      t.reading = r ?? null;
+    },
+    () => {
+      // Jellyfin injoignable : chaque appelant reçoit la panne ; la prochaine connexion relira.
+      if (t.pending === pending) t.pending = null;
+    }
+  );
   return pending;
 }
 
