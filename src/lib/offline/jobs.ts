@@ -222,6 +222,36 @@ function reservedBytes(statuses: OfflineStatus[], except?: string): number {
   return total;
 }
 
+/**
+ * La place qu'une demande de `account` doit laisser aux préparations des autres : tout ce que les préparations en
+ * cours vont encore écrire, tout ce qui attend pour ce compte, et ce qui attend pour chacun des autres comptes —
+ * **compté au plus jusqu'à la place des versions sur le serveur** (`OFFLINE_SERVER_QUOTA_GB`). Audit du
+ * 10/12/2026, F18 : un compte qui mettait en file cinquante longues versions réservait des centaines de gigaoctets,
+ * et toute demande d'un autre compte répondait « plus assez de place » sans qu'un octet soit écrit. Le contrôle
+ * d'une saison entière demandée par un même compte reste exact ; au départ de chaque préparation, la place réelle
+ * se recompte de toute façon (`pump`).
+ */
+function reservedAgainst(account: string, except?: string): number {
+  const rows = getDb()
+    .prepare(
+      `SELECT j.id, j.status, j.bytes, j.expected_bytes,
+              (SELECT r.account FROM offline_requests r WHERE r.job_id = j.id ORDER BY r.created_at, r.rowid LIMIT 1) AS owner
+       FROM offline_jobs j WHERE j.status IN ('queued', 'running')`
+    )
+    .all() as { id: string; status: OfflineStatus; bytes: number; expected_bytes: number; owner: string | null }[];
+  const cap = config.player.offlineServerQuotaBytes;
+  let total = 0;
+  const others = new Map<string, number>();
+  for (const row of rows) {
+    if (row.id === except) continue;
+    const left = Math.max(0, row.expected_bytes - (live.running.get(row.id)?.bytes ?? row.bytes));
+    if (row.status === "running" || row.owner === null || row.owner === account) total += left;
+    else others.set(row.owner, (others.get(row.owner) ?? 0) + left);
+  }
+  for (const queued of others.values()) total += Math.min(queued, cap);
+  return total;
+}
+
 const NO_ROOM = "Plus assez de place sur le serveur pour préparer ce téléchargement";
 
 /** Si le disque des données peut recevoir `expected` octets en plus de `reserved`, marge comprise. */
@@ -292,14 +322,14 @@ export async function requestOfflineJob(input: {
     if (existing.status === "failed") {
       // Relancer, c'est réécrire tout le fichier : le même contrôle de place qu'une demande neuve
       // (il était sauté, et un échec « plus de place » repartait aussitôt).
-      if (!roomFor(existing.expected_bytes, reservedBytes(["queued", "running"], id))) throw new OfflineRefusal(NO_ROOM, 507);
+      if (!roomFor(existing.expected_bytes, reservedAgainst(input.account, id))) throw new OfflineRefusal(NO_ROOM, 507);
       db.prepare("UPDATE offline_jobs SET status = 'queued', generation = generation + 1, bytes = 0, error = NULL, accessed_at = ? WHERE id = ?").run(now, id);
     } else {
       db.prepare("UPDATE offline_jobs SET accessed_at = ? WHERE id = ?").run(now, id);
     }
   } else {
     const expected = expectedBytes(item.runtimeSeconds, input.quality);
-    if (!roomFor(expected, reservedBytes(["queued", "running"]))) throw new OfflineRefusal(NO_ROOM, 507);
+    if (!roomFor(expected, reservedAgainst(input.account))) throw new OfflineRefusal(NO_ROOM, 507);
     id = randomBytes(16).toString("hex");
     db.prepare(
       `INSERT INTO offline_jobs (id, item_id, file_version, audio_index, quality, codec, status, generation, bytes, expected_bytes, runtime_s, created_at, accessed_at)
@@ -467,11 +497,7 @@ function pump(): void {
   if (!config.player.offlineDownloads) return;
   const db = getDb();
   while (live.running.size < MAX_RUNNING) {
-    const next = db
-      .prepare(
-        `SELECT * FROM offline_jobs WHERE status = 'queued' ${live.running.size ? `AND id NOT IN (${[...live.running.keys()].map(() => "?").join(",")})` : ""} ORDER BY created_at LIMIT 1`
-      )
-      .get(...live.running.keys()) as Row | undefined;
+    const next = nextQueued();
     if (!next) return;
     // Au moment de partir, la place se recompte face à ce que les préparations en cours vont encore
     // écrire : le disque a pu se remplir depuis la demande (une autre version, autre chose que
@@ -485,6 +511,25 @@ function pump(): void {
     }
     void run(fromRow(next));
   }
+}
+
+/**
+ * La prochaine préparation : la plus ancienne en attente d'un compte qui n'en a aucune en cours, sinon la plus
+ * ancienne tout court. Audit du 10/12/2026, F18 : dans l'ordre des demandes seul, un compte qui en mettait
+ * cinquante en file tenait les deux places de préparation devant tous les autres pendant des heures. Pour un
+ * compte seul, l'ordre ne change pas ; à deux, leurs préparations alternent. Le compte d'une version partagée est
+ * son premier demandeur.
+ */
+function nextQueued(): Row | undefined {
+  const rows = getDb()
+    .prepare(
+      `SELECT j.*, (SELECT r.account FROM offline_requests r WHERE r.job_id = j.id ORDER BY r.created_at, r.rowid LIMIT 1) AS owner
+       FROM offline_jobs j WHERE j.status IN ('queued', 'running') ORDER BY j.created_at, j.rowid`
+    )
+    .all() as (Row & { owner: string | null })[];
+  const busy = new Set(rows.filter((r) => live.running.has(r.id)).map((r) => r.owner));
+  const waiting = rows.filter((r) => r.status === "queued" && !live.running.has(r.id));
+  return waiting.find((r) => !busy.has(r.owner)) ?? waiting[0];
 }
 
 async function run(job: OfflineJob): Promise<void> {

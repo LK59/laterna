@@ -419,3 +419,85 @@ describe("cinquante en vol, libérées dès que récupérées", () => {
     expect(left()).toEqual(["job0"]);
   });
 });
+
+// Audit du 10/12/2026, F18 : un compte qui mettait en file de longues versions réservait le disque et les deux places
+// de préparation devant tous les autres.
+describe("un compte ne prive plus les autres", () => {
+  const stopAll = async () => {
+    const running = (getDb().prepare("SELECT COUNT(*) AS n FROM offline_jobs WHERE status = 'running'").get() as { n: number }).n;
+    const released = () => upstream.mock.calls.filter(([url, init]) => (init as RequestInit | undefined)?.method === "DELETE" && String(url).includes("ActiveEncodings")).length;
+    const before = released();
+    for (const row of getDb().prepare("SELECT r.account, r.job_id FROM offline_requests r").all() as { account: string; job_id: string }[]) forgetOfflineJob(row.account, row.job_id);
+    // Les préparations arrêtées rendent leur place (et leur transcodage à Jellyfin) avant le test suivant.
+    await vi.waitFor(() => expect(released() - before).toBeGreaterThanOrEqual(running), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 20));
+  };
+
+  it("les préparations alternent entre comptes : la file d'un compte ne tient pas les deux places devant un autre", async () => {
+    process.env.OFFLINE_DOWNLOADS = "false";
+    upstream.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes("/stream.mp4")) {
+        // Arrêtée avant même que le flux parte : la vraie `fetch` rejette, le flux ne s'ouvre pas.
+        if (init?.signal?.aborted) throw new DOMException("annulé", "AbortError");
+        return new Response(hanging(init?.signal, new Uint8Array(FIXTURE.subarray(0, 1000))), { status: 200 });
+      }
+      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      return json(itemJson());
+    });
+    try {
+      const a1 = await requestOfflineJob({ account: "rafale", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc", now: 1 });
+      const a2 = await requestOfflineJob({ account: "rafale", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264", now: 2 });
+      await requestOfflineJob({ account: "rafale", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc", now: 3 });
+      process.env.OFFLINE_DOWNLOADS = "true";
+      const b = await requestOfflineJob({ account: "voisin", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc", now: 4 });
+      expect(offlineJobFor("rafale", a1.id)?.status).toBe("running");
+      expect(offlineJobFor("voisin", b.id)?.status).toBe("running");
+      expect(offlineJobFor("rafale", a2.id)?.status).toBe("queued");
+    } finally {
+      await stopAll();
+    }
+  });
+
+  it("un compte seul garde l'ordre de ses demandes", async () => {
+    process.env.OFFLINE_DOWNLOADS = "false";
+    upstream.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes("/stream.mp4")) {
+        // Arrêtée avant même que le flux parte : la vraie `fetch` rejette, le flux ne s'ouvre pas.
+        if (init?.signal?.aborted) throw new DOMException("annulé", "AbortError");
+        return new Response(hanging(init?.signal, new Uint8Array(FIXTURE.subarray(0, 1000))), { status: 200 });
+      }
+      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      return json(itemJson());
+    });
+    try {
+      const a1 = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc", now: 1 });
+      const a2 = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264", now: 2 });
+      process.env.OFFLINE_DOWNLOADS = "true";
+      const a3 = await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "high", codec: "hevc", now: 3 });
+      expect([a1, a2, a3].map((j) => offlineJobFor("victor", j.id)?.status)).toEqual(["running", "running", "queued"]);
+    } finally {
+      await stopAll();
+    }
+  });
+
+  it("ce qu'un autre compte a en file ne compte contre une demande que jusqu'à la place des versions sur le serveur", async () => {
+    process.env.OFFLINE_DOWNLOADS = "false";
+    const quota = process.env.OFFLINE_SERVER_QUOTA_GB;
+    process.env.OFFLINE_SERVER_QUOTA_GB = String((1.2 * STANDARD_3S) / 1024 ** 3);
+    const spy = vi.spyOn(fs, "statfsSync").mockReturnValue({ bavail: DISK_MARGIN + 2.5 * STANDARD_3S, bsize: 1 } as fs.StatsFs);
+    try {
+      upstream.mockImplementation(async () => json(itemJson()));
+      await requestOfflineJob({ account: "rafale", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "hevc" });
+      await requestOfflineJob({ account: "rafale", itemId: ITEM, audioIndex: 1, quality: "standard", codec: "h264" });
+      // Sa propre file compte en entier : une troisième ne tient pas.
+      await expect(requestOfflineJob({ account: "rafale", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" })).rejects.toMatchObject({ status: 507 });
+      // Un autre compte : la file de « rafale » ne compte que jusqu'au plafond — sa demande passe.
+      const other = await requestOfflineJob({ account: "voisin", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" });
+      expect(other.status).toBe("queued");
+    } finally {
+      spy.mockRestore();
+      if (quota === undefined) delete process.env.OFFLINE_SERVER_QUOTA_GB;
+      else process.env.OFFLINE_SERVER_QUOTA_GB = quota;
+    }
+  });
+});
