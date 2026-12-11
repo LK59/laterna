@@ -143,7 +143,12 @@ export function isPrivateAddress(address: string): boolean {
  */
 function forwardedAddress(entry: string | undefined): string | null {
   if (!entry) return null;
-  const bare = entry.trim().replace(/^\[|\]$/g, "");
+  // Certains relais (IIS, Azure) écrivent le port avec l'adresse : `1.2.3.4:5678`, `[2001:db8::1]:443`.
+  // Refusée, l'entrée retombait sur l'adresse du relais, et tout le foyer partageait une case des
+  // limites de connexion (revue R3, §6). Le port seul est retiré ; le reste doit encore être une adresse.
+  const trimmed = entry.trim();
+  const withPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/.exec(trimmed) ?? /^\[([^\]]+)\]:\d{1,5}$/.exec(trimmed);
+  const bare = withPort ? withPort[1] : trimmed.replace(/^\[|\]$/g, "");
   return isIP(bare.split("%")[0]) !== 0 ? normalizeAddress(bare) : null;
 }
 
