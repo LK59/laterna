@@ -183,6 +183,29 @@ describe("POST /api/jellyfin/playback/start", () => {
     expect(body.manifestUrl).toBe(`/api/jellyfin/stream/${validId}/master.m3u8`);
   });
 
+  it("une erreur de Jellyfin ne recopie pas sa parole à un compte ordinaire (revue R2-M1, F65)", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok", role: "user" });
+    const { HttpError, UpstreamUnreachableError } = await import("@/lib/http");
+    mockJellyfin.getPlaybackInfo.mockRejectedValueOnce(new HttpError("500 Internal Server Error: http://jellyfin-interne:8096 trace", 500));
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    let res = await POST(fakeReq({ itemId: validId }));
+    expect(res.status).toBe(502);
+    let body = await res.json();
+    expect(body.error).not.toContain("jellyfin-interne");
+    expect(body.error).toBe("Le service a répondu par une erreur (500)");
+    // Injoignable : le code que l'écran du lecteur traduit (« la bibliothèque ne répond pas »).
+    mockJellyfin.getPlaybackInfo.mockRejectedValueOnce(new UpstreamUnreachableError("jellyfin-interne:8096 ne répond pas (ECONNREFUSED)", "ECONNREFUSED"));
+    res = await POST(fakeReq({ itemId: validId }));
+    expect(res.status).toBe(502);
+    body = await res.json();
+    expect(body).toEqual({ error: "Service injoignable", code: "upstream_unreachable" });
+    // Le 401 reste la reconnexion demandée.
+    mockJellyfin.getPlaybackInfo.mockRejectedValueOnce(new HttpError("401", 401));
+    res = await POST(fakeReq({ itemId: validId }));
+    expect(res.status).toBe(401);
+    expect((await res.json()).code).toBe("jellyfin_reauth_required");
+  });
+
   it("returns 502 when Jellyfin returns no MediaSource/TranscodingUrl", async () => {
     mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
     mockJellyfin.getPlaybackInfo.mockResolvedValue({ PlaySessionId: "s", MediaSources: [] });
