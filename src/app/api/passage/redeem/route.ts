@@ -10,7 +10,7 @@ import { forgetBeat } from "@/lib/activity/presence";
 import { revokeJellyfinDevices } from "@/lib/jellyfinRevoke";
 import { setSignedInCookies } from "@/lib/sessionCookies";
 import { isPassageToken, normalizePassageCode, redeemPassage, type PassageKind } from "@/lib/passage/service";
-import { notePassageFailure, passageBlocked, passageTiming } from "@/lib/passage/attempts";
+import { passageTiming, reservePassageAttempt } from "@/lib/passage/attempts";
 
 /**
  * L'entrée du passage, côté nouvelle adresse (DECISIONS.md §119) : `{ token }` (le fragment de
@@ -38,8 +38,11 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as { token?: unknown; code?: unknown; replace?: unknown } | null;
   const kind: PassageKind = body && typeof body === "object" && "code" in body ? "code" : "token";
 
-  if (passageBlocked(ip, kind)) {
-    logAuthEvent("passage-blocked", { user: "?", ip, device, via: kind });
+  // L'essai est compté ici, avant tout `await` (F62, `reservePassageAttempt`) ; rendu plus bas s'il
+  // réussit ou n'a pas lieu. Le blocage n'est écrit au journal qu'une fois par fenêtre (F44).
+  const attempt = reservePassageAttempt(ip, kind);
+  if (attempt.blocked) {
+    if (attempt.firstBlock) logAuthEvent("passage-blocked", { user: "?", ip, device, via: kind });
     await settle(started);
     return NextResponse.json({ error: "Trop d'essais, réessayez dans un quart d'heure", code: "rate_limited" }, { status: 429 });
   }
@@ -52,6 +55,7 @@ export async function POST(req: NextRequest) {
   const previous = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value).catch(() => null);
   const live = previous?.jti && sessionDb.exists(previous.jti) ? previous : null;
   if (live && body?.replace !== true) {
+    attempt.refund();
     return NextResponse.json({ error: "Déjà connecté sur cet appareil", code: "passage-confirm" }, { status: 409 });
   }
 
@@ -59,11 +63,11 @@ export async function POST(req: NextRequest) {
   const secret = kind === "code" ? normalizePassageCode(body?.code) : isPassageToken(rawToken) ? rawToken : null;
   const redeemed = secret ? await redeemPassage(kind, secret, device).catch(() => null) : null;
   if (!redeemed) {
-    notePassageFailure(ip, kind);
     logAuthEvent("passage-refused", { user: "?", ip, device, via: kind });
     await settle(started);
     return NextResponse.json(REFUSED, { status: 401 });
   }
+  attempt.refund();
 
   void revokeJellyfinDevices(redeemed.expiredDevices, "session expirée");
   // La session que ce navigateur avait sur cette adresse — un autre compte, un lien de partage — est

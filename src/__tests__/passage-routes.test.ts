@@ -213,6 +213,36 @@ describe("POST /api/passage/redeem — l'entrée", () => {
     expect(((await blocked.json()) as { code: string }).code).toBe("rate_limited");
   });
 
+  // Audit du 10/12/2026 (F62) : le contrôle avant les `await`, le compte après. Un cookie bidon
+  // `x.AAAA` fait attendre une vérification WebCrypto, et toute une rafale passait le contrôle.
+  it("une rafale simultanée de codes faux, cookie bidon compris, n'a pas plus de cinq essais", async () => {
+    const results = await Promise.all(Array.from({ length: 30 }, () => redeem({ code: "ZZZZ-ZZZZ" }, { cookie: "x.AAAA" })));
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+  });
+
+  it("un échange réussi ne compte pas parmi les cinq essais", async () => {
+    for (let i = 0; i < 6; i++) {
+      const { cookie } = await household();
+      const { code } = (await (await create(cookie)).json()) as { code: string };
+      expect((await redeem({ code })).status).toBe(200);
+    }
+    expect((await redeem({ code: "ZZZZ-ZZZZ" })).status).toBe(401);
+  });
+
+  // Audit du 10/12/2026 (F44) : chaque 429 écrivait sa ligne, et un anonyme faisait tourner les vingt
+  // archives de `auth.log` — les vraies connexions avec.
+  it("le blocage n'écrit qu'une ligne au journal des connexions par fenêtre, pas une par requête", async () => {
+    const fs = await import("node:fs");
+    const { AUTH_LOG } = await import("@/lib/eventLogs");
+    const count = () => (fs.existsSync(AUTH_LOG()) ? fs.readFileSync(AUTH_LOG(), "utf8").split("\n").filter((l) => l.includes('"passage-blocked"')).length : 0);
+    const before = count();
+    for (let i = 0; i < 5; i++) await redeem({ code: "ZZZZ-ZZZZ" });
+    for (let i = 0; i < 20; i++) expect((await redeem({ code: "ZZZZ-ZZZZ" })).status).toBe(429);
+    expect(count() - before).toBe(1);
+  });
+
   // Trouvé à l'essai de bout en bout : le champ `kind: "code"` remplaçait l'événement dans auth.log.
   it("« passage reçu » et « passage refusé » au journal des connexions, sous leur nom", async () => {
     const { cookie, user } = await household();
