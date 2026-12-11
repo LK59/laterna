@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as { current?: unknown; next?: unknown } | null;
   const current = typeof body?.current === "string" ? body.current : "";
   const next = typeof body?.next === "string" ? body.next : "";
-  if (!verifySetupAdmin(admin.user, current)) return NextResponse.json({ error: "wrong-password" }, { status: 400 });
+  if (!(await verifySetupAdmin(admin.user, current, { priority: true }))) return NextResponse.json({ error: "wrong-password" }, { status: 400 });
   if (next.length < MIN_ADMIN_PASSWORD || next.length > 256) return NextResponse.json({ error: "weak-password" }, { status: 400 });
 
   createSetupAdmin(admin.user, next);

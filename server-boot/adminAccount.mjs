@@ -33,6 +33,22 @@ export function verifyAdminPassword(password, stored) {
 }
 
 /**
+ * La même vérification, hors de la boucle d'événements : `crypto.scrypt` tourne dans le pool de threads
+ * de libuv (revue R3, §4). `scryptSync` gelait le serveur ~46 ms par essai — catalogue, relais de flux et
+ * lecteur compris —, et depuis que tout nom en paie un (F42), des noms tirés au hasard suffisaient à
+ * saturer la boucle. Mêmes paramètres, même résultat que `verifyAdminPassword`.
+ */
+export async function verifyAdminPasswordAsync(password, stored) {
+  const [scheme, saltHex, hashHex] = String(stored ?? "").split("$");
+  if (scheme !== "scrypt" || !saltHex || !hashHex) return false;
+  const actual = await new Promise((resolve, reject) =>
+    crypto.scrypt(password, Buffer.from(saltHex, "hex"), 32, { N: 16384, r: 8, p: 1 }, (err, key) => (err ? reject(err) : resolve(key)))
+  );
+  const expected = Buffer.from(hashHex, "hex");
+  return expected.length === actual.length && crypto.timingSafeEqual(actual, expected);
+}
+
+/**
  * Pose un nouveau mot de passe directement dans la base, application arrêtée ou non (SQLite en WAL
  * accepte une seconde connexion). Le nom du compte est gardé, sauf si `user` en donne un. Rend le
  * nom du compte.
