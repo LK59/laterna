@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { DATA_DIR } from "@/lib/dataDir";
+import { rateKey } from "@/lib/ipPrefix";
 
 /**
  * Écrire une ligne dans un journal, sans jamais faire échouer ce qui l'écrit.
@@ -221,15 +222,73 @@ export interface LogQuota {
 }
 
 const QUOTA_WINDOW_MS = 24 * 3600_000;
-/** Assez pour chaque compte et bien des adresses ; au-delà, les fenêtres échues partent, puis les plus anciennes. */
-const MAX_QUOTA_KEYS = 5000;
+/**
+ * Deux tables, bornées chacune, et **aucun état vivant n'en est jamais retiré** (revue R3, §3).
+ *
+ * Une seule table de 5 000 clés retirait, pleine, les états les plus anciens — un budget épuisé compris :
+ * un compte qui avait vidé ses 16 Mo de `player.log` du jour produisait lui-même 5 000 `login-failed`
+ * anonymes depuis son /64 (chaque adresse, une clé) et repartait avec un budget neuf, autant de fois
+ * qu'il voulait. Désormais, pleine, une table ne fait que balayer les fenêtres échues ; s'il n'y en a
+ * pas, la clé nouvelle partage une case commune (par journal et par sorte de lignes), qui a le même
+ * budget — et rien de ce qui est déjà compté ne bouge.
+ *
+ *  - Les **comptes** : une clé par compte du foyer, journal et sorte de lignes — quelques dizaines. La
+ *    borne n'est qu'un garde-fou : elle n'est jamais atteinte par des sessions réelles, et c'est elle qui
+ *    garantit que les lignes `start`/`stop` d'un compte ne passent jamais par la case commune.
+ *  - Les **adresses** (écritures anonymes) : regroupées par /48 en IPv6 (`rateKey`) — un abonné en reçoit
+ *    souvent un entier, et chaque adresse d'un /64 était une clé neuve. Pleine (un attaquant aux milliers
+ *    de /48 ou d'IPv4), les adresses nouvelles partagent un budget : une ligne anonyme de plus ou de
+ *    moins, jamais le budget d'un compte.
+ */
+const MAX_ACCOUNT_QUOTA_KEYS = 5000;
+const MAX_ANONYMOUS_QUOTA_KEYS = 2000;
+const QUOTA_OVERFLOW = "\u0000débordement";
 type QuotaState = { start: number; used: number; closed: boolean; dropped: number; droppedBytes: number };
-const quotaStates = (): Map<string, QuotaState> =>
-  ((globalThis as Record<symbol, unknown>)[Symbol.for("cine-app.logQuota")] ??= new Map<string, QuotaState>()) as Map<string, QuotaState>;
+type QuotaTable = { states: Map<string, QuotaState>; max: number; lastSweep: number };
+type QuotaTables = { accounts: QuotaTable; anonymous: QuotaTable };
+const quotaTables = (): QuotaTables =>
+  ((globalThis as Record<symbol, unknown>)[Symbol.for("cine-app.logQuota.v2")] ??= {
+    accounts: { states: new Map(), max: MAX_ACCOUNT_QUOTA_KEYS, lastSweep: 0 },
+    anonymous: { states: new Map(), max: MAX_ANONYMOUS_QUOTA_KEYS, lastSweep: 0 },
+  } satisfies QuotaTables) as QuotaTables;
 
 /** Pour les tests. */
 export function resetLogQuotas(): void {
-  quotaStates().clear();
+  const tables = quotaTables();
+  for (const table of [tables.accounts, tables.anonymous]) {
+    table.states.clear();
+    table.lastSweep = 0;
+  }
+}
+
+/** Pour les tests : combien de clés chaque table garde. */
+export function logQuotaSizesForTests(): { accounts: number; anonymous: number } {
+  const tables = quotaTables();
+  return { accounts: tables.accounts.states.size, anonymous: tables.anonymous.states.size };
+}
+
+/** Qui paie, tel que la table le range : le compte, ou l'adresse regroupée (/48 en IPv6). */
+function quotaPayer(quota: LogQuota): { anonymous: boolean; id: string } {
+  if (quota.user !== undefined) return { anonymous: false, id: quota.user };
+  const ip = quota.ip ? rateKey(quota.ip, 48) : "?";
+  // Une adresse illisible (un en-tête bricolé) ne doit pas fabriquer de clé à volonté.
+  return { anonymous: true, id: ip.length <= 64 ? ip : "?" };
+}
+
+/**
+ * La clé où compter : la sienne, ou la case commune quand la table est pleine de fenêtres vivantes. Le
+ * balayage des fenêtres échues se fait au plus une fois par seconde : sous une rafale, la table pleine
+ * n'est pas parcourue à chaque ligne.
+ */
+function quotaSlot(table: QuotaTable, prefix: string, id: string, now: number): string {
+  const key = `${prefix}${id}`;
+  if (table.states.has(key) || table.states.size < table.max) return key;
+  if (now - table.lastSweep >= 1000) {
+    table.lastSweep = now;
+    for (const [k, s] of table.states) if (now - s.start >= QUOTA_WINDOW_MS) table.states.delete(k);
+    if (table.states.size < table.max) return key;
+  }
+  return `${prefix}${QUOTA_OVERFLOW}`;
 }
 
 function quotaNotice(file: string, quota: LogQuota, message: string, extra: Record<string, unknown>): void {
@@ -251,8 +310,10 @@ function quotaNotice(file: string, quota: LogQuota, message: string, extra: Reco
 
 /** Vrai si la ligne passe ; compte ce qu'elle coûte. */
 function withinQuota(file: string, quota: LogQuota, bytes: number, now = Date.now()): boolean {
-  const states = quotaStates();
-  const key = `${file}\n${quota.bucket ?? ""}\n${quota.user !== undefined ? `u:${quota.user}` : `ip:${quota.ip ?? "?"}`}`;
+  const payer = quotaPayer(quota);
+  const table = payer.anonymous ? quotaTables().anonymous : quotaTables().accounts;
+  const states = table.states;
+  const key = quotaSlot(table, `${file}\n${quota.bucket ?? ""}\n${payer.anonymous ? "ip:" : "u:"}`, payer.id, now);
   let state = states.get(key);
   if (state && now - state.start >= QUOTA_WINDOW_MS) {
     if (state.dropped > 0) {
@@ -262,10 +323,6 @@ function withinQuota(file: string, quota: LogQuota, bytes: number, now = Date.no
     state = undefined;
   }
   if (!state) {
-    if (states.size >= MAX_QUOTA_KEYS) {
-      for (const [k, s] of states) if (now - s.start >= QUOTA_WINDOW_MS) states.delete(k);
-      while (states.size >= MAX_QUOTA_KEYS) states.delete(states.keys().next().value as string);
-    }
     state = { start: now, used: 0, closed: false, dropped: 0, droppedBytes: 0 };
     states.set(key, state);
   }
