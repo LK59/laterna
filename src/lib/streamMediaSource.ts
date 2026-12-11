@@ -17,8 +17,12 @@ import { jellyfinIdSegment } from "@/lib/jellyfinPath";
  * La règle : une source égale au titre passe sans rien demander — c'est le cas de toute la
  * bibliothèque ici (un fichier par titre, recensement du 11/12/2026) et de tout ce que la négociation
  * écrit. Une autre (un titre à plusieurs versions) doit figurer parmi les sources que Jellyfin donne
- * pour ce titre ; la réponse est gardée dix minutes. Sans réponse de Jellyfin : refusée — seul un titre à
- * plusieurs versions peut en pâtir, et sa lecture reprend dès que Jellyfin répond.
+ * pour ce titre ; la réponse est gardée dix minutes. Sans réponse de Jellyfin : la dernière connue, même
+ * périmée (revue adverse R1 du 11/12/2026, §5) — chaque plage et chaque segment passe ici, et une lecture
+ * en cours répondait 403 à tout dès que le coupe-circuit s'ouvrait pour un autre appel lent, alors que
+ * les octets du film, eux, passent exprès sans lui (`relayJellyfinFetch`). La même règle que
+ * `streamPolicyFor`. Jamais aucune réponse pour ce titre : refusée — seul un titre à plusieurs versions
+ * peut en pâtir, et sa lecture reprend dès que Jellyfin répond.
  */
 
 const TTL_MS = 10 * 60_000;
@@ -49,10 +53,11 @@ async function sourcesOf(itemId: string, now: number): Promise<Set<string> | nul
     });
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
-      return null;
+      return known?.sources ?? null;
     }
     const body = (await res.json()) as { Items?: Array<{ Id?: string; MediaSources?: Array<{ Id?: string }> }> };
     const item = body.Items?.find((i) => typeof i.Id === "string" && norm(i.Id) === key);
+    // Jellyfin a répondu, sans ce titre : une vraie réponse, rien de périmé n'est servi à sa place.
     if (!item) return null;
     const sources = new Set((item.MediaSources ?? []).map((s) => (typeof s.Id === "string" ? norm(s.Id) : "")).filter(Boolean));
     const all = cache();
@@ -65,7 +70,7 @@ async function sourcesOf(itemId: string, now: number): Promise<Set<string> | nul
     }
     return sources;
   } catch {
-    return null;
+    return known?.sources ?? null;
   }
 }
 

@@ -171,7 +171,6 @@ describe("F21 — le type de Jellyfin recopié tel quel", () => {
 
   it("un type actif venu de Jellyfin repart neutralisé ; les types des médias passent", async () => {
     const cases: Array<[string, string, string]> = [
-      ["stream.mkv?static=true", "text/html", "text/plain; charset=utf-8"],
       ["Trickplay/320/0.jpg", "image/svg+xml", "text/plain; charset=utf-8"],
       ["stream.mkv?static=true", "application/x-shockwave-flash", "application/octet-stream"],
       ["stream.mkv?static=true", "video/x-matroska", "video/x-matroska"],
@@ -188,6 +187,12 @@ describe("F21 — le type de Jellyfin recopié tel quel", () => {
       expect(res.status, path).toBe(200);
       expect(res.headers.get("Content-Type"), `${path} servi en ${upstreamType}`).toBe(expected);
     }
+    // Le fichier rendu en `text/html` n'est plus servi neutralisé mais pas servi du tout (revue adverse R1
+    // du 11/12/2026, §3) : le fichier d'un titre n'est jamais du texte — voir `securite-revue-r1-relais`.
+    media = () => new Response("<script>x</script>", { status: 200, headers: { "Content-Type": "text/html" } });
+    const file = await get("stream.mkv?static=true");
+    expect(file.status).toBe(502);
+    expect(file.headers.get("Content-Type") ?? "").not.toContain("html");
   });
 });
 

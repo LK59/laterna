@@ -20,7 +20,12 @@ import { logError } from "@/lib/logger";
 const ALLOWED = new Set(
   [
     // Identité de la lecture.
-    "MediaSourceId", "PlaySessionId", "DeviceId", "DeviceProfileId", "Tag", "static", "Container", "Context",
+    // Pas `Container` (revue adverse R1 du 11/12/2026, §2 et §3) : il ne sert qu'au flux `stream` sans
+    // extension, dont il choisit le conteneur de sortie — et le type de la réponse. `stream?static=true&
+    // Container=vtt` faisait servir le film en `text/vtt`, lu en mémoire ; `stream?Container=<x>` ouvrait
+    // un ffmpeg par conteneur sous une seule place. Ni l'application ni Jellyfin ne l'écrivent dans une
+    // adresse du relais (aucune des 392 554 requêtes du relais inverse, 25/10 → 11/12/2026).
+    "MediaSourceId", "PlaySessionId", "DeviceId", "DeviceProfileId", "Tag", "static", "Context",
     // Codecs et pistes.
     "VideoCodec", "AudioCodec", "SubtitleCodec", "AudioStreamIndex", "VideoStreamIndex", "SubtitleStreamIndex", "SubtitleMethod",
     // Débits, définition, cadence, profondeur.
@@ -146,7 +151,7 @@ export function resetDroppedStreamParamLog(): void {
  * aperçus d'un titre masqué. La forme se décide désormais ici, sur une liste fermée — celle de ce que
  * Jellyfin écrit lui-même dans ses adresses et ses listes :
  *
- *   - `stream` ou `stream.<conteneur vidéo/son>` — le fichier (`static=true`), ou un flux progressif ;
+ *   - `stream.<conteneur vidéo/son>` avec `static=true` — le fichier, seulement (voir plus bas) ;
  *   - `master.m3u8`, `main.m3u8`, `hls1/main/<n>.mp4|ts` — le maître, la variante, les segments ;
  *   - `<source>/Subtitles/<n>/subtitles.m3u8` et `…/stream.vtt` — les sous-titres d'un maître ;
  *   - `Trickplay/<largeur>/tiles.m3u8` et `…/<n>.jpg` — les aperçus qu'un maître annonce aux lecteurs
@@ -154,6 +159,17 @@ export function resetDroppedStreamParamLog(): void {
  *
  * Tout autre chemin est refusé, et nommé une fois dans `server.log` (`stream.path-refused`) : si
  * Jellyfin se met à écrire une forme que la liste ne connaît pas, la ligne dit laquelle.
+ *
+ * **Plus de flux progressif, plus de `stream` nu** (revue adverse R1 du 11/12/2026, §2 et §3). Jellyfin
+ * nomme la sortie d'un transcodage d'après le fichier, l'appareil, la séance **et le conteneur** :
+ * `stream.mp4`, `stream.mkv`, `stream.webm`… sans `static`, puis `stream?Container=<x>`, ouvraient chacun
+ * un ffmpeg sous une seule place du compte (`transcodeBudget.ts`) — une cinquantaine par séance. Et
+ * `stream?static=true&Container=vtt` faisait servir le film entier sous un type textuel. Personne ne les
+ * émet : tous les profils de l'application transcodent en HLS (`deviceProfile.ts`), la lecture directe
+ * (`playback/start`, `direct`) écrit `stream.<conteneur>?static=true`, les téléchargements hors ligne
+ * parlent à Jellyfin sans passer par ici (`offline/jobs.ts`), et le relais inverse n'a vu, du 25/10 au
+ * 11/12/2026, que `stream.mkv` et `stream.mp4`, tous `static=true`. `stream` sans extension est refusé
+ * ici ; `stream.<x>` sans `static=true`, par `isRefusedProgressive`.
  */
 export type StreamShape =
   | { kind: "file" }
@@ -187,8 +203,8 @@ export function classifyStreamPath(path: readonly string[]): StreamShape | null 
     const [name] = lower;
     if (name === "master.m3u8") return { kind: "master" };
     if (name === "main.m3u8") return { kind: "variant" };
-    const file = /^stream(?:\.([a-z0-9_-]{1,10}))?$/.exec(name);
-    if (file && (file[1] === undefined || MEDIA_CONTAINERS.has(file[1]))) return { kind: "file" };
+    const file = /^stream\.([a-z0-9_-]{1,10})$/.exec(name);
+    if (file && MEDIA_CONTAINERS.has(file[1])) return { kind: "file" };
     return null;
   }
   if (lower.length === 3 && lower[0] === "hls1" && lower[1] === "main" && /^-?\d{1,6}\.(?:mp4|ts)$/.test(lower[2])) {
@@ -207,9 +223,18 @@ export function classifyStreamPath(path: readonly string[]): StreamShape | null 
 }
 
 /**
+ * Un fichier demandé sans `static=true` : un flux progressif, que personne n'émet et que le relais refuse
+ * (revue adverse R1 du 11/12/2026, §2) — voir l'en-tête de `classifyStreamPath`.
+ */
+export function isRefusedProgressive(shape: StreamShape, isStatic: boolean): boolean {
+  return shape.kind === "file" && !isStatic;
+}
+
+/**
  * Cette forme fait-elle tourner (ou garde-t-elle en vie) un ffmpeg chez Jellyfin ? Le maître, la
  * variante, un segment — `static` n'y change rien, Jellyfin l'ignore là — ou un `stream.*` progressif
- * qui n'est pas `static`. Jamais les sous-titres ni les aperçus, et seulement sur la forme exacte :
+ * qui n'est pas `static` (refusé avant d'arriver ici, `isRefusedProgressive` ; gardé compté si la garde
+ * venait à manquer). Jamais les sous-titres ni les aperçus, et seulement sur la forme exacte :
  * un `subtitles/` glissé dans un chemin de segment n'en fait plus des sous-titres (F14).
  */
 export function isTranscodeShape(shape: StreamShape, isStatic: boolean): boolean {
@@ -230,10 +255,11 @@ const REFUSED_PATHS_KEY = Symbol.for("cine-app.streamPathRefused");
  * et les identifiants ramenés à `N` et `ID`, pour qu'une forme ne s'écrive qu'une fois quel que soit le
  * titre, et que la mémoire reste bornée.
  */
-export function logRefusedStreamPath(path: readonly string[]): void {
-  const shape = path
-    .map((segment) => segment.slice(0, 40).replace(/[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, "ID").replace(/\d+/g, "N"))
-    .join("/");
+export function logRefusedStreamPath(path: readonly string[], why?: string): void {
+  const shape =
+    path
+      .map((segment) => segment.slice(0, 40).replace(/[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, "ID").replace(/\d+/g, "N"))
+      .join("/") + (why ? ` (${why})` : "");
   const holder = globalThis as unknown as Record<symbol, Set<string> | undefined>;
   const logged = (holder[REFUSED_PATHS_KEY] ??= new Set());
   if (logged.has(shape) || logged.size >= MAX_LOGGED_NAMES) return;

@@ -33,6 +33,8 @@
  * chacune leurs cinq places.
  */
 
+import { playSessionIdOf } from "@/lib/playSessionId";
+
 export const TRANSCODE_LIMIT_PER_ACCOUNT = 5;
 /** Une séance dont aucune requête n'est passée depuis trois minutes ne compte plus. */
 export const ACTIVE_MS = 3 * 60_000;
@@ -116,20 +118,44 @@ export function admitTranscode(account: string, job: TranscodeJob | string, now 
   return true;
 }
 
+/** Un ffmpeg tel que la route d'arrêt l'arrête chez Jellyfin : son appareil et sa séance. */
+export type TranscodeStopTarget = { deviceId: string; playSessionId: string };
+
 /**
- * La lecture est arrêtée : les places de cette séance, pour ce compte seulement, se libèrent tout de
- * suite. Rend ce qui a été oublié — l'appareil et la séance de chaque ffmpeg, pour que l'appelant
- * l'arrête chez Jellyfin. À n'appeler qu'avec un arrêt réel (voir l'en-tête, F8).
+ * Les places de cette séance pour ce compte, **sans les rendre** : la route d'arrêt arrête chaque
+ * ffmpeg chez Jellyfin d'abord, et ne rend que les places dont l'arrêt a réussi (revue adverse R1 du
+ * 11/12/2026, §4) — voir `forgetTranscode`. Une séance blanche ou mal formée n'en a aucune.
  */
-export function forgetTranscode(account: string | null | undefined, playSessionId: unknown): Array<{ deviceId: string; playSessionId: string }> {
-  if (!account || typeof playSessionId !== "string" || !playSessionId) return [];
+export function sessionTranscodes(account: string | null | undefined, playSessionId: unknown): TranscodeStopTarget[] {
+  const wanted = playSessionIdOf(playSessionId);
+  if (!account || !wanted) return [];
+  const sessions = state().accounts.get(account);
+  if (!sessions) return [];
+  const found: TranscodeStopTarget[] = [];
+  for (const slot of sessions.values()) if (slot.playSessionId === clip(wanted)) found.push({ deviceId: slot.deviceId, playSessionId: slot.playSessionId });
+  return found;
+}
+
+/**
+ * La lecture est arrêtée : les places de cette séance — de ce seul appareil quand il est nommé —, pour
+ * ce compte seulement, se libèrent tout de suite. Rend ce qui a été oublié — l'appareil et la séance de
+ * chaque ffmpeg. À n'appeler qu'**après** un arrêt réel (voir l'en-tête, F8) : une place rendue avant
+ * un `DELETE` qui échoue (délai dépassé, Jellyfin saturé) laissait tourner un ffmpeg hors du compte.
+ *
+ * Une séance blanche n'en est pas une (revue adverse R1 du 11/12/2026, §4, `playSessionIdOf`) : le relais
+ * n'en admet aucune, et Jellyfin n'arrêterait rien sous elle.
+ */
+export function forgetTranscode(account: string | null | undefined, playSessionId: unknown, deviceId?: string): TranscodeStopTarget[] {
+  const normalized = playSessionIdOf(playSessionId);
+  if (!account || !normalized) return [];
   const { accounts } = state();
   const sessions = accounts.get(account);
   if (!sessions) return [];
-  const wanted = clip(playSessionId);
-  const forgotten: Array<{ deviceId: string; playSessionId: string }> = [];
+  const wanted = clip(normalized);
+  const forgotten: TranscodeStopTarget[] = [];
   for (const [id, slot] of sessions) {
     if (slot.playSessionId !== wanted) continue;
+    if (deviceId !== undefined && slot.deviceId !== clip(deviceId)) continue;
     sessions.delete(id);
     forgotten.push({ deviceId: slot.deviceId, playSessionId: slot.playSessionId });
   }

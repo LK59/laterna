@@ -19,11 +19,13 @@ import {
   filterStreamQuery,
   forceStreamCopy,
   isMediaShape,
+  isRefusedProgressive,
   isTranscodeShape,
   logDroppedStreamParams,
   logRefusedStreamPath,
 } from "@/lib/streamQuery";
 import { admitTranscode, shouldLogRefusal } from "@/lib/transcodeBudget";
+import { playSessionIdOf } from "@/lib/playSessionId";
 import { shareStreamAdmission } from "@/lib/share/guard";
 import { mediaSourceBelongs } from "@/lib/streamMediaSource";
 import { streamPolicyFor } from "@/lib/transcodePolicy";
@@ -133,6 +135,12 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
    */
   const query = filterStreamQuery(stripAccessToken(withoutCastToken(req.nextUrl.search)));
   const isStatic = query.params.get("static")?.toLowerCase() === "true";
+  // Un fichier sans `static=true` : un flux progressif, un ffmpeg par conteneur sous une seule place —
+  // personne ne l'émet, refusé avant toute question à Jellyfin (revue adverse R1, §2 ; `isRefusedProgressive`).
+  if (isRefusedProgressive(shape, isStatic)) {
+    logRefusedStreamPath(path, "progressif");
+    return new NextResponse(null, { status: 400 });
+  }
 
   // Le compte à qui ce transcodage est compté (`transcodeBudget.ts`) : la session, ou le compte que
   // le laissez-passer d'un téléviseur désigne — le même, quand la page et le téléviseur lisent la
@@ -229,10 +237,17 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
    * sans `PlaySessionId` est refusé (F29) : Jellyfin arrête alors, avant de démarrer, **tous** les
    * transcodages de l'appareil nommé, quel que soit leur compte — `DeviceId=cine-offline` coupait les
    * téléchargements hors ligne de toute la maison. Jellyfin écrit toujours la séance dans ses adresses.
+   *
+   * Et une séance **de forme stricte** (revue adverse R1 du 11/12/2026, §1) : `PlaySessionId=%20` passait
+   * `!playSessionId`, et Jellyfin, qui teste `IsNullOrWhiteSpace`, la traitait en séance absente — le même
+   * arrêt de tous les transcodages de l'appareil nommé. Exigée telle quelle, sans espaces autour : la
+   * chaîne part à Jellyfin octet pour octet, et « p » et « p␠ » y seraient deux ffmpeg sous une seule
+   * place. Voir `playSessionIdOf`.
    */
   if (transcode) {
-    const playSessionId = query.params.get("playsessionid");
-    if (!playSessionId) {
+    const rawPlaySessionId = query.params.get("playsessionid");
+    const playSessionId = playSessionIdOf(rawPlaySessionId);
+    if (!playSessionId || playSessionId !== rawPlaySessionId) {
       if (shouldLogRefusal(`sans-séance:${account}`)) logError("stream.play-session-missing", "Transcodage demandé sans PlaySessionId", { account, itemId, shape: shape.kind });
       return NextResponse.json({ error: "Séance de lecture manquante", code: "play-session-required" }, { status: 400 });
     }
@@ -313,6 +328,15 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
      * `readBoundedText` — et nettoyé ici, même avec `static=true`. Les octets d'un film (vidéo, son,
      * flux brut) ne sont jamais du texte et passent sans être lus.
      */
+    /**
+     * Le fichier d'un titre n'est jamais du texte (revue adverse R1 du 11/12/2026, §3) : un 2xx textuel
+     * sur cette forme ne peut être que le film servi sous un autre nom — `stream?static=true&Container=vtt`
+     * le faisait lire, jusqu'à 16 Mio par requête et sans borne sur leur nombre. Abandonné sans rien lire.
+     */
+    if (shape.kind === "file" && isTextualContentType(upstreamType)) {
+      await res.body.cancel().catch(() => {});
+      return new NextResponse(null, { status: 502 });
+    }
     if (!isManifest && !isVtt && isTextualContentType(upstreamType)) {
       const buf = Buffer.from(withoutAdminKey(stripAccessToken(await readBoundedText(res))), "utf-8");
       return new NextResponse(buf, { headers: { "Content-Type": contentType, "Cache-Control": "no-store", ...lengthHeader(buf.length) } });

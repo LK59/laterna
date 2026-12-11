@@ -198,10 +198,17 @@ describe("traversée de chemin sur /api/jellyfin/stream/[itemId]/[...path]", () 
   });
 
   it("laisse passer les formes légitimes", async () => {
-    for (const path of [["master.m3u8"], ["main.m3u8"], ["hls1", "main", "0.mp4"], ["stream.mkv"]]) {
+    for (const path of [["master.m3u8"], ["main.m3u8"], ["hls1", "main", "0.mp4"]]) {
       mockFetch.mockImplementation(async () => upstream(200));
       expect((await get(path)).status).toBe(200);
     }
+    // Le fichier, tel que l'application l'émet : `static=true` (revue adverse R1 du 11/12/2026, §2 — un
+    // `stream.<conteneur>` sans lui est un flux progressif, que personne n'émet et que le relais refuse).
+    const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
+    const file = await GET(fakeReq(`http://app/api/jellyfin/stream/${validId}/stream.mkv?static=true&mediaSourceId=${validId}`), {
+      params: Promise.resolve({ itemId: validId, path: ["stream.mkv"] }),
+    });
+    expect(file.status).toBe(200);
   });
 });
 
@@ -255,16 +262,23 @@ describe("GET /api/jellyfin/stream — jeton dans l'adresse", () => {
     expect(text).not.toContain("key\n");
   });
 
-  // `stream.txt` n'est plus une forme servie (10/12/2026, F13/F21 — voir plus bas) : le même verrou est
-  // éprouvé sur le fichier d'un vrai conteneur que Jellyfin renverrait en texte.
+  // `stream.txt` n'est plus une forme servie (10/12/2026, F13/F21 — voir plus bas), et le fichier d'un
+  // vrai conteneur rendu en texte n'est plus lu du tout (revue adverse R1 du 11/12/2026, §3) : le même
+  // verrou est éprouvé sur une vignette d'aperçus, la dernière forme dont un texte est encore lu ; et le
+  // fichier, lui, ne renvoie rien.
   it("un texte venu de Jellyfin hors des listes ne repart jamais avec la clé, même en « static »", async () => {
     const body = "erreur : http://jf/videos/x?api_key=key&a=1 et Token=key";
     mockFetch.mockResolvedValue(upstream(200, body, "text/plain"));
-    const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.mkv?static=true`, ["stream.mkv"]);
+    const res = await getUrl(`http://app/api/jellyfin/stream/${validId}/Trickplay/320/0.jpg?static=true`, ["Trickplay", "320", "0.jpg"]);
     const text = await res.text();
     expect(text).not.toContain("key");
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+
+    mockFetch.mockResolvedValue(upstream(200, body, "text/plain"));
+    const file = await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.mkv?static=true`, ["stream.mkv"]);
+    expect(file.status).toBe(502);
+    expect(await file.text()).not.toContain("key");
   });
 });
 
@@ -353,12 +367,16 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
     expect((await master("p6", "&static=true")).status).toBe(429);
   });
 
-  it("un flux progressif sans `static` compte, lui", async () => {
+  // Il comptait ; il est désormais refusé (revue adverse R1 du 11/12/2026, §2) : un ffmpeg par conteneur
+  // sous une seule place, et personne ne l'émet. Plus strict que le plafond qu'il éprouvait.
+  it("un flux progressif sans `static` est refusé, sans rien demander à Jellyfin ni prendre de place", async () => {
     mockFetch.mockImplementation(async () => upstream(200));
-    for (const ps of ["p1", "p2", "p3", "p4", "p5"]) {
-      expect((await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.mp4?PlaySessionId=${ps}&VideoCodec=h264`, ["stream.mp4"])).status).toBe(200);
+    for (const ps of ["p1", "p2", "p3", "p4", "p5", "p6"]) {
+      expect((await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.mp4?PlaySessionId=${ps}&VideoCodec=h264`, ["stream.mp4"])).status).toBe(400);
     }
-    expect((await getUrl(`http://app/api/jellyfin/stream/${validId}/stream.mp4?PlaySessionId=p6&VideoCodec=h264`, ["stream.mp4"])).status).toBe(429);
+    expect(mockFetch.mock.calls.filter(([url]) => String(url).includes("/videos/"))).toHaveLength(0);
+    // Les cinq places restent libres pour de vraies lectures.
+    for (const ps of ["p1", "p2", "p3", "p4", "p5"]) expect((await master(ps)).status).toBe(200);
   });
 
   it("les sous-titres ne comptent pas", async () => {
