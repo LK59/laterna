@@ -113,4 +113,51 @@ describe("GET /api/repliques", () => {
     for (let i = 0; i < 121; i++) last = (await GET(req({ q: `phrase ${i}` }))).status;
     expect(last).toBe(429);
   });
+
+  // Audit du 10/12/2026, F74 (arbitrage A10 b) : sous la seule borne de 120, une question « mot rare + début de
+  // mot » répétée tenait la boucle 13 à 20 s par minute et par compte.
+  it("vingt recherches de répliques par minute et par compte : la vingt et unième répond 429 avec Retry-After, sans chercher", async () => {
+    state.session = { jfId: "curieux", u: "curieux", role: "user" };
+    // La question « la recherche existe-t-elle ? » (sans `q`) ne compte pas.
+    for (let i = 0; i < 30; i++) expect((await GET(req({}))).status).toBe(200);
+    for (let i = 0; i < 20; i++) expect((await GET(req({ q: `zebra thi ${i}` }))).status).toBe(200);
+    state.search.mockClear();
+    const refused = await GET(req({ q: "zebra thi" }));
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(await refused.json()).toMatchObject({ available: true, retryAfterS: expect.any(Number) });
+    expect(state.search).not.toHaveBeenCalled();
+    // Un autre compte n'en est pas gêné.
+    state.session = { jfId: "voisin", u: "voisin", role: "user" };
+    expect((await GET(req({ q: "zebra thi" }))).status).toBe(200);
+  });
+
+  // Arbitrage P4 : le temps de recherche d'un compte est borné, quel que soit leur nombre.
+  it("au-delà de 3 s de recherche dans la minute, la suivante est refusée sans chercher", async () => {
+    state.session = { jfId: "lent", u: "lent", role: "user" };
+    let clock = 1_000_000;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+    try {
+      state.search.mockImplementation(() => {
+        clock += 1600;
+        return { terms: [], prefixes: [], films: [] };
+      });
+      expect((await GET(req({ q: "thi a" }))).status).toBe(200);
+      expect((await GET(req({ q: "thi b" }))).status).toBe(200);
+      expect(state.search).toHaveBeenCalledTimes(2);
+      const refused = await GET(req({ q: "thi c" }));
+      expect(refused.status).toBe(429);
+      expect(state.search).toHaveBeenCalledTimes(2);
+      // Une recherche qui lève compte aussi son temps.
+      state.session = { jfId: "lent2", u: "lent2", role: "user" };
+      state.search.mockImplementation(() => {
+        clock += 3100;
+        throw new Error("fts5: syntax error");
+      });
+      expect((await GET(req({ q: "x" }))).status).toBe(200);
+      expect((await GET(req({ q: "y" }))).status).toBe(429);
+    } finally {
+      now.mockRestore();
+    }
+  });
 });

@@ -88,8 +88,15 @@ const DIALOGUE_DELAY_MS = 350;
  * route. Sans elle, chaque lettre tapée effaçait les résultats pour « Recherche dans les
  * dialogues… » puis les redessinait 350 ms plus tard — la section clignotait pendant la frappe.
  */
-export function useDialogueSearch(url: string | null): { data: DialogueResponse | undefined; stale: DialogueResponse | undefined; loading: boolean; failed: boolean } {
-  const [state, setState] = useState<{ url: string; data?: DialogueResponse; failed?: boolean } | null>(null);
+export function useDialogueSearch(url: string | null): {
+  data: DialogueResponse | undefined;
+  stale: DialogueResponse | undefined;
+  loading: boolean;
+  failed: boolean;
+  /** Refusée pour trop de recherches (`429`, `searchLimit.ts`) : l'écran le dit, ce n'est pas une panne. */
+  limited: boolean;
+} {
+  const [state, setState] = useState<{ url: string; data?: DialogueResponse; failed?: boolean; limited?: boolean } | null>(null);
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
@@ -97,8 +104,8 @@ export function useDialogueSearch(url: string | null): { data: DialogueResponse 
       fetch(url, { signal: controller.signal })
         .then((res) => (res.ok ? (res.json() as Promise<DialogueResponse>) : Promise.reject(new Error(String(res.status)))))
         .then((data) => setState({ url, data }))
-        .catch(() => {
-          if (!controller.signal.aborted) setState({ url, failed: true });
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted) setState({ url, failed: true, limited: error instanceof Error && error.message === "429" });
         });
     }, DIALOGUE_DELAY_MS);
     return () => {
@@ -108,7 +115,7 @@ export function useDialogueSearch(url: string | null): { data: DialogueResponse 
   }, [url]);
   const current = url !== null && state?.url === url ? state : null;
   const loading = url !== null && current === null;
-  return { data: current?.data, stale: loading ? state?.data : undefined, loading, failed: !!current?.failed };
+  return { data: current?.data, stale: loading ? state?.data : undefined, loading, failed: !!current?.failed, limited: !!current?.limited };
 }
 
 /** L'adresse d'une recherche de répliques. `film` : toutes celles d'un film (« voir plus »). */

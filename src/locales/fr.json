@@ -2332,6 +2332,7 @@
         "chip": "Répliques",
         "loading": "Recherche dans les dialogues…",
         "failed": "La recherche dans les dialogues n’a pas abouti.",
+        "limited": "Trop de recherches de répliques d’affilée — patientez un instant, puis réessayez.",
         "none": "Aucune réplique ne correspond.",
         "tooCommon": "Ces mots sont trop courants pour chercher une réplique — ajoutez-en un plus précis.",
         "approximate": "Aucune réplique ne contient tous ces mots — voici les plus proches.",

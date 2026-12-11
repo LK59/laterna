@@ -2332,6 +2332,7 @@
         "chip": "Dialoge",
         "loading": "Suche in den Dialogen…",
         "failed": "Die Dialogsuche ist fehlgeschlagen.",
+        "limited": "Zu viele Dialogsuchen in kurzer Zeit – warten Sie einen Moment und versuchen Sie es dann erneut.",
         "none": "Kein Dialog passt.",
         "tooCommon": "Diese Wörter sind zu häufig, um eine Zeile zu finden – fügen Sie ein genaueres hinzu.",
         "approximate": "Keine Zeile enthält alle diese Wörter – hier die ähnlichsten.",

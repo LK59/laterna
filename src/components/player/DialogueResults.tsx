@@ -28,6 +28,7 @@ export function DialogueResults({
   stale,
   loading,
   failed,
+  limited = false,
   query,
   moviesByItem,
 }: {
@@ -36,6 +37,8 @@ export function DialogueResults({
   stale?: DialogueResponse;
   loading: boolean;
   failed: boolean;
+  /** L'échec est un refus pour trop de recherches (`useDialogueSearch`). */
+  limited?: boolean;
   query: string;
   moviesByItem: ReadonlyMap<string, CinemaMovie>;
 }) {
@@ -50,7 +53,7 @@ export function DialogueResults({
         {t("player.search.dialogue.title")}
       </h2>
       {waiting && <p className="text-sm text-subtle">{t("player.search.dialogue.loading")}</p>}
-      {!loading && failed && <p className="text-sm text-warning/90">{t("player.search.dialogue.failed")}</p>}
+      {!loading && failed && <p className="text-sm text-warning/90">{t(limited ? "player.search.dialogue.limited" : "player.search.dialogue.failed")}</p>}
       {/* Des mots tous parmi les plus courants ne sont pas cherchés : « aucune réplique » serait faux. */}
       {!loading && !failed && data?.tooCommon && <p className="text-sm text-subtle">{t("player.search.dialogue.tooCommon")}</p>}
       {!loading && !failed && !data?.tooCommon && films.length === 0 && <p className="text-sm text-subtle">{t("player.search.dialogue.none")}</p>}

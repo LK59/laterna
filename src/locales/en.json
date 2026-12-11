@@ -2332,6 +2332,7 @@
         "chip": "Lines",
         "loading": "Searching the dialogue…",
         "failed": "The dialogue search did not go through.",
+        "limited": "Too many line searches in a row — wait a moment, then try again.",
         "none": "No line matches.",
         "tooCommon": "These words are too common to find a line — add a more specific one.",
         "approximate": "No line contains all these words — here are the closest.",
