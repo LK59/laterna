@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { isJellyfinId } from "@/lib/jellyfinPath";
 
 /**
  * Quels films le banc d'essai joue : ceux que le journal du lecteur désigne.
@@ -65,7 +66,10 @@ export function readLogLines(files: string[]): Line[] {
 export function candidatesFrom(lines: Line[]): BenchCandidate[] {
   const byItem = new Map<string, BenchCandidate>();
   for (const line of lines) {
-    if (!line.itemId || typeof line.itemId !== "string") continue;
+    // Un identifiant Jellyfin, rien d'autre : tout compte connecté écrit `player.log`, et l'identifiant
+    // proposé ici finit dans les adresses que le navigateur de l'administrateur demande quand il lance
+    // le banc — `../../radarr/movies/5/releases` y devenait une recherche sur tous les indexeurs (F73).
+    if (!isJellyfinId(line.itemId)) continue;
     // Une ligne du banc ne désigne pas un film à éprouver : c'est le banc qui l'a éprouvé. Elles
     // vont désormais dans `bench-player.log`, mais les archives d'avant la séparation en portent.
     if (line.bench) continue;

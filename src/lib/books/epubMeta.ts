@@ -64,10 +64,28 @@ const TAIL = 64 * 1024;
 const MAX_ENTRY = 2 * 1024 * 1024;
 const MAX_COVER = 8 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
+/**
+ * Le plus grand répertoire central qu'on demande. Mesuré le 11/12/2026 sur les 6 515 EPUB de la
+ * bibliothèque : 72 Kio au plus, 16 Kio au 99e centile. Sa taille et sa position viennent de la fin du
+ * zip, donc du fichier : sans borne, un EPUB forgé de plusieurs gigaoctets annonçant un répertoire de
+ * 4 Gio faisait tout télécharger et garder en mémoire au serveur — et une taille nulle donnait une
+ * plage invalide (`bytes=X-(X-1)`), à laquelle Jellyfin répond par le fichier entier (audit de sécurité
+ * du 10/12/2026, F68).
+ */
+const MAX_CENTRAL_DIRECTORY = 4 * 1024 * 1024;
 
-/** Les octets `[start, end]` du fichier, ou la fin (`start < 0`). Le serveur peut répondre en entier (200) : on s'en accommode. */
+/**
+ * Les octets `[start, end]` du fichier, ou ses `-start` derniers (`start < 0`).
+ *
+ * Le serveur peut répondre en entier (200) : on s'en accommode — mais sans garder le fichier. La réponse
+ * est lue au fil de l'eau et seule la fenêtre demandée est gardée ; une fois passée, la lecture s'arrête.
+ * On gardait toute la réponse (`arrayBuffer()`), si bien qu'une plage refusée, ou démesurée, coûtait au
+ * serveur la taille du livre en mémoire, quelle qu'elle soit (F68). Une réponse partielle (206) plus
+ * longue que demandée n'en fait pas garder davantage.
+ */
 async function range(id: string, start: number, end?: number): Promise<{ bytes: Buffer; offset: number; size: number }> {
-  const header = start < 0 ? `bytes=${start}` : `bytes=${start}-${end ?? ""}`;
+  if (start >= 0 && (end === undefined || end < start)) throw new Error(`plage invalide ${start}-${end ?? ""}`);
+  const header = start < 0 ? `bytes=${start}` : `bytes=${start}-${end}`;
   const res = await passJellyfinFetch(`${config.jellyfin.url}/Items/${jellyfinIdSegment(id)}/Download`, {
     headers: { ...jellyfinAuthHeaders(config.jellyfin.apiKey), Range: header },
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -77,10 +95,55 @@ async function range(id: string, start: number, end?: number): Promise<{ bytes: 
     await res.body?.cancel().catch(() => {});
     throw new Error(`Jellyfin a répondu ${res.status}`);
   }
-  const bytes = Buffer.from(await res.arrayBuffer());
   const m = /bytes (\d+)-(\d+)\/(\d+)/.exec(res.headers.get("content-range") ?? "");
-  if (res.status === 206 && m) return { bytes, offset: Number(m[1]), size: Number(m[3]) };
-  return { bytes, offset: 0, size: bytes.length };
+  const partial = res.status === 206 && m !== null;
+  // Où commence le corps dans le fichier : là où le serveur le dit, ou au début pour une réponse entière.
+  const bodyAt = partial ? Number(m[1]) : 0;
+  const read = await keepWindow(res, bodyAt, start < 0 ? null : start, start < 0 ? -start : end! - start + 1);
+  return { bytes: read.bytes, offset: read.offset, size: partial ? Number(m[3]) : bodyAt + read.seen };
+}
+
+/**
+ * Lit le corps d'une réponse en ne gardant que `length` octets : à partir de la position absolue
+ * `from`, ou les derniers (`from === null`). `seen` : ce qui a été lu du corps.
+ */
+async function keepWindow(res: Response, bodyAt: number, from: number | null, length: number): Promise<{ bytes: Buffer; offset: number; seen: number }> {
+  const reader = res.body?.getReader();
+  const chunks: Buffer[] = [];
+  let kept = 0;
+  let seen = 0;
+  let first = -1;
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const at = bodyAt + seen;
+      seen += value.length;
+      if (from === null) {
+        chunks.push(Buffer.from(value));
+        kept += value.length;
+        // Les morceaux qui ne peuvent plus être dans les `length` derniers octets sont lâchés.
+        while (chunks.length > 1 && kept - chunks[0].length >= length) kept -= chunks.shift()!.length;
+        continue;
+      }
+      const lo = Math.max(from, at);
+      const hi = Math.min(from + length, at + value.length);
+      if (hi > lo) {
+        if (first < 0) first = lo;
+        chunks.push(Buffer.from(value.subarray(lo - at, hi - at)));
+      }
+      if (at + value.length >= from + length) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+  }
+  const all = Buffer.concat(chunks);
+  if (from === null) {
+    const bytes = all.length > length ? all.subarray(all.length - length) : all;
+    return { bytes, offset: bodyAt + seen - bytes.length, seen };
+  }
+  return { bytes: all, offset: first < 0 ? Math.max(from, bodyAt) : first, seen };
 }
 
 /** Le répertoire central d'un zip, lu depuis sa fin. */
@@ -120,6 +183,11 @@ async function entriesOf(id: string): Promise<ZipEntry[]> {
   const tail = await range(id, -TAIL);
   const dir = centralDirectory(tail.bytes, tail.offset);
   if ("entries" in dir) return dir.entries;
+  // Un échec ordinaire, pas un défaut (`EpubDefectError`) : un défaut masque le livre, et un ZIP64
+  // (positions à 0xffffffff) que ce lecteur ne sait pas lire peut l'être par celui du livre.
+  if (dir.cdSize === 0 || dir.cdSize > MAX_CENTRAL_DIRECTORY || dir.cdOffset + dir.cdSize > tail.size) {
+    throw new Error(`répertoire central inutilisable (${dir.cdSize} octets à ${dir.cdOffset}, fichier de ${tail.size})`);
+  }
   const cd = await range(id, dir.cdOffset, dir.cdOffset + dir.cdSize - 1);
   return parseEntries(cd.bytes.subarray(dir.cdOffset - cd.offset));
 }
@@ -147,12 +215,131 @@ const decodeXml = (s: string) =>
     .replace(/&amp;/g, "&")
     .trim();
 
+/*
+ * Tout ce qui suit lit l'OPF — un texte venu du livre, donc de n'importe qui — en une passe.
+ *
+ * Il était lu par des expressions comme `/<meta\b[^>]*>/gi` ou `/name\s*=\s*"([^"]*)"/i`, justes mais
+ * quadratiques (audit de sécurité du 10/12/2026, F17) : sur un `<meta` répété sans `>` derrière, ou un
+ * `name="` sans guillemet fermant, chaque position de départ parcourait le texte jusqu'au bout avant
+ * d'échouer. Un OPF forgé de 8 Mio (quelques kilo-octets compressés) tenait la boucle d'événements du
+ * serveur des heures — tout Laterna avec —, et recommençait à chaque redémarrage, le livre n'ayant
+ * jamais été noté. Les fonctions ci-dessous trouvent exactement les mêmes correspondances, dans le même
+ * ordre, avec des `indexOf` : un ouvrant sans fermant derrière lui arrête la recherche, puisqu'aucun
+ * ouvrant plus loin n'en trouvera un — c'est ce que l'expression concluait, une position après l'autre.
+ * `books-opf-lineaire.test.ts` les compare aux anciennes expressions, figées dans le test, sur les OPF
+ * de la bibliothèque et des cas forgés.
+ */
+
+/**
+ * La valeur entre guillemets qui suit `prefix` (une expression globale qui s'arrête juste avant le
+ * guillemet) — la première dont le guillemet se referme, comme `prefix(?:"([^"]*)"|'([^']*)')`.
+ * `nonEmpty` : comme `"([^"]+)"`, une valeur vide ne compte pas.
+ */
+function quotedAfter(text: string, prefix: RegExp, nonEmpty = false): string | undefined {
+  // Plus aucun guillemet de ce type plus loin : inutile de le chercher encore depuis l'occurrence suivante.
+  let noDouble = false;
+  let noSingle = false;
+  prefix.lastIndex = 0;
+  for (let m = prefix.exec(text); m; m = prefix.exec(text)) {
+    const at = m.index + m[0].length;
+    const quote = text[at];
+    if ((quote === '"' && !noDouble) || (quote === "'" && !noSingle)) {
+      const end = text.indexOf(quote, at + 1);
+      if (end < 0) {
+        if (quote === '"') noDouble = true;
+        else noSingle = true;
+      } else if (!nonEmpty || end > at + 1) return text.slice(at + 1, end);
+    }
+    if (m[0].length === 0) prefix.lastIndex++;
+  }
+  return undefined;
+}
+
 // La valeur entre ses propres guillemets : une apostrophe dans une valeur entre guillemets doubles n'y met pas fin.
 // `["']([^"']*)` coupait « Les ailes d'Alexanne » en « Ailes d » — 141 séries de la bibliothèque (29/10/2026).
-const attr = (tag: string, name: string) => {
-  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
-  return m ? (m[1] ?? m[2]) : undefined;
-};
+const attr = (tag: string, name: string) => quotedAfter(tag, new RegExp(`\\b${name}\\s*=\\s*`, "gi"));
+
+/** Une balise trouvée : `start`…`end` (exclu), ses attributs (après le nom, avant `>`), son texte. */
+interface TagMatch {
+  start: number;
+  end: number;
+  attrs: string;
+  content: string;
+}
+
+/**
+ * Les balises dont le nom répond à `head` (une expression collante, `y`, posée sur le `<`), dans
+ * l'ordre — les correspondances exactes de :
+ * - sans `close` : `head[^>]*>` ;
+ * - `close: "<"` : `head[^>]*>([^<]*)<` ;
+ * - `close` expression collante : `head([^>]*)>([^<]*)close` ;
+ * `accept` filtrant sur les attributs (`head[^>]*COND[^>]*>…`), pour une condition qui, vraie sur une
+ * fin des attributs, l'est sur le tout (une recherche sans ancre).
+ *
+ * Chaque balise ne dépend que du premier `>` après son nom et du premier `<` après lui : toutes celles
+ * qui commencent avant ce `>` partagent les deux, donc le même sort. Si la première échoue, les
+ * suivantes aussi — on reprend après le `>`. Si aucun `>` ou `<` ne suit, rien plus loin ne réussira.
+ */
+function* tags(text: string, head: RegExp, close?: RegExp | "<", accept?: (attrs: string) => boolean): Generator<TagMatch> {
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf("<", from);
+    if (start < 0) return;
+    head.lastIndex = start;
+    const name = head.exec(text);
+    if (!name) {
+      from = start + 1;
+      continue;
+    }
+    const attrsAt = start + name[0].length;
+    const gt = text.indexOf(">", attrsAt);
+    if (gt < 0) return;
+    const attrs = text.slice(attrsAt, gt);
+    if (close === undefined) {
+      yield { start, end: gt + 1, attrs, content: "" };
+      from = gt + 1;
+      continue;
+    }
+    const lt = text.indexOf("<", gt + 1);
+    if (lt < 0) return;
+    let end = -1;
+    if (close === "<") end = lt + 1;
+    else {
+      close.lastIndex = lt;
+      const closing = close.exec(text);
+      if (closing) end = lt + closing[0].length;
+    }
+    if (end >= 0 && (!accept || accept(attrs))) {
+      yield { start, end, attrs, content: text.slice(gt + 1, lt) };
+      from = end;
+    } else from = gt + 1;
+  }
+}
+
+function firstTag(text: string, head: RegExp, close?: RegExp | "<", accept?: (attrs: string) => boolean): TagMatch | null {
+  for (const tag of tags(text, head, close, accept)) return tag;
+  return null;
+}
+
+/** `first[^>]*second` dans des attributs : une occurrence de `second` après la fin de la première de `first`. */
+function inOrder(attrs: string, first: RegExp, second: RegExp): boolean {
+  first.lastIndex = 0;
+  const a = first.exec(attrs);
+  if (!a) return false;
+  second.lastIndex = a.index + a[0].length;
+  return second.test(attrs);
+}
+
+const META = /<(?:[\w-]+:)?meta\b/iy;
+const META_END = /<\/(?:[\w-]+:)?meta>/iy;
+const ITEM = /<(?:[\w-]+:)?item\b/iy;
+const SUBJECT = /<(?:dc:)?subject\b/iy;
+const SUBJECT_END = /<\/(?:dc:)?subject>/iy;
+const CREATOR = /<(?:dc:)?creator\b/iy;
+const CREATOR_END = /<\/(?:dc:)?creator>/iy;
+const LANGUAGE = /<(?:dc:)?language\b/iy;
+const LANGUAGE_END = /<\/(?:dc:)?language>/iy;
+const COLLECTION = /property\s*=\s*["']belongs-to-collection["']/i;
 
 /** Un chemin du zip, relatif au dossier de l'OPF, ramené à sa forme absolue (`OEBPS/images/cover.jpg`). */
 function resolvePath(base: string, href: string): string {
@@ -170,7 +357,7 @@ function resolvePath(base: string, href: string): string {
  * de la couverture.
  */
 export function parseOpf(opf: string, opfPath = ""): EpubMeta {
-  const metas = opf.match(/<(?:[\w-]+:)?meta\b[^>]*>/gi) ?? [];
+  const metas = [...tags(opf, META)].map((tag) => opf.slice(tag.start, tag.end));
   const metaContent = (name: string) => {
     for (const tag of metas) if (attr(tag, "name")?.toLowerCase() === name) return decodeXml(attr(tag, "content") ?? "");
     return null;
@@ -180,36 +367,38 @@ export function parseOpf(opf: string, opfPath = ""): EpubMeta {
   if (!series) {
     // EPUB 3 : <meta property="belongs-to-collection" id="c1">Série</meta>, puis
     // <meta refines="#c1" property="group-position">3</meta>.
-    const coll = /<(?:[\w-]+:)?meta\b[^>]*property\s*=\s*["']belongs-to-collection["'][^>]*>([^<]*)<\/(?:[\w-]+:)?meta>/i.exec(opf);
+    const coll = firstTag(opf, META, META_END, (attrs) => COLLECTION.test(attrs));
     if (coll) {
-      series = decodeXml(coll[1]) || null;
-      const id = attr(coll[0], "id")?.replace(/[^\w-]/g, "");
+      series = decodeXml(coll.content) || null;
+      const id = attr(opf.slice(coll.start, coll.end), "id")?.replace(/[^\w-]/g, "");
       if (id) {
+        const refines = new RegExp(`refines\\s*=\\s*["']#${id}["']`, "gi");
+        const position = /property\s*=\s*["']group-position["']/gi;
         const pos =
-          new RegExp(`<(?:[\\w-]+:)?meta\\b[^>]*refines\\s*=\\s*["']#${id}["'][^>]*property\\s*=\\s*["']group-position["'][^>]*>([^<]*)<`, "i").exec(opf) ??
-          new RegExp(`<(?:[\\w-]+:)?meta\\b[^>]*property\\s*=\\s*["']group-position["'][^>]*refines\\s*=\\s*["']#${id}["'][^>]*>([^<]*)<`, "i").exec(opf);
-        if (pos) index = Number.parseFloat(pos[1]);
+          firstTag(opf, META, "<", (attrs) => inOrder(attrs, refines, position)) ??
+          firstTag(opf, META, "<", (attrs) => inOrder(attrs, position, refines));
+        if (pos) index = Number.parseFloat(pos.content);
       }
     }
   }
-  const subjects = [...opf.matchAll(/<(?:dc:)?subject\b[^>]*>([^<]*)<\/(?:dc:)?subject>/gi)].map((m) => decodeXml(m[1])).filter(Boolean);
+  const subjects = [...tags(opf, SUBJECT, SUBJECT_END)].map((m) => decodeXml(m.content)).filter(Boolean);
   // Les auteurs : `dc:creator` dont le rôle est « aut », ou sans rôle déclaré (le cas le plus courant).
-  const creators = [...opf.matchAll(/<(?:dc:)?creator\b([^>]*)>([^<]*)<\/(?:dc:)?creator>/gi)]
+  const creators = [...tags(opf, CREATOR, CREATOR_END)]
     .filter((m) => {
-      const role = attr(m[1], "opf:role") ?? attr(m[1], "role");
+      const role = attr(m.attrs, "opf:role") ?? attr(m.attrs, "role");
       return !role || role.toLowerCase() === "aut";
     })
-    .map((m) => decodeXml(m[2]))
+    .map((m) => decodeXml(m.content))
     .filter(Boolean);
   // La couverture : `meta name="cover"` (EPUB 2) qui nomme un élément du manifeste, sinon l'élément
   // marqué `properties="cover-image"` (EPUB 3).
-  const items = opf.match(/<(?:[\w-]+:)?item\b[^>]*>/gi) ?? [];
+  const items = [...tags(opf, ITEM)].map((tag) => opf.slice(tag.start, tag.end));
   const coverId = metaContent("cover");
   const coverItem =
     (coverId ? items.find((tag) => attr(tag, "id") === coverId && /^image\//i.test(attr(tag, "media-type") ?? "image/")) : undefined) ??
     items.find((tag) => /\bcover-image\b/i.test(attr(tag, "properties") ?? ""));
   const href = coverItem ? attr(coverItem, "href") : undefined;
-  const language = primaryLanguage(decodeXml(/<(?:dc:)?language\b[^>]*>([^<]*)<\/(?:dc:)?language>/i.exec(opf)?.[1] ?? ""));
+  const language = primaryLanguage(decodeXml(firstTag(opf, LANGUAGE, LANGUAGE_END)?.content ?? ""));
   return {
     ...(language ? { language } : {}),
     series,
@@ -224,8 +413,7 @@ export function parseOpf(opf: string, opfPath = ""): EpubMeta {
 export async function readEpubMeta(id: string): Promise<EpubMeta> {
   const entries = await entriesOf(id);
   const container = entries.find((e) => e.name === "META-INF/container.xml");
-  const fullPath = container ? /full-path\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec((await readEntry(id, container)).toString("utf8")) : null;
-  const opfPath = fullPath ? (fullPath[1] ?? fullPath[2]) : undefined;
+  const opfPath = container ? quotedAfter((await readEntry(id, container)).toString("utf8"), /full-path\s*=\s*/gi, true) : undefined;
   const opf = entries.find((e) => e.name === opfPath) ?? entries.find((e) => e.name.toLowerCase().endsWith(".opf"));
   if (!opf) throw new EpubDefectError("pas d'OPF");
   return parseOpf((await readEntry(id, opf)).toString("utf8"), opf.name);

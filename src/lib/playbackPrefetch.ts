@@ -1,4 +1,5 @@
 import type { PlaybackState } from "@/app/api/jellyfin/playback-state/[itemId]/route";
+import { itemSegment } from "@/lib/itemSegment";
 import { noteLastPlayedAt } from "@/lib/sceneRestartSession";
 
 /**
@@ -22,7 +23,7 @@ import { noteLastPlayedAt } from "@/lib/sceneRestartSession";
  * Une clé SWR autant qu'une adresse : écrite deux fois à la main, un caractère de différence
  * suffirait à précharger dans le vide.
  */
-export const directInfoKey = (itemId: string) => `/api/jellyfin/direct/${itemId}`;
+export const directInfoKey = (itemId: string) => `/api/jellyfin/direct/${itemSegment(itemId)}`;
 
 /**
  * Au-delà, une réponse demandée d'avance n'est plus crue.
@@ -38,7 +39,7 @@ const PLAYBACK_STATE_TIMEOUT_MS = 8000;
 
 /** La lecture nue de l'état du spectateur, avec la garde de huit secondes de l'hôte. */
 export function fetchPlaybackState(itemId: string, timeoutMs = PLAYBACK_STATE_TIMEOUT_MS): Promise<PlaybackState | null> {
-  return fetch(`/api/jellyfin/playback-state/${itemId}`, { signal: AbortSignal.timeout(timeoutMs) })
+  return fetch(`/api/jellyfin/playback-state/${itemSegment(itemId)}`, { signal: AbortSignal.timeout(timeoutMs) })
     .then(async (response) => {
       if (response.ok) {
         const state = (await response.json()) as PlaybackState;

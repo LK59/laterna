@@ -2,6 +2,7 @@
 
 import useSWR from "swr";
 import { fetcher, playerBootstrapOptions } from "@/lib/swr";
+import { itemSegment } from "@/lib/itemSegment";
 import type { PlayerItemPayload } from "@/app/api/player/item/[itemId]/route";
 
 /**
@@ -13,7 +14,7 @@ import type { PlayerItemPayload } from "@/app/api/player/item/[itemId]/route";
  * Une fois par titre, sans relecture au retour sur la page : rien de cela ne change en cours de film.
  */
 export function usePlayerItem(itemId: string): PlayerItemPayload | null {
-  const { data } = useSWR<PlayerItemPayload>(`/api/player/item/${itemId}`, fetcher, {
+  const { data } = useSWR<PlayerItemPayload>(`/api/player/item/${itemSegment(itemId)}`, fetcher, {
     ...playerBootstrapOptions,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,

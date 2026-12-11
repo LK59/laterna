@@ -77,45 +77,64 @@ describe("/api/player/bench", () => {
     expect(line.timestamp).not.toBe("2020-01-01T00:00:00.000Z");
   });
 
+  // Des identifiants Jellyfin : le plan écarte tout autre identifiant (F73, voir le dernier cas).
+  const [A, B, C, Z, ANCIEN, D, BANC] = ["a", "b", "c", "f", "0", "d", "e"].map((x) => x.repeat(32));
+
   it("propose d'abord les films qui ont posé problème, puis chaque sorte de fichier", async () => {
     const line = (o: Record<string, unknown>) => JSON.stringify({ timestamp: "2026-09-22T10:00:00Z", ...o });
     fs.writeFileSync(
       path.join(dir, "player.log"),
       [
-        line({ kind: "start", itemId: "a", title: "Bloqué", container: "mkv", video: "hevc 3840x1600 10bit", range: "HDR10" }),
-        line({ kind: "stall", itemId: "a" }),
-        line({ kind: "start", itemId: "b", title: "Tranquille", container: "mp4", video: "h264 1920x1080 8bit", range: "SDR" }),
-        line({ kind: "start", itemId: "c", title: "Vision", container: "mkv", video: "hevc 3840x2160 10bit", range: "DOVIWithHDR10" }),
-        line({ kind: "error", itemId: "z" }),
+        line({ kind: "start", itemId: A, title: "Bloqué", container: "mkv", video: "hevc 3840x1600 10bit", range: "HDR10" }),
+        line({ kind: "stall", itemId: A }),
+        line({ kind: "start", itemId: B, title: "Tranquille", container: "mp4", video: "h264 1920x1080 8bit", range: "SDR" }),
+        line({ kind: "start", itemId: C, title: "Vision", container: "mkv", video: "hevc 3840x2160 10bit", range: "DOVIWithHDR10" }),
+        line({ kind: "error", itemId: Z }),
       ].join("\n") + "\n"
     );
     const { GET } = await import("@/app/api/player/bench/plan/route");
     const body = await (await GET(req())).json();
-    expect(body.candidates[0]).toMatchObject({ itemId: "a", stalls: 1 });
+    expect(body.candidates[0]).toMatchObject({ itemId: A, stalls: 1 });
     expect(body.candidates[0].tags).toEqual(expect.arrayContaining(["HDR", "4K", "blocages"]));
     // Un film sans ligne `start` n'a ni titre ni description : il n'est pas proposé.
-    expect(body.candidates.map((c: { itemId: string }) => c.itemId)).not.toContain("z");
-    expect(body.suggested).toEqual(expect.arrayContaining(["a", "b", "c"]));
+    expect(body.candidates.map((c: { itemId: string }) => c.itemId)).not.toContain(Z);
+    expect(body.suggested).toEqual(expect.arrayContaining([A, B, C]));
   });
 
   it("lit toutes les archives du journal, et les spectateurs seulement", async () => {
     // Le plan lisait `player.log` et `.1` : avec cinq générations, les films des jours d'avant
     // auraient disparu du plan ; et les lignes du banc — ses propres blocages — y comptaient.
     const line = (o: Record<string, unknown>) => JSON.stringify({ timestamp: "2026-09-20T10:00:00Z", ...o }) + "\n";
-    fs.writeFileSync(path.join(dir, "player.log.4"), line({ kind: "start", itemId: "ancien", title: "Ancien", container: "mkv", video: "h264", range: "SDR" }));
+    fs.writeFileSync(path.join(dir, "player.log.4"), line({ kind: "start", itemId: ANCIEN, title: "Ancien", container: "mkv", video: "h264", range: "SDR" }));
     fs.writeFileSync(
       path.join(dir, "player.log"),
-      line({ kind: "start", itemId: "d", title: "Récent", container: "mp4", video: "h264", range: "SDR" }) +
+      line({ kind: "start", itemId: D, title: "Récent", container: "mp4", video: "h264", range: "SDR" }) +
         // Une archive d'avant la séparation porte encore des lignes du banc.
-        line({ kind: "stall", itemId: "d", bench: "banc-1" }) +
-        line({ kind: "start", itemId: "banc", title: "Joué par le banc", container: "mkv", video: "hevc", range: "SDR", bench: "banc-1" })
+        line({ kind: "stall", itemId: D, bench: "banc-1" }) +
+        line({ kind: "start", itemId: BANC, title: "Joué par le banc", container: "mkv", video: "hevc", range: "SDR", bench: "banc-1" })
     );
-    fs.writeFileSync(path.join(dir, "bench-player.log"), line({ kind: "stall", itemId: "d", bench: "banc-2" }));
+    fs.writeFileSync(path.join(dir, "bench-player.log"), line({ kind: "stall", itemId: D, bench: "banc-2" }));
     const { GET } = await import("@/app/api/player/bench/plan/route");
     const body = await (await GET(req())).json();
     const ids = body.candidates.map((c: { itemId: string }) => c.itemId);
-    expect(ids).toEqual(expect.arrayContaining(["ancien", "d"]));
-    expect(ids).not.toContain("banc");
-    expect(body.candidates.find((c: { itemId: string }) => c.itemId === "d").stalls).toBe(0);
+    expect(ids).toEqual(expect.arrayContaining([ANCIEN, D]));
+    expect(ids).not.toContain(BANC);
+    expect(body.candidates.find((c: { itemId: string }) => c.itemId === D).stalls).toBe(0);
+  });
+
+  it("écarte un identifiant qui n'est pas celui d'un titre Jellyfin : il finirait dans les adresses du navigateur de l'administrateur", async () => {
+    // Tout compte connecté écrit `player.log` ; `../../radarr/movies/5/releases` y devenait, au lancement
+    // du banc, une recherche interactive sur tous les indexeurs lancée avec les cookies de l'administrateur.
+    const line = (o: Record<string, unknown>) => JSON.stringify({ timestamp: "2026-09-22T10:00:00Z", ...o }) + "\n";
+    const forged = ["../../radarr/movies/5/releases", "../../sonarr/series/3/releases?seasonNumber=1", "..", "film"];
+    fs.writeFileSync(
+      path.join(dir, "player.log"),
+      forged.map((itemId) => line({ kind: "start", itemId, title: "Dune", container: "mkv", video: "hevc 3840x2160 10bit", range: "DOVIWithHDR10" }) + line({ kind: "error", itemId })).join("") +
+        line({ kind: "start", itemId: A, title: "Vrai", container: "mkv", video: "h264", range: "SDR" })
+    );
+    const { GET } = await import("@/app/api/player/bench/plan/route");
+    const body = await (await GET(req())).json();
+    expect(body.candidates.map((c: { itemId: string }) => c.itemId)).toEqual([A]);
+    expect(body.suggested).toEqual([A]);
   });
 });

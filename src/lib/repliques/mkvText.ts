@@ -32,6 +32,47 @@ export const TEXT_CODECS = new Set(["S_TEXT/UTF8", "S_TEXT/ASCII", "S_TEXT/ASS",
 
 const CUE_DURATION = 0xb2;
 
+/*
+ * Les bornes d'un fichier forgé (audit de sécurité du 10/12/2026, F25 et F26).
+ *
+ * Ce module tourne dans le processus du serveur, et les fichiers viennent de téléchargements : leurs
+ * tailles et leurs nombres sont ce que l'auteur d'une sortie a voulu. La lecture était bornée en
+ * octets (64 Mio par lecture, `FileByteSource`), pas en objets : une entrée de piste minimale tient en
+ * cinq octets et coûte un objet d'une centaine, si bien qu'un élément Tracks de 64 Mio faisait treize
+ * millions de pistes (1,6 Go de tas), un élément Cues autant d'entrées d'index, et une piste texte
+ * sans index, lue en entier, une ligne par bloc d'un caractère — de quoi faire tomber tout Laterna,
+ * puis recommencer au passage suivant. Chaque borne est loin de ce que la bibliothèque contient ;
+ * dépassée, le fichier est tenu pour abîmé : une erreur, que le moteur note comme l'échec du film.
+ */
+
+/** Tracks et SeekHead lus d'un tenant. Mesuré le 30/11/2026 sur 10 724 Matroska : Tracks 0,08 Mio au plus. */
+const MAX_HEADER_ELEMENT = 16 * 1024 * 1024;
+/** Les pistes d'un fichier. Un Matroska en porte quelques dizaines au plus (sous-titres compris). */
+const MAX_TRACKS = 1024;
+/**
+ * Les entrées de l'index qui désignent un bloc d'une piste texte, toutes pistes texte comprises. Une
+ * piste en compte quelques milliers (5 093 pour les *Huit Salopards*) ; trente pistes texte d'un long
+ * film n'atteignent pas le centième de la borne.
+ */
+const MAX_TEXT_CUES = 500_000;
+/** Les lignes d'une piste. Une réplique par seconde pendant vingt-sept heures. */
+const MAX_TRACK_LINES = 100_000;
+/** Le texte d'une piste, en caractères. Une piste ordinaire en fait une centaine de milliers. */
+const MAX_TRACK_CHARS = 16 * 1024 * 1024;
+
+class OversizedTextError extends Error {
+  constructor(what: string) {
+    super(`Fichier tenu pour abîmé : ${what}`);
+    this.name = "OversizedTextError";
+  }
+}
+
+/** Une plage lue d'un tenant pour l'en-tête, refusée au-delà de `MAX_HEADER_ELEMENT`. */
+async function headerSlice(source: ByteSource, start: number, end: number, what: string): Promise<YieldingSlice> {
+  if (end - start > MAX_HEADER_ELEMENT) throw new OversizedTextError(`${what} de ${Math.round((end - start) / 1048576)} Mio`);
+  return YieldingSlice.of(source, start, end);
+}
+
 export interface TextTrack {
   number: number;
   codecId: string;
@@ -188,9 +229,11 @@ async function readHeader(source: ByteSource): Promise<Header> {
   let cues: Header["cues"] = null;
   const seek = new Map<number, number>();
   const readTracks = async (offset: number, end: number) => {
-    const slice = await YieldingSlice.of(source, offset, end);
+    const slice = await headerSlice(source, offset, end, "élément Tracks");
+    let entries = 0;
     await forEachChild(slice, offset, end, async (entry) => {
       if (entry.id !== ID.TrackEntry || entry.size === null) return "continue";
+      if (++entries > MAX_TRACKS) throw new OversizedTextError(`plus de ${MAX_TRACKS} pistes`);
       const track = await readTrackEntry(slice, entry.offset, entry.offset + entry.size);
       if (track) file.tracks.push(track);
       return "continue";
@@ -204,7 +247,7 @@ async function readHeader(source: ByteSource): Promise<Header> {
     if (el.size === null) return "continue";
     const end = el.offset + el.size;
     if (el.id === ID.SeekHead) {
-      await readSeekHead(await YieldingSlice.of(source, el.offset, end), el.offset, end, file.segmentDataStart, seek);
+      await readSeekHead(await headerSlice(source, el.offset, end, "SeekHead"), el.offset, end, file.segmentDataStart, seek);
     } else if (el.id === ID.Info) {
       await forEachChild(source, el.offset, end, async (info) => {
         if (info.id === ID.TimestampScale && info.size !== null) file.timestampScaleNs = readUint(await source.read(info.offset, info.size)) || 1_000_000;
@@ -268,6 +311,7 @@ async function readTextCues(source: ByteSource, file: MatroskaFile, where: { off
           return "continue";
         });
         if (wanted.has(track) && cluster >= 0) {
+          if (out.length + positions.length >= MAX_TEXT_CUES) throw new OversizedTextError(`plus de ${MAX_TEXT_CUES} entrées d'index pour les pistes texte`);
           positions.push({ track, clusterOffset: file.segmentDataStart + cluster, relative, durationTicks: duration });
         }
       }
@@ -402,6 +446,16 @@ export async function readTextTracks(
   const ticksToMs = file.timestampScaleNs / 1e6;
   const tracks = new Map(text.tracks.map((t) => [t.number, t]));
   const lines = new Map<number, (CueLine & { open?: boolean })[]>(trackNumbers.map((n) => [n, []]));
+  // Ce qu'une piste a déjà rendu, en caractères — borné comme son nombre de lignes (F26).
+  const chars = new Map<number, number>();
+  const addLine = (track: number, line: CueLine & { open?: boolean }) => {
+    const list = lines.get(track)!;
+    const total = (chars.get(track) ?? 0) + line.text.length;
+    if (list.length >= MAX_TRACK_LINES) throw new OversizedTextError(`piste ${track} de plus de ${MAX_TRACK_LINES} lignes`);
+    if (total > MAX_TRACK_CHARS) throw new OversizedTextError(`piste ${track} de plus de ${MAX_TRACK_CHARS} caractères`);
+    chars.set(track, total);
+    list.push(line);
+  };
   const needScan = new Set<number>(trackNumbers.filter((n) => (tracks.get(n)?.indexed ?? 0) === 0));
 
   // L'ordre du fichier : la tête avance dans un seul sens. Une même position citée deux fois n'est lue qu'une.
@@ -424,6 +478,7 @@ export async function readTextTracks(
       // L'index ne mène pas au bloc annoncé : cette piste sera lue en entier, ses lignes déjà prises jetées.
       needScan.add(cue.track);
       lines.set(cue.track, []);
+      chars.delete(cue.track);
       continue;
     }
     const track = tracks.get(cue.track)!;
@@ -434,7 +489,7 @@ export async function readTextTracks(
       const startMs = Math.round(block.timeTicks * ticksToMs);
       const durationTicks = block.durationTicks ?? cue.durationTicks;
       const durationMs = durationTicks !== null ? Math.round(durationTicks * ticksToMs) : null;
-      lines.get(cue.track)!.push(durationMs !== null ? { startMs, endMs: startMs + durationMs, text: body } : { startMs, endMs: startMs, text: body, open: true });
+      addLine(cue.track, durationMs !== null ? { startMs, endMs: startMs + durationMs, text: body } : { startMs, endMs: startMs, text: body, open: true });
     }
   }
 
@@ -451,9 +506,7 @@ export async function readTextTracks(
         const body = textOf(sample.data, track.codecId);
         if (!body) continue;
         const startMs = Math.round(sample.timestampUs / 1000);
-        lines
-          .get(sample.trackNumber)!
-          .push(sample.durationUs !== null ? { startMs, endMs: startMs + Math.round(sample.durationUs / 1000), text: body } : { startMs, endMs: startMs, text: body, open: true });
+        addLine(sample.trackNumber, sample.durationUs !== null ? { startMs, endMs: startMs + Math.round(sample.durationUs / 1000), text: body } : { startMs, endMs: startMs, text: body, open: true });
       }
     } finally {
       if (scan !== source) scan.close();
