@@ -3313,7 +3313,8 @@
       "refused": "Diese Änderung ist nicht erlaubt.",
       "incomplete": "Eine Antwort oder die Beschreibung fehlt.",
       "requestTooLarge": "Die Bilder sind für eine Sendung zu groß: Entfernen Sie eines.",
-      "quota": "Sie haben heute schon viele Meldungen gesendet oder viele Entwürfe behalten: Senden oder löschen Sie einige, oder versuchen Sie es morgen erneut."
+      "quota": "Sie haben heute schon viele Meldungen gesendet oder viele Entwürfe behalten: Senden oder löschen Sie einige, oder versuchen Sie es morgen erneut.",
+      "busy": "Eine andere Sendung läuft gerade: Versuchen Sie es gleich noch einmal."
     }
   },
   "signature": {

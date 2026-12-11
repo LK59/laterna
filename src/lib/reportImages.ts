@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { DATA_DIR } from "@/lib/dataDir";
 import { reportsDb, type ReportImage } from "@/lib/db";
 import { logError } from "@/lib/logger";
+import type { ImageReservation } from "@/lib/reportUploads";
 
 export const REPORTS_DIR = () => path.join(DATA_DIR, "reports");
 import { MAX_IMAGE_BYTES, MAX_IMAGES } from "@/lib/reportLimits";
@@ -77,19 +78,33 @@ export function inputPixelLimit(format: string | undefined): number {
 /**
  * Enregistre une image : l'original, et une version d'affichage si elle peut être produite.
  * `shown` est ce que le navigateur a lui-même converti (un HEIC devenu JPEG), s'il l'a fait.
+ *
+ * `null` si le signalement n'existe plus (audit du 10/12/2026, F5) : un brouillon supprimé pendant
+ * l'envoi de ses images — la suppression passe pendant l'`await` de `sharp` — voyait la boucle
+ * recréer son dossier, y écrire le reste des originaux et poser des lignes pour un signalement
+ * disparu. Aucun plafond ne les comptait plus (ils joignent `reports`) et rien ne les effaçait : un
+ * compte remplissait `data/` en boucle. Le signalement est donc relu **dans le même pas synchrone**
+ * que chaque écriture — avant le dossier et l'original, puis avant la version d'affichage et la
+ * ligne — et, s'il a disparu, ce qui a été écrit s'en va. `reservation` est celle de
+ * `claimReportImages` : l'image y passe de « promise » à « rangée » au moment de sa ligne.
  */
-export async function saveReportImage(reportId: number, messageId: number | null, original: File, shown: File | null): Promise<ReportImage> {
+export async function saveReportImage(
+  reportId: number,
+  messageId: number | null,
+  original: File,
+  shown: File | null,
+  reservation?: ImageReservation
+): Promise<ReportImage | null> {
   const dir = path.join(REPORTS_DIR(), String(reportId));
-  fs.mkdirSync(dir, { recursive: true });
   const id = randomUUID();
   // Appelé après `looksLikeImage` : l'extension existe toujours.
   const originalName = `${id}.orig.${extensionOf(original) ?? "bin"}`;
   const originalBytes = Buffer.from(await original.arrayBuffer());
+  if (!reportsDb.get(reportId)) return null;
+  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, originalName), originalBytes);
 
-  let file: string | null = null;
-  let width: number | null = null;
-  let height: number | null = null;
+  let display: { data: Buffer; width: number; height: number } | null = null;
   // `sharp` lit presque tout ; ce qu'il ne lit pas, le navigateur l'a peut-être déjà converti.
   for (const source of [originalBytes, shown ? Buffer.from(await shown.arrayBuffer()) : null]) {
     if (!source) continue;
@@ -101,10 +116,7 @@ export async function saveReportImage(reportId: number, messageId: number | null
         .resize({ width: 2560, height: 2560, fit: "inside", withoutEnlargement: true })
         .webp({ quality: 82 })
         .toBuffer({ resolveWithObject: true });
-      file = `${id}.webp`;
-      fs.writeFileSync(path.join(dir, file), data);
-      width = info.width;
-      height = info.height;
+      display = { data, width: info.width, height: info.height };
       break;
     } catch (error) {
       if (source === originalBytes && shown) continue;
@@ -112,17 +124,32 @@ export async function saveReportImage(reportId: number, messageId: number | null
     }
   }
 
-  return reportsDb.addImage({
+  // Le signalement a pu disparaître pendant la conversion : rien de plus n'est écrit, et l'original
+  // déjà posé s'en va (le dossier aussi, s'il ne reste que lui — la suppression l'a déjà retiré).
+  if (!reportsDb.get(reportId)) {
+    fs.rmSync(path.join(dir, originalName), { force: true });
+    try {
+      fs.rmdirSync(dir);
+    } catch {
+      /* pas vide, ou déjà parti */
+    }
+    return null;
+  }
+  const file = display ? `${id}.webp` : null;
+  if (display && file) fs.writeFileSync(path.join(dir, file), display.data);
+  const image = reportsDb.addImage({
     reportId,
     messageId,
     file,
     original: originalName,
     mime: storedImageType(originalName),
     originalName: original.name.slice(0, 200) || null,
-    width,
-    height,
+    width: display?.width ?? null,
+    height: display?.height ?? null,
     bytes: originalBytes.byteLength,
   });
+  reservation?.stored();
+  return image;
 }
 
 /** Le chemin d'un fichier d'un signalement — jamais en dehors de son dossier. */

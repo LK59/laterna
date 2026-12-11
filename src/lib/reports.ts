@@ -12,7 +12,8 @@ import { sendPushToAdmins, sendPushToUser } from "@/lib/push";
 import { config } from "@/lib/config";
 import { logError } from "@/lib/logger";
 import type { ReportLogs } from "@/lib/reportLogs";
-import { MAX_IMAGES_PER_DAY, MAX_OPEN_DRAFTS, MAX_REPORTS_PER_DAY } from "@/lib/reportLimits";
+import { MAX_IMAGES_PER_DAY, MAX_IMAGES_PER_REPORT, MAX_OPEN_DRAFTS, MAX_REPORTS_PER_DAY } from "@/lib/reportLimits";
+import { accountPendingKey, pendingImages, reportPendingKey, reserveImages, type ImageReservation } from "@/lib/reportUploads";
 
 export interface Who {
   userId: string;
@@ -67,10 +68,38 @@ export function reportQuota(who: Who, draft: boolean, now = Date.now()): string 
  */
 export function imageQuota(who: Who, adding: number, now = Date.now()): string | null {
   if (who.admin || adding === 0) return null;
-  if (reportsDb.imagesSince(who.userId, now - 24 * 3600_000) + adding > MAX_IMAGES_PER_DAY) {
+  // Les images réservées par un envoi en cours comptent aussi (`claimReportImages`) : leur ligne
+  // n'existe qu'après `sharp`, et des envois parallèles lisaient tous le même compte (F34).
+  const used = reportsDb.imagesSince(who.userId, now - 24 * 3600_000) + pendingImages(accountPendingKey(who.userId));
+  if (used + adding > MAX_IMAGES_PER_DAY) {
     return `${MAX_IMAGES_PER_DAY} images au plus par 24 heures`;
   }
   return null;
+}
+
+export interface ImageClaimRefusal {
+  code: "tooMany" | "quota";
+  status: number;
+  detail: string;
+}
+
+/**
+ * Les deux plafonds d'images d'un envoi — par signalement (24, commentaires compris) et par compte sur
+ * 24 heures (`imageQuota`) — contrôlés **et réservés** d'un seul pas synchrone (audit du 10/12/2026,
+ * F19, F34, F58). Les routes contrôlaient puis écrivaient après des `await` (la lecture du formulaire,
+ * `sharp`) : vingt envois simultanés passaient tous le contrôle avant qu'une seule ligne ne soit
+ * posée. La réservation compte jusqu'à ce que chaque image soit rangée (`stored`, appelé par
+ * `saveReportImage`) ; l'appelant la rend dans un `finally` (`release`). `reportId` est `null` pour un
+ * signalement pas encore créé : il n'a encore aucune image.
+ */
+export function claimReportImages(who: Who, reportId: number | null, adding: number, now = Date.now()): ImageReservation | ImageClaimRefusal {
+  if (reportId !== null && reportsDb.images(reportId).length + pendingImages(reportPendingKey(reportId)) + adding > MAX_IMAGES_PER_REPORT) {
+    return { code: "tooMany", status: 400, detail: `${MAX_IMAGES_PER_REPORT} images au plus par signalement` };
+  }
+  const over = imageQuota(who, adding, now);
+  if (over) return { code: "quota", status: 429, detail: over };
+  const keys = [...(who.admin ? [] : [accountPendingKey(who.userId)]), ...(reportId !== null ? [reportPendingKey(reportId)] : [])];
+  return reserveImages(keys, adding);
 }
 
 const MAX_DESCRIPTION = 5000;
