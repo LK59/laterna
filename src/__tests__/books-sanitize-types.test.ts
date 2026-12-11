@@ -77,6 +77,24 @@ describe("les types du manifeste, lus sans casse ni paramètres (F80)", () => {
     }
   });
 
+  // foliate-js lit le manifeste par `getAttribute("media-type")` : un attribut absent donne `null`, pas
+  // `""` — et `null` faisait lever les deux gardes, la ressource repartant brute (revue adverse R4).
+  it("un type `null` ou `undefined` (attribut absent du manifeste) ne lève pas et passe aussi en `application/octet-stream`", async () => {
+    for (const type of [null, undefined]) {
+      const blob = new Blob([PAGE]);
+      const detail = { type: type as string | null | undefined, data: blob as unknown };
+      expect(() => sanitizeDataDetail(detail, ORIGIN)).not.toThrow();
+      expect(detail.type).toBe("application/octet-stream");
+      expect(await detail.data).toBe(blob);
+      const load = { type: type as string | null | undefined, isScript: false, allow: true as boolean | Promise<boolean> };
+      expect(() => refuseScriptLoad(load)).not.toThrow();
+      expect(load.allow).toBe(true);
+      const script = { type: type as string | null | undefined, isScript: true, allow: true as boolean | Promise<boolean> };
+      refuseScriptLoad(script);
+      expect(script.allow).toBe(false);
+    }
+  });
+
   it("une valeur ni texte ni octets ne passe pas telle quelle", async () => {
     expect((await run("text/html", { toString: () => PAGE })).data).toBe("");
   });

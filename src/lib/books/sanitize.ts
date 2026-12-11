@@ -247,10 +247,18 @@ export function sanitizeDocument(doc: Document, origin: string | null = currentO
  * `blob:` sans tenir compte de la casse ni des paramètres, les affichait quand même comme une page
  * (audit de sécurité du 10/12/2026, F80). Restaient le cadre sans `allow-scripts` et la politique de
  * la page : deux barrières sur trois.
+ *
+ * Un type absent est une chaîne vide : foliate-js lit le manifeste par `getAttribute("media-type")`,
+ * qui rend `null` quand l'attribut manque (25 ressources de la bibliothèque). `type.split` levait
+ * alors dans les deux écouteurs — la ressource repartait brute, sous un `blob:` de type « null », et
+ * chaque ouverture du livre écrivait une erreur `scope: "client"` (revue adverse R4 du 11/12/2026).
  */
-export function mediaTypeEssence(type: string): string {
-  return type.split(";")[0].trim().toLowerCase();
+export function mediaTypeEssence(type: string | null | undefined): string {
+  return String(type ?? "").split(";")[0].trim().toLowerCase();
 }
+
+/** Le type d'une ressource tel que foliate-js le donne : une chaîne, ou rien quand le manifeste n'en a pas. */
+type DeclaredType = string | null | undefined;
 
 type ResourceKind = "css" | "html" | "xhtml" | "svg" | "xml" | "inert" | "unknown";
 
@@ -261,7 +269,7 @@ type ResourceKind = "css" | "html" | "xhtml" | "svg" | "xml" | "inert" | "unknow
  * l'une des deux premières familles, sauf 25 ressources sans type, une animation Flash et un `.epub` —
  * aucune dans l'ordre de lecture.
  */
-function kindOf(type: string): ResourceKind {
+function kindOf(type: DeclaredType): ResourceKind {
   const essence = mediaTypeEssence(type);
   if (essence === "text/css") return "css";
   if (essence === "text/html") return "html";
@@ -302,7 +310,7 @@ export function sanitizeResource(text: string, type: string, origin: string | nu
 }
 
 /** Les types que `sanitizeResource` réécrit. */
-export function isSanitizedType(type: string): boolean {
+export function isSanitizedType(type: DeclaredType): boolean {
   const kind = kindOf(type);
   return kind !== "inert" && kind !== "unknown";
 }
@@ -330,14 +338,15 @@ function declaredDecoder(type: string): TextDecoder {
  *   affiché comme document ; une image ou une police ainsi nommée se charge toujours.
  * - Une valeur qui n'est ni texte ni octets (jamais vue) : rien, plutôt qu'un contenu non nettoyé.
  */
-export function sanitizeDataDetail(detail: { type: string; data: unknown }, origin: string | null = currentOrigin()): void {
+export function sanitizeDataDetail(detail: { type: DeclaredType; data: unknown }, origin: string | null = currentOrigin()): void {
   const kind = kindOf(detail.type);
   if (kind === "inert") return;
   if (kind === "unknown") {
     detail.type = "application/octet-stream";
     return;
   }
-  const type = detail.type;
+  // Balisage ou style : le type est forcément une chaîne non vide ici.
+  const type = String(detail.type);
   detail.data = Promise.resolve(detail.data).then(async (value) => {
     if (typeof value === "string") return sanitizeResource(value, type, origin);
     if (value instanceof Blob) {
@@ -351,6 +360,6 @@ export function sanitizeDataDetail(detail: { type: string; data: unknown }, orig
 }
 
 /** La garde de l'évènement `load` : aucun script, quel que soit l'habit de son type. */
-export function refuseScriptLoad(detail: { type: string; isScript: boolean; allow: boolean | Promise<boolean> }): void {
+export function refuseScriptLoad(detail: { type: DeclaredType; isScript: boolean; allow: boolean | Promise<boolean> }): void {
   if (detail.isScript || /\/(x-)?(javascript|ecmascript)$/.test(mediaTypeEssence(detail.type))) detail.allow = false;
 }
