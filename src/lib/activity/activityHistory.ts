@@ -95,8 +95,11 @@ function freezeClosedDays(frozenEnd: number, now: number): void {
   // Un jour de marge avant : une séance commencée la veille au soir se lit depuis sa première ligne,
   // et ne compte pas, à tort, pour le lendemain.
   const since = from ? from - DAY : 0;
-  const seances = buildSeances(readRecords("player", since)).filter((s) => s.start >= from);
-  const server = readRecords("server", since).filter((r) => r._t >= from);
+  // La première fois (ou après un changement de `TALLY_VERSION`), tout l'historique, une fois : la borne de
+  // `readRecords` (F88) ne vaut que pour les relectures répétées. Ensuite, la veille seulement — bornée.
+  const everything = { everything: since === 0 };
+  const seances = buildSeances(readRecords("player", since, everything)).filter((s) => s.start >= from);
+  const server = readRecords("server", since, everything).filter((r) => r._t >= from);
   // Une boucle et non `Math.min(...)` : des dizaines de milliers de lignes dépasseraient la pile.
   let first = frozenEnd;
   for (const s of seances) if (s.start < first) first = s.start;

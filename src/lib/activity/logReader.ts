@@ -12,9 +12,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { logGenerations } from "@/lib/logFile";
+import { SERVER_LOG_FILE, SERVER_LOG_KEEP, appendJsonLine, logGenerations } from "@/lib/logFile";
 import { playerLogFile, benchPlayerLogFile, devPlayerLogFile, PLAYER_LOG_KEEP, BENCH_PLAYER_LOG_KEEP, DEV_PLAYER_LOG_KEEP } from "@/lib/playerLog";
-import { SERVER_LOG_FILE, SERVER_LOG_KEEP } from "@/lib/logger";
 import { BENCH_LOG, BENCH_LOG_KEEP } from "@/lib/playerBench/benchLog";
 import { AUTH_LOG, NOTIFICATIONS_LOG, READINGS_LOG, SEARCH_LOG, STARTUP_LOG, EVENT_LOG_KEEP } from "@/lib/eventLogs";
 import { SUBTITLE_GEN_LOG, SUBTITLE_GEN_LOG_KEEP } from "@/lib/subtitleGen/log";
@@ -253,16 +252,61 @@ export function readGenerationRecords(file: string): LogRecord[] {
 }
 
 /**
+ * Combien de générations une relecture ouvre au plus (revue de sécurité du 10/12/2026, F88).
+ *
+ * L'arrêt à la première archive plus ancienne que la période suppose que les archives vieillissent au
+ * rythme du foyer — une tous les douze jours pour `player.log` au 11/12/2026, six pour la fenêtre de
+ * soixante et un jours, huit pour quatre-vingt-dix. Un compte qui inondait un journal rendait chaque archive
+ * « récente » : chaque vue d'ensemble, chaque signalement, le Stream Deck relisaient alors les 121
+ * générations (~600 Mo) quand le cache n'en garde que vingt — des secondes de boucle tenue à chaque fois.
+ *
+ * Douze : le double de ce que relit aujourd'hui la plus longue fenêtre bornée, et sous le cache
+ * (`MAX_CACHED_GENERATIONS`), si bien qu'une relecture bornée ne chasse pas ce qu'elle vient de lire.
+ * Sans période (« tout l'historique », la fiche d'un compte), quarante, comme `findSeance` — deux cents
+ * mégaoctets, plus d'un an au rythme d'aujourd'hui. Le décompte des jours clos (`freezeClosedDays`), qui ne
+ * relit tout qu'une fois, le demande explicitement (`everything`). Une relecture bornée se dit dans
+ * `server.log` (`scope: "journal"`, une alarme de l'activité), une fois par heure et par journal : si le
+ * foyer finit par écrire davantage, c'est là qu'on l'apprend, et non par une page qui raccourcit en silence.
+ */
+export const MAX_READ_GENERATIONS = 12;
+export const MAX_READ_GENERATIONS_ALL = 40;
+const CAPPED_NOTICE_EVERY_MS = 3600_000;
+const cappedNoticed = ((globalThis as Record<symbol, unknown>)[Symbol.for("cine-app.activityReadCapped")] ??= new Map<LogSource, number>()) as Map<LogSource, number>;
+
+function noteCapped(source: LogSource, generations: number, since: number): void {
+  const now = Date.now();
+  if (now - (cappedNoticed.get(source) ?? 0) < CAPPED_NOTICE_EVERY_MS) return;
+  cappedNoticed.set(source, now);
+  const entry = {
+    timestamp: new Date(now).toISOString(),
+    level: "error",
+    scope: "journal",
+    message: "relecture bornée : la période couvre plus de générations que la borne",
+    source,
+    generations,
+    since: since ? new Date(since).toISOString() : null,
+  };
+  console.error(JSON.stringify(entry));
+  appendJsonLine(SERVER_LOG_FILE, entry, { keep: SERVER_LOG_KEEP });
+}
+
+/**
  * Les lignes d'un journal depuis `since` (en ms), de la plus ancienne à la plus récente.
  *
  * On s'arrête à la première archive entièrement plus ancienne que `since` — sans l'ouvrir. La
  * génération qui chevauche la limite est lue en entier : la page filtre ensuite ce qu'elle veut.
- * Sans `since`, tout — à réserver à ce qui en a vraiment besoin.
+ * Sans `since`, tout — à réserver à ce qui en a vraiment besoin. Jamais plus de
+ * `MAX_READ_GENERATIONS` (ou `MAX_READ_GENERATIONS_ALL` sans période), sauf `everything`.
  */
-export function readRecords(source: LogSource, since = 0): LogRecord[] {
+export function readRecords(source: LogSource, since = 0, options?: { everything?: boolean }): LogRecord[] {
   const parts: LogRecord[][] = [];
+  const cap = options?.everything ? Infinity : since ? MAX_READ_GENERATIONS : MAX_READ_GENERATIONS_ALL;
   for (const { file, mtimeMs } of generationsNewestFirst(source)) {
     if (since && mtimeMs < since && parts.length > 0) break;
+    if (parts.length >= cap) {
+      noteCapped(source, cap, since);
+      break;
+    }
     parts.push(readGeneration(file));
   }
   return parts.reverse().flat();
