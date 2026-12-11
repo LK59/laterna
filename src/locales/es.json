@@ -2066,6 +2066,7 @@
       "person_not_found": "No se encontró a esta persona.",
       "share-streams": "Este enlace ya se está reproduciendo en el número máximo de dispositivos. Inténtalo de nuevo cuando termine una reproducción.",
       "offline-limit": "Ya tienes 50 descargas en curso. Deja que terminen algunas e inténtalo de nuevo.",
+      "offline-unfetched": "Recupera primero tus descargas listas: deja la aplicación abierta y conectada hasta que lleguen a tu dispositivo y vuelve a intentarlo.",
       "transcode-limit": "Hay demasiadas reproducciones en curso en esta cuenta. Detén una e inténtalo de nuevo."
     }
   },
