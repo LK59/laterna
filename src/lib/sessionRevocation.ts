@@ -22,8 +22,8 @@ import { logAuthEvent } from "@/lib/eventLogs";
  * lecture de tous les signalements (captures, journaux figés avec adresses) jusqu'à sept jours — la
  * question n'étant posée que par le proxy, elle ne l'était jamais.
  *
- * Le proxy porte encore son propre exemplaire de ce bloc (lot L3 de la remédiation) : il doit appeler
- * `apiSessionVerdict` et `closeRevokedSession` d'ici, pour qu'un seul endroit décide.
+ * Le proxy (`src/proxy.ts`) et `reportCaller` (`reportRequest.ts`) appellent tous deux ce module : un seul
+ * endroit décide. Une règle qui change se change ici.
  */
 
 /**

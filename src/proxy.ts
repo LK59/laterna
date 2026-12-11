@@ -13,10 +13,7 @@ import { castPassFor, castPreflightFor } from "@/lib/castToken";
 import { localWarmPassFor, selfWarmPassFor } from "@/lib/selfWarm";
 import { fromLoopback } from "@/lib/trustedProxy";
 import { sessionDb } from "@/lib/db";
-import { forgetJellyfinToken, jellyfinAccountClosed, jellyfinTokenAlive, jellyfinTokenKnownDead } from "@/lib/jellyfinToken";
-import { forgetBeat } from "@/lib/activity/presence";
-import { revokeJellyfinDevices } from "@/lib/jellyfinRevoke";
-import { logAuthEvent } from "@/lib/eventLogs";
+import { apiSessionVerdict, closeRevokedSession, tokenStillAccepted } from "@/lib/sessionRevocation";
 import { crossSiteWrite, sentFromAnotherPage } from "@/lib/crossSite";
 
 // Réexportée : la règle est écrite une fois, dans `crossSite.ts`, et les signalements — hors du
@@ -417,18 +414,6 @@ async function signedInElsewhere(req: NextRequest): Promise<NextResponse | null>
   }
 }
 
-/**
- * Gardée : une vérification qui lève sur le chemin de chaque page remplacerait la page par une
- * erreur. Dans le doute, on laisse passer — c'est l'ancien comportement.
- */
-async function tokenStillAccepted(session: Parameters<typeof jellyfinTokenAlive>[0]): Promise<boolean> {
-  try {
-    return await jellyfinTokenAlive(session);
-  } catch {
-    return true;
-  }
-}
-
 function setupDoneSafe(): boolean {
   try {
     return setupDone();
@@ -645,17 +630,13 @@ export async function proxy(req: NextRequest) {
    * onglet resté ouvert ne charge plus de page, et celui d'un compte désactivé a gardé sa session et
    * envoyé sa présence cinq jours durant. Il n'a plus de film à protéger — Jellyfin ne lui sert plus rien.
    */
+  // La règle elle-même vit dans `sessionRevocation.ts` (`apiSessionVerdict`), seule écriture partagée
+  // avec les routes hors du proxy (`HORS_PROXY`, `reportCaller`) — audit du 10/12/2026, F48/F101.
   let jellyfinDead = false;
-  if (pathname.startsWith("/api/") && session.jfToken) {
-    jellyfinDead = jellyfinTokenKnownDead(session.jti);
-    // Aussi sur un jeton déjà refusé : la question s'arrête là, sauf à demander une fois si le compte
-    // est fermé (`jellyfinToken.ts`).
-    void tokenStillAccepted(session);
-    if (jellyfinDead && (session.role === "admin" || jellyfinAccountClosed(session.jti))) {
-      void revokeJellyfinDevices([sessionDb.delete(session.jti)], "jeton refusé");
-      logAuthEvent("token-refused", { user: session.jfUser ?? session.u });
-      forgetJellyfinToken(session.jti);
-      forgetBeat(session.jti);
+  if (pathname.startsWith("/api/")) {
+    const verdict = apiSessionVerdict(session);
+    jellyfinDead = verdict !== "alive";
+    if (verdict === "closed") {
       const expired = NextResponse.json({ error: "unauthorized" }, { status: 401, headers: { [SESSION_EXPIRED_HEADER]: "1" } });
       expired.cookies.delete(SESSION_COOKIE);
       return expired;
@@ -664,10 +645,7 @@ export async function proxy(req: NextRequest) {
 
   if (!pathname.startsWith("/api/") && session.jfToken && !(await tokenStillAccepted(session))) {
     // Son jeton est déjà refusé ; l'appareil, lui, reste inscrit chez Jellyfin : on le retire.
-    void revokeJellyfinDevices([sessionDb.delete(session.jti)], "jeton refusé");
-    logAuthEvent("token-refused", { user: session.jfUser ?? session.u });
-    forgetJellyfinToken(session.jti);
-    forgetBeat(session.jti);
+    closeRevokedSession(session);
     const loginUrl = new URL("/login", req.url);
     loginUrl.searchParams.set("reason", "jellyfin");
     loginUrl.searchParams.set("next", pathname);
@@ -752,8 +730,9 @@ const ACTIFS_PUBLICS = [
  * Elles en portent elles-mêmes les contrôles, tous dans `reportCaller` (`reportRequest.ts`) et
  * tous **avant** de lire le corps : l'écriture venue d'une autre page (`crossSiteWrite`, la même
  * fonction), la session (401 avec `x-session-expired`), et un corps annoncé trop lourd. Le rôle n'a
- * rien à reporter : toutes leurs écritures figuraient dans la liste des invités, et chaque route
- * vérifie que le signalement est celui de l'appelant. Le renouvellement glissant du cookie n'y a
+ * rien d'autre à reporter : toutes leurs écritures figuraient dans la liste des invités, et chaque route
+ * vérifie que le signalement est celui de l'appelant ; la révocation Jellyfin (jeton refusé, rôle changé,
+ * compte fermé) y est appliquée par la même fonction qu'ici, `apiSessionVerdict` (F48/F101). Le renouvellement glissant du cookie n'y a
  * pas lieu — n'importe quelle autre requête de la page s'en charge.
  *
  * Un préfixe, comme les entrées ci-dessus : `/api/reportsX` échapperait aussi, et n'existe pas.
