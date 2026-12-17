@@ -6,6 +6,20 @@ chaque rapport de décision (`service.version`) et dans la ligne de démarrage d
 Les versions des résultats (`RESULT_VERSION`, `VOICE_VERSION`, `ASD_VERSION`) suivent leur propre règle
 (`app/config.py`) : elles ne bougent que quand un résultat ancien devient incomparable.
 
+## 1.7.3
+
+- Dépendances : fastapi 0.168.3, uvicorn 0.58.0, httpx 0.29.0, pydantic 2.14.4, protobuf 7.37.0, openvino 2026.5.1 ;
+  pour la quantification INT8, nncf 3.5.0 (qui n'a plus besoin de tabulate) et markdown-it-py 4.4.0 ; le reste dans
+  `requirements.txt`. Banc avant/après (18/12/2026) : 224 images de seize titres (dont trois 4K HDR) et 200 photos, par
+  ONNX Runtime, OpenVINO (INT8 et float32) sur le processeur et OpenVINO sur l'iGPU, plus quatre minutes de son et la
+  lecture des lèvres : identiques au bit près. Une analyse complète par l'API donne les mêmes plans, pistes,
+  empreintes, scènes et voix. Aucun résultat ne change.
+- Le détecteur INT8 déjà produit est gardé. Refait, son fichier n'a plus le même SHA-256, mais ses détections sont les
+  mêmes (320 visages, scores identiques).
+- **OpenCV reste en 5.0** : le `warpAffine` de la 5.1 arrondit autrement (302 valeurs sur 8,4 millions, écart de 1).
+  Détections et tri ne bougent pas, mais trois empreintes sur quatre changent un peu ; sur l'iGPU, deux paires de
+  visages passent de l'autre côté du seuil de regroupement.
+
 ## 1.7.2
 
 - **Deux arènes de mémoire au lieu d'une centaine** (`MALLOC_ARENA_MAX=2` dans l'image) : la mémoire libérée par
