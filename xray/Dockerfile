@@ -12,13 +12,13 @@ RUN pip install --no-cache-dir --prefix=/install -r /tmp/requirements.txt
 # OpenVINO (inférence sur le processeur, plus rapide qu'ONNX Runtime ici — voir README,
 # « Performances ») sans ses dépendances : numpy et packaging sont déjà là, et son paquet de
 # télémétrie (`openvino-telemetry`) ne sert qu'aux outils de conversion — rien ne sort de la machine.
-ARG OPENVINO=openvino==2026.4.1
+ARG OPENVINO=openvino==2026.5.1
 RUN pip install --no-cache-dir --no-deps --prefix=/install "${OPENVINO}"
 # NNCF, pour quantifier le détecteur en INT8 sur place au premier démarrage (`app/quantize.py`),
 # avec les seules dépendances que sa quantification post-entraînement d'OpenVINO importe : ni
 # scikit-learn, ni pydot, ni ninja, ni `openvino-telemetry` (sans lui, la télémétrie de NNCF ne
 # fait rien — rien ne sort de la machine). ~35 Mo.
-ARG NNCF="nncf==3.4.0 networkx==3.7 psutil==7.2.2 rich==15.0.0 markdown-it-py==4.3.0 mdurl==0.1.2 pygments==2.21.0 safetensors==0.8.0 tabulate==0.10.0"
+ARG NNCF="nncf==3.5.0 networkx==3.7 psutil==7.2.2 rich==15.0.0 markdown-it-py==4.4.0 mdurl==0.1.2 pygments==2.21.0 safetensors==0.8.0"
 RUN pip install --no-cache-dir --no-deps --prefix=/install ${NNCF}
 
 # --- pilote de calcul Intel (OpenCL) pour l'inférence sur l'iGPU, en option -------------------

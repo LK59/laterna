@@ -4,4 +4,6 @@ httpx
 numpy
 scipy
 onnxruntime
-opencv-python-headless
+# 5.1 retenue : son warpAffine arrondit autrement (±1 sur quelques pixels du visage aligné), et les empreintes
+# bougent, surtout en demi-précision sur l'iGPU (CHANGELOG, 1.7.3). Refaire le banc avant de lever la borne.
+opencv-python-headless<5.1
