@@ -62,6 +62,11 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/w -w /w node:26-a
 cp dist/fr.laterna.streamdeck.streamDeckPlugin release/
 ```
 
-Monter d'abord la version à deux endroits : `Version` dans `manifest.json` (`1.1.0.0`) et `version`
-dans `package.json` (`1.1.0`). Le paquet de `release/` est celui qu'on installe : il se commite avec
+Monter d'abord la version à deux endroits : `Version` dans `manifest.json` (`1.1.1.0`) et `version`
+dans `package.json` (`1.1.1`). Le paquet de `release/` est celui qu'on installe : il se commite avec
 les sources de la version qu'il contient.
+
+**Deux versions à ne pas monter seules** (17/12/2026) : `typescript` reste en 6.x, car
+`@rollup/plugin-typescript` 12.4.0 importe son API et s'arrête au chargement avec TypeScript 7.1 ; et
+`@types/node` suit le Node que l'appli Stream Deck lance (`Nodejs.Version` du manifeste, 24), pas
+celui du conteneur qui construit.
