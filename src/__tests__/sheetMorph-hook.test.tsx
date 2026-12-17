@@ -625,7 +625,7 @@ describe("la fermeture", () => {
     root()!.style.transform = "translateY(60px)";
     rerender(<Sheet leaving />);
     const copy = layer()!.querySelector<HTMLElement>(".sheet-morph-clone")!;
-    expect(copy.style.transform).toBe("translateY(60.00px)");
+    expect(copy.style.transform).toBe("translateY(60px)");
     const win = copy.previousElementSibling as HTMLElement;
     const back = live(win)[0] as FakeAnimation;
     expect(topAt(back.frames[0])).toBeCloseTo(BOXES.sheet.y + 60, 1);

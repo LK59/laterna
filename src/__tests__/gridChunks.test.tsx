@@ -92,7 +92,7 @@ describe("la grille complète est faite de paquets", () => {
     for (const chunk of chunks.slice(0, -1)) {
       expect(chunk.children).toHaveLength(24);
       expect(chunk.getAttribute(GRID_CHUNK_ATTR)).toBe("3");
-      expect(chunk.style.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
+      expect(chunk.style.gridTemplateColumns).toBe("repeat(3, minmax(0px, 1fr))");
       expect(chunk.style.getPropertyValue("--rows")).toBe("8");
       expect(chunk.className).toContain("grid-chunk");
       expect(chunk.className).toContain("grid-hover-zoom");

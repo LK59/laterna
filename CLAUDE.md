@@ -70,9 +70,11 @@ new version too (`npm install-scripts approve <pkg>`), or the next npm installs 
 **Two TypeScripts, on purpose** (since 28/10/2026): `tsc` — `npm run typecheck`, the gate, CI — is
 TypeScript 7 (`@typescript/native`, ~3 s against 28 s), while the package named `typescript` is the
 TypeScript 6 compatibility package (`@typescript/typescript6`), whose API typescript-eslint and
-`next build`'s own type check import. TypeScript 7.0 has no such API, and typescript-eslint refuses
-it outright. The code passes both; `npx tsc6 --noEmit` runs the other one. Once 7.1 ships its API and
-typescript-eslint supports it, the alias goes and `typescript` becomes 7.x.
+`next build`'s own type check import. TypeScript 7.1 (since 17/12/2026 here) does ship an API, but a new one,
+under `typescript/sync`, `/async` and `/ast`: its main entry only gives the version, and typescript-eslint 8.76
+still requires `typescript` `<6.1.0` (it accepts `@typescript/native` ≥ 7.1 only as an optional, experimental
+backend, which we do not enable). The code passes both; `npx tsc6 --noEmit` runs the other one. Once
+typescript-eslint and Next accept 7.x as `typescript`, the alias goes.
 
 The suite writes into a throwaway `DATA_DIR` (`vitest.config.ts`): the gate mounts the whole
 repository, `data/` included, and tests calling `logError` used to append Vitest mock errors to
@@ -91,7 +93,8 @@ that folder. CI lints without it.
 ESLint 10, so `npm ls` reports `eslint` as « invalid ». They were checked by linting one trapped file under 9 and
 10 (an `<img>`, a hook under a condition, a list without `key`, an image without `alt`, an anonymous default
 export): the same rules fired on both. When they publish ESLint 10 support, that warning goes; until then the risk
-is a rule of theirs that silently stops reporting — repeat that check after upgrading one of them.
+is a rule of theirs that silently stops reporting — repeat that check after upgrading one of them (last repeated
+17/12/2026, ESLint 10.17 and typescript-eslint 8.76: identical reports).
 
 **Where the suite's time goes** (measured 13/11/2026): it is bound by the processor (~1 100 s of CPU for ~118 s,
 9.4 of 12 cores busy), 41 % of it mounting jsdom in each file's fresh thread. Real-time waits barely count —
@@ -113,6 +116,10 @@ Tests default to the `node` environment; a component test opts into jsdom with a
 before) under the household's time zone, set once in `vitest.config.ts` (`process.env.TZ`): a
 thread cannot change the time zone for itself, so a test must not set `TZ`. `isolate: false` was
 measured and rejected — `vi.mock` doubles leaked between files and 30 to 60 tests failed by order.
+**jsdom 31 re-serializes a style it is given**, as a browser does (`0` → `0px`, `+ -60px` → `- 60px`): a test comparing
+a style read back with what a function builds passes the expected value through `cssSerialized`
+(`src/__tests__/helpers/`) — a `not.toBe` against the raw string would always be true. It also has `matchMedia`, answering
+like a computer with no preference; the player fingerprints' recorder removes it, as when they were recorded.
 The DOM matchers load only under jsdom (`vitest.setup.ts`). `clearMocks` is pinned to `false` in
 `vitest.config.ts` — that is Vitest 4's default, kept deliberately when moving to 5 so that no
 test quietly changed meaning; flipping it is a decision to take by reading the tests it affects.

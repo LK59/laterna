@@ -38,8 +38,10 @@ if (typeof document !== "undefined") {
   configure({ asyncUtilTimeout: 5_000 });
 }
 
-// jsdom implements neither scrollIntoView nor matchMedia — stub the ones this codebase actually
-// calls so component/hook tests that trigger them don't crash. Guarded because this setup file
+// jsdom does not implement scrollIntoView — stubbed so component/hook tests that trigger it don't
+// crash. `matchMedia` exists since jsdom 31.1 and answers like a computer with no preference (hover, fine
+// pointer, no reduced motion), the branch the code already took without it; a test that needs another
+// device stubs it itself. Guarded because this setup file
 // also runs for the (much more numerous) node-environment API/lib tests, where `Element`/`window`
 // don't exist at all.
 if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {

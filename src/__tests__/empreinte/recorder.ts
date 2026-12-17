@@ -137,6 +137,11 @@ export function installRecorder(options: { seed?: number; storageKeys?: RegExp }
     vi.spyOn(Object.getPrototypeOf(navigator), "hardwareConcurrency", "get").mockReturnValue(12);
   }
 
+  // jsdom 31.1 a ajouté `matchMedia` ; les empreintes ont été enregistrées sans lui (`displayHdr` et
+  // `wideGamut` valent « inconnu » au `start`). L'environnement simulé reste celui de l'enregistrement :
+  // une montée de jsdom ne doit changer aucune empreinte.
+  vi.stubGlobal("matchMedia", undefined);
+
   // --- réseau ---------------------------------------------------------------------------------
   const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
