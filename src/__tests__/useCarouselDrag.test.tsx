@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { useEffect, useRef } from "react";
 import { useCarouselDrag, carouselTransform, CAROUSEL_TRANSITION } from "@/lib/useCarouselDrag";
+import { cssSerialized } from "./helpers/cssSerialized";
 
 afterEach(() => cleanup());
 beforeEach(() => {
@@ -80,7 +81,7 @@ describe("la traînée du carrousel", () => {
     render(<Harness index={1} count={5} onIndexChange={vi.fn()} />);
     down();
     move(140);
-    expect(track().style.transform).toBe(carouselTransform(1, -60));
+    expect(track().style.transform).toBe(cssSerialized("transform", carouselTransform(1, -60)));
     expect(track().style.transition).toBe("none");
   });
 
@@ -117,7 +118,7 @@ describe("la traînée du carrousel", () => {
     // encore là où le doigt l'a laissée.
     expect(seen[0]).toEqual({
       transition: CAROUSEL_TRANSITION,
-      transform: carouselTransform(1, -140),
+      transform: cssSerialized("transform", carouselTransform(1, -140)),
     });
   });
 
@@ -129,7 +130,7 @@ describe("la traînée du carrousel", () => {
     up(60);
     expect(onIndexChange).toHaveBeenCalledWith(2);
     // Le geste se poursuit sans attendre le rendu de React.
-    expect(track().style.transform).toBe(carouselTransform(2));
+    expect(track().style.transform).toBe(cssSerialized("transform", carouselTransform(2)));
     expect(track().style.transition).toBe(CAROUSEL_TRANSITION);
   });
 
@@ -141,7 +142,7 @@ describe("la traînée du carrousel", () => {
     move(180);
     up(180);
     expect(onIndexChange).not.toHaveBeenCalled();
-    expect(track().style.transform).toBe(carouselTransform(1));
+    expect(track().style.transform).toBe(cssSerialized("transform", carouselTransform(1)));
   });
 
   it("recule quand on tire vers la droite", () => {
@@ -179,7 +180,7 @@ describe("la traînée du carrousel", () => {
     render(<Harness index={0} count={3} onIndexChange={vi.fn()} />);
     down();
     move(300); // on tire vers la droite alors qu'on est déjà au premier
-    expect(track().style.transform).toBe(carouselTransform(0, 35));
+    expect(track().style.transform).toBe(cssSerialized("transform", carouselTransform(0, 35)));
   });
 
   it("ne sort pas de la liste au relâchement, même lancée fort", () => {
@@ -246,6 +247,6 @@ describe("la capture du carrousel", () => {
     down();
     expect(() => move(150)).not.toThrow();
     // Le geste continue sans capture : la piste suit toujours le doigt.
-    expect(track().style.transform).toBe(carouselTransform(1, -50));
+    expect(track().style.transform).toBe(cssSerialized("transform", carouselTransform(1, -50)));
   });
 });

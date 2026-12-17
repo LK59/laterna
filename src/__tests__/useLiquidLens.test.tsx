@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, cleanup, fireEvent, act } from "@testing-library/react";
 import { useRef } from "react";
 import { useLiquidLens, lensTransform } from "@/lib/liquidGlass/useLiquidLens";
+import { cssSerialized } from "./helpers/cssSerialized";
 
 afterEach(cleanup);
 
@@ -39,11 +40,11 @@ describe("la lentille d'une barre", () => {
   it("se pose sur le nouvel onglet actif dès le rendu qui le change, jamais sur l'ancien", () => {
     const { getByTestId, rerender } = render(<Bar active="a" />);
     const lens = getByTestId("lens");
-    expect(lens.style.transform).toBe(lensTransform(0, 0, "x", 1, 0));
+    expect(lens.style.transform).toBe(cssSerialized("transform", lensTransform(0, 0, "x", 1, 0)));
     rerender(<Bar active="c" />);
-    expect(lens.style.transform).toBe(lensTransform(128, 0, "x", 1, 0));
+    expect(lens.style.transform).toBe(cssSerialized("transform", lensTransform(128, 0, "x", 1, 0)));
     rerender(<Bar active="b" />);
-    expect(lens.style.transform).toBe(lensTransform(64, 0, "x", 1, 0));
+    expect(lens.style.transform).toBe(cssSerialized("transform", lensTransform(64, 0, "x", 1, 0)));
   });
 });
 
@@ -69,9 +70,9 @@ describe("la lentille d'une barre qui choisit au clic", () => {
     fireEvent.pointerDown(getByTestId("b"), { pointerId: 1, button: 0, pointerType: "touch", clientX: 90, clientY: 10 });
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 90, clientY: 10 });
     // Le clic n'est pas encore arrivé : la pastille est déjà sur « b ».
-    expect(lens.style.transform).toBe(lensTransform(64, 0, "x", 1, 0));
+    expect(lens.style.transform).toBe(cssSerialized("transform", lensTransform(64, 0, "x", 1, 0)));
     rerender(<Bar active="b" />);
-    expect(lens.style.transform).toBe(lensTransform(64, 0, "x", 1, 0));
+    expect(lens.style.transform).toBe(cssSerialized("transform", lensTransform(64, 0, "x", 1, 0)));
   });
 
   it("revient sur l'onglet actif si aucun clic ne l'a choisi", () => {
@@ -80,8 +81,8 @@ describe("la lentille d'une barre qui choisit au clic", () => {
     const lens = getByTestId("lens");
     fireEvent.pointerDown(getByTestId("c"), { pointerId: 2, button: 0, pointerType: "touch", clientX: 150, clientY: 10 });
     fireEvent.pointerUp(window, { pointerId: 2, clientX: 150, clientY: 10 });
-    expect(lens.style.transform).toBe(lensTransform(128, 0, "x", 1, 0));
+    expect(lens.style.transform).toBe(cssSerialized("transform", lensTransform(128, 0, "x", 1, 0)));
     act(() => void vi.advanceTimersByTime(600));
-    expect(lens.style.transform).toBe(lensTransform(0, 0, "x", 1, 0));
+    expect(lens.style.transform).toBe(cssSerialized("transform", lensTransform(0, 0, "x", 1, 0)));
   });
 });

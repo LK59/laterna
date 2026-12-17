@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createLiquidPress, liquidTransform, pullFrom, pullOutside, swellFor } from "@/lib/liquidGlass/liquid";
+import { cssSerialized } from "./helpers/cssSerialized";
 
 /**
  * Le geste liquide ne doit rien retirer au clic natif (DECISIONS.md §45) : c'est la garantie
@@ -130,10 +131,10 @@ describe("le geste liquide et le clic natif", () => {
     const menu = createLiquidPress({ targets: "[data-none]", redirect: false, pull: "outside", swell: () => 1, trusted: () => true });
     menu.down(pointer("pointerdown", 150, 125), pill);
     window.dispatchEvent(pointer("pointermove", 160, 130)); // dedans : rien ne bouge
-    expect(pill.style.transform).toBe(liquidTransform(0, 0, 1, 100, 50));
+    expect(pill.style.transform).toBe(cssSerialized("transform", liquidTransform(0, 0, 1, 100, 50)));
     window.dispatchEvent(pointer("pointermove", 260, 125)); // 60 px à droite du bord
     expect(pill.style.transform).toContain("translate(");
-    expect(pill.style.transform).not.toBe(liquidTransform(0, 0, 1, 100, 50));
+    expect(pill.style.transform).not.toBe(cssSerialized("transform", liquidTransform(0, 0, 1, 100, 50)));
     window.dispatchEvent(pointer("pointerup", 260, 125));
     fingerClick(outside);
     expect(onRoot).not.toHaveBeenCalled(); // le menu ne se referme pas sur ce relâchement
