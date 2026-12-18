@@ -6,6 +6,11 @@ chaque rapport de décision (`service.version`) et dans la ligne de démarrage d
 Les versions des résultats (`RESULT_VERSION`, `VOICE_VERSION`, `ASD_VERSION`) suivent leur propre règle
 (`app/config.py`) : elles ne bougent que quand un résultat ancien devient incomparable.
 
+## 1.7.4
+
+- Dépendance : starlette 1.11.0 (décodage des formulaires et réponses en flux, dont le service ne se sert pas pour
+  ses calculs). Aucun résultat ne change.
+
 ## 1.7.3
 
 - Dépendances : fastapi 0.168.3, uvicorn 0.58.0, httpx 0.29.0, pydantic 2.14.4, protobuf 7.37.0, openvino 2026.5.1 ;
