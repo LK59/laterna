@@ -1755,6 +1755,20 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.70.5 : l'en-tête retiré des trames par un vieux multiplexeur (`MatroskaTrack.strippedHeader`).
+  {
+    version: "10.70.5",
+    page: "10.60",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Certains fichiers anciens, lus sans aucun son ou avec une image abîmée, se lisent normalement.",
+        en: "Some older files that played with no sound or a damaged picture now play normally.",
+        es: "Algunos archivos antiguos que se reproducían sin sonido o con la imagen dañada se reproducen con normalidad.",
+        de: "Einige ältere Dateien, die ohne Ton oder mit beschädigtem Bild liefen, werden jetzt normal wiedergegeben.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

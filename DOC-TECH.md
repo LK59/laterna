@@ -1191,6 +1191,14 @@ selected explicitly.
 
 A file with no Cues can be played but not seeked, and says so.
 
+**A track may have bytes removed from the start of every frame** (`ContentCompression`, algorithm 3,
+« header removal » — mkvmerge's default until 2011). They are written once in the track header
+(`strippedHeader`) and `parseBlock` puts them back, per frame, laced ones included. Ignored until
+18/12/2026, it left both AC-3 tracks of one film silent (their `0b 77` sync word was gone) and broke its
+picture (first byte of each NAL length): one film in 11 899 files, all three of its tracks. Proof: its
+488 334 packets now match ffmpeg's by SHA-256. A prefix over 16 bytes is ignored (DECISIONS §203.7), and
+so is any other encoding (zlib): in this library only image subtitles use it, which we do not read.
+
 ### `mp4Demux` — MP4 input
 
 An MP4 (ISO BMFF: `.mp4`, `.m4v`, `.mov`) is described in **exactly the shape of a parsed

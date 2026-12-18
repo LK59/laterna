@@ -7,7 +7,7 @@
 import type { ByteSource } from "./byteSource";
 import { forEachChild, readElementHeader, readUint, UNREADABLE } from "./ebml";
 import { ID } from "./matroskaIds";
-import { parseBlock, type MatroskaFile, type MediaSample } from "./matroska";
+import { parseBlock, strippedHeadersOf, type MatroskaFile, type MediaSample } from "./matroska";
 import { UnreadableZone } from "./unreadableZone";
 import { MAX_CLUSTER_BYTES, MAX_SAMPLE_BYTES, OversizedSample } from "./sampleBounds";
 
@@ -40,6 +40,7 @@ export class SampleReader {
   private lastClusterUs: number | null = null;
   /** Le dernier instant lu depuis la dernière reprise — grappe ou échantillon (µs). */
   private lastTimeUs: number | null = null;
+  private readonly strippedHeaders: ReadonlyMap<number, Uint8Array> | null;
 
   constructor(
     private readonly source: ByteSource,
@@ -48,6 +49,7 @@ export class SampleReader {
     private readonly options: SampleReaderOptions = {}
   ) {
     this.cursor = startOffset;
+    this.strippedHeaders = strippedHeadersOf(file);
   }
 
   /** Restarts reading at a cluster boundary — the offset comes from the cue index. */
@@ -172,7 +174,7 @@ export class SampleReader {
           admit(child.size, child.offset);
           const data = await this.source.read(child.offset, child.size);
           checkBlock(data, child.size, child.offset);
-          const samples = parseBlock(data, clusterTime, this.file.timestampScaleNs, true, false);
+          const samples = parseBlock(data, clusterTime, this.file.timestampScaleNs, true, false, this.strippedHeaders);
           if (this.strict) for (const sample of samples) this.noteTime(sample.timestampUs);
           this.queue.push(...samples);
           return "continue";
@@ -207,7 +209,7 @@ export class SampleReader {
           );
           if (block) {
             const usPerTick = this.file.timestampScaleNs / 1000;
-            const samples = parseBlock(block, clusterTime, this.file.timestampScaleNs, false, !hasReference);
+            const samples = parseBlock(block, clusterTime, this.file.timestampScaleNs, false, !hasReference, this.strippedHeaders);
             for (const sample of samples) {
               if (durationTicks !== null) sample.durationUs = Math.round(durationTicks * usPerTick);
               if (this.strict) this.noteTime(sample.timestampUs);
