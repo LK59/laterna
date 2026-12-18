@@ -59,7 +59,7 @@ export function trueHdThreadFacts(): Record<string, unknown> {
 }
 
 /**
- * Le son décodé par Lumen (§197) : `lumenDecoder` (« ffmpeg-7.1.5-eac3 », « flac », « navigateur »…) et le
+ * Le son décodé par Lumen (§197) : `lumenDecoder` (« ffmpeg-7.1.6-eac3 », « flac », « navigateur »…) et le
  * fil (`lumenThread`, `lumenWorkerError`) quand une piste décodée a pris ce chemin — de quoi attribuer un
  * repli au lecteur serveur. Rien pour une piste copiée telle quelle.
  */

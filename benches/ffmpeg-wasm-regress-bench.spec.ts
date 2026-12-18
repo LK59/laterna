@@ -21,7 +21,8 @@
 //   ffmpeg -ss <début> -t 60 -i "…mkv" -map 0:<piste> \
 //     -af astats=measure_overall=none:measure_perchannel=RMS_level -f null -
 //
-// Mesuré le 14/10/2026 pour la montée de FFmpeg 7.1.2 à 7.1.5 : voir DOC-TECH.md « Audio delivery ».
+// Mesuré le 14/10/2026 pour la montée de FFmpeg 7.1.2 à 7.1.5, le 18/12/2026 de 7.1.5 à 7.1.6 : voir
+// DOC-TECH.md « Audio delivery ».
 import { it } from "vitest";
 import { appendFileSync, closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";

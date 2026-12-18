@@ -16,12 +16,17 @@
 # Mesuré avant/après (ffmpeg-wasm-regress-bench.spec.ts) : même son, à l'octet, sur toutes les
 # pistes AAC essayées, PCE compris.
 #
+# FFmpeg 7.1.6 depuis le 18/12/2026. Un seul changement s'entend, et seulement sur un flux abîmé :
+# les canaux d'un élément absent d'une trame sont rendus muets, au lieu de répéter un reste du
+# tampon (webcodecs-aac-element.test.ts). Le reste ne touche que l'USAC et des chemins d'erreur. Sur
+# les pistes saines, PCE et HE-AAC compris : même son, à l'octet.
+#
 # Empreinte du fichier versionné : voir la sortie de la dernière ligne, reportée dans DOC-TECH.md
-# « Audio delivery ». Deux constructions complètes, le 14/10/2026, ont donné la même.
+# « Audio delivery ». Deux constructions complètes, le 18/12/2026, ont donné la même.
 set -eu
 
-FFMPEG=ffmpeg-7.1.5
-SHA256=de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f
+FFMPEG=ffmpeg-7.1.6
+SHA256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 EMSDK=emscripten/emsdk:4.0.15
 
 HERE=$(cd "$(dirname "$0")" && pwd)

@@ -1,11 +1,16 @@
 #!/bin/sh
 # Construit src/lib/webcodecs/ac3dts/ac3dts-wasm.mjs : les décodeurs AC-3, E-AC3 et DTS de FFmpeg
-# 7.1.5, en WebAssembly — essai demux-son du 19/11/2026, sur le modèle exact de tools/truehd-wasm
+# 7.1.6, en WebAssembly — essai demux-son du 19/11/2026, sur le modèle exact de tools/truehd-wasm
 # (même FFmpeg vérifié, même image emscripten).
+#
+# 7.1.6 depuis le 18/12/2026 (7.1.5 avant) : les objets compilés des décodeurs AC-3, E-AC3 et DTS sont
+# identiques à l'octet entre les deux versions, seul le code commun de FFmpeg diffère. Empreinte, la
+# même sur deux constructions complètes —
+#   ca12ef7d13c6301282405fc7231350a325f1cacad2c5c3d5450863583f251fc3
 set -eu
 
-FFMPEG=ffmpeg-7.1.5
-SHA256=de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f
+FFMPEG=ffmpeg-7.1.6
+SHA256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 EMSDK=emscripten/emsdk:4.0.15
 
 HERE=$(cd "$(dirname "$0")" && pwd)

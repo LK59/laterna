@@ -22,14 +22,19 @@
 # (ffmpeg-wasm-regress-bench.spec.ts, DOC-TECH « Audio delivery ») : rien d'autre ne bouge. La
 # branche 7.1 seulement — la 8 et la 9 changent bien plus que ce décodeur.
 #
-# Le résultat est reproductible à l'octet : deux constructions complètes, le 14/10/2026, ont donné
-# la même empreinte, celle du fichier versionné (le 7.1.2 d'avant, reconstruit le même jour par ce
-# script, retrouvait aussi la sienne, 1dc5424a…) —
-#   b8d19dcd1aa7f221bf05fc7d29eb94b9c62e794d394e78d84aadd6271753fb71
+# FFmpeg 7.1.6 depuis le 18/12/2026. Pour ce module, rien ne change dans le décodeur : les objets
+# compilés de mlpdec, mlp_parse, mlpdsp et tx sont identiques à l'octet entre les deux versions ; seul
+# le code commun diffère (decode.c, utils.c, libavutil), sur des chemins que ce module n'emprunte pas.
+# Mesuré sur toutes les pistes TrueHD de la bibliothèque : même son, à l'octet.
+#
+# Le résultat est reproductible à l'octet : deux constructions complètes, le 18/12/2026, ont donné
+# la même empreinte, celle du fichier versionné (le 7.1.5 d'avant, reconstruit le même jour par ce
+# script, retrouvait aussi la sienne, b8d19dcd…) —
+#   891db19006e07680c66ca7f6a0e2e1731c6c74ce961368e5282a02561e7a2636
 set -eu
 
-FFMPEG=ffmpeg-7.1.5
-SHA256=de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f
+FFMPEG=ffmpeg-7.1.6
+SHA256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 EMSDK=emscripten/emsdk:4.0.15
 
 HERE=$(cd "$(dirname "$0")" && pwd)

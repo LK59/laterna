@@ -354,8 +354,8 @@ flowchart TB
     subgraph ACHAIN["Sound decoded in the tab — §197"]
         direction TB
         ADMX["audioDemux.ts — our packet reader<br/>packets from any instant, laced frames spread<br/>ownAudio.ts picks the decoder"]
-        WTH["TrueHD · AC-3 · E-AC-3 · DTS<br/>FFmpeg 7.1.5 in WebAssembly<br/>truehdDecoder.ts — one Web Worker per module,<br/>main thread only when no worker starts"]
-        WAAC["AAC with a PCE the browser refuses<br/>aac/aacWasmAudio.ts — FFmpeg 7.1.5 WASM"]
+        WTH["TrueHD · AC-3 · E-AC-3 · DTS<br/>FFmpeg 7.1.6 in WebAssembly<br/>truehdDecoder.ts — one Web Worker per module,<br/>main thread only when no worker starts"]
+        WAAC["AAC with a PCE the browser refuses<br/>aac/aacWasmAudio.ts — FFmpeg 7.1.6 WASM"]
         WFL["FLAC where MediaSource refuses it<br/>libFLAC — @wasm-audio-decoders/flac · flacHeader.ts"]
         WWC["Opus mono/stereo · AAC with a PCE (Chromium)<br/>the browser's AudioDecoder"]
         LEAD["audioLeadGap.ts — withLeadSilence<br/>sound that starts after the picture · §148"]
@@ -1477,7 +1477,7 @@ stretch.
 | It refuses, but the track can be decoded | **Decoded and re-encoded** |
 | Neither | Explicit refusal |
 
-Software decoders: FFmpeg 7.1.5's AC-3, E-AC-3 and DTS decoders compiled to WebAssembly
+Software decoders: FFmpeg 7.1.6's AC-3, E-AC-3 and DTS decoders compiled to WebAssembly
 (`tools/ac3dts-wasm`, ~1.1 MB, lazily loaded, `ac3dts/ac3dtsCore.ts`), run by the same worker script
 as the TrueHD module but in a worker instance of its own (one worker per module,
 `truehd/truehdDecoder.ts`: a film with only AC-3 never loads the TrueHD one); libFLAC (`flacOpener`,
@@ -1489,7 +1489,7 @@ conversion), but the player never asks it to: neither is in `transcodableAudio`,
 `audio-ref-bench.spec.ts` decodes them.
 
 The `start` line says which decoder produced the sound when a track was decoded (`lumenDecoder`:
-`ffmpeg-7.1.5-eac3`, `flac`, `navigateur`…, with `lumenThread` `worker` / `principal` and, on the main
+`ffmpeg-7.1.6-eac3`, `flac`, `navigateur`…, with `lumenThread` `worker` / `principal` and, on the main
 thread, `lumenWorkerError` — `lumenAudioFacts`, `nativeHostHelpers.ts`, fed by `lumenFacts.ts`), and the
 `stop` line counts the decoders opened and closed since the page loaded (`lumenDec: "o12 c11 n1 m2 w1 l0
 p0"` — opened, closed, open now, most at once, workers created, lost, decoders on the main thread): a
@@ -1580,9 +1580,9 @@ measured, L R C when it was not. `isTypeSupported('mp4a.40.2')` says nothing abo
 answers yes and then refuses the init segment. Outside Chromium a PCE is copied first (the
 pre-2026-10-10 behaviour); if the browser refuses the copy — Safari on iPhone does for Ruby, during
 path selection — the player rebuilds once and decodes it with **FFmpeg's native AAC decoder compiled
-to WebAssembly** (`src/lib/webcodecs/aac/aac-wasm.mjs`, 913 KB / 385 KB gzipped, rebuilt
+to WebAssembly** (`src/lib/webcodecs/aac/aac-wasm.mjs`, 915 KB / 385 KB gzipped, rebuilt
 byte-for-byte by `tools/aac-wasm/build.sh` — SHA-256
-`6c6d93e7507d08362a600b4a05b091c1658c403a27eb794ea4e3d742bf0cbdbc`), never with the browser's
+`4985888a16390fe88931968dca363a29e38b0ca0c784b4bd3f3a9273a1f86f7c`), never with the browser's
 AudioDecoder: Safari's (CoreAudio) fails on Ruby's PCE. Chromium keeps its own AudioDecoder and
 falls back to the WebAssembly one only if it refuses the track. `aac-wasm-bench.spec.ts` compares
 the module's output with `ffmpeg -af astats` channel by channel (Ruby: ≤ 0.03 dB on six channels).
@@ -1629,13 +1629,31 @@ fallback, and Node for the tests and benches), and the worker runs that very fil
   SHA-256 as Node. `truehd-bench.spec.ts` takes `THD_WORKER=1` too. Main-thread cost: see
   DECISIONS §132.
 
-**Pinned FFmpeg: 7.1.5 since 2026-10-14** (7.1.2 before), for all three modules — the TrueHD one
-(`truehd-wasm.mjs`, 465 KB / 193 KB gzipped, SHA-256
-`b8d19dcd1aa7f221bf05fc7d29eb94b9c62e794d394e78d84aadd6271753fb71`), the AAC one, and the AC-3/E-AC3/DTS
-one (`tools/ac3dts-wasm`, added on 19/11/2026 with §197 and built on 7.1.5 from the start, with the same
-archive and emscripten pins — a version change rebuilds the three `build.sh`). Archive checked
-against the FFmpeg release signing key and pinned by SHA-256 in each `build.sh`; the two older scripts first
-rebuilt the 7.1.2 files byte for byte, then 7.1.5 twice with the same result. Read in the source diff
+**Pinned FFmpeg: 7.1.6 since 2026-12-18** (7.1.5 from 2026-10-14, 7.1.2 before), for all three modules —
+the TrueHD one (`truehd-wasm.mjs`, 466 KB / 194 KB gzipped, SHA-256
+`891db19006e07680c66ca7f6a0e2e1731c6c74ce961368e5282a02561e7a2636`), the AAC one (above), and the
+AC-3/E-AC3/DTS one (`tools/ac3dts-wasm`, 1,079 KB / 473 KB, SHA-256
+`ca12ef7d13c6301282405fc7231350a325f1cacad2c5c3d5450863583f251fc3`), with the same archive and
+emscripten pins — a version change rebuilds the three `build.sh`. Archive checked against the FFmpeg
+release signing key and pinned by SHA-256 in each `build.sh`; the scripts first rebuilt the three 7.1.5
+files byte for byte, then 7.1.6 twice with the same result.
+
+What 7.1.6 changes here, read in the source diff and checked on the compiled objects: every object of
+the TrueHD, AC-3, E-AC3 and DTS decoders and of the transforms (`tx`) is **byte-identical** between the
+two versions; only shared code moved (`decode.c`, `utils.c`, libavutil), on paths these modules do not
+take. The AAC decoder has one audible change, on damaged streams only: the channels of an element missing
+from a frame are zeroed, where 7.1.5 repeated whatever the buffer held (`webcodecs-aac-element.test.ts`
+fails on the 7.1.5 module); the rest is USAC and error paths. Proof, 7.1.5 against 7.1.6, not one
+difference: `audio-ref-bench` on 225 tracks (the 7.1.5 run first gave back the 19/11 reference on its
+143), `ffmpeg-wasm-regress-bench` on 171 tracks and 684 windows of 60 s (all 68 TrueHD, all 22 AAC with
+a PCE, 81 other AAC, HE-AAC included; TrueHD again through the worker), and both modules fed the same
+packets side by side on 1,021 tracks, 31 million packets — samples, channels, layout and error counts.
+With one packet in ten damaged on purpose, TrueHD, AC-3, E-AC3 and DTS still answer identically,
+refusals included; AAC differs by that zeroing alone (7.1.5 rebuilt with only those lines equals 7.1.6).
+Decode time unchanged.
+
+**7.1.5, on 2026-10-14**, for the TrueHD and AAC modules (the third was built on it from the start, on
+19/11/2026 with §197). Read in the source diff
 (not the Changelog), what changes for us: mlpdec's substream masks no longer depend on a layout the
 caller set (7.1.3) — our module sets none, so under 7.1.2 a one-substream **mono or stereo TrueHD
 decoded to nothing** (every unit refused, no sound, no error); and on the AAC side only error paths
@@ -2548,7 +2566,7 @@ or computer to be tested, and it plays real films through the real player while 
 | Limitation | Detail |
 |---|---|
 | **No adaptive bitrate on the native path** | The file is read as it is. A link too slow for it is handed to the server player's lighter version (a Jellyfin transcode, see [User-facing messages](#user-facing-messages)), never switched back to the original during that film; Safari's native HLS on the server player measures nothing |
-| **TrueHD is decoded here** | Since 2026-09-21: FFmpeg's decoder compiled to WebAssembly (`tools/truehd-wasm`; FFmpeg 7.1.5 since 2026-10-14, see "Audio delivery"), run in a worker since 2026-11-06 (`truehdWorker.mjs`, started from an inline module; on the main thread in quarter-second batches with a yield between them when no worker can be created — see "Audio delivery"), fed one Matroska block per call (FFmpeg's parser loses sync mid-stream), re-encoded like DTS. 52 tracks in the library then — 50 TrueHD Atmos 7.1, 2 TrueHD 5.1 (65 on 2026-10-14: 62 and 3) — 35 films whose VO or VF exists only in TrueHD. Validated against `ffmpeg astats` to 0.01 dB on every channel (`truehd-bench.spec.ts`); at most 88 ms of silence after a seek. Atmos objects are not rendered: the 7.1 presentation is, as on the server player |
+| **TrueHD is decoded here** | Since 2026-09-21: FFmpeg's decoder compiled to WebAssembly (`tools/truehd-wasm`; FFmpeg 7.1.6 since 2026-12-18, see "Audio delivery"), run in a worker since 2026-11-06 (`truehdWorker.mjs`, started from an inline module; on the main thread in quarter-second batches with a yield between them when no worker can be created — see "Audio delivery"), fed one Matroska block per call (FFmpeg's parser loses sync mid-stream), re-encoded like DTS. 52 tracks in the library then — 50 TrueHD Atmos 7.1, 2 TrueHD 5.1 (65 on 2026-10-14: 62 and 3) — 35 films whose VO or VF exists only in TrueHD. Validated against `ffmpeg astats` to 0.01 dB on every channel (`truehd-bench.spec.ts`); at most 88 ms of silence after a seek. Atmos objects are not rendered: the 7.1 presentation is, as on the server player |
 | **False keyframes cost one seek in eighty** | On the affected file only; a few seconds of frames nobody sees are re-read |
 | **ASS/SSA without styling** | Dialogue only — see [Subtitles](#subtitles) |
 | **Fragmented MP4 refused** | `moof`/`mvex` files carry no sample tables; the header read refuses them by name and the server player takes over (offline downloads are fragmented MP4 and have their own reader, `src/lib/offline/fmp4.ts`). Only the first media edit of an edit list is followed |

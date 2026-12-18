@@ -2886,6 +2886,12 @@ avant et après ; `aac-regress-bench` identique sur WebKit et Chromium ; Ruby à
 change le TrueHD mono ou stéréo à un sous-flux, illisible en 7.1.2 (aucune piste de la bibliothèque),
 lu désormais (`webcodecs-truehd.test.ts`). Voir DOC-TECH « Audio delivery ».
 
+**Révisé le 18/12/2026 — FFmpeg 7.1.6 dans les trois modules WebAssembly (7.1.5 avant).** Aucune règle ne
+change, l'ordre de sortie mesuré non plus. Les 22 pistes à PCE de la bibliothèque et 81 autres AAC (LC et
+HE, de la mono au 7.1) : 412 fenêtres de 60 s **identiques à l'octet**. Une seule différence audible, sur un
+flux abîmé : les canaux d'un élément absent d'une trame sont muets au lieu de répéter un reste de son
+(`webcodecs-aac-element.test.ts`). Voir DOC-TECH « Audio delivery ».
+
 ## 63. Une image qui échoue réessaie, au lieu d'abandonner jusqu'au redémarrage
 
 **Règle.** Toute image du cinéma qui échoue montre son repli (carré gris, titre écrit, fond uni) et
@@ -12510,6 +12516,10 @@ classes (`decoderClasses.ts`), l'ancien `flacDecoder.ts` (son en-tête vit dans 
 propres à mediabunny ; `mediabunny`, `@mediabunny/ac3` et `@mediabunny/dts` quittent les dépendances. La référence
 du son est désormais `audio-ref-bench.spec.ts`, prise sur la chaîne prouvée identique. Empreintes du lecteur :
 identiques à celles de 10.62.2, d'avant Lumen.
+
+**FFmpeg 7.1.6** (18/12/2026, 7.1.5 avant) : `lumenDecoder` dit « ffmpeg-7.1.6-… ». Les objets compilés des
+décodeurs AC-3, E-AC3 et DTS sont les mêmes à l'octet entre les deux versions, et `audio-ref-bench` redonne la
+référence du 19/11/2026 sur ses 143 pistes, plus 82 autres (DTS-HD, DTS:X, Atmos, FLAC) avant et après.
 
 ## 198. Le tri de la bibliothèque : ce qui n'a jamais été ouvert, qui l'a demandé, et la suppression complète (19/11/2026)
 

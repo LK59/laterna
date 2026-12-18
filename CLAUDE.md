@@ -827,7 +827,7 @@ predicate** that refuses at runtime: `playableAudio` means "cannot cross MediaSo
 
 **TrueHD is decoded by FFmpeg's own decoder, compiled to WebAssembly and committed**
 (`src/lib/webcodecs/truehd/truehd-wasm.mjs`, 466 KB). `tools/truehd-wasm/build.sh` rebuilds it
-reproducibly — pinned FFmpeg (**7.1.5** since 2026-10-14, the 7.1 branch on purpose; DOC-TECH "Audio
+reproducibly — pinned FFmpeg (**7.1.6** since 2026-12-18, the 7.1 branch on purpose; DOC-TECH "Audio
 delivery" says what it changed and how it was proved), checked SHA-256, pinned emscripten — and exists
 so nobody has to take the file on trust. A version change ships only with `ffmpeg-wasm-regress-bench`
 run before and after on every TrueHD and PCE track: every fingerprint that moves is explained against
@@ -850,19 +850,19 @@ the build output on 2026-11-06. Either way, the gate and the build pass whatever
 what the build emitted shows it. Once TrueHD
 became playable, per-file audio unification made the Dolby track of 19 mixed films re-encoded too —
 which is what per-track delivery (below) undoes.
-Its twin, **FFmpeg's native AAC decoder** (`src/lib/webcodecs/aac/aac-wasm.mjs`, 913 KB,
+Its twin, **FFmpeg's native AAC decoder** (`src/lib/webcodecs/aac/aac-wasm.mjs`, 915 KB,
 `tools/aac-wasm/build.sh`, same FFmpeg and emscripten pins), decodes an AAC whose layout is a PCE
 outside Chromium once the browser has refused to take it as-is (DECISIONS §62): Safari's own
 AudioDecoder fails on such a PCE, so it is never used for one. A separate module rather than an
 addition to the TrueHD one, so the measured TrueHD file stays byte-identical;
 `aac-wasm-bench.spec.ts` is its proof against ffmpeg.
 The third, **FFmpeg's AC-3, E-AC3 and DTS decoders** (`src/lib/webcodecs/ac3dts/ac3dts-wasm.mjs`, ~1.1 MB,
-`tools/ac3dts-wasm/build.sh`, same pins, built on 7.1.5 from the start), replaced mediabunny's `@mediabunny/ac3`
+`tools/ac3dts-wasm/build.sh`, same pins), replaced mediabunny's `@mediabunny/ac3`
 and `/dts` on 19/11/2026 (DECISIONS §197): it exposes the TrueHD module's functions, so the same worker script
 runs it — one worker instance per module, a film with only AC-3 never loads the TrueHD one — and the main thread
 only when no worker starts. A version change of FFmpeg therefore rebuilds three modules, and only
 `audio-ref-bench.spec.ts` proves this one. Which decoder produced a decoded track rides on `start`
-(`lumenDecoder`, e.g. `ffmpeg-7.1.5-eac3`, with `lumenThread` and `lumenWorkerError`, `lumenFacts.ts`), and
+(`lumenDecoder`, e.g. `ffmpeg-7.1.6-eac3`, with `lumenThread` and `lumenWorkerError`, `lumenFacts.ts`), and
 `stop` carries the page's running decoder count (`lumenDec: "o… c… n… m… w… l… p…"`) — a decoder left open
 after a seek reads as `n` growing from one film to the next.
 
