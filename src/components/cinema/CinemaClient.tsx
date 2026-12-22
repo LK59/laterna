@@ -22,7 +22,7 @@ import {
 } from "@/lib/homeLayout";
 import { useHomeLayout } from "@/lib/useHomeLayout";
 import useSWR from "swr";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useDeferredValue } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useDeferredValue, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Play, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -322,6 +322,18 @@ function DebouncedHeroBackdrop({ src, heroKey }: { src: string | null; heroKey: 
   }, [src, heroKey]);
   return <HeroBackdrop src={shown.heroKey !== null ? shown.src : null} id={shown.heroKey} mask={BACKDROP_MASK} />;
 }
+
+/**
+ * Le bord haut du volet des rangées (22/12/2026, DECISIONS.md §50) : depuis que le défilement est libre
+ * par défaut, une rangée s'arrête n'importe où sous la bannière, et ses affiches y étaient tranchées net.
+ * `1.5rem`, la marge haute du volet (`pt-6`) : au repos, le fondu ne couvre que du vide. Le volet porte la même
+ * marge de défilement (`scroll-pt-6`), sinon une rangée amenée en haut — flèches, calage — y perdrait
+ * son titre.
+ */
+const ROWS_TOP_FADE: CSSProperties = {
+  maskImage: "linear-gradient(to bottom, transparent, black 1.5rem)",
+  WebkitMaskImage: "linear-gradient(to bottom, transparent, black 1.5rem)",
+};
 
 /** Le focus vient-il du clavier ? Un navigateur qui ne connaît pas `:focus-visible` répond oui. */
 function focusFromKeyboard(target: EventTarget): boolean {
@@ -1174,7 +1186,7 @@ export function CinemaClient() {
    */
   const continueSkeleton = continuePending && (
     <div className="mb-6 snap-start">
-      <h2 className="mb-2 px-8 text-sm font-medium text-muted sm:px-12">{t("cinema.continueWatching")}</h2>
+      <h2 className="mb-2 px-8 text-base font-medium text-muted sm:px-12">{t("cinema.continueWatching")}</h2>
       <div className="flex gap-3 overflow-hidden px-8 pb-4 pt-3 sm:px-12">
         <CinemaSkeletonCards cardClassName={CONTINUE_CARD_WIDTH} shape="still" count={6} />
       </div>
@@ -1182,7 +1194,7 @@ export function CinemaClient() {
   );
   const myListSkeleton = myListPending && (
     <div className="mb-6 snap-start">
-      <h2 className="mb-2 px-8 text-sm font-medium text-muted sm:px-12">{t("cinema.myList")}</h2>
+      <h2 className="mb-2 px-8 text-base font-medium text-muted sm:px-12">{t("cinema.myList")}</h2>
       <div className="flex gap-3 overflow-hidden px-8 pb-4 pt-3 sm:px-12">
         <CinemaSkeletonCards cardClassName={CARD_WIDTH} shape="poster" count={10} />
       </div>
@@ -1197,7 +1209,7 @@ export function CinemaClient() {
   const rowEntries = continueRowState.shown;
   const continueRow = rowEntries.length > 0 && (
     <div data-tv-rowroot className="mb-6 animate-fade-in-up snap-start" style={ROW_CONTAINMENT}>
-      <h2 className="mb-2 px-8 text-sm font-medium text-muted sm:px-12">{t("cinema.continueWatching")}</h2>
+      <h2 className="mb-2 px-8 text-base font-medium text-muted sm:px-12">{t("cinema.continueWatching")}</h2>
       <div ref={continueTrack} className="scrollbar-thin flex scroll-smooth gap-3 overflow-x-auto overflow-y-hidden px-8 pb-4 pt-3 sm:px-12" style={EDGE_FADE}>
         {rowEntries.map((entry, i) => (
           <ContinueCard
@@ -1406,10 +1418,10 @@ export function CinemaClient() {
           ref={rowsPaneRef}
           // Les rangées descendent un peu en s'effaçant sous la fiche du bureau (DECISIONS.md §61).
           data-sheet-rows=""
-          className={`scrollbar-thin relative min-h-80 flex-1 ${guidedScrollClass(guidedScroll)} scroll-smooth overflow-y-auto pb-16 pt-6`}
+          className={`scrollbar-thin relative min-h-80 flex-1 ${guidedScrollClass(guidedScroll)} scroll-pt-6 scroll-smooth overflow-y-auto pb-16 pt-6`}
           // L'ancrage du défilement compense l'arrivée de contenu en déplaçant la vue : ici, ce
           // contenu arrive toujours *après* qu'on a décidé où l'on veut être. On le désactive.
-          style={{ overflowAnchor: "none" }}
+          style={{ overflowAnchor: "none", ...ROWS_TOP_FADE }}
         >
           {/* Keyed by mediaType so switching Films/Séries crossfades the whole rows pane in
               instead of hard-cutting between them — only the ENTERING side needs an animation

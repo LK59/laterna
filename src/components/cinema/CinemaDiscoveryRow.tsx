@@ -69,7 +69,7 @@ export const CinemaDiscoveryRow = memo(function CinemaDiscoveryRow({
         {/* Une ligne, coupée par des points de suspension si trois titres n'y tiennent pas ; le texte
             entier au survol. */}
         {eyebrow && <p className="truncate text-[11px] leading-4 text-subtle" title={eyebrow}>{eyebrow}</p>}
-        <h2 className="min-w-0 truncate text-sm font-medium text-muted">{label}</h2>
+        <h2 className="min-w-0 truncate text-base font-medium text-muted">{label}</h2>
       </div>
       <div
         ref={track}

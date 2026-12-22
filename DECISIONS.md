@@ -1829,6 +1829,13 @@ navigation au clavier reste juste : elle fait défiler jusqu'au début de la ran
 décide à la place de la main où la page s'arrête. Aucune migration : NULL n'a jamais été un choix, et suit le nouveau
 défaut ; un compte qui l'avait activé lui-même (1) le garde.
 
+**Finitions de l'accueil du bureau (22/12/2026).** Défilement libre, une rangée s'arrête n'importe où : le volet se
+fond sur sa marge du haut (`ROWS_TOP_FADE`, `1.5rem` comme `pt-6`), avec la même marge de défilement (`scroll-pt-6`) pour
+que les flèches et le calage gardent le titre lisible. La légende du clavier (`CinemaShortcutsGuide`) ne se montre que
+pendant qu'on se sert du clavier et ne nomme que des touches vraies sur l'accueil : flèches, Entrée, « / » ;
+« Retour » n'y faisait rien et ne reste que sur Fire TV, dont c'est une touche. Titres des rangées et distribution
+d'un cran plus grands (`text-base`, `text-sm`).
+
 ## 51. « Vu » : Jellyfin d'abord, une copie locale toujours
 
 Demandé le 06/10/2026 : faire de « Ma liste » le centre — « À voir », manuel ; « Vu », automatique,

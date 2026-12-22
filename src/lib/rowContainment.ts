@@ -21,5 +21,5 @@ import type { CSSProperties } from "react";
 
 export const ROW_CONTAINMENT: CSSProperties = {
   contentVisibility: "auto",
-  containIntrinsicSize: "auto 272px",
+  containIntrinsicSize: "auto 276px",
 };

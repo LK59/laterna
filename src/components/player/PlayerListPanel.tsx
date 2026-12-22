@@ -272,7 +272,7 @@ export function PlayerListPanel({ leaving, replaced, fromTab }: { leaving?: bool
             arrivait coupé en plein mot contre le bord de l'écran, ce qui se lit comme un défaut
             d'affichage et non comme une invitation à faire glisser. */}
         <div className="relative -mx-1">
-          <div className="scrollbar-none flex gap-2 overflow-x-auto px-1 pb-1">
+          <div className="scrollbar-none flex gap-1.5 overflow-x-auto pb-1 pl-1 pr-4 sm:gap-2">
             {segments.map((key) => (
               <button
                 key={key}
@@ -280,13 +280,13 @@ export function PlayerListPanel({ leaving, replaced, fromTab }: { leaving?: bool
                 onClick={() => setChosen(key)}
                 aria-pressed={segment === key}
                 data-nav-item
-                className={`shrink-0 whitespace-nowrap ${segment === key ? "chip chip-on" : "chip"}`}
+                className={`shrink-0 whitespace-nowrap max-sm:px-2.5 ${segment === key ? "chip chip-on" : "chip"}`}
               >
                 {t(`player.lists.${key}`)}
                 {/* Défile quand on ajoute ou retire un titre ; change d'un coup quand on filtre — un
                     nombre qui défile à chaque lettre tapée distrairait — et à l'arrivée des
                     données, où le zéro d'avant n'était pas un compte. D'où la clé. */}
-                <span className="ml-1.5 tabular-nums opacity-60">
+                <span className="tabular-nums opacity-60">
                   <AnimatedNumber key={`${query}:${data ? 1 : 0}`} value={counts[key]} />
                 </span>
                 {/* Un point, plus un second nombre. « Demandes 47 · 1 » posait deux chiffres côte à
@@ -302,7 +302,7 @@ export function PlayerListPanel({ leaving, replaced, fromTab }: { leaving?: bool
               </button>
             ))}
           </div>
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-(--panel-bg) to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-4 bg-gradient-to-l from-(--panel-bg) to-transparent" />
         </div>
 
         {/* Une phrase par segment qui en a besoin, à l'endroit où la question se pose. */}

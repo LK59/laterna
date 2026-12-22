@@ -108,7 +108,7 @@ export const BELOW_SECTION_CLASS =
   "pt-[calc(5rem+env(safe-area-inset-top))]";
 
 /** La distribution reste, quelle que soit la hauteur : elle tient sur une ligne tronquée. */
-export const CAST_CLASS = "truncate text-xs text-muted";
+export const CAST_CLASS = "truncate text-sm text-muted";
 
 /**
  * Combien de noms tiennent avant qu'un décompte prenne le relais.

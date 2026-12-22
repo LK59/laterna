@@ -1797,6 +1797,26 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.71.1 : finitions de l'accueil du bureau et de « Ma liste » (DECISIONS.md §50).
+  {
+    version: "10.71.1",
+    page: "10.60",
+    group: { fr: "Interface", en: "Interface", es: "Interfaz", de: "Oberfläche" },
+    items: [
+      {
+        fr: "Sur ordinateur, les affiches s'estompent sous la bannière, les titres des rangées sont plus lisibles, et l'aide des touches ne s'affiche que lorsque vous utilisez le clavier.",
+        en: "On a computer, posters fade out under the banner, row titles are easier to read, and the key hints only appear while you use the keyboard.",
+        es: "En el ordenador, los pósteres se difuminan bajo el banner, los títulos de las filas se leen mejor y la ayuda de teclas solo aparece cuando usa el teclado.",
+        de: "Am Computer blenden die Poster unter dem Banner sanft aus, die Reihentitel sind besser lesbar, und die Tastenhilfe erscheint nur, wenn Sie die Tastatur benutzen.",
+      },
+      {
+        fr: "Sur téléphone, les onglets de « Ma liste » ne sont plus coupés au bord de l'écran.",
+        en: "On a phone, the “My list” tabs are no longer cut off at the edge of the screen.",
+        es: "En el móvil, las pestañas de «Mi lista» ya no se cortan en el borde de la pantalla.",
+        de: "Auf dem Handy werden die Tabs von „Meine Liste“ nicht mehr am Bildschirmrand abgeschnitten.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

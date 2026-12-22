@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/react";
+import { render, cleanup, fireEvent, act } from "@testing-library/react";
 
 vi.mock("@/components/TranslationProvider", () => ({ useT: () => (k: string) => k }));
 
@@ -35,13 +35,33 @@ describe("légende des raccourcis", () => {
     expect(container.textContent).toBe("");
   });
 
-  it("reste au clavier et à la souris, sans jamais prendre un clic", async () => {
+  it("ne se montre qu'au clavier, sans jamais prendre un clic, et ne dit que des touches vraies", async () => {
     media.touch = false;
     stubMedia();
     const { CinemaShortcutsGuide } = await import("@/components/cinema/CinemaShortcutsGuide");
     const { container } = render(<CinemaShortcutsGuide />);
     expect(container.textContent).toContain("cinema.shortcutsNavigate");
-    expect((container.firstElementChild as HTMLElement).className).toContain("pointer-events-none");
+    expect(container.textContent).toContain("cinema.shortcutsSearch");
+    expect(container.textContent).not.toContain("cinema.back");
+    const legend = container.firstElementChild as HTMLElement;
+    expect(legend.className).toContain("pointer-events-none");
+    expect(legend.className).toContain("opacity-0");
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(legend.className).toContain("opacity-0");
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(legend.className).toContain("opacity-100");
+    expect(legend.getAttribute("aria-hidden")).toBe("false");
+    fireEvent.wheel(document.body);
+    expect(legend.className).toContain("opacity-0");
+
+    // Une souris immobile sous une page qui défile ne la cache pas ; un vrai déplacement, si — sans
+    // `movementX` ni `screenX`, que le WebKit du banc laisse à 0.
+    const move = (x: number) => window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: 10 }));
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    act(() => { move(50); move(50); });
+    expect(legend.className).toContain("opacity-100");
+    act(() => { move(60); });
+    expect(legend.className).toContain("opacity-0");
   });
 
   // 18/11/2026 : à 1024 px, la légende chevauchait « Livres » de la bascule centrée. Mesuré dans

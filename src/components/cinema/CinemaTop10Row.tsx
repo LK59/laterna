@@ -58,7 +58,7 @@ function Top10Row<T extends Top10Item>({
   return (
     // Mise en page sautée loin de l'écran — voir `ROW_CONTAINMENT`.
     <div data-tv-rowroot className="mb-6 animate-fade-in-up snap-start" style={{ ...ROW_CONTAINMENT, animationDelay: `${Math.min(rowIndex, 6) * 40}ms` }}>
-      <h2 className="mb-2 px-8 text-sm font-medium text-muted sm:px-12">{label}</h2>
+      <h2 className="mb-2 px-8 text-base font-medium text-muted sm:px-12">{label}</h2>
       <div ref={track} className="scrollbar-thin flex scroll-smooth items-end gap-3 overflow-x-auto overflow-y-hidden px-8 pb-4 pt-3 sm:px-12" style={EDGE_FADE}>
         {shown.map((item, i) => (
           <CinemaTop10Card

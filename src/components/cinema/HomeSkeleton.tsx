@@ -69,7 +69,7 @@ export function DesktopHomeSkeleton({ children }: { children?: ReactNode }) {
       </div>
       <div aria-hidden className="min-h-80 flex-1 pt-6">
         <div className="mb-2 px-8 sm:px-12">
-          <div className="skeleton h-4 w-28 rounded" />
+          <div className="skeleton h-5 w-32 rounded" />
         </div>
         <div className="flex gap-3 px-8 pb-4 pt-3 sm:px-12" style={DESKTOP_EDGE_FADE}>
           {Array.from({ length: 10 }, (_, i) => (

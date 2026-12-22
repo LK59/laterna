@@ -190,7 +190,7 @@ export const CinemaCollectionRow = memo(function CinemaCollectionRow({
 
   return (
     <section className={`w-full ${className}`}>
-      <h2 className="mb-2 text-sm font-medium text-muted">{name || t("cinema.collection")}</h2>
+      <h2 className="mb-2 text-base font-medium text-muted">{name || t("cinema.collection")}</h2>
       <div className="scrollbar-thin flex gap-3 overflow-x-auto overflow-y-hidden py-4">
         {parts.map((part) => (
           <button

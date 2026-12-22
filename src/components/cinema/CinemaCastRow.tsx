@@ -45,7 +45,7 @@ export const CinemaCastRow = memo(function CinemaCastRow({
 
   return (
     <section className={`w-full ${className}`}>
-      <h2 className="mb-2 text-sm font-medium text-muted">{t("cinema.castTitle")}</h2>
+      <h2 className="mb-2 text-base font-medium text-muted">{t("cinema.castTitle")}</h2>
       {/* py-4 + overflow-y-hidden, comme la rangée des titres similaires : un visage qui grandit
           au focus a besoin de place dans la boîte, et la molette revient à la page. */}
       <div className="scrollbar-thin flex gap-4 overflow-x-auto overflow-y-hidden py-4">
