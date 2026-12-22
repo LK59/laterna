@@ -761,6 +761,8 @@ export function describeLine(line: Record<string, unknown>, t: T): string {
       return t("activity.line.auth.devicesPruned", { n: numOf(line.count) ?? 0 });
     case "password-changed":
       return join(t("activity.line.auth.passwordChanged", { n: numOf(line.closedSessions) ?? 0 }), strOf(line.ip));
+    case "password-refused":
+      return join(t("activity.line.auth.passwordRefused"), strOf(line.device), strOf(line.ip));
     // Le passage d'adresse (DECISIONS.md §119).
     case "passage-requested":
       return join(t("activity.line.auth.passageRequested", { to: strOf(line.to) ?? "?" }), strOf(line.device), strOf(line.ip));

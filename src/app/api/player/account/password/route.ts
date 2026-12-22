@@ -3,7 +3,10 @@ import { errorBody } from "@/lib/apiErrorCodes";
 import { jellyfin } from "@/lib/clients/jellyfin";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
-import { withErrorHandling } from "@/lib/api-helpers";
+import { getClientIp, withErrorHandling } from "@/lib/api-helpers";
+import { requestDeviceLabel } from "@/lib/deviceLabel";
+import { reserveLoginAttempts } from "@/lib/loginGuard";
+import { createRateLimiter } from "@/lib/rateLimiter";
 import { HttpError } from "@/lib/http";
 import { sessionDb } from "@/lib/db";
 import { revokeJellyfinDevices } from "@/lib/jellyfinRevoke";
@@ -15,6 +18,17 @@ import { logError } from "@/lib/logger";
 export const dynamic = "force-dynamic";
 
 const MIN_LENGTH = 8;
+
+/** Essais ratés du mot de passe actuel, par compte (audit du 22/12/2026). Seuls les refus de Jellyfin comptent. */
+export const PASSWORD_ATTEMPTS = 5;
+export const PASSWORD_ATTEMPTS_WINDOW_MS = 15 * 60_000;
+const attemptAllowed = createRateLimiter(PASSWORD_ATTEMPTS, PASSWORD_ATTEMPTS_WINDOW_MS);
+
+const tooManyAttempts = () =>
+  NextResponse.json(errorBody("Trop d'essais du mot de passe actuel", "password_attempts"), {
+    status: 429,
+    headers: { "Retry-After": String(PASSWORD_ATTEMPTS_WINDOW_MS / 1000) },
+  });
 
 /**
  * Changer son mot de passe.
@@ -30,6 +44,11 @@ const MIN_LENGTH = 8;
  * valable jusqu'à sept jours après le changement — celui-là même qu'on fait pour l'évincer. La session
  * de l'appelant reste ouverte, et ses jumelles du passage d'adresse (§119) aussi : elles portent le même
  * appareil Jellyfin, donc le jeton que Jellyfin vient de garder. Comme `/api/settings/admin-password`.
+ *
+ * Les essais sont bornés deux fois (audit du 22/12/2026, DECISIONS §203.5) : cinq refus par quart d'heure et
+ * par compte, et la garde de la connexion (`reserveLoginAttempts`) au plafond d'une adresse inconnue. Jellyfin
+ * compte un mot de passe actuel faux comme une connexion ratée : sans la seconde, une session volée
+ * désactivait le compte en deux quarts d'heure.
  */
 export async function POST(req: NextRequest) {
   const session = await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value);
@@ -51,22 +70,49 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(errorBody("Le nouveau mot de passe est identique à l'actuel", "same_password"), { status: 400 });
   }
 
-  return withErrorHandling(async () => {
-    await jellyfin.changePassword(session.jfId!, session.jfToken!, currentPassword, newPassword).catch((err: unknown) => {
-      // Jellyfin répond 403 à un mot de passe actuel faux (401 : le jeton lui-même est refusé, ce
-      // qui n'est pas la même chose). Le message reste le sien pour le journal ; l'écran dit le code.
-      if (err instanceof HttpError && err.status === 403) err.code = "wrong_password";
-      throw err;
-    });
+  // La place est prise avant l'appel, et rendue si Jellyfin n'a pas refusé le mot de passe : comptés après,
+  // des essais simultanés passaient tous.
+  const accountId = session.jfId;
+  if (!attemptAllowed(accountId)) return tooManyAttempts();
+  const user = session.jfUser ?? session.u;
+
+  let heldBack = false;
+  const res = await withErrorHandling(async () => {
+    let wrongPassword = false;
+    try {
+      const attempts = await reserveLoginAttempts(user, 1, false);
+      heldBack = attempts.granted === 0;
+      if (heldBack) return null;
+      try {
+        await jellyfin.changePassword(session.jfId!, session.jfToken!, currentPassword, newPassword);
+        attempts.settle(true);
+      } catch (err) {
+        // Jellyfin répond 403 à un mot de passe actuel faux (401 : le jeton lui-même est refusé, ce
+        // qui n'est pas la même chose). Le message reste le sien pour le journal ; l'écran dit le code.
+        if (err instanceof HttpError && err.status === 403) {
+          wrongPassword = true;
+          err.code = "wrong_password";
+          logAuthEvent("password-refused", { user, ip: getClientIp(req), device: requestDeviceLabel(req) });
+        }
+        // Sans réponse claire, compté comme un échec, comme à la connexion : Jellyfin l'a peut-être compté.
+        attempts.settle(false);
+        throw err;
+      } finally {
+        attempts.release();
+      }
+    } finally {
+      if (!wrongPassword) attemptAllowed.refund(accountId);
+    }
     // Dans sa propre garde : le mot de passe est changé, un ménage qui lèverait ne doit pas le dire raté.
     let closedSessions = 0;
     try {
-      closedSessions = closeOtherSessions(session.jfId!, session.jti, session.jfUser ?? session.u);
+      closedSessions = closeOtherSessions(session.jfId!, session.jti, user);
     } catch (error) {
       logError("player-password", error, { step: "sessions" });
     }
     return { ok: true, closedSessions };
   }, "player-password");
+  return heldBack ? tooManyAttempts() : res;
 }
 
 /**

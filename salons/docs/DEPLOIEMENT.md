@@ -38,6 +38,8 @@ services:
     environment:
       SALONS_KEY: ${SALONS_KEY:?SALONS_KEY manquante}
     networks: [media_net]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     mem_limit: 256m
     cpus: 1
 networks:

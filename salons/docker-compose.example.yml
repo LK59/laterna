@@ -15,6 +15,11 @@ services:
       SALONS_KEY: ${SALONS_KEY:?SALONS_KEY manquante}
     networks:
       - media_net
+    # Aucun privilège du noyau, et aucun à regagner : le service n'en utilise pas (audit du 22/12/2026).
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     mem_limit: 256m
     cpus: 1
 

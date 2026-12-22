@@ -21,6 +21,8 @@ export const API_ERROR_CODES = [
   "password_too_short",
   "same_password",
   "wrong_password",
+  // Trop d'essais ratés du mot de passe actuel (`/api/player/account/password`, 22/12/2026).
+  "password_attempts",
   "requests_unavailable",
   "request_identity_pending",
   "request_seasons_required",

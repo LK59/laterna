@@ -6,6 +6,12 @@ chaque rapport de décision (`service.version`) et dans la ligne de démarrage d
 Les versions des résultats (`RESULT_VERSION`, `VOICE_VERSION`, `ASD_VERSION`) suivent leur propre règle
 (`app/config.py`) : elles ne bougent que quand un résultat ancien devient incomparable.
 
+## 1.7.5
+
+- Image : correctifs de sécurité de Debian, et pip retiré de l'image finale. ffmpeg et le pilote de calcul ne changent
+  pas. Aucun résultat ne change.
+- Exemple de déploiement : `cap_drop: ALL` et `no-new-privileges` (audit de sécurité du 22/12/2026).
+
 ## 1.7.4
 
 - Dépendance : starlette 1.11.0 (décodage des formulaires et réponses en flux, dont le service ne se sert pas pour

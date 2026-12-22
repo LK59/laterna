@@ -1,7 +1,7 @@
 {
   "name": "laterna-salons",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Les salons du chalet de Laterna : le temps réel du mode Immersion à plusieurs.",
   "type": "module",
   "engines": { "node": ">=26" },

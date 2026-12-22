@@ -51,6 +51,7 @@ function jsonReq(body: unknown): NextRequest {
   return {
     cookies: { get: (n: string) => (n === "cine_session" ? { value: "t" } : undefined) },
     nextUrl: { searchParams: new URLSearchParams() },
+    headers: new Headers(),
     json: async () => body,
   } as unknown as NextRequest;
 }

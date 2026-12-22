@@ -12850,7 +12850,11 @@ lu chez Jellyfin : c'est lui qui survit aux redémarrages. La lecture est gardé
 requêtes simultanées. Le contrôle et la réservation se font ensuite dans le même pas synchrone. Les deux formes du
 mot de passe (avec et sans espace final) sont réservées ensemble ; s'il ne reste qu'une place, seule la forme donnée
 part. Un Jellyfin injoignable à cette lecture répond 502, sans tenter l'authentification. Une liste de comptes
-illisible (clé d'administration en panne) laisse passer. **Appelants.** `api/auth/jellyfin`. `api/auth/login` (compte
+illisible (clé d'administration en panne) laisse passer. **Appelants.** `api/auth/jellyfin` ; depuis le 22/12/2026,
+`api/player/account/password`, toujours au plafond d'une adresse inconnue : Jellyfin compte un mot de passe actuel
+faux comme une connexion ratée, et une session volée pouvait désactiver le compte. Cinq refus par quart d'heure et
+par compte en plus, une ligne `password-refused` dans `auth.log` par refus ; se reconnecter remet le compteur de
+Jellyfin à zéro. `api/auth/login` (compte
 local) n'en prend que les adresses connues, sous la clé `localLoginAccount` (`\0local:<nom>`, qu'aucun nom Jellyfin
 ne peut prendre).
 
@@ -12868,7 +12872,7 @@ interactives, `/api/health`, `/api/stats/storage`) sont refusés quand une autre
 (`localWarmPassFor`), puisque tout relais posé sur l'hôte vient de la boucle locale.
 
 **Tests.** `securite-l3-connexion`, `securite-revue-r3-rafale`, `securite-revue-r3-retenue`, `securite-revue-r3-local`,
-`securite-l3-limiteurs`, `securite-l3-adresses`, `auth-jellyfin-route`, `amont-delais`.
+`securite-l3-limiteurs`, `securite-l3-adresses`, `auth-jellyfin-route`, `amont-delais`, `password-change-attempts`.
 
 **Voulu.** Le compteur par adresse (10 par 15 min) s'applique à tous. Pendant une attaque, le propriétaire qui se
 présente depuis une adresse jamais vue (un téléphone en itinérance) reçoit le 429 habituel ; avant, son compte était

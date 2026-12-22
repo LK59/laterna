@@ -21,7 +21,7 @@ vi.mock("@/lib/session", () => ({
 const revoked = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => {}));
 vi.mock("@/lib/jellyfinRevoke", () => ({ revokeJellyfinDevices: (...a: unknown[]) => revoked(...a) }));
 
-const req = (body: unknown) => ({ json: async () => body, cookies: { get: () => ({ value: "t" }) } }) as unknown as NextRequest;
+const req = (body: unknown) => ({ json: async () => body, headers: new Headers(), cookies: { get: () => ({ value: "t" }) } }) as unknown as NextRequest;
 
 describe("changer son mot de passe évince les autres sessions (F43)", () => {
   it("ferme les autres sessions du compte, garde la sienne et ses jumelles du passage d'adresse", async () => {

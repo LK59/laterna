@@ -17,7 +17,9 @@ RUN apk add --no-cache python3 make g++
 COPY --from=manifest /m/ ./
 # Cache mount rather than a layer: npm's download cache is reused across builds and updated in
 # place, so a dependency change re-downloads only what actually changed.
-RUN --mount=type=cache,target=/root/.npm npm install
+# `npm ci` : exactement les versions de package-lock.json, dépendances indirectes comprises — `npm install` pouvait
+# en résoudre d'autres que celles relues dans Git (audit du 22/12/2026).
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 # Le mode « Immersion » : un monde 3D caché, servi à part (`src/lib/immersionFiles.ts`,
 # `immersion/PROGRESS.md`). Son propre projet, ses propres dépendances, son propre build — rien n'en
@@ -83,12 +85,12 @@ RUN addgroup -g 1001 cineapp && adduser -u 1001 -G cineapp -s /bin/sh -D cineapp
 # À ne pas confondre avec le nom des sauvegardes, qui vient de `toISOString()` : celui-là est en
 # UTC quoi qu'il arrive, `tzdata` n'y peut rien, et il a fallu le corriger dans le code — voir
 # `dbBackup.ts`.
-# sharp épinglé, à la version que demande `next` : non épinglé, un build à froid prenait la dernière
-# publiée et un build en cache gardait l'ancienne — deux images différentes pour le même commit, et
-# une mise à jour de sécurité de libvips/libheif qui ne passait pas (26/09/2026). À faire suivre
-# `npm ls sharp` quand `next` change. 0.35.6 depuis next 16.5.0 (02/12/2026), 0.35.5 depuis next 16.4.1 (14/10/2026) : faille de librsvg
-# (GHSA-wq5f-xc86-pv6w) corrigée dans les libvips qu'il embarque.
-RUN --mount=type=cache,target=/root/.npm apk add --no-cache libstdc++ tzdata && npm install --no-save sharp@0.35.6
+# `apk upgrade` : les correctifs d'Alpine parus depuis l'image de base. Le cache de build garde cette couche :
+# changer la date ci-dessous la refait. Dernière mise à jour : 22/12/2026 (busybox).
+# npm part de l'image finale : rien ne l'appelle ici, et ses dépendances embarquées (tar, glob…) portaient
+# l'essentiel des alertes du scan (audit du 22/12/2026).
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ tzdata \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=builder --chown=cineapp:cineapp /app/public ./public
 COPY --from=builder --chown=cineapp:cineapp /app/.next/standalone ./
@@ -101,6 +103,13 @@ COPY --from=immersion --chown=cineapp:cineapp /build/immersion/dist ./immersion-
 # Copy compiled better-sqlite3 native module (compiled for Alpine in deps stage)
 COPY --from=deps --chown=cineapp:cineapp /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
 COPY --from=deps --chown=cineapp:cineapp /app/node_modules/web-push ./node_modules/web-push
+# sharp et ses dépendances, repris de l'étape `deps` : la version de package-lock.json (celle que demande `next`),
+# empreintes vérifiées. Installé ici à part, sa version était épinglée mais pas ses dépendances (audit du
+# 22/12/2026) ; plus rien à faire suivre à la main quand `next` change.
+COPY --from=deps --chown=cineapp:cineapp /app/node_modules/sharp ./node_modules/sharp
+COPY --from=deps --chown=cineapp:cineapp /app/node_modules/@img ./node_modules/@img
+COPY --from=deps --chown=cineapp:cineapp /app/node_modules/detect-libc ./node_modules/detect-libc
+COPY --from=deps --chown=cineapp:cineapp /app/node_modules/semver ./node_modules/semver
 
 # Le dossier de données existe dans l'image, au compte de l'application : un volume nommé neuf
 # en hérite le propriétaire, si bien que le docker-compose minimal démarre du premier coup, sans

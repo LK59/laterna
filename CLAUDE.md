@@ -57,7 +57,7 @@ BUILD_REF=$(tools/build-ref.sh) docker compose build && docker compose up -d && 
 # its own run of the suite: add `--build-arg SKIP_TESTS=1` (`docker build`) — CI's publish job does.
 ```
 
-The dependency install is cached across deploys because the `manifest` stage feeds `npm install`
+The dependency install is cached across deploys because the `manifest` stage feeds `npm ci` (since 22/12/2026)
 with `package.json` / `package-lock.json` whose `version` is reset to 0.0.0. Copied as-is, the
 version bump that precedes every deploy invalidated the whole layer: ~2 GB of build cache per
 deploy, 138 GB after two weeks (cleared 08/10/2026).

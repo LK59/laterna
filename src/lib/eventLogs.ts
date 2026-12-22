@@ -356,6 +356,8 @@ export type AuthEvent =
   | "devices-pruned"
   /** Mot de passe du compte administrateur de l'assistant changé (les autres sessions fermées). */
   | "password-changed"
+  /** Changement de mot de passe refusé : le mot de passe actuel donné était faux. */
+  | "password-refused"
   /** Tags bloqués posés d'office sur un compte Jellyfin découvert (`newAccountTags.ts`). */
   | "new-account-tags"
   // Les liens de partage (DECISIONS.md §112).

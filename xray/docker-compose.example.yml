@@ -46,6 +46,11 @@ services:
     group_add:
       # Numéro du groupe propriétaire de /dev/dri/renderD128 sur l'hôte (getent group render).
       - "993"
+    # Aucun privilège du noyau, et aucun à regagner : le service n'en utilise pas (audit du 22/12/2026).
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     # L'analyse est un travail de fond : bornée, et à priorité basse (nice/ionice dans l'image).
     cpus: 6   # 4 pour l'image, 2 pour les voix
     mem_limit: 4g   # 8g avec XRAY_OV_DEVICE=GPU

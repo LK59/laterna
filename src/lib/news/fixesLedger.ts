@@ -1769,6 +1769,20 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.70.6 : l'audit de sécurité du 22/12/2026, dit en termes généraux.
+  {
+    version: "10.70.6",
+    page: "10.60",
+    group: { fr: "Sécurité", en: "Security", es: "Seguridad", de: "Sicherheit" },
+    items: [
+      {
+        fr: "Le changement de mot de passe est mieux protégé contre les essais répétés.",
+        en: "Changing your password is better protected against repeated attempts.",
+        es: "El cambio de contraseña está mejor protegido contra los intentos repetidos.",
+        de: "Die Passwortänderung ist besser gegen wiederholte Versuche geschützt.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

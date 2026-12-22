@@ -73,6 +73,15 @@ RUN --mount=type=bind,from=gpu-debs,source=/debs,target=/tmp/debs set -eux; \
       fi; \
       ldconfig; \
     fi
+# Les correctifs de Debian parus depuis l'image de base (changer la date refait la couche : 22/12/2026). ffmpeg
+# et le pilote de calcul sont retenus : eux ne changent que par une décision, banc à l'appui (résultats d'analyse).
+RUN set -eux; \
+    held="$(dpkg-query -W -f='${db:Status-Status} ${Package}\n' | sed -nE 's/^installed ((jellyfin-ffmpeg|intel-|libigdgmm|ocl-icd-).*)$/\1/p')"; \
+    apt-mark hold $held; \
+    apt-get update; \
+    apt-get upgrade -y --no-install-recommends; \
+    apt-mark unhold $held; \
+    rm -rf /var/lib/apt/lists/*
 COPY --from=deps /install /usr/local
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -111,6 +120,8 @@ COPY --from=test /tests-ok /srv/.tests-ok
 # l'hôte, ajouté au conteneur par `group_add` (son numéro varie d'une machine à l'autre).
 RUN useradd --system --uid 10001 --home-dir /srv --shell /usr/sbin/nologin xray \
     && install -d -o xray -g xray /data
+# pip ne sert qu'à construire l'image.
+RUN rm -rf /usr/local/lib/python3.*/site-packages/pip /usr/local/lib/python3.*/site-packages/pip-*.dist-info /usr/local/bin/pip*
 USER xray
 VOLUME ["/data"]
 EXPOSE 8000

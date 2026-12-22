@@ -10,12 +10,20 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run typecheck && npm test
 
+FROM node:26-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
 FROM node:26-alpine
 WORKDIR /app
+# Les correctifs d'Alpine parus depuis l'image de base (changer la date refait la couche : 22/12/2026), et npm
+# retiré : le service ne s'en sert pas, et ses dépendances portaient l'essentiel des alertes du scan.
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production PORT=8090
 # À l'utilisateur `node` : copiés tels quels, les fichiers gardent les droits de la machine qui construit.
 COPY --chown=node:node package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=test --chown=node:node /app/src ./src
 # Les tests n'entrent pas dans l'image.
 RUN find src -name '*.test.ts' -delete

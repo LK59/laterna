@@ -126,6 +126,9 @@ can be revoked immediately rather than only on expiry. A few things are worth kn
   keeping the rest for the addresses the account already uses. Set that threshold to 10 or more in
   Jellyfin: at its default (3, or 5 for an administrator), once a stranger has used their share,
   the owner has a single attempt left before Jellyfin disables the account.
+- **A stolen session cannot guess the password.** Changing it asks for the current one: five wrong answers per
+  quarter of an hour and per account, and none at all once Jellyfin's own counter is halfway to disabling the
+  account. Each refusal is written to `auth.log`.
 - **Signing your other devices out affects Laterna only.** The Jellyfin sessions those logins
   opened are left alone — deliberately: nobody clicking that button expects to lose Jellyfin
   with it.
