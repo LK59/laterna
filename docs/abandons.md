@@ -54,7 +54,7 @@ réencodées par le processeur graphique.
   MediaSource marche désormais sur tous les moteurs, iPhone compris.
 - **Gardé** : le son tenu éveillé pendant une pause sur iPhone (`audioKeepAwake.ts`), la réouverture à l'image clé
   suivante après une perte répétée. Les anciennes adresses `/api/lumen/*` répondent 410.
-- **Où** : étiquette `lumen-serveur-final-2026-11-17`, dossier `docs/remux-serveur/`, DECISIONS §196.
+- **Où** : étiquette `lumen-serveur-final-2026-11-17`, dossier `docs/archives/lumen-serveur/`, DECISIONS §196.
 
 ### mediabunny — retiré le 19/11/2026 (10.64.0)
 

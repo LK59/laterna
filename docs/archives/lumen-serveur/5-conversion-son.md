@@ -1,6 +1,6 @@
 # 5. Convertir le son au serveur — « Lumen serveur », phase 2
 
-Conception et prototype mesuré, le 16/11/2026 ; construite le 17/11/2026 (§5.12, DECISIONS §161 à §163). Le prototype vit hors du dépôt,
+Conception et prototype mesuré, le 16/11/2026 ; construite le 17/11/2026 (§5.12, decisions.md §161 à §163). Le prototype vit hors du dépôt,
 dans le dossier de ce document :
 
 | Chemin | Contenu |
@@ -671,7 +671,7 @@ bascule en cours de lecture avec l'hôte client.
 
 ## 5.12 Ce qui a été construit, et ce que la mesure a changé (17/11/2026)
 
-Le détail est dans le README (« Phase 2 ») et dans DECISIONS §161 à §163. Ce qui s'écarte de la conception :
+Le détail est dans le README (« Phase 2 ») et dans decisions.md §161 à §163. Ce qui s'écarte de la conception :
 
 - **TrueHD ne se place pas par l'instant du bloc** : une unité d'accès dure 40 échantillons (0,83 ms), et l'instant
   Matroska, à la milliseconde, ne la désigne pas sans ambiguïté — *Braveheart* date même ses 200 premières unités de

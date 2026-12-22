@@ -105,7 +105,7 @@ refusée par le système (WebKit bug 303885, rdar://121964774), et le son en arr
 
 - **`dec3()`** (`src/lib/webcodecs/mp4SampleEntries.ts`) n'écrit ni l'extension JOC ni les sous-flux dépendants :
   681 pistes Atmos seraient annoncées en 5.1, et les E-AC-3 7.1 risquent de sortir en 5.1. À corriger d'abord.
-  **Fait à l'étape 1** (DECISIONS §154) : `dec3` complet sous l'option `signalling: "hls"`, chemin MSE inchangé.
+  **Fait à l'étape 1** (decisions.md §154) : `dec3` complet sous l'option `signalling: "hls"`, chemin MSE inchangé.
 - **Dolby Vision 8.x en HLS** : entrée `hvc1` avec la boîte DV et `SUPPLEMENTAL-CODECS="dvh1.08.LL/db1p"` (le
   code écrit `dvh1`, la forme MediaSource). `VIDEO-RANGE` souvent absent du MKV : le lire dans le SPS ou reprendre
   `VideoRangeType` de Jellyfin. **Fait à l'étape 1** (§154) : `hvc1` + boîte DV, `hlsVideoSignal`, VUI lu dans le SPS.
@@ -138,7 +138,7 @@ environ le double au pic : file bornée, `worker_threads`, `UV_THREADPOOL_SIZE` 
 X-Ray (premier octet jusqu'à 186 ms pendant son analyse). Un déploiement en pleine séance ne casse rien si la
 version du format est stable et la découpe déterministe.
 
-## Étape 2 — le moteur (fait le 16/11/2026, DECISIONS §155)
+## Étape 2 — le moteur (fait le 16/11/2026, decisions.md §155)
 
 `src/lib/lumenServer/` : appelable depuis Node, sans état entre les requêtes, appelé par rien en production.
 
@@ -198,7 +198,7 @@ reprise en tête de segment (Apple écrit « MUST start with an IDR », 7.4) ; d
 TARGETDURATION de 15 ; le BANDWIDTH Matroska, majoré (toutes les pistes audio comptées) ; le NAME et le DEFAULT de
 groupes audio de codecs différents (une variante par groupe).
 
-## Étape 3 — routes et sécurité (fait le 16/11/2026, DECISIONS §156)
+## Étape 3 — routes et sécurité (fait le 16/11/2026, decisions.md §156)
 
 **Ce que l'étape 4 appellera.**
 
@@ -243,7 +243,7 @@ pendant les essais (un pic à 966 Mo au-dessus d'un repos de ~300 Mo, en plus du
 sur une Apple TV qui remplit son tampon (noms `.m4s`) ; la mémoire réelle quand plusieurs lectures 4K et une
 analyse X-Ray tournent ensemble ; le comportement d'un `s` partagé entre deux onglets.
 
-## Étape 3b — recensement et banc Safari (16/11/2026, DECISIONS §157)
+## Étape 3b — recensement et banc Safari (16/11/2026, decisions.md §157)
 
 **La question.** La règle de découpe (`idr`, §155) refuse de couper sur une CRA suivie de RASL. Un HEVC à GOP
 ouvert (défaut de x265) n'a souvent qu'une IDR en tête puis des CRA : ses segments durent des minutes et le
@@ -359,14 +359,14 @@ l'image à la bonne position (`seekedMs`) en 0,62 s médiane (p90 1,05 s), mais 
 qu'en 1,5 s médiane (p90 2,0 s) ; le serveur n'y est pour rien (construction 257 ms au pire, attente 19 ms au
 pire). → `cra` devient la règle (étape 3c).
 
-## Étape 3c — `cra` la règle, l'index des Cues, le comparatif (17/11/2026, DECISIONS §158)
+## Étape 3c — `cra` la règle, l'index des Cues, le comparatif (17/11/2026, decisions.md §158)
 
 **La règle.** `LUMEN_FORMAT_VERSION` passe à 2 : sans rien demander, la découpe est `cra` (toute clé de l'index,
 RASL gardées), et son index se lit dans les Cues seules (`trustedCuts`) — seule la première clé est lue. `idr`
 (`?cut=idr`, version `2i1-…`) et `cra-leading` (`2l1-…`) restent des essais. Un segment de plus de 30 s ne vient
 plus que d'un trou dans l'index : `index-troue`. Les listes de la règle ne disent plus
 `EXT-X-INDEPENDENT-SEGMENTS`. Détail, risques acceptés (Cues qui mentent : 3 fichiers sur 300) et sources :
-DECISIONS §158.
+decisions.md §158.
 
 **L'index à froid** (17/11/2026, fichiers retirés du cache de pages — `dd iflag=nocache` sur la branche et sur
 mergerfs, `fincore` à 0 —, X-Ray en pause, un vrai fil de calcul, `--cpus 2 -m 2g`) :
@@ -449,7 +449,7 @@ dont la trace serveur a gardé la rafale, recoupés avec la table des segments d
   lecture (les derniers sauts seulement) ; et l'instant du geste est estimé par l'arrivée de la première requête.
   Depuis l'étape 3c, la trace garde 200 segments et porte le poids remis (`k`, en Ko).
 
-## Étape 3d — le son copié réparé : SBR, silence, 32 kHz (17/11/2026, DECISIONS §159)
+## Étape 3d — le son copié réparé : SBR, silence, 32 kHz (17/11/2026, decisions.md §159)
 
 Les refus restants de l'étape 3c étaient presque tous du son ; trois se réparent **sans réencoder une trame**
 (les trames du fichier restent copiées à l'octet). Code : `src/lib/lumenServer/audio/`.
@@ -530,7 +530,7 @@ pistes secondaires) et un AAC à PCE (*Rocketman*). Données : `xbench/lumen-ser
 sans clic) et un saut dans le silence puis au-delà de 30 s ; la fin de *Lockerbie* S01E05 ; *Black Butler* S01E19
 (AC-3 32 kHz) ; sur iPhone, Mac, et une Apple TV quand l'étape AirPlay viendra.
 
-## Étape 3e — la chronologie d'un démarrage et d'un saut, et les leviers de démarrage (17/11/2026, DECISIONS §160)
+## Étape 3e — la chronologie d'un démarrage et d'un saut, et les leviers de démarrage (17/11/2026, decisions.md §160)
 
 **La question.** Le comparatif rapide du 16/11 (iPhone, application installée) laisse Lumen serveur derrière le lecteur
 actuel : première image 1,08 / 0,88 s (*À la Maison Blanche*), 1,26 / 0,29 s (*Ghosted*), 1,12 / 0,35 s (*Ted Lasso*) ;
@@ -706,7 +706,7 @@ avant la reprise (`recvSeeked`, `recvAdvance`) ; chaque lecture, les segments re
 d'au moins trois titres, sans régression ni réponse négative → l'essai mérite d'aller sur Mac et Apple TV avant d'être
 discuté contre la règle d'Apple ; sinon le levier part avec `trials.ts`, et les groupes son séparés restent la règle.
 
-## Phase 2 — conversion du son (17/11/2026, DECISIONS §161 à §163)
+## Phase 2 — conversion du son (17/11/2026, decisions.md §161 à §163)
 
 Les pistes que Lumen serveur ne copie pas — DTS, DTS-HD MA, TrueHD, Opus, MP2, MP3 — sont converties **en E-AC-3** au
 serveur (640 kb/s 5.1, 256 kb/s 2.0), au fil de la lecture, par un ffmpeg minimal de l'image. La conception et ses
@@ -875,7 +875,7 @@ devra : relire l'éligibilité sur un `waiting` de plus de 3 s (ou recevoir l'é
 progression), préparer le lecteur actuel sur un second `<video>` à l'état « tension », et basculer HLS → MediaSource
 (jamais l'inverse, WebKit le refuse) ; la ligne `fallback` portera `why: "son-serveur-occupe"`.
 
-## Étape 4 — le vrai lecteur, derrière une option (17/11/2026, DECISIONS §180)
+## Étape 4 — le vrai lecteur, derrière une option (17/11/2026, decisions.md §180)
 
 **Ce qui est en place.** Panneau Compte → groupe administrateur → « Lecteur expérimental : remux serveur » (par
 appareil). Allumée sur un appareil WebKit (iPhone, iPad, Safari sur Mac), une lecture du cinéma passe par Lumen serveur
@@ -926,7 +926,7 @@ son, étape 6 — elles passent au lecteur serveur).
 9. Un titre que le serveur ne sert pas (*Le Prestige*, DTS) : le lecteur actuel s'ouvre, ligne `fallback`
    `to: natif`, `planned: true`.
 
-## Étape 4b — piste entre codecs, AirPlay, sous-titres générés, bandes noires, dialogues (17/11/2026, DECISIONS §185 à §189)
+## Étape 4b — piste entre codecs, AirPlay, sous-titres générés, bandes noires, dialogues (17/11/2026, decisions.md §185 à §189)
 
 Sur le vrai lecteur (`LumenServerHost`), toujours derrière l'option d'appareil de l'administrateur. Le lecteur de
 production ne change pas : empreintes identiques, rien pour les comptes sans l'option.
@@ -987,7 +987,7 @@ Fait à la place : le réglage choisi dans ce lecteur rend la lecture au lecteur
 décline ce chemin tant que le réglage est allumé sur l'appareil. **Remplacé le même jour par la voie serveur**, ci-dessous
 (« Améliorer les dialogues par le serveur », §193) ; le retour au lecteur actuel ne reste que quand le serveur ne peut pas.
 
-### « Améliorer les dialogues » par le serveur (17/11/2026, DECISIONS §193)
+### « Améliorer les dialogues » par le serveur (17/11/2026, decisions.md §193)
 
 **Ce qui est fait.** Le traitement n'est pas traduit en filtres ffmpeg : c'est `DialogueEnhancer` lui-même (le code du
 lecteur actuel, §68 v2), exécuté par un fil de calcul sur le PCM que le ffmpeg de l'image décode et replie (`panFor`),
@@ -1180,7 +1180,7 @@ Puis une lecture réelle dans l'application : la ligne `fallback` porte désorma
    serveur ; après un changement de piste par réouverture ou un AirPlay, la ligne d'incident.
 8. ***Mr. Robot* S01E03** : le test du paragraphe précédent.
 
-## Étape 4c — Chromecast (17/11/2026, DECISIONS §192)
+## Étape 4c — Chromecast (17/11/2026, decisions.md §192)
 
 **Ce qui change.** Avec l'option « Lecteur expérimental : remux serveur » allumée **sur l'appareil qui émet**, une
 diffusion vers un Chromecast charge sur le récepteur l'adresse Lumen serveur du titre au lieu du flux de Jellyfin :
@@ -1321,7 +1321,7 @@ lecteur de Google préfère la stéréo). Pas de « Améliorer les dialogues » 
 Les étapes 2 (fonction de segment) et 6 (jointures du son) sont les plus délicates : une erreur ne se voit qu'à la
 lecture.
 
-## La version allégée (DECISIONS §195)
+## La version allégée (decisions.md §195)
 
 Pour une connexion plus lente que le film, le serveur réencode la vidéo en un ou deux **échelons** (`l1` ≤ 1080p,
 `l2` ≤ 720p, HEVC, 10 bits et PQ gardés pour une source HDR), segment par segment, sur **les mêmes frontières et les
