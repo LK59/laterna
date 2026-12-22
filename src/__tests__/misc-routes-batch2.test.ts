@@ -174,7 +174,7 @@ describe("/api/user/preferences", () => {
 
   // The way back to playing through the server shares this route, for every account and not only
   // for administrators.
-  // Le défilement guidé (DECISIONS.md §50) : une préférence du compte, activée par défaut.
+  // Le défilement guidé (DECISIONS.md §50) : une préférence du compte (son défaut, coupé, est dans db.ts).
   it("GET dit le défilement guidé du compte, et PUT le coupe", async () => {
     mockVerifySessionFull.mockResolvedValue({ u: "odile", jfId: "jf-3", role: "user" });
     const { GET, PUT } = await import("@/app/api/user/preferences/route");

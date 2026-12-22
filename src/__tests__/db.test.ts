@@ -182,6 +182,17 @@ describe("userPrefsDb", () => {
     db.userPrefsDb.setLang("lang-user", "de");
     expect(db.userPrefsDb.getLang("lang-user", "en")).toBe("de");
   });
+
+  // DECISIONS.md §50 : coupé par défaut depuis le 22/12/2026, sans migration (NULL suit le défaut).
+  it("défilement guidé : coupé pour un compte inconnu ou qui n'a rien choisi, gardé pour qui l'a activé", () => {
+    expect(db.userPrefsDb.getGuidedScroll("jamais-vu")).toBe(false);
+    db.userPrefsDb.setLang("sans-choix", "fr");
+    expect(db.userPrefsDb.getGuidedScroll("sans-choix")).toBe(false);
+    db.userPrefsDb.setGuidedScroll("sans-choix", true);
+    expect(db.userPrefsDb.getGuidedScroll("sans-choix")).toBe(true);
+    db.userPrefsDb.setGuidedScroll("sans-choix", false);
+    expect(db.userPrefsDb.getGuidedScroll("sans-choix")).toBe(false);
+  });
 });
 
 describe("sessionDb", () => {

@@ -307,7 +307,7 @@ function migrate(db: Database.Database): void {
   // what everybody gets.
   try { db.exec("ALTER TABLE user_preferences ADD COLUMN legacy_player INTEGER NOT NULL DEFAULT 0"); } catch { /* already exists */ }
   // Le défilement guidé de l'interface ordinateur (`guidedScroll.ts`, DECISIONS.md §50) : NULL = le
-  // défaut, activé.
+  // défaut, coupé depuis le 22/12/2026 (activé avant).
   try { db.exec("ALTER TABLE user_preferences ADD COLUMN guided_scroll INTEGER"); } catch { /* already exists */ }
   // La disposition de l'accueil choisie par le compte (DECISIONS.md §52) : NULL = celle du serveur.
   // `home_browse_button` n'est plus lue depuis le 13/10/2026 (bouton toujours affiché) ; gardée pour
@@ -1329,12 +1329,12 @@ export const userPrefsDb = {
     `).run(userId, lang, Date.now());
   },
 
-  /** Le défilement guidé (calage sur une rangée ou une page) : activé tant que le compte ne l'a pas coupé. */
+  /** Le défilement guidé (calage sur une rangée ou une page) : coupé tant que le compte ne l'a pas activé. */
   getGuidedScroll(userId: string): boolean {
     const row = getDb()
       .prepare("SELECT guided_scroll FROM user_preferences WHERE user_id = ?")
       .get(userId) as { guided_scroll: number | null } | undefined;
-    return row?.guided_scroll !== 0;
+    return row?.guided_scroll === 1;
   },
 
   /**

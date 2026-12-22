@@ -1783,6 +1783,20 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.71.0 : le défilement guidé coupé par défaut (DECISIONS.md §50).
+  {
+    version: "10.71.0",
+    page: "10.60",
+    group: { fr: "Accueil et fiches", en: "Home and title pages", es: "Inicio y fichas", de: "Startseite und Titelseiten" },
+    items: [
+      {
+        fr: "Sur ordinateur, l'accueil et les fiches défilent librement. Le défilement guidé se réactive dans Compte → Interface.",
+        en: "On a computer, the home screen and title pages scroll freely. Guided scrolling can be turned back on in Account → Interface.",
+        es: "En el ordenador, el inicio y las fichas se desplazan libremente. El desplazamiento guiado se reactiva en Cuenta → Interfaz.",
+        de: "Am Computer scrollen Startseite und Titelseiten frei. Das geführte Scrollen lässt sich unter Konto → Oberfläche wieder einschalten.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

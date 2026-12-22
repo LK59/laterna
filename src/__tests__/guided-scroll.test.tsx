@@ -25,20 +25,26 @@ describe("le défilement guidé (§50)", () => {
     expect(guidedScrollClass(false)).toBe("");
   });
 
-  it("activé par défaut, et la dernière valeur de l'appareil tant que le compte n'a pas répondu", () => {
-    render(withCache(new Map())(<Probe />));
-    expect(screen.getByText("calé")).toBeTruthy();
-    cleanup();
-    localStorage.setItem("cine:guided-scroll", "off");
+  it("coupé par défaut, et la dernière valeur de l'appareil tant que le compte n'a pas répondu", () => {
     render(withCache(new Map())(<Probe />));
     expect(screen.getByText("libre")).toBeTruthy();
+    cleanup();
+    localStorage.setItem("cine:guided-scroll", "on");
+    render(withCache(new Map())(<Probe />));
+    expect(screen.getByText("calé")).toBeTruthy();
   });
 
-  it("la valeur du compte l'emporte, et la couper l'envoie au serveur", async () => {
+  it("la valeur du compte l'emporte, et la changer l'envoie au serveur", async () => {
     const fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchSpy);
     render(<Probe />);
+    expect(screen.getByText("libre")).toBeTruthy();
+    await act(async () => {
+      await setGuidedScroll(true);
+    });
     expect(screen.getByText("calé")).toBeTruthy();
+    expect(localStorage.getItem("cine:guided-scroll")).toBe("on");
+    // L'appareil dit encore « on » : la réponse du compte l'emporte.
     await act(async () => {
       await setGuidedScroll(false);
     });

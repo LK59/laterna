@@ -1808,9 +1808,9 @@ alors en plein téléchargement, l'a retirée de Sonarr en laissant ses torrents
 ## 50. Le défilement guidé, réglable
 
 **Règle.** L'accueil du cinéma, la fiche film et la fiche série de l'interface ordinateur se calent
-sur une rangée ou une page entière (`snap-y snap-mandatory`) tant que le compte ne l'a pas coupé
-(Compte → Interface). Une préférence du compte, rangée avec la langue (`user_preferences.guided_scroll`,
-NULL = activé), suivie depuis la clé `/api/user/preferences` déjà chargée au démarrage, avec la
+sur une rangée ou une page entière (`snap-y snap-mandatory`) seulement si le compte l'a activé
+(Compte → Interface) ; coupé par défaut, sur toute installation. Une préférence du compte, rangée avec la langue (`user_preferences.guided_scroll`,
+NULL = coupé), suivie depuis la clé `/api/user/preferences` déjà chargée au démarrage, avec la
 dernière valeur connue de l'appareil avant la réponse.
 
 **Porteur.** `useGuidedScroll` et `guidedScrollClass` (`src/lib/guidedScroll.ts`) — la seule façon
@@ -1825,7 +1825,9 @@ navigation au clavier reste juste : elle fait défiler jusqu'au début de la ran
 **Tests.** `guided-scroll.test.tsx`, `decisions-partagees.test.ts` (aucun `snap-y snap-mandatory`
 écrit à la main dans le cinéma).
 
-**Décidé le 06/10/2026.**
+**Décidé le 06/10/2026**, activé par défaut. **Coupé par défaut depuis le 22/12/2026** (10.71.0) : le calage strict
+décide à la place de la main où la page s'arrête. Aucune migration : NULL n'a jamais été un choix, et suit le nouveau
+défaut ; un compte qui l'avait activé lui-même (1) le garde.
 
 ## 51. « Vu » : Jellyfin d'abord, une copie locale toujours
 
