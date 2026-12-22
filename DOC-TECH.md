@@ -71,7 +71,7 @@ flowchart LR
         direction TB
         BOOT["server-boot/boot.mjs<br/>startup refusals · first-run secrets · x-cine-peer<br/>response framing: x-cine-encoding / x-cine-length<br/>→ real headers, bytes counted"]
         GATE{"src/proxy.ts<br/>the single gate"}
-        PAGES["Pages<br/>(player) · (dashboard) · /setup · /login · /status<br/>/hors-ligne · /partage · /passage · /livres"]
+        PAGES["Pages<br/>(player) · (dashboard) · /setup · /login · /status<br/>/hors-ligne · /partage · /livres"]
         API["API routes — src/app/api/**<br/>thin, ~60 lines"]
         LIB["src/lib<br/>clients/* · server-cache · watched · blockedTags · share<br/>subtitleGen · ask · recap · xray · books · tri · libraryCheck<br/>offline · repliques · integrity · news · activity · reports"]
         JOBS["instrumentation.ts timers — behind CINE_BACKGROUND_JOBS<br/>notifications · torrent watch · status · backup · disk samples<br/>device prune · new-account tags · request masking · share-link sweep<br/>poster and stats prewarm · Précédemment · books index<br/>subtitle engine · dialogue indexing · X-Ray scheduler · integrity · offline"]
@@ -288,7 +288,7 @@ the administration group and the management link is presentation only: a `user` 
 is sent back to `/`, and the management reads answer 403 (`ADMIN_ONLY_PAGES`, `ADMIN_ONLY_READS`,
 diagram 7). Every cinema screen is a field of the address hash, so Back steps out one screen at a time;
 desktop and phone are two layouts sharing one function per decision
-([DECISIONS §31, §52, §74, §81](DECISIONS.md), [The sheet lifecycle in CLAUDE.md](CLAUDE.md)).
+([DECISIONS §31, §52, §74, §81](DECISIONS.md), [The sheet lifecycle](docs/agents/cinema.md#the-sheet-lifecycle)).
 
 **What the cinema shows, and where its truth comes from** ([DECISIONS §47, §89](DECISIONS.md)):
 storage and episode numbering from the disk (Jellyfin), identity from Radarr/Sonarr by folder,
@@ -619,7 +619,7 @@ catalogue's `ETag` (a 304 when nothing changed), images `immutable` for a year �
 cache is only read back across launches when the service worker *answers* the request: it relays
 images and the two catalogues + Nouveautés itself there (`RELAY_THROUGH_WORKER`, `public/sw.js`); a
 request it lets fall through was downloaded in full at every iPhone launch. The banner's logos and
-poster go through the image optimiser as WebP (`bannerImage`). Details: CLAUDE.md "Known pitfalls",
+poster go through the image optimiser as WebP (`bannerImage`). Details: [Data freshness](docs/agents/cinema.md#data-freshness),
 [DECISIONS §7, §27, §29, §51, §55, §86, §96, §121, §131](DECISIONS.md).
 ### 6. Logs and observability
 
@@ -633,8 +633,9 @@ flowchart LR
         RELAYL["castProgress.ts<br/>server-side cast relay"]
         CLI["Browser errors — reportClientError<br/>ErrorBoundary · window.onerror · rejections"]
         SRVE["Server errors — logger.ts logError<br/>offline steps, books, X-Ray"]
+        AUDL["Audit trail — auditLog.ts<br/>original-file downloads · admin actions"]
         BOOTL["Each cinema launch — startup timing, storage<br/>Fire TV remote · iOS window height and return<br/>keyboard · on-screen row · Nouveautés · Précédemment shown"]
-        AUTHL["Sign-in, refusal, sign-out, refused token<br/>address move · logAuthEvent"]
+        AUTHL["Sign-in, refusal, sign-out, refused token<br/>logAuthEvent"]
         PUSHL["Every push sent — push.ts<br/>logNotificationSent"]
         AIL["AI features — logDescribeSearch · logRecap<br/>logAskQuestion · logJusquici<br/>never the text"]
         READL["Book reading sessions<br/>logReadingEvent"]
@@ -658,11 +659,12 @@ flowchart LR
     end
 
     subgraph FILES["data/logs — one JSON object per line, rotated at 5 MB"]
-        PL[("player.log — 5 archives")]
+        PL[("player.log — 120 archives")]
         BPL[("bench-player.log — line carries bench")]
         DPL[("dev-player.log — next dev")]
-        SL[("server.log — 3 archives")]
+        SL[("server.log — 60 archives")]
         STL[("startup.log")]
+        AUD[("audit.log — 60 archives")]
         AL[("auth.log")]
         NL[("notifications.log")]
         RL[("recherche.log")]
@@ -694,6 +696,7 @@ flowchart LR
     PLR -->|"dev server"| DPL
     CLI --> CER --> SL
     SRVE --> SL
+    AUDL --> AUD
     BOOTL --> STR --> STL
     AUTHL --> AL
     PUSHL --> NL
@@ -705,6 +708,7 @@ flowchart LR
 
     PL --> ACTV
     SL --> ACTV
+    AUD --> ACTV
     AL --> ACTV
     NL --> ACTV
     RL --> ACTV
@@ -714,6 +718,7 @@ flowchart LR
     SGF --> ACTV
     PL --> REPT
     SL --> REPT
+    AUD --> REPT
     AL --> REPT
     NL --> REPT
     PL --> PLAN
@@ -729,8 +734,8 @@ Player line kinds (`PlayerEventKind`): `opening`, `start`, `fallback`, `network`
 `debut-scene`, `stop`. Every native and server line carries `session` and `build`; incident lines
 carry `timeline`, and `stall`/`stop` carry `diag.*`. Offline downloads write one line per step
 (requested, started, ready, failed, fetched, cancelled, removed, expired, deleted) to `server.log`
-under `scope: "offline"`, beside `scope: "download"` for the original file; the Activity panel reads
-them there. Bench and dev lines never reach `player.log`, so they never count as a viewer's.
+under `scope: "offline"`; the original file's downloads (`scope: "download"`) go to `audit.log` since
+11/12/2026 (DECISIONS §203.10). The Activity panel reads both. Bench and dev lines never reach `player.log`, so they never count as a viewer's.
 `recherche.log` and the AI lines never hold the sentence typed, the question or the answer. Details:
 [Diagnostics](#diagnostics), [The playback log](#the-playback-log),
 [Device test bench](#device-test-bench), [DECISIONS §42, §82, §129, §135, §139](DECISIONS.md).
@@ -751,15 +756,15 @@ flowchart LR
     SETUPQ -->|"yes"| LOGINQ{"/login?"}
     LOGINQ -->|"signed in"| AWAY["redirect / or /gestion"]
     LOGINQ -->|"no"| IMGQ{"/_next/image?"}
-    IMGQ -->|"yes"| IMG["pass with a session or from loopback<br/>401 otherwise"]
+    IMGQ -->|"yes"| IMG["pass with a session, or from loopback<br/>with the per-process token · 401 otherwise"]
     IMGQ -->|"no"| PUB{"PUBLIC_PATHS?"}
-    PUB -->|"yes"| OK2["pass — publicPaths.ts<br/>/status · /hors-ligne · /partage · /passage<br/>/api/streamdeck — verifyStreamDeckToken in the route<br/>/api/lumen/* — answers 410"]
+    PUB -->|"yes"| OK2["pass — publicPaths.ts<br/>/status · /hors-ligne · /partage<br/>/api/streamdeck — verifyStreamDeckToken in the route<br/>/api/lumen/* — answers 410"]
     PUB -->|"no"| MOVED{"MOVED_PATHS?"}
     MOVED -->|"yes"| R308["308 → /<br/>/player, /cinema"]
     MOVED -->|"no"| CAST{"pass without a cookie?"}
     CAST -->|"yes"| OK3["pass — no session<br/>castPassFor · castPreflightFor: a television, one title<br/>selfWarmPassFor: the server on loopback"]
     CAST -->|"no"| SESS{"verifySessionFull<br/>signature + SQLite revocation"}
-    SESS -->|"none, /api/*"| F401["401 + x-session-expired: 1<br/>its only emitter"]
+    SESS -->|"none, /api/*"| F401["401 + x-session-expired: 1<br/>its only emitter, reportCaller aside"]
     SESS -->|"none, a page"| TOLOGIN["redirect /login?next="]
     SESS -->|"share"| SHG["shareGate — share/gate.ts<br/>SHARE_RULES, a closed list<br/>each route's item checked against the shared title<br/>no sliding: ends with the link"]
     SESS -->|"admin or user"| ROLE{"role = user?"}
@@ -782,9 +787,9 @@ flowchart LR
 The interface never enforces a permission: `src/proxy.ts` refuses whatever a `user` should not do,
 and sends every `share` session to `shareGate`, where anything not listed does not exist. Without a
 session cookie only a television (one title, its stream and subtitles), the server's own loopback
-warm-up and the routes that carry their own check (Stream Deck token, share password, address-move
-code) get through. Details: CLAUDE.md "Architecture", [DECISIONS §16, §34, §54, §56, §57, §64, §112,
-§113, §119, §120, §130, §131](DECISIONS.md).
+warm-up and the routes that carry their own check (Stream Deck token, share password) get
+through. Details: [docs/agents/server.md](docs/agents/server.md), [DECISIONS §16, §34, §54, §56, §57, §64, §112,
+§113, §120, §130, §131](DECISIONS.md).
 
 ### 8. Optional features
 
@@ -1063,7 +1068,7 @@ subtitles, seeking, the kept byte zone, rebuilds. See [`mp4Demux`](#mp4demux--mp
 Jellyfin names a container after the ffmpeg demuxer that reads it, so an ordinary MP4 comes back
 as `mov,mp4,m4a,3gp,3g2,mj2`.
 
-**Path 3** in practice covers `.avi` files, in MPEG-4 ASP and MP3, which no browser decodes — and
+**The server player** in practice covers `.avi` files, in MPEG-4 ASP and MP3, which no browser decodes — and
 MP4s this player does not read (fragmented), which are refused before any path is tried and go to
 the server player.
 
@@ -2114,11 +2119,11 @@ Shown:
 
 | Message | Raised when |
 |---|---|
-| `This audio track could not be opened: …` | Track change refused; **the previous one keeps playing** |
+| `This audio track couldn't be opened: the previous one keeps playing.` | Track change refused |
 | `External subtitles unavailable.` | The requested `.srt` did not come back from the server |
-| `This file has no seek index: seeking is not possible.` | Matroska without Cues |
-| `This file has no seek index: the audio track cannot be changed during playback.` | Track change past the first second of a file without Cues — both ways of changing track reposition through the index (`RemuxPlayback.switchNeedsIndex`); the previous track keeps playing |
-| `Part of this file could not be decoded: playback resumes just after.` | Second source loss at the same place — a piece of film was skipped |
+| `This file can't be skipped through: it has no index.` | Matroska without Cues |
+| `This file can't switch audio tracks during playback: it has no index.` | Track change past the first second of a file without Cues — both ways of changing track reposition through the index (`RemuxPlayback.switchNeedsIndex`); the previous track keeps playing |
+| `A passage of this file could not be decoded: playback resumes just after it.` | Second source loss at the same place — a piece of film was skipped |
 
 **No network at the opening is a network cut, not a refusal** (08/10/2026). The file's description
 (`/api/jellyfin/direct/…`) that could not be fetched because the connection was down used to hand the
@@ -2300,14 +2305,14 @@ unwitnessed.
 | `seek` | A seek from the controls: from, to, already buffered or not, how long, and `steps` — the trace since the request |
 | `stall` | The element says it is playing and the clock has covered under a second in 5 s — once per stall, at most one a minute. Position, `readyState`/`networkState`/`seeking`, source state, video and audio ranges near the head, lead, whether a read is running, `recoveryStreak`/`frozenNudges`/`recoveries`, ms since the last append, `streaming` (ManagedMediaSource only), the network as seen at that instant (`onLine` when the browser says, `netTrouble` — ranges retrying or offline —, and `relaunch`, the network hold and failures counted before the screen, DECISIONS §97), `diag.*` for the 30 s before it (see *Supply diagnosis* below), and `steps`: the last 20 s of trace. Emitted by `MseSource.watchForStall` on the watchdog tick |
 | `audio` | A track change: both tracks described, copied or re-encoded, `applied`, how long, and `steps` |
-| `cast` | Server player only: a television has actually taken the route |
+| `cast` | A television has actually taken the route: server player (AirPlay), Chromecast (`target: "chromecast"`), or the server's own resume relay (`serverRelay: true`) |
 | `opening` | Native player, once per opened session: what the source did from the press until six seconds after the film moved (`firstMoveMs`, `steps`) — a short second load right after the opening left nothing anywhere else |
 | `pause` | The sleep timer stopped the film (`why: "veille"`) |
 | `subtitle-gen` | Native player, « Générer des sous-titres » (§70). `event`: `demande` (with `at`), `activation`, `première-ligne` (`ms` since the click), `saut-non-traduit` (`waitMs` from a seek into an untranslated zone to its first line), `pause` (`reason`), `reprise`, `fin`, `bascule` (`via` `jellyfin` or `repli`), `erreur` (`code`), `échec` |
 | `reserve` | The lead reserve in memory (`MemoryReserve`, below). Since 2026-10-13 (DECISIONS §84) only `event` `erreur` (a refused range) and `arrêt` when the reserve stops on its own (session gone). Older logs also hold `départ` (now `reserveAllowedMB` / `reserveSpeedMbps` on `start`), `point` and the ordinary `arrêt` (now `stop`'s `diag.reserve*`, see *Supply diagnosis*) |
 | `fluidite` | Not the player: the Lab's grid smoothness measure (`scrollProbe.ts`) — 20 s of frames recorded on the device from the first scroll of the full grid, one line, then disarmed. It led to the grid being built of whole-row chunks (DECISIONS §85) |
 | `debut-scene` | « Revenir au début de la scène » was shown (DECISIONS §143, `SCENE_RESTART_ENABLED` on for the account): once per session, `outcome` (`utilisé`, `ignoré` after 8 s, `saut` — the viewer seeked —, `fermé`), the first-frame position `at`, the `target` (a scene start the X-Ray service judged real, at its `entry`), `back`, `why`. The `stop` summary of both players carries `sceneRestart` whenever X-Ray scenes were read — `aurait-proposé` (button off), `proposé:<outcome>`, `non:<raison>` (`absence-courte`, `scène-récente`, `trop-loin`, `coupe-parole`…) — outside the forty-field cap, like `sleepTimer` |
-| `stop` | The session's summary. `why` (`close`, `next`, `page`, `unmount`, or `lost` — see below), `watched` seconds (the clock stops on the element's `waiting` and restarts on `playing`, in both players — §97), `ended`, `rebuild`; `waits` / `waitedMs` / `longestWaitMs` — stops of 250 ms or more mid-playback, excluding opening and seeks (`stall` only fires at 5 s); `seeks` / `seekWaitMs`; `audioSwitches`; `backgrounds` / `backgroundMs` / `backgroundRebuilds` — times the page went to the background, for how long, and how many returns found the source closed by the platform and rebuilt (each also written as a `rebuild` line, reason "source fermée en arrière-plan", with `hiddenMs`); `recoveries`, `frozenNudges`, `escalations` when any; `audioSync` and `frames` (presented / dropped); `diag.*`, the session's supply diagnosis with every wait classified. The server player writes `why` and `at` |
+| `stop` | The session's summary. `why` (`close`, `next`, `page`, `unmount`, or `lost` — see below), `watched` seconds (the clock stops on the element's `waiting` and restarts on `playing`, in both players — §97), `ended`, `rebuild`; `waits` / `waitedMs` / `longestWaitMs` — stops of 250 ms or more mid-playback, excluding opening and seeks (`stall` only fires at 5 s); `seeks` / `seekWaitMs`; `audioSwitches`; `backgrounds` / `backgroundMs` / `backgroundRebuilds` — times the page went to the background, for how long, and how many returns found the source closed by the platform and rebuilt (each also written as a `rebuild` line, reason "source fermée en arrière-plan", with `hiddenMs`); `recoveries`, `frozenNudges`, `escalations` when any; `audioSync` and `frames` (presented / dropped); `diag.*`, the session's supply diagnosis with every wait classified. The server player writes the same kind of summary, plus `subtitleSwitches`, `restarts` and `restartWhy` |
 
 Each line carries the time, **the account taken from the session** (never from the request body:
 the one field that says who this is must not be the one anybody can invent), the file, its
@@ -2350,7 +2355,7 @@ resume seek; a resumed session's `stop` adds `diag.resumeAt`, `diag.resumeSeekMs
 (`pos,s,Mb/s,ahead,reserveMB,state;…`, `playbackTimeline.ts`).
 
 Three guardrails, since a browser decides what gets written: fields are **bounded** (40 at most,
-plus 40 `diag.*`; 500 characters each — 4 000 for `steps` —, objects flattened one level and no deeper), the file **rotates** at 5 MB keeping five generations (`player.log.1` newest … `.5`), and a
+plus 70 `diag.*`; 500 characters each — 4 000 for `steps` —, objects flattened one level and no deeper), the file **rotates** at 5 MB keeping 120 archives (`player.log.1` newest … `.120`, `PLAYER_LOG_KEEP`), and a
 failed write **never brings down a playback**.
 
 #### Supply diagnosis (`diag.*`)
@@ -2429,7 +2434,7 @@ its whole underlying buffer: `exactBytes` copies any partial view before an OPFS
 read back at the wrong length is deleted.
 
 Lines carrying `bench` (a device test bench session) are written to `data/logs/bench-player.log`
-instead — same format, two generations — so a bench never rotates real viewers' history away.
+instead — same format, ten archives — so a bench never rotates real viewers' history away.
 
 ```bash
 tail -f data/logs/player.log | jq .
@@ -2443,13 +2448,13 @@ jq -s 'map(select(.kind == "stop" and .session)) | group_by(.session) | map(last
 
 ## Verification harness
 
-`bench.spec.ts` at the repository root — excluded from `npm test`, run deliberately:
+`benches/bench.spec.ts` — excluded from `npm test`, run deliberately:
 
 ```bash
 docker run --rm -v "$PWD":/app -v /tmp/bench:/bench -v /mnt/media/video:/media:ro -w /app \
   -e BENCH_FILE="/media/tv/…/file.mkv" -e BENCH_FROM=1951 -e BENCH_COUNT=6 \
   -e BENCH_OUT=/bench/out -e BENCH_EXPECT_START=1943.3 \
-  node:26-alpine sh -c "npx vitest run bench.spec.ts"
+  node:26-alpine sh -c "npx vitest run benches/bench.spec.ts"
 ```
 
 Then, on a machine with ffmpeg: decode `<out>.video.mp4` requiring zero errors, and compare **the
@@ -2609,7 +2614,7 @@ Everything is in `src/lib/webcodecs/` unless stated otherwise.
 
 | File | Role |
 |---|---|
-| `mseSupport.ts` | What the browser accepts, and the buffer-replacement probe |
+| `mseSupport.ts` | What the browser accepts |
 | `bufferQueue.ts` | One operation at a time per buffer |
 | `playbackGuard.ts` | The element's clock: pause, resume, landing, resumed start |
 | `mseSource.ts` | MediaSource, buffers, filling, seeks, recovery |

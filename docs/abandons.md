@@ -34,7 +34,7 @@ Changer de piste sans reconstruire le lecteur, en remplaçant le son dans le tam
 - **Pourquoi** : plus lent qu'une reconstruction sur tous les moteurs, et un décalage image-son durable sur
   WebKit ; chaque tentative de survivre à un changement de codec dans un même tampon était un pari sur le
   décodeur d'un autre (Safari acceptait l'échange et ne jouait aucun son).
-- **Règle restante** : tout changement de piste reconstruit le lecteur (CLAUDE.md, « Do not change these »).
+- **Règle restante** : tout changement de piste reconstruit le lecteur (`docs/agents/player.md`, « Do not change without a reason »).
 
 ### La réserve d'avance sur le disque — retirée le 28/09/2026
 
@@ -42,7 +42,7 @@ Changer de piste sans reconstruire le lecteur, en remplaçant le son dans le tam
 
 - **Pourquoi** : presque chaque octet regardé passait par la mémoire flash — environ 12 Go par heure de 4K. Retiré
   le jour même pour la santé des appareils.
-- **Remplacé par** : `MemoryReserve`, l'avance en mémoire vive, par rafales (CLAUDE.md, « Reprendre et À suivre »).
+- **Remplacé par** : `MemoryReserve`, l'avance en mémoire vive, par rafales (`docs/agents/player.md`, « Reprendre and À suivre open from the device »).
 
 ### Lumen serveur — archivé le 17/11/2026
 
@@ -65,8 +65,8 @@ extensions `@mediabunny/ac3` et `@mediabunny/dts`.
   comportement vu de l'extérieur seulement (la régression de 1.62.0 relisait le fichier entier, 18,9 Go pour un
   film) ; un défaut sur l'Opus « laçé » (trames d'une fin de cluster toutes au même instant) ; un banc à chaque
   montée de version.
-- **Remplacé par** : `audioDemux.ts` (les paquets lus par le lecteur de l'image) et nos décodeurs — FFmpeg 7.1.5
-  compilé ici pour l'AC-3, l'E-AC3 et le DTS (`tools/ac3dts-wasm`), libFLAC, l'AudioDecoder du navigateur pour
+- **Remplacé par** : `audioDemux.ts` (les paquets lus par le lecteur de l'image) et nos décodeurs — FFmpeg (7.1.5
+  alors, 7.1.6 depuis le 18/12/2026) compilé ici pour l'AC-3, l'E-AC3 et le DTS (`tools/ac3dts-wasm`), libFLAC, l'AudioDecoder du navigateur pour
   l'Opus, l'AAC et le MP3. Prouvé identique à l'échantillon près sur 100 pistes de la bibliothèque avant le retrait.
 - **Appris** : la spécialisation sur ses propres fichiers bat une bibliothèque générale, à condition de copier son
   comportement exactement et de le mesurer, pas de le supposer.
@@ -84,7 +84,7 @@ extensions `@mediabunny/ac3` et `@mediabunny/dts`.
 | **Un apprentissage par appareil** (réglages qui s'adaptent seuls) | décisions opaques, impossibles à relire au journal | — |
 | **« Lire sur » un appareil Jellyfin** | hors du périmètre du cinéma | — |
 | **Le flou sur les grandes surfaces** | coût mesuré par image, refusé à l'œil | DECISIONS §45 |
-| **Les préchargements de tuiles au premier toucher de la barre** | une à deux secondes sans aperçu ; défait le jour même | CLAUDE.md, « Known pitfalls » |
+| **Les préchargements de tuiles au premier toucher de la barre** | une à deux secondes sans aperçu ; défait le jour même | `docs/agents/cinema.md`, « Data freshness » |
 | **Les parades au bug de hauteur des applications installées sur iOS** | quatre essayées (retirer la coquille du rendu, focus sans clavier, clavier appelé puis refermé, `scrollTo`), aucune n'a réparé | `src/lib/viewportWatch.ts` |
-| **Des tests sans isolation, ou en `vmThreads`** | des doublures qui fuient d'un fichier à l'autre, une suite instable une fois sur trois | CLAUDE.md, « Where the suite's time goes » |
+| **Des tests sans isolation, ou en `vmThreads`** | des doublures qui fuient d'un fichier à l'autre, une suite instable une fois sur trois | `docs/agents/testing.md`, « Where the suite's time goes » |
 | **Livrer de l'E-AC3 à Safari au lieu d'AAC** | même plafond de 5.1, encodeur moins efficace, calcul en WebAssembly au lieu de l'encodeur du système | — |

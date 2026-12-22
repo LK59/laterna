@@ -119,7 +119,7 @@ terminé », sinon `loading` qui retombe dans `ActivePlayer`.
 | Retour du système (plein écran) | `popstate` quitte l'entrée du lecteur → la croix du lecteur monté (`usePlayerBackClose`) ; `close`/`minimize` rendent l'entrée, `play`/`expand` l'empilent, un rechargement voulu la reprend (DECISIONS.md §94) | `playerHistory.ts`, `PlaybackProvider` |
 | Le film libère l'écran (`mode` quitte `full`) | chaque clé SWR restée sans donnée ni erreur (requête avalée pendant la pause de SWR), ou montrée depuis le cache de l'appareil sans rafraîchissement, est redemandée ; Reprendre et À suivre le sont par `refreshAfterPlayback` (l'effet `wasPlaying`, qui les redemandait à la séance nulle, a été retiré le 08/10/2026) | `PlaybackProvider` effet `prevMode` |
 | `refreshAfterPlayback` | attend le rapport d'arrêt **puis** l'écran libre (au plus 3 s), puis revalide Reprendre, À suivre, la progression du titre et toutes les listes d'épisodes | `swr.ts` |
-| Changement de piste sur le lecteur serveur | WebKit : intention dans `sessionStorage` (avec `carry.lighter`, le palier en cours) puis `location.reload()` ; ailleurs : nouvelle négociation, nouveau `playSessionId` | `PlayerHost` `changeAudio` (protégé, voir `CLAUDE.md`) |
+| Changement de piste sur le lecteur serveur | WebKit : intention dans `sessionStorage` (avec `carry.lighter`, le palier en cours) puis `location.reload()` ; ailleurs : nouvelle négociation, nouveau `playSessionId` | `PlayerHost` `changeAudio` (protégé, voir `docs/agents/player.md`) |
 
 Ce qui est perdu au rechargement WebKit : `getNextEpisode`, la route AirPlay, `handedOver` et
 `takeover`, l'identifiant de séance du journal (sauf le rechargement direct, qui poursuit celle du
@@ -137,7 +137,7 @@ ordinaire.
 
 ## L'hôte natif — ExperimentalPlayerHost
 
-3 313 lignes, 67 `useState`/`useRef` (relevé du 04/12/2026 ; les faits d'arrière-plan sont dans
+3 313 lignes, 120 `useState`/`useRef` (relevé du 22/12/2026 ; les faits d'arrière-plan sont dans
 `BackgroundWatch` depuis le 27/09/2026). Les phases ci-dessous sont **déduites** ; aucune n'est
 stockée.
 
@@ -186,7 +186,7 @@ stockée.
   (`PLAYER_SERVER_FALLBACK=false`) : ligne `error` et écran d'erreur.
 - **`lifecycle.spendRebuild`** — budget de 3 reconstructions par fenêtre de 180 s.
 - **L'effet du pipeline** (le grand `useEffect` qui sonde, attache et branche les écouteurs) —
-  relancé par `rebuildCount`, et par tout changement d'identité de ses 17 dépendances. Toutes sont
+  relancé par `rebuildCount`, et par tout changement d'identité de ses 28 dépendances. Toutes sont
   **censées rester stables** après leur première valeur ; le code le dit dans un commentaire, rien
   ne le vérifie.
 
@@ -382,7 +382,7 @@ l'observe par ses événements.
 
 | Croisement | Arbitrage | État |
 |---|---|---|
-| Ancien pipeline contre reconstruction | drapeau `cancelled` de l'effet après chaque `await` ; `destroy` du moteur | solide pour les promesses — **mais les rappels du moteur ne regardent pas `cancelled`** (point fragile n° 3) |
+| Ancien pipeline contre reconstruction | drapeau `cancelled` de l'effet après chaque `await` ; `destroy` du moteur | solide pour les promesses, et pour les rappels du moteur depuis le 12/11/2026 (`pipelineGenerationRef`, point n° 3) |
 | Saut pendant un remplissage | `requested` arrête la boucle, `prepareSeek` abandonne les lectures, `generation` rend les envois périmés inoffensifs | solide ; un saut attend une lecture gardée jusqu'au bout (60 s hors ligne au pire) |
 | Rafale de sauts | coalescence dans `seekState.requested`, `performSeek` sérialisé et revérifié après chaque attente | solide, éprouvé par le fuzz |
 | Saut pendant une reconstruction | `noteSeekRequest` réécrit `lifecycle.rebuildAt`, `declareReady` honore la cible | complet (les commandes sont inertes pendant la reconstruction ; seuls le banc et les touches média y arrivent) |
@@ -392,12 +392,12 @@ l'observe par ses événements.
 | Retour d'arrière-plan + retenue + source perdue | la retenue est lue par la vérification → reste en pause | cohérent |
 | Arrière-plan pendant l'ouverture | la vérification de source perdue n'est active qu'une fois `path === "remux"` | une source fermée par iOS avant l'attache n'est vue que si l'attache échoue |
 | Fin de film + reconstruction | `restart` garde en pause toute reconstruction d'un film fini (`lifecycle.isEnded()`) | corrigé (point 2) |
-| Bascule pendant la fermeture | `fallToStable` ne regarde que `steppedAside` | **fragile** (point n° 5) |
-| Fermer pendant la négociation serveur | la génération n'est pas revérifiée après la lecture du corps de la réponse | **fragile** (point n° 6) |
-| Deux fermetures du lecteur serveur | rien ne garde la ligne `stop` | **fragile** (point n° 7) |
-| Envoi pendant qu'un tampon travaille | tout passe par `BufferQueue` ; une opération encore en cours après 4 s est attendue (file tenue), interrompue seulement à 30 s (15/10/2026) | solide, sauf la fin de flux (point n° 8) |
+| Bascule pendant la fermeture | `lifecycle.noteClosing` : plus de bascule pendant le fondu | corrigé (point n° 5) |
+| Fermer pendant la négociation serveur | la génération est revérifiée après la lecture du corps ; la séance ouverte pour rien est refermée (`closeOrphan`) | corrigé (point n° 6) |
+| Deux fermetures du lecteur serveur | `closedRef` : une seule fermeture, une seule ligne `stop` | corrigé (point n° 7) |
+| Envoi pendant qu'un tampon travaille | tout passe par `BufferQueue` ; une opération encore en cours après 4 s est attendue (file tenue), interrompue seulement à 30 s (15/10/2026) | solide, fin de flux comprise depuis la correction du point n° 8 |
 | Quota dépassé | éviction, puis `recover` : un saut complet qui **vide les deux tampons** | lourd mais voulu (« relit depuis la tête ») ; compte dans l'échelle |
-| Préférence `legacy` ou réglage serveur qui change en plein film | les deux lecteurs s'échangent sans relais de position | **fragile**, rare (point n° 9) |
+| Réglage `serverFallback` qui change en plein film | les deux lecteurs s'échangent sans relais de position | **fragile**, rare (point n° 9) |
 | SWR en pause pendant le plein écran | les requêtes vitales portent `playerBootstrapOptions` ; au retour, `PlaybackProvider` redemande ce qui n'a rien reçu | solide (dépend de l'ordre des effets dans `PlaybackProvider`) |
 
 ---
@@ -413,7 +413,7 @@ test qui échoue sans sa correction (`player-host-server.test.tsx`, le premier h
 serveur ; `webcodecs-mseSource.test.ts`). 2, 4, 5 et 14 corrigés à l'étape 2, dans
 `PlayerLifecycle` (voir plus bas), en inversant leur test « comportement actuel ». 14 n'était
 pas un défaut (voir le point). 1 s'est révélé bénin, 11 est laissé tel quel, 13 est couvert par un
-test, 3 et 9 restent notés.
+test, 3 et 9 restent notés (3 corrigé depuis, le 12/11/2026).
 
 1. **Bénin, testé.** **`lifecycle.rebuildAt` n'est remis à zéro qu'en cas de succès** (vérifié). Seul `declareReady` l'efface.
    Une reconstruction qui finit en `networkLost` ou en abandon le laisse posé : la vérification de
@@ -456,8 +456,8 @@ test, 3 et 9 restent notés.
    file audio (`trimBehind`, `evict`) peut encore travailler : `endOfStream` lève, l'erreur est
    avalée, et `ended` est déjà vrai — le flux peut ne jamais être déclaré fini. Possible, jamais
    observé.
-9. **Un changement de préférence en plein film change de lecteur sans relais.** `legacy` et
-   `serverFallback` sont des clés SWR non suspendues ; si l'une bascule (reconnexion), le lecteur
+9. **Un changement de réglage en plein film change de lecteur sans relais.** `serverFallback` est
+   une clé SWR non suspendue (la préférence `legacy` a disparu le 13/10/2026) ; s'il bascule, le lecteur
    est remplacé et repart de `session.resumeAt`, pas de la position courante.
 10. **Corrigé** (la route est arrêtée comme par la croix, et la fin de diffusion écrite). **Le bouton « revenir sur le téléphone » n'arrête pas la TV et n'écrit rien** (vérifié).
     Contrairement à `handleClose`, `handleCastReturn` ne met pas l'élément en pause et ne le vide
@@ -474,7 +474,7 @@ test, 3 et 9 restent notés.
 12. **Corrigé** (DECISIONS §28 ; `bench` transmis à la route, qui n'annonce rien). **Le lecteur serveur n'applique pas le recul d'ouverture** (`openingPosition`, DECISIONS §28)
     et **rapporte à Jellyfin pendant un banc** (son `usePlaybackSession` n'a pas la condition
     `bench` du natif). Deux décisions qui devraient être partagées et ne le sont pas.
-13. **Couvert par un test** (« se redessiner avec la même séance ne reconstruit rien ») ; **l'arrêt au démontage ne dépend plus d'aucune identité** (étape 3 : un effet sans dépendance, qui lit la dernière version par une référence). **L'effet du pipeline dépend de 17 identités censées rester stables.** Une seule qui change
+13. **Couvert par un test** (« se redessiner avec la même séance ne reconstruit rien ») ; **l'arrêt au démontage ne dépend plus d'aucune identité** (étape 3 : un effet sans dépendance, qui lit la dernière version par une référence). **L'effet du pipeline dépend de 28 identités censées rester stables.** Une seule qui change
     reconstruit tout le lecteur **sans** passer par `restart` (donc sans position de
     reconstruction, sans ligne au journal). Même dépendance cachée pour l'arrêt rapporté au
     démontage : une dépendance ajoutée à `reportStop` écrirait `stop "unmount"` en pleine séance.
@@ -491,10 +491,10 @@ test, 3 et 9 restent notés.
 ### Ce que les tests figent
 
 `ExperimentalPlayerHost.test.tsx`, section « cycle de vie — comportement figé », décrit
-l'hôte tel qu'il est aux croisements de cette carte — défauts compris : les tests des points 2, 4,
-5 et 14 s'intitulent « comportement actuel, point n » et seront inversés, exprès, dans le commit
-qui corrige chacun. Chaque ligne du tableau des transitions de l'hôte natif a au moins un test,
-dans cette section ou dans les 95 qui la précèdent.
+l'hôte tel qu'il est aux croisements de cette carte — défauts compris : les tests des points 2, 4
+et 5, intitulés d'abord « comportement actuel, point n », ont été inversés, exprès, dans le commit
+qui a corrigé chacun. Chaque ligne du tableau des transitions de l'hôte natif a au moins un test,
+dans cette section ou dans les tests qui la précèdent.
 
 Un croisement de la carte n'est pas atteignable depuis l'écran : le changement de piste pendant
 une reconstruction. Le menu des pistes disparaît tant que le lecteur se reconstruit ; seuls le
@@ -574,10 +574,10 @@ dernier geste. La fenêtre « pause d'iOS » (`IOS_PAUSE_WINDOW_MS`) est désorm
 constante pour les deux décisions qui en dépendent. Aucun comportement n'a changé : les tests
 existants de l'hôte passent sans modification.
 
-Restent deux améliorations possibles ici, **volontairement non faites** parce qu'elles changent un
+Reste une amélioration possible ici, **volontairement non faite** parce qu'elle change un
 comportement que seul un iPhone peut juger : voir une source fermée par iOS *pendant l'ouverture*
-(la vérification au retour ne s'arme qu'une fois le lecteur attaché), et le point 3 (les rappels du
-moteur lisent le pipeline courant).
+(la vérification au retour ne s'arme qu'une fois le lecteur attaché). Le point 3, noté ici lui aussi,
+a été corrigé le 12/11/2026.
 
 1. **Les états de reconstruction** (`lifecycle.rebuildAt`, `rebuildCount`, `lifecycle.spendRebuild`,
    `networkLost`, `lifecycle.keepPaused`) : un réducteur pur « ouvrir / prêt / perdu / réseau perdu /

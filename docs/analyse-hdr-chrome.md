@@ -318,6 +318,10 @@ c'est ce que le spectateur a jugé fidèle.
 
 ## 8. Ce que le dépôt contient déjà
 
+*État au 22/09/2026. Depuis : le lecteur canevas (`renderer.ts`, `hdrMath.ts`) et `canvasHdrRefusal` ont
+été retirés le 24/09/2026 (`docs/lecteur-canvas.md`), et le plafond est devenu un choix (`HDR_CAP_CHOICES`,
+`hdrDisplay.ts`).*
+
 - `src/lib/webcodecs/hdrDisplay.ts` : `displayIsHdr()` (requête média standard),
   `isChromiumOnWindows()`, `hdrLightCap()` → `SDR_LIGHT_CAP_NITS = 650`. **La seule constante à
   changer pour l'essai.**
