@@ -22,7 +22,9 @@ export type ClientErrorSource =
   /** Ce que rien n'a attrapé : `window.onerror`. */
   | "window"
   /** Une promesse rejetée que personne n'attendait. */
-  | "rejection";
+  | "rejection"
+  /** Un script que la politique stricte, observée, refuserait (`cspWatch.ts`). */
+  | "csp";
 
 /**
  * Borné par page, et dédoublonné : une erreur jetée à chaque image d'une animation — ça arrive,
@@ -73,8 +75,11 @@ export function reportClientError(error: unknown, source: ClientErrorSource, ext
     if (isNoise(name, message, stack)) return;
 
     const key = `${source}|${message}`;
-    if (seen.has(key) || seen.size >= MAX_PER_PAGE) return;
-    seen.add(key);
+    // Les refus de la politique observée ont leur propre borne (`cspWatch.ts`) : ils ne prennent pas la place des erreurs.
+    if (source !== "csp") {
+      if (seen.has(key) || seen.size >= MAX_PER_PAGE) return;
+      seen.add(key);
+    }
 
     const digest = (error as { digest?: unknown } | null)?.digest;
     void fetch("/api/client-error", {

@@ -1,5 +1,6 @@
 "use client";
 
+import { cspFacts } from "@/lib/cspWatch";
 import { isInstalledApp } from "@/lib/iosInstall";
 import type { Middleware } from "swr";
 import { MOVIES_CATALOGUE_KEY, SERIES_CATALOGUE_KEY } from "@/lib/catalogueKeys";
@@ -804,7 +805,7 @@ function reportTiming(): void {
     try {
       // Lues au départ de la ligne, pas avant l'attente du stockage : l'observateur a eu le temps
       // de recevoir la dernière requête.
-      const body = JSON.stringify({ ...fields, routes: routeTimingsOf(routeEntries, firstHiddenAt), storage });
+      const body = JSON.stringify({ ...fields, ...cspFacts(), routes: routeTimingsOf(routeEntries, firstHiddenAt), storage });
       // L'indice tactile : sans lui, un iPad s'inscrit « Mac » au journal (`deviceLabel.ts`).
       void fetch("/api/startup-timing", { method: "POST", headers: { "Content-Type": "application/json", ...touchHintHeaders() }, body, keepalive: true }).catch(() => {});
     } catch {

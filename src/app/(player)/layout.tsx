@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { PlayerShell } from "@/components/player/PlayerShell";
@@ -18,6 +18,8 @@ export default async function PlayerLayout({ children }: { children: React.React
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await verifySessionFull(token);
   if (!session) redirect("/login");
+  // Le jeton des scripts en ligne ci-dessous (DECISIONS.md §204) : sans lui, une politique stricte les refuserait.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
 
   return (
     <div className="app-viewport overflow-hidden bg-ink">
@@ -62,14 +64,14 @@ export default async function PlayerLayout({ children }: { children: React.React
         La même raison qui faisait `crossOrigin="anonymous"` vaut ici : le `fetch` du script est
         identique à celui des récupérateurs — mêmes mode et identifiants, donc même réponse.
       */}
-      <script dangerouslySetInnerHTML={{ __html: earlyFetchScript() }} />
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: earlyFetchScript() }} />
       {/* Le simulateur d'iPad de l'administrateur, avant le premier dessin (`ipadSimulator.ts`). */}
-      <script dangerouslySetInnerHTML={{ __html: ipadSimulatorScript() }} />
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: ipadSimulatorScript() }} />
       {/* L'interface — tactile ou ordinateur — décidée avant le premier dessin, par la règle de
           `useIsMobile`, et notée sur `<html>` : le HTML ne montre que la bonne navigation et le bon
           squelette, et réserve les bonnes bandes (`interfaceDecision.ts`). Après celui du
           simulateur, qui peut changer la largeur. */}
-      <script dangerouslySetInnerHTML={{ __html: interfaceMarkScript() }} />
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: interfaceMarkScript() }} />
       {children}
       <PlayerShell />
       <IpadSimulatorBadge />

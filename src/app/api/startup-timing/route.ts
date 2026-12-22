@@ -138,6 +138,10 @@ export async function POST(req: NextRequest) {
     ...(typeof body.installedApp === "boolean" ? { installedApp: body.installedApp } : {}),
     ...(typeof body.navType === "string" && NAV_TYPES.has(body.navType) ? { navType: body.navType } : {}),
     ...(host ? { host } : {}),
+    // La politique stricte des scripts, observée (DECISIONS.md §204, `cspFacts`).
+    ...(typeof body.cspWatched === "boolean" ? { cspWatched: body.cspWatched } : {}),
+    ...(count(body.cspRefused) !== null ? { cspRefused: count(body.cspRefused) as number } : {}),
+    ...(count(body.cspExtensions) !== null ? { cspExtensions: count(body.cspExtensions) as number } : {}),
     ...(routes ? { routes } : {}),
     ...continueOf(body),
     ...storageOf(body.storage),

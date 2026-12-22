@@ -13066,3 +13066,26 @@ Rien de ce qui suit n'est une règle : des points connus, laissés tels quels ju
   taille d'un échantillon (203.7) ; compteur d'interruptions de l'indexation des répliques (§88) ;
   `reset-admin-password.mjs` ferme les sessions locales (§48) ; plafond de sessions par lien de partage (§112) ;
   limites des fiches et des images (203.8) ; notifications du compte local rangées à part (203.8).
+
+## 204. Les scripts en ligne : la politique stricte, observée avant d'être appliquée
+
+Audit du 22/12/2026, point F5 : `script-src` porte `'unsafe-inline'`, donc un script injecté dans une page
+s'exécuterait. La politique qui le refuserait est **observée** (`Content-Security-Policy-Report-Only`) : rien n'est
+bloqué, le navigateur dit ce qu'il refuserait.
+
+- **Une seule écriture** : `server-boot/contentPolicy.mjs`. `next.config.js` y prend les politiques qui bloquent, le
+  proxy celle qu'on observe, dérivée des premières (`withoutInlineScripts`) — elles ne peuvent pas diverger.
+- **Un jeton par page**, posé par `observeScripts` (`src/proxy.ts`) autour de toute la porte : Next le lit dans la
+  requête transmise et le met sur ses scripts ; nos layouts le lisent dans `x-nonce`. Un script en ligne ajouté sans
+  `nonce={nonce}` fait échouer `csp-observation.test.ts`.
+- **`offline.html`** est un fichier que rien ne rend : l'empreinte de son script, calculée au build.
+- **Ce qui serait refusé** arrive dans `server.log` (`scope: "client"`, `source: "csp"`, `build`) par `cspWatch.ts` :
+  toutes les directives, vingt refus distincts par page, comptes connectés et liens de partage. Les extensions du
+  navigateur sont comptées, pas écrites.
+- **Qui est observé** : chaque ouverture du cinéma porte dans `startup.log` `cspWatched` (jeton présent, écoute en
+  place), `cspRefused` et `cspExtensions`. Sans ce dénominateur, l'absence de ligne ne voudrait rien dire.
+- **Les styles en ligne restent permis** : React en écrit partout, et le risque n'est pas le même.
+- **Preuve** : `tools/csp-pages/` ouvre toutes les pages dans Chromium, Firefox et WebKit, en observation puis avec la
+  politique réellement appliquée (la réponse réécrite par le banc), témoin compris.
+- **Avant de bloquer** : plusieurs jours sans ligne `csp` venue de notre code, et l'écran d'erreur général
+  (`_global-error`), la seule page rendue au build, donc sans jeton.

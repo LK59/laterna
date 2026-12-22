@@ -454,6 +454,12 @@ trickplay lists — and anything else answers 400; a new address shape in a play
 needs a strict `PlaySessionId` (`playSessionIdOf`), and its slot in `transcodeBudget.ts` is given back only after
 Jellyfin's `DELETE /Videos/ActiveEncodings` succeeded.
 
+**Inline scripts carry a nonce** (DECISIONS §204, since 22/12/2026): `src/proxy.ts` (`observeScripts`) gives each page a
+fresh one and sends the strict script policy as `Content-Security-Policy-Report-Only` — observed, nothing blocked yet.
+Both policies are written once, in `server-boot/contentPolicy.mjs`. An inline `<script>` without `nonce={nonce}` fails
+`csp-observation.test.ts`; what the browser would refuse goes to `server.log` (`source: "csp"`), and `startup.log` says
+per opening whether the page was observed (`cspWatched`). `tools/csp-pages/` opens every page in four browsers under it.
+
 **A route never writes `Content-Encoding` or `Content-Length` itself** (DECISIONS §131, 06/11/2026).
 Next 16.4.5 (GHSA-pc58-hwjq-p385) strips both, and `Transfer-Encoding`, from every route response
 (`send-response.js`, `FORBIDDEN_HEADERS`): on 05/11/2026 the brotli catalogue reached browsers

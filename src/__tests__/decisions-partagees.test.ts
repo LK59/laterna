@@ -322,7 +322,7 @@ describe("l'amorce du catalogue et la requête qui la consomme", () => {
     // L'ancienne `<link rel="preload">` n'était pas reprise par Safari une fois sur deux, et coupée
     // sur WebKit depuis le 08/10 : l'iPhone envoyait le catalogue une seconde après son code.
     const layout = lire("src/app/(player)/layout.tsx");
-    expect(layout).toMatch(/<script dangerouslySetInnerHTML=\{\{ __html: earlyFetchScript\(\) \}\} \/>/);
+    expect(layout).toMatch(/<script nonce=\{nonce\} suppressHydrationWarning dangerouslySetInnerHTML=\{\{ __html: earlyFetchScript\(\) \}\} \/>/);
     expect(layout).not.toMatch(/rel="preload"/);
     expect(layout).not.toMatch(/!webkit/);
     // Et le script fait un fetch nu — le même que les récupérateurs.

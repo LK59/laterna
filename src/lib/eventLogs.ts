@@ -55,6 +55,10 @@ export function logStartupTiming(fields: {
   cacheAgeMs: number | null;
   cacheMs: number | null;
   networkMs: number | null;
+  /** La politique stricte des scripts, observée : écoute en place, refus vus, refus d'extensions (§204). */
+  cspWatched?: boolean;
+  cspRefused?: number;
+  cspExtensions?: number;
   /** Le démarrage du code : quand la lecture du cache commence (depuis la navigation). */
   bootMs?: number | null;
   /** La lecture d'IndexedDB elle-même, du début à la fin. */

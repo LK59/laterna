@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { APP_BUILD } from "@/lib/appBuild";
+import { watchCsp } from "@/lib/cspWatch";
 import { reportClientError } from "@/lib/reportClientError";
 
 /**
@@ -16,7 +18,9 @@ export function ClientErrorListener() {
     const onRejection = (event: PromiseRejectionEvent) => reportClientError(event.reason, "rejection");
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
+    const stopCsp = watchCsp((message) => reportClientError(message, "csp", { build: APP_BUILD }));
     return () => {
+      stopCsp();
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
     };

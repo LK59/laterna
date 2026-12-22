@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { observedPolicy } from "../server-boot/contentPolicy.mjs";
 import { NextRequest, NextResponse } from "next/server";
 import { setupDone } from "@/lib/settings/setup";
 // `appConfig` et non `config` : le bas de ce fichier exporte déjà une constante nommée
@@ -461,7 +463,37 @@ async function imageOptimizerAllowed(req: NextRequest): Promise<boolean | "limit
   return imageOptimizerReadAllowed(readLimitKey(session)) ? true : "limited";
 }
 
+/**
+ * La politique stricte des scripts, observée et jamais appliquée (DECISIONS.md §204) : un jeton neuf par page.
+ *
+ * La requête transmise au rendu porte la politique, d'où Next lit le jeton pour ses propres scripts, et `x-nonce`,
+ * que lisent nos layouts pour les leurs. La réponse la porte en `Report-Only` : le navigateur dit ce qu'il
+ * refuserait et exécute tout. Une page seulement, et quand la porte laisse passer : ni l'API, ni `/_next`,
+ * ni une redirection.
+ *
+ * Posée autour de `gate`, et non à chacune de ses sorties : une page qu'on y ajouterait serait oubliée.
+ */
+function observeScripts(req: NextRequest, res: NextResponse): NextResponse {
+  const { pathname } = req.nextUrl;
+  if (res.headers.get("x-middleware-next") !== "1" || pathname.startsWith("/api/") || pathname.startsWith("/_next")) return res;
+  const nonce = randomBytes(16).toString("base64");
+  const policy = observedPolicy(pathname, nonce);
+  const headers = new Headers(req.headers);
+  headers.set("content-security-policy-report-only", policy);
+  headers.set("x-nonce", nonce);
+  // Un client qui enverrait lui-même cet en-tête choisirait le jeton : Next le lit en premier.
+  headers.delete("content-security-policy");
+  // Reportés sur la réponse de la porte plutôt qu'une réponse neuve : elle garde ses cookies (session prolongée).
+  NextResponse.next({ request: { headers } }).headers.forEach((value, name) => res.headers.set(name, value));
+  res.headers.set("Content-Security-Policy-Report-Only", policy);
+  return res;
+}
+
 export async function proxy(req: NextRequest) {
+  return observeScripts(req, await gate(req));
+}
+
+async function gate(req: NextRequest): Promise<NextResponse> {
   /**
    * L'adresse décodée, et c'est elle que toutes les règles lisent (20/10/2026, revue de sécurité).
    * Next sert `/%61pi/settings` comme `/api/settings` quand l'adresse brute ne correspond à rien :

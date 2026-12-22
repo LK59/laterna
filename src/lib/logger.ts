@@ -105,7 +105,7 @@ export function logError(scope: string, err: unknown, context?: Record<string, u
  * chaînes sont coupées, et seuls les champs connus passent. `user` vient de la session, jamais du
  * corps de la requête.
  */
-const CLIENT_FIELDS = ["source", "name", "url", "digest", "agent"] as const;
+const CLIENT_FIELDS = ["source", "name", "url", "digest", "agent", "build"] as const;
 
 /**
  * Une erreur de navigateur, en octets écrits, et ce qu'un compte peut en écrire par jour (revue de

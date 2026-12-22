@@ -32,6 +32,7 @@ import { PlayerHostLazy } from "@/components/PlayerHostLazy";
 import { BenchGate } from "@/components/player/BenchRunner";
 import { MaintenanceNotices } from "@/components/MaintenanceNotices";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { cspWatchScript } from "@/lib/cspWatch";
 import { ClientErrorListener } from "@/components/ClientErrorListener";
 import { RemoteControlSupport } from "@/components/RemoteControlSupport";
 import { ViewportWatch } from "@/components/ViewportWatch";
@@ -133,7 +134,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Montés aussi dans le cadre (29/10/2026), ils comptaient l'appareil deux fois, l'envoyaient « en
   // arrière-plan » à chaque cadre retiré, et `BuildRefresh` rechargeait le cadre seul après un
   // déploiement. Un navigateur trop ancien pour `Sec-Fetch-Dest` les garde, comme avant.
-  const inFrame = (await headers()).get("sec-fetch-dest") === "iframe";
+  const requestHeaders = await headers();
+  const inFrame = requestHeaders.get("sec-fetch-dest") === "iframe";
+  // Le jeton des scripts de cette page, posé par le proxy (DECISIONS.md §204).
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
   return (
     <html lang={lang} className="dark">
       <head>
@@ -168,6 +172,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           liste, le manifeste porte son fond sombre. C'était la dernière pièce manquante.
         */}
         <meta name="apple-mobile-web-app-capable" content="yes" />
+        {/* Le premier script de la page : il écoute avant que les suivants soient lus (`cspWatch.ts`). */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: cspWatchScript() }} />
         <style dangerouslySetInnerHTML={{ __html: "html,body{background:#0a0a0c}" }} />
         {/* Il y avait ici un script qui posait la couleur d'accent choisie avant la première image.
             La couleur d'accent n'existe plus (13/10/2026, DECISIONS.md §81) : un accent fixe
