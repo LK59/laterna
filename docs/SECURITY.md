@@ -15,7 +15,8 @@ administrators are administrators here; everyone else is a regular user.
 **The local admin account** is created by the setup assistant (its password stored hashed) and is
 independent from Jellyfin — for setup, and for the day Jellyfin is unreachable. It has no Jellyfin
 identity, so nothing depending on one works under it, and it lands on `/gestion` rather than on
-Cinema. A deployment managed as code can fix it in `.env` instead (`APP_ADMIN_USER` /
+Cinema. The sign-in page hides it while Jellyfin answers: open `/login?admin` to use it — its link comes back by
+itself when Jellyfin is down. A deployment managed as code can fix it in `.env` instead (`APP_ADMIN_USER` /
 `APP_ADMIN_PASSWORD`, see [ENV.md](../ENV.md)), which replaces the assistant's.
 
 **Share links** open one film or one series to someone without an account: a password and an end

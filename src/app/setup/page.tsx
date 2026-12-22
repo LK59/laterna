@@ -424,7 +424,7 @@ function NeedSignIn() {
     <div className="settings-card rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-center">
       <h2 className="mb-2 text-lg font-semibold text-white">{t("setup.admin.signInTitle")}</h2>
       <p className="mb-5 text-sm text-muted">{t("setup.admin.signInText")}</p>
-      <a href="/login?next=/setup" data-liquid-pan="wide" className="btn btn-primary justify-center rounded-full">{t("setup.admin.signIn")}</a>
+      <a href="/login?admin=1&next=/setup" data-liquid-pan="wide" className="btn btn-primary justify-center rounded-full">{t("setup.admin.signIn")}</a>
     </div>
   );
 }

@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 
 /**
- * Le bas de la page de connexion (23/10/2026) : la porte de service (la connexion administrateur de
- * secours) et l'état des services sur une même ligne centrée, qui passe à la ligne plutôt que de
- * déborder ; le formulaire de secours s'ouvre **sous** cette ligne, sur toute la largeur ; le lien
- * de partage garde sa place, après.
+ * Le bas de la page de connexion. La porte de service (le compte administrateur local) est cachée tant que
+ * Jellyfin répond (22/12/2026, DECISIONS.md §205) : elle s'ouvre par `/login?admin`, et revient d'elle-même
+ * quand Jellyfin ne peut ouvrir à personne.
  */
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+const nav = vi.hoisted(() => ({ query: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(nav.query) }));
 vi.mock("@/components/TranslationProvider", () => ({ useT: () => (k: string) => k }));
 vi.mock("@/components/AppSignature", () => ({ AppSignature: () => null }));
 vi.mock("@/lib/liquidGlass/useLiquidDelegation", () => ({ useLiquidDelegation: () => {} }));
@@ -17,66 +17,89 @@ vi.mock("@/lib/signOut", () => ({ hardNavigate: () => {}, nextWithFragment: (v: 
 
 import LoginPage from "@/app/login/page";
 
-afterEach(cleanup);
+let configAnswer: () => Promise<Response>;
+let loginStatus = 401;
+beforeEach(() => {
+  nav.query = "";
+  loginStatus = 401;
+  configAnswer = async () => Response.json({ localSignIn: false });
+  vi.stubGlobal("fetch", (url: string) => (url === "/api/config/public" ? configAnswer() : Promise.resolve(Response.json({ error: "refus" }, { status: loginStatus }))));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
-describe("connexion — la ligne des recours", () => {
-  it("la porte de service et l'état des services sont côte à côte, centrés, sur une ligne qui peut passer à la ligne", () => {
-    render(<LoginPage />);
-    const porte = screen.getByRole("button", { name: "auth.local.heading" });
+async function open() {
+  const view = render(<LoginPage />);
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  return view;
+}
+const porte = () => screen.queryByRole("button", { name: "auth.local.heading" });
+
+async function signIn(container: HTMLElement) {
+  fireEvent.change(container.querySelector("#login-user")!, { target: { value: "alice" } });
+  fireEvent.change(container.querySelector("#login-pass")!, { target: { value: "x" } });
+  await act(async () => {
+    fireEvent.submit(container.querySelector("#login-user")!.closest("form")!);
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+describe("connexion — les recours", () => {
+  it("Jellyfin répond : pas de porte de service ; l'état des services et le lien de partage, sans verre", async () => {
+    const { container } = await open();
+    expect(porte()).toBeNull();
+    expect(container.querySelector("#login-local-form")).toBeNull();
     const etat = screen.getByRole("link", { name: /auth\.statusLink/ });
-    expect(etat.getAttribute("href")).toBe("/status");
-    const ligne = porte.parentElement!;
-    expect(etat.parentElement).toBe(ligne);
-    expect(ligne.className).toMatch(/\bflex\b/);
-    expect(ligne.className).toMatch(/\bflex-wrap\b/);
-    expect(ligne.className).toMatch(/\bjustify-center\b/);
-    // Rien d'autre sur cette ligne.
-    expect(ligne.children).toHaveLength(2);
-    expect(porte.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("dépliée, la porte de service ouvre son formulaire sous la ligne, pleine largeur, et la ligne reste", () => {
-    const { container } = render(<LoginPage />);
-    const porte = screen.getByRole("button", { name: "auth.local.heading" });
-    const ligne = porte.parentElement!;
-    expect(container.querySelector("#login-local-form")).toBeNull();
-
-    fireEvent.click(porte);
-
-    const form = container.querySelector("#login-local-form") as HTMLFormElement;
-    expect(form).not.toBeNull();
-    expect(ligne.contains(form)).toBe(false);
-    // Le formulaire suit la ligne dans le même bloc : il s'ouvre dessous.
-    expect(ligne.nextElementSibling).toBe(form);
-    expect(form.className).toMatch(/\bw-full\b/);
-    expect(porte.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("link", { name: /auth\.statusLink/ }).parentElement).toBe(ligne);
-
-    // Le même bouton le replie.
-    fireEvent.click(porte);
-    expect(container.querySelector("#login-local-form")).toBeNull();
-  });
-
-  it("le lien de partage garde sa place, après les recours", () => {
-    render(<LoginPage />);
     const partage = screen.getByRole("link", { name: "share.guest.loginButton" });
+    expect(etat.getAttribute("href")).toBe("/status");
     expect(partage.getAttribute("href")).toBe("/partage");
-    const recours = screen.getByRole("button", { name: "auth.local.heading" }).closest("[data-login-recours]")!;
-    expect(recours.nextElementSibling).toBe(partage);
-  });
-
-  // 22/12/2026 (demandé par le propriétaire) : ces boutons sont du texte seul, sans bulle de verre.
-  it("les boutons secondaires n'ont pas de verre, et le code de passage a disparu", () => {
-    const { container } = render(<LoginPage />);
-    const seconds = [
-      screen.getByRole("button", { name: "auth.local.heading" }),
-      screen.getByRole("link", { name: /auth\.statusLink/ }),
-      screen.getByRole("link", { name: "share.guest.loginButton" }),
-    ];
-    for (const el of seconds) {
+    expect(partage.parentElement).toBe(etat.parentElement);
+    expect(etat.parentElement!.className).toMatch(/\bflex-wrap\b/);
+    for (const el of [etat, partage]) {
       expect(el.className).not.toContain("glass");
       expect(el.hasAttribute("data-liquid-pan")).toBe(false);
     }
-    expect(container.querySelector('a[href="/passage"]')).toBeNull();
+  });
+
+  it("`/login?admin` ouvre directement le formulaire, sous la ligne et sur toute la largeur", async () => {
+    for (const query of ["admin", "admin=1&next=/setup"]) {
+      nav.query = query;
+      const { container, unmount } = await open();
+      const form = container.querySelector("#login-local-form")!;
+      expect(form).not.toBeNull();
+      expect(form.className).toMatch(/\bw-full\b/);
+      expect(porte()!.parentElement!.nextElementSibling).toBe(form);
+      expect(porte()!.getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(porte()!);
+      expect(container.querySelector("#login-local-form")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("Jellyfin hors ligne, ou une réponse qui ne vient pas : le lien revient, replié", async () => {
+    const answers: (() => Promise<Response>)[] = [
+      async () => Response.json({ localSignIn: true }),
+      async () => new Response(null, { status: 500 }),
+      () => Promise.reject(new TypeError("fetch failed")),
+    ];
+    for (const answer of answers) {
+      configAnswer = answer;
+      const { container, unmount } = await open();
+      expect(porte()).not.toBeNull();
+      expect(porte()!.className).not.toContain("glass");
+      expect(container.querySelector("#login-local-form")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("une connexion que Jellyfin n'a pas pu juger fait revenir le lien ; un mot de passe refusé, non", async () => {
+    const { container } = await open();
+    await signIn(container);
+    expect(porte()).toBeNull();
+    loginStatus = 502;
+    await signIn(container);
+    expect(porte()).not.toBeNull();
   });
 });

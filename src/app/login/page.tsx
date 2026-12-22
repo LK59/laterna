@@ -1,7 +1,7 @@
 "use client";
 
 import { LoginBackdrop } from "@/components/login/LoginBackdrop";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Activity, Eye, EyeOff } from "lucide-react";
@@ -29,7 +29,26 @@ function LoginForm() {
   const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [showLocalForm, setShowLocalForm] = useState(false);
+  // Le compte administrateur local (DECISIONS.md §205) : caché tant que Jellyfin ouvre la porte. `/login?admin`
+  // l'ouvre directement ; Jellyfin absent ou en panne, son lien revient de lui-même — comme si le serveur ne
+  // répond pas à la question : sans lui, plus personne n'entrerait ce jour-là.
+  const askedLocal = searchParams.has("admin");
+  const [showLocalForm, setShowLocalForm] = useState(askedLocal);
+  const [localOffered, setLocalOffered] = useState(askedLocal);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/config/public")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { localSignIn?: boolean } | null) => {
+        if (!cancelled && data?.localSignIn !== false) setLocalOffered(true);
+      })
+      .catch(() => {
+        if (!cancelled) setLocalOffered(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const reason = searchParams.get("reason");
   async function submit(endpoint: string) {
     setLoading(true);
@@ -42,6 +61,8 @@ function LoginForm() {
         body: JSON.stringify({ username, password }),
       });
       if (!res.ok) {
+        // Jellyfin vient de ne pas répondre : l'autre porte, tout de suite.
+        if (res.status >= 500) setLocalOffered(true);
         const data = await res.json().catch(() => ({}));
         // Le serveur nomme ce qu'il a vu dans ce qui lui a été envoyé — jamais ce qu'il sait du
         // mot de passe attendu. Une espace de tête est invisible et ne pardonne pas ; la signaler
@@ -204,15 +225,14 @@ function LoginForm() {
           <p className="mt-4 text-center text-xs leading-5 text-slate-500">{t("auth.hint")}</p>
         </div>
 
-        {/* La porte de service et l'état des services, côte à côte sur une ligne (23/10/2026) : deux
-            recours discrets pour le jour où quelque chose ne répond pas. La porte de service existe
-            pour le jour où Jellyfin ne répond plus et ne s'adresse qu'à une personne : elle reste
-            repliée, et son formulaire s'ouvre sous la ligne, sur toute la largeur. `flex-wrap` : sur
-            un écran étroit, le second bouton passe à la ligne plutôt que de déborder. Du texte seul, sans
-            verre autour (22/12/2026, demandé par le propriétaire) : trois bulles pesaient plus que « Se
-            connecter ». */}
+        {/* Les recours, discrets, sur une ligne qui passe à la suivante plutôt que de déborder : la porte de
+            service (le compte administrateur, §205 — absente tant que Jellyfin répond), l'état des services, et
+            un lien de partage reçu (§112), dont le code se tape ailleurs que dans ce formulaire. Le formulaire
+            de service s'ouvre sous la ligne, sur toute la largeur. Du texte seul, sans verre autour
+            (22/12/2026, demandé par le propriétaire) : trois bulles pesaient plus que « Se connecter ». */}
         <div className="mt-6" data-login-recours="">
           <div className="flex flex-wrap items-center justify-center gap-2">
+            {localOffered && (
             <button
               type="button"
               onClick={() => setShowLocalForm((v) => !v)}
@@ -222,11 +242,18 @@ function LoginForm() {
             >
               {t("auth.local.heading")}
             </button>
+            )}
             <Link prefetch={false}
               href="/status"
               className="flex w-fit items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
             >
               <Activity size={13} /> {t("auth.statusLink")}
+            </Link>
+            <Link prefetch={false}
+              href="/partage"
+              className="rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
+            >
+              {t("share.guest.loginButton")}
             </Link>
           </div>
           {showLocalForm && (
@@ -276,16 +303,6 @@ function LoginForm() {
             </form>
           )}
         </div>
-
-        {/* Un lien de partage reçu (DECISIONS.md §112) : son code et son mot de passe se tapent ailleurs
-            que dans ce formulaire, qui n'ouvre que les comptes du foyer. Aussi discret que la porte de
-            service — la plupart des invités arrivent directement par l'adresse du lien. */}
-        <Link prefetch={false}
-          href="/partage"
-          className="mx-auto mt-3 block w-fit rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
-        >
-          {t("share.guest.loginButton")}
-        </Link>
 
         {/* Sous le formulaire et les recours : rien de ce qu'elle montre n'est privé — la
             version se lit déjà dans `/sw.js?v=`, public lui aussi (DECISIONS.md §41). */}

@@ -1831,6 +1831,20 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.71.3 : la connexion administrateur cachée tant que Jellyfin répond (DECISIONS.md §205).
+  {
+    version: "10.71.3",
+    page: "10.60",
+    group: { fr: "Interface", en: "Interface", es: "Interfaz", de: "Oberfläche" },
+    items: [
+      {
+        fr: "La connexion administrateur n'apparaît plus sur la page de connexion, sauf si le serveur vidéo est en panne.",
+        en: "Administrator sign-in no longer appears on the sign-in page, unless the media server is down.",
+        es: "El acceso de administrador ya no aparece en la página de inicio de sesión, salvo si el servidor de vídeo falla.",
+        de: "Die Administrator-Anmeldung erscheint nicht mehr auf der Anmeldeseite, außer wenn der Medienserver ausfällt.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

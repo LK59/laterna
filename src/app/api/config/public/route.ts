@@ -8,6 +8,7 @@ import { recapAvailable } from "@/lib/recap/service";
 import { askAvailableFor } from "@/lib/ask/service";
 import { askPersonAvailableFor, sofarAvailableFor } from "@/lib/aiFeatures";
 import { xrayConfigured, xrayOpenTo } from "@/lib/clients/xray";
+import { jellyfinIsDown } from "@/lib/jellyfinBreaker";
 import { audienceAllows, parseAudience, type Audience } from "@/lib/featureAudience";
 
 /** Le public du bouton ; une configuration illisible vaut « coupé », jamais une erreur de cette route. */
@@ -19,6 +20,18 @@ function sceneRestartAudience(): Audience {
   }
 }
 
+/**
+ * La page de connexion propose-t-elle le compte administrateur local (DECISIONS.md §205) ? Seulement quand
+ * Jellyfin ne peut pas ouvrir la porte : pas branché, ou réputé hors ligne. Un doute vaut « oui » — c'est la
+ * seule entrée ce jour-là. Ne dit rien qu'un inconnu ne lise déjà sur `/status`.
+ */
+function localSignInOffered(): boolean {
+  try {
+    return !configuredServices(config).jellyfin || jellyfinIsDown();
+  } catch {
+    return true;
+  }
+}
 
 /**
  * Ce que l'interface a besoin de savoir avant d'afficher quoi que ce soit.
@@ -40,6 +53,7 @@ export async function GET(req: NextRequest) {
   const booksShown = booksAvailable && userPrefsDb.getShowBooks(session.jfId ?? session.u);
   return NextResponse.json({
     defaultLang: config.app.language,
+    localSignIn: localSignInOffered(),
     playerEnabled: config.player.enabled,
     // Whether there is a server-side player to hand a difficult file to. The interface needs it
     // before it mounts a player at all — which of the two it mounts depends on it — and before it

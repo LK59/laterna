@@ -117,6 +117,13 @@ describe("POST /api/auth/jellyfin", () => {
     expect(res.status).toBe(502);
   });
 
+  // 22/12/2026 (§205) : un Jellyfin qui démarre répond 503 — ce n'est pas un mot de passe faux.
+  it("répond 502, pas 401, quand Jellyfin est en erreur", async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+    const { POST } = await import("@/app/api/auth/jellyfin/route");
+    expect((await POST(fakeReq({ username: "victor", password: "x" }))).status).toBe(502);
+  });
+
   it("returns 401 when Jellyfin rejects the credentials", async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: false });
     const { POST } = await import("@/app/api/auth/jellyfin/route");

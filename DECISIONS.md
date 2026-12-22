@@ -12817,3 +12817,17 @@ bloqué, le navigateur dit ce qu'il refuserait.
   politique réellement appliquée (la réponse réécrite par le banc), témoin compris.
 - **Avant de bloquer** : plusieurs jours sans ligne `csp` venue de notre code, et l'écran d'erreur général
   (`_global-error`), la seule page rendue au build, donc sans jeton.
+
+## 205. La connexion administrateur, cachée tant que Jellyfin répond (22/12/2026)
+
+**Règle.** Le compte administrateur local est la seule entrée quand Jellyfin tombe, et ne sert à rien d'autre : la page de
+connexion ne le montre plus. Il s'ouvre par `/login?admin`, et son lien revient de lui-même quand Jellyfin n'est pas
+branché, est réputé hors ligne (`jellyfinIsDown`, §92), quand la page n'obtient pas la réponse, ou quand une connexion
+vient d'échouer faute de Jellyfin (5xx). Un Jellyfin qui répond 5xx n'est plus lu comme un mot de passe refusé.
+
+**Porteurs.** `localSignInOffered` (`/api/config/public`, `localSignIn`), la page `/login`, le lien de l'assistant de premier
+lancement (`/login?admin=1&next=/setup`, où Jellyfin n'existe pas encore).
+
+**Voulu.** Ce n'est pas une protection : `/api/auth/login` reste ouverte et garde ses freins (§203.5). Un doute montre le lien.
+
+**Tests.** `login-recours.test.tsx`, `misc-simple-routes.test.ts`, `auth-jellyfin-route.test.ts`.

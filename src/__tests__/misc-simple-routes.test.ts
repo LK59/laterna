@@ -60,6 +60,8 @@ describe("GET /api/config/public", () => {
     const body = await (await GET(configReq())).json();
     expect(body).toEqual({
       defaultLang: "fr",
+      // Pas de Jellyfin dans cette configuration : la connexion propose le compte administrateur (§205).
+      localSignIn: true,
       playerEnabled: true,
       // Lu avant que le moindre lecteur soit monté : c'est lui qui dit lequel des deux existe.
       playerServerFallback: false,
@@ -77,7 +79,6 @@ describe("GET /api/config/public", () => {
       // « Revenir au début de la scène » (§143) : livré coupé.
       sceneRestartAvailable: false,
       bookRequests: false,
-      // Pas de nouvelle adresse dans cette configuration : rien à proposer à la connexion (§119).
       configured: {
         radarr: true,
         sonarr: false,

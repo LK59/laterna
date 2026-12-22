@@ -115,6 +115,13 @@ export async function POST(req: NextRequest) {
     return accountRateLimitedResponse(username);
   }
 
+  // Un Jellyfin qui démarre ou qui plante répond 5xx : ce n'est pas un mot de passe faux, et la page de
+  // connexion doit alors proposer le compte administrateur (§205).
+  if (jellyfinRes.status >= 500) {
+    logAuthEvent("login-failed", { user: username, ip, device, reason: `serveur média en erreur (${jellyfinRes.status})` });
+    return NextResponse.json({ error: "Impossible de contacter Jellyfin" }, { status: 502 });
+  }
+
   if (!jellyfinRes.ok) {
     logAuthEvent("login-failed", {
       user: username,
