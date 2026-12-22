@@ -70,7 +70,6 @@ function readRoutes(): { template: string; sample: string }[] {
 const OUVERTES_AUX_COMPTES: string[] = [
   "/api/admin/activity",
   "/api/admin/activity/accounts/[id]",
-  "/api/admin/activity/address",
   "/api/admin/activity/logs",
   "/api/admin/activity/logs/line",
   "/api/admin/activity/period",
@@ -132,9 +131,6 @@ const OUVERTES_AUX_COMPTES: string[] = [
   "/api/offline/jobs/[jobId]/index",
   "/api/offline/subtitles/[itemId]",
   "/api/onboarding",
-  "/api/passage",
-  "/api/passage/arrival",
-  "/api/passage/fetched",
   "/api/ping",
   "/api/pip-test/[...path]",
   "/api/player/account/preferences",

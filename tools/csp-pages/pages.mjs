@@ -112,7 +112,7 @@ const pages = [];
 for (const p of pages) if (p.includes("[") && !SAMPLES[p]) throw new Error(`pas d'exemple pour ${p}`);
 
 const admin = await context(cookies.admin), anonymous = await context(null), share = await context(cookies.share);
-const PUBLIC = ["/login", "/status", "/hors-ligne", "/livres/hors-ligne", "/partage", "/partage/[code]", "/passage"];
+const PUBLIC = ["/login", "/status", "/hors-ligne", "/livres/hors-ligne", "/partage", "/partage/[code]"];
 const jobs = pages.filter((p) => p !== "/setup").map((p) => () => open(admin, `admin ${p}`, BASE + (SAMPLES[p] ?? p)));
 for (const p of PUBLIC) jobs.push(() => open(anonymous, `anonyme ${p}`, BASE + (SAMPLES[p] ?? p)));
 jobs.push(() => open(share, "lien de partage /", `${BASE}/`), () => open(admin, "page inconnue", `${BASE}/nexiste-pas`));

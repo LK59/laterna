@@ -3,7 +3,6 @@ import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { config } from "@/lib/config";
 import { configuredServices } from "@/lib/services";
-import { passageTarget } from "@/lib/passage/target";
 import { userPrefsDb } from "@/lib/db";
 import { recapAvailable } from "@/lib/recap/service";
 import { askAvailableFor } from "@/lib/ask/service";
@@ -75,9 +74,6 @@ export async function GET(req: NextRequest) {
     bookRequests: config.books?.requests === true && booksShown,
     // La disposition de l'accueil, réglée par l'exploitant (DECISIONS.md §52).
     homeContinueHero: config.home.continueHero,
-    // La nouvelle adresse du passage (DECISIONS.md §119), nom d'hôte seul : la page de connexion y
-    // propose le code de passage. Publique comme la page Nouveautés qui l'annonce à tous les comptes.
-    passageHost: passageTarget(config.news?.laternaAddress)?.host ?? null,
     // Ni pour un lien de partage (13/11/2026) : route publique, servie avant `shareGate` — l'invité
     // apprenait quels services tournent derrière, ce que l'audit du 26/09/2026 cachait aux inconnus.
     // Seules les pages de la gestion lisent ce champ (`useConfiguredServices`).

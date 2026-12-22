@@ -816,44 +816,8 @@ function migrate(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_shares_jf_user ON shares(jf_user_id);
   `);
-  // Le passage d'une adresse à l'autre (DECISIONS.md §119). `passages` : un secret par ligne — le
-  // jeton du lien (2 min) ou le code à recopier (15 min) —, gardé haché (SHA-256), à usage unique,
-  // avec la session d'origine chiffrée (`encryptSecret`) pour en ouvrir une jumelle. `passage_arrivals` :
-  // ce qu'une session ouverte par un passage doit encore faire sur son appareil — les réglages à poser,
-  // l'abonnement aux notifications de l'ancienne adresse à retirer quand celle-ci s'abonne.
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS passages (
-      hash          TEXT    PRIMARY KEY,
-      kind          TEXT    NOT NULL CHECK (kind IN ('token', 'code')),
-      user_id       TEXT    NOT NULL,
-      origin_jti    TEXT    NOT NULL,
-      sealed        TEXT    NOT NULL,
-      settings      TEXT,
-      push_endpoint TEXT,
-      created_at    INTEGER NOT NULL,
-      expires_at    INTEGER NOT NULL,
-      used_at       INTEGER
-    );
-    CREATE INDEX IF NOT EXISTS idx_passages_expires ON passages(expires_at);
-    CREATE INDEX IF NOT EXISTS idx_passages_origin ON passages(origin_jti);
-    CREATE TABLE IF NOT EXISTS passage_arrivals (
-      jti           TEXT    PRIMARY KEY,
-      user_id       TEXT    NOT NULL,
-      settings      TEXT,
-      push_endpoint TEXT,
-      created_at    INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_passage_arrivals_created ON passage_arrivals(created_at);
-  `);
-  // Les téléchargements hors ligne que le passage emporte (la liste, jamais les fichiers), et de quoi
-  // libérer l'ancienne adresse sans rien perdre (§119, 23/10/2026) : `origin_jti`, la session de
-  // l'ancienne adresse dont l'arrivée est issue ; `fetched`, les titres que cette session d'arrivée a
-  // récupérés entiers (`{ itemId: jobId }`, noté à la dernière plage servie).
-  try { db.exec("ALTER TABLE passages ADD COLUMN downloads TEXT"); } catch { /* already exists */ }
-  try { db.exec("ALTER TABLE passage_arrivals ADD COLUMN downloads TEXT"); } catch { /* already exists */ }
-  try { db.exec("ALTER TABLE passage_arrivals ADD COLUMN origin_jti TEXT"); } catch { /* already exists */ }
-  try { db.exec("ALTER TABLE passage_arrivals ADD COLUMN fetched TEXT"); } catch { /* already exists */ }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_passage_arrivals_origin ON passage_arrivals(origin_jti)");
+  // Le passage d'une adresse à l'autre, retiré le 22/12/2026 (DECISIONS.md §119) : ses secrets et ses arrivées avec.
+  db.exec("DROP TABLE IF EXISTS passages; DROP TABLE IF EXISTS passage_arrivals;");
   // Le compte de chaque jour clos de l'Activité, pour « Depuis le début » (`activityHistory.ts`) :
   // il survit à la rotation des journaux, il ne se recalcule donc pas — gardé dans la sauvegarde.
   db.exec(`
@@ -2142,7 +2106,7 @@ export const sessionDb = {
     return orphanDevices([row?.jf_device])[0] ?? null;
   },
 
-  /** Le compte et l'appareil Jellyfin d'une session — pour le passage (`passage/service.ts`). */
+  /** Le compte et l'appareil Jellyfin d'une session — pour la déconnexion. */
   get(jti: string): { userId: string; jfDevice: string | null } | null {
     const row = getDb().prepare("SELECT user_id, jf_device FROM sessions WHERE jti = ?").get(jti) as { user_id: string; jf_device: string | null } | undefined;
     return row ? { userId: row.user_id, jfDevice: row.jf_device ?? null } : null;

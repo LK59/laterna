@@ -14,7 +14,7 @@ import { LOG_DIR, appendJsonLine } from "@/lib/logFile";
  *
  * Chaque auteur a un budget par jour et par sorte de ligne (`LogQuota`, seau = `scope`), car chacun de ces
  * gestes se répète depuis un navigateur : une plage `bytes=0-0` redemandée en boucle écrivait une ligne
- * « fichier téléchargé » à chaque fois, et `POST /api/passage/fetched` réécrit la sienne à chaque appel.
+ * « fichier téléchargé » à chaque fois.
  * Mesuré le 11/12/2026 dans `server.log` : 388 octets au plus par auteur et par jour (13 lignes en tout
  * depuis septembre) — 256 Ko, des centaines de fois au-dessus, soit ~900 téléchargements par jour et par
  * compte. Un compte ne peut donc faire tourner la piste qu'à ce rythme — 512 Ko par jour avec ses deux gestes :

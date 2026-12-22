@@ -884,24 +884,6 @@
         "evicted": "Borrado del servidor (espacio)"
       }
     },
-    "addressChange": {
-      "title": "Cambio de dirección",
-      "intro": "Quién abre la aplicación en la nueva dirección ({host}) desde el {date}, y quién sigue usando la antigua. Las aperturas anteriores a ese día cuentan para la dirección antigua; las posteriores sin dirección registrada quedan como «desconocidas».",
-      "summary": "{moved} de {total} cambiados · {installed} con la app instalada",
-      "status": {
-        "movedInstalled": "Cambiado, app instalada",
-        "moved": "Cambiado, aún sin instalar",
-        "old": "Todavía en la dirección antigua",
-        "unknown": "Abierto desde entonces, dirección desconocida",
-        "never": "No abierto desde el cambio"
-      },
-      "lastOld": "Dirección antigua",
-      "lastNew": "Dirección nueva",
-      "passage": "Paso",
-      "requested": "solicitado {when}",
-      "received": "recibido {when}",
-      "none": "Ninguna cuenta."
-    },
     "shares": {
       "title": "Compartidos",
       "open": "Abrir",
@@ -1066,8 +1048,6 @@
         "calls": "{n} llamada en 30 días|{n} llamadas en 30 días",
         "ofBudget": "{spent} de un límite mensual de {cap} ({pct} %)"
       },
-      "addressShow": "Cambio de dirección",
-      "addressHide": "Ocultar el cambio de dirección",
       "reason": {
         "stall": "bloqueo",
         "rebuild": "reconstrucción",
@@ -2660,7 +2640,6 @@
       "notifTitle": "Notificaciones",
       "notifText": "Recibe un aviso cuando llegue algo para ti.",
       "notifInstall": "En iPhone, añade primero la aplicación a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y activa las notificaciones desde Cuenta.",
-      "notifInstallElsewhere": "En iPhone, las notificaciones pasan por la aplicación de la pantalla de inicio: instálela desde la nueva dirección, {host}, y no desde esta.",
       "doneTitle": "Todo listo",
       "doneText": "Encontrarás todos estos ajustes en Cuenta, cuando quieras."
     },
@@ -4154,78 +4133,6 @@
         "generic": "No se pudo crear el enlace."
       }
     }
-  },
-  "passage": {
-    "screen": {
-      "tabTitle": "CineApp ahora es Laterna",
-      "tabBody": "Misma cuenta, mismos ajustes: nada que rehacer.",
-      "continue": "Continuar en Laterna",
-      "busy": "Conectando…",
-      "appTitle": "Instala la nueva app Laterna",
-      "appBody": "Esta app CineApp ha sido sustituida. 1 minuto, sigue los pasos.",
-      "open": "Leído, abrir Laterna",
-      "preparing": "Preparando…",
-      "copied": "Código copiado",
-      "already": "¿Ya tienes el icono de Laterna? Ábrelo y luego elimina este.",
-      "relogin": "Cierra sesión y vuelve a iniciarla una vez aquí, y reinténtalo.",
-      "rateLimited": "Demasiadas solicitudes. Inténtalo dentro de una hora.",
-      "error": "No ha funcionado. Comprueba tu conexión y reinténtalo.",
-      "step": {
-        "open": "Lee todo y luego toca el botón de abajo.",
-        "iosSafari": "Toca la brújula, abajo a la derecha.",
-        "iosShare": "Toca Compartir",
-        "iosAdd": "luego «Añadir a pantalla de inicio»",
-        "iosOpen": "Abre el icono de Laterna. Si pide un código, pega este:",
-        "androidInstall": "Toca «Instalar».",
-        "desktopInstall": "Haz clic en «Instalar» en la barra de direcciones.",
-        "openIcon": "Abre el icono de Laterna.",
-        "remove": {
-          "ios": "Elimina el icono de CineApp: mantén pulsado, «Eliminar app».",
-          "android": "Desinstala el icono de CineApp: mantén pulsado, «Desinstalar».",
-          "desktop": "Desinstala la app CineApp desde su menú ⋮."
-        },
-        "openIos": "Lee todo y luego toca el botón de abajo. Copia tu código.",
-        "iosConfirm": "luego «Añadir»."
-      }
-    },
-    "page": {
-      "title": "Bienvenido a la nueva dirección",
-      "working": "Iniciando sesión…",
-      "refused": "Este enlace de paso ya no es válido. Introduzca su código de paso o inicie sesión.",
-      "codeLabel": "Código de paso",
-      "codeIntro": "¿Viene de la dirección antigua? Introduzca el código que se muestra allí.",
-      "submit": "Confirmar",
-      "submitting": "Comprobando…",
-      "invalid": "Este código no es válido. Compruébelo o pida uno nuevo en la dirección antigua.",
-      "rateLimited": "Demasiados intentos. Vuelva a intentarlo dentro de un cuarto de hora.",
-      "network": "El servidor no responde. Compruebe su conexión.",
-      "signedIn": "Ha iniciado sesión en esta dirección.",
-      "confirm": "Ya ha iniciado sesión en este dispositivo. ¿Cambiar a la cuenta de este enlace? Su sesión actual se cerrará.",
-      "confirmSwitch": "Cambiar de cuenta",
-      "confirmStay": "Quedarme en mi cuenta",
-      "toApp": "Abrir Laterna",
-      "toLogin": "Iniciar sesión con una contraseña"
-    },
-    "install": {
-      "title": "Añada Laterna a su pantalla de inicio",
-      "iosAdd": "En iPhone o iPad: si esta página se abrió dentro de la app, toque primero la brújula, «Abrir en Safari». Luego, en Safari, toque Compartir y después «Añadir a pantalla de inicio».",
-      "androidAdd": "En Android: abra el menú del navegador y luego «Instalar aplicación» o «Añadir a pantalla de inicio».",
-      "open": "Abra el nuevo icono de Laterna. Si le pide iniciar sesión, pegue su código de paso.",
-      "removeOld": "Elimine el antiguo icono de CineApp de su pantalla de inicio.",
-      "notifications": "Las notificaciones se le propondrán después en la app Laterna."
-    },
-    "downloads": {
-      "again": "Sus descargas se le volverán a proponer en Laterna.",
-      "offerOne": "¿Volver a descargar su descarga ({size})?",
-      "offerMany": "¿Volver a descargar sus {n} descargas ({size})?",
-      "offerBody": "Las de la dirección antigua, con la misma calidad y el mismo idioma.",
-      "relaunch": "Volver a descargar",
-      "later": "Más tarde",
-      "dismiss": "Cerrar",
-      "freedOne": "1 descarga borrada de la dirección antigua: está en Laterna.",
-      "freedMany": "{n} descargas borradas de la dirección antigua: están en Laterna."
-    },
-    "loginLink": "¿Viene de la dirección antigua? Código de paso"
   },
   "loginBackground": {
     "title": "Pantalla de inicio de sesión",

@@ -41,12 +41,6 @@ export const PUBLIC_PATHS = [
   // titre avant le mot de passe ; ce qui suit passe par la porte des liens (`share/gate.ts`).
   "/partage",
   "/api/share/redeem",
-  // Le passage d'une adresse à l'autre (DECISIONS.md §119), côté nouvelle adresse : on y arrive sans
-  // session. La page lit le jeton dans le fragment (que rien ne transmet au serveur) ou fait recopier
-  // le code ; l'entrée l'échange contre une session. Seulement l'entrée : la demande
-  // (`/api/passage`) et les réglages d'arrivée (`/api/passage/arrival`) exigent une session.
-  "/passage",
-  "/api/passage/redeem",
   // Le plugin Stream Deck (27/10/2026) : pas de cookie, un jeton à lui. Chaque route de ce dossier
   // vérifie le jeton avant tout (`verifyStreamDeckToken`) et ne sert que des lectures — les lectures
   // en cours et leurs affiches. Un oubli de vérification dans une nouvelle route l'ouvrirait à tous :

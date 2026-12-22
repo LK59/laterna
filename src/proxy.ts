@@ -135,13 +135,6 @@ const GUEST_ALLOWED_MUTATIONS = new Set([
   // « Précédemment » affiché ou quitté pour le synopsis (DECISIONS.md §137) : une ligne au journal
   // des ouvertures, sous le nom de l'appelant, rien d'autre.
   "POST /api/cinema/recaps/event",
-  // Le passage vers la nouvelle adresse (DECISIONS.md §119) : la demande ne fabrique une session que
-  // pour l'appelant lui-même, et « réglages posés » n'efface que ceux de sa session.
-  "POST /api/passage",
-  "POST /api/passage/arrival",
-  // L'ancienne adresse a libéré sa place (§119) : une ligne au journal, pour les seuls titres attestés
-  // à la session de l'appelant.
-  "POST /api/passage/fetched",
   // Les livres (option, DECISIONS.md §129) — chaque route n'écrit que sous le compte de la session et
   // répond 404 option coupée : les réglages du lecteur pour un type d'appareil, et sa liste de lecture
   // (ajouter, retirer ; un livre que le compte ne voit pas est refusé par la route).

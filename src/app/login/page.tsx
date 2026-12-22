@@ -1,7 +1,7 @@
 "use client";
 
 import { LoginBackdrop } from "@/components/login/LoginBackdrop";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Activity, Eye, EyeOff } from "lucide-react";
@@ -31,23 +31,6 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [showLocalForm, setShowLocalForm] = useState(false);
   const reason = searchParams.get("reason");
-  // Sur la nouvelle adresse d'un passage (DECISIONS.md §119) : « Vous venez de l'ancienne adresse ? »,
-  // vers le code de passage. L'application installée sur iPhone n'a pas la session de Safari ; c'est
-  // par ici qu'on y entre sans mot de passe.
-  const [passageHere, setPassageHere] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/config/public")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { passageHost?: string | null } | null) => {
-        if (!cancelled && data?.passageHost && data.passageHost === window.location.host) setPassageHere(true);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   async function submit(endpoint: string) {
     setLoading(true);
     setError(null);
@@ -225,7 +208,9 @@ function LoginForm() {
             recours discrets pour le jour où quelque chose ne répond pas. La porte de service existe
             pour le jour où Jellyfin ne répond plus et ne s'adresse qu'à une personne : elle reste
             repliée, et son formulaire s'ouvre sous la ligne, sur toute la largeur. `flex-wrap` : sur
-            un écran étroit, le second bouton passe à la ligne plutôt que de déborder. */}
+            un écran étroit, le second bouton passe à la ligne plutôt que de déborder. Du texte seul, sans
+            verre autour (22/12/2026, demandé par le propriétaire) : trois bulles pesaient plus que « Se
+            connecter ». */}
         <div className="mt-6" data-login-recours="">
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
@@ -233,15 +218,13 @@ function LoginForm() {
               onClick={() => setShowLocalForm((v) => !v)}
               aria-expanded={showLocalForm}
               aria-controls="login-local-form"
-              data-liquid-pan="wide"
-              className="settings-glass-btn rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
+              className="rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
             >
               {t("auth.local.heading")}
             </button>
             <Link prefetch={false}
               href="/status"
-              data-liquid-pan="wide"
-              className="settings-glass-btn flex w-fit items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
+              className="flex w-fit items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
             >
               <Activity size={13} /> {t("auth.statusLink")}
             </Link>
@@ -299,22 +282,10 @@ function LoginForm() {
             service — la plupart des invités arrivent directement par l'adresse du lien. */}
         <Link prefetch={false}
           href="/partage"
-          data-liquid-pan="wide"
-          className="settings-glass-btn mx-auto mt-3 block w-fit rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
+          className="mx-auto mt-3 block w-fit rounded-full px-3.5 py-1.5 text-xs text-slate-400 transition-colors hover:text-slate-200"
         >
           {t("share.guest.loginButton")}
         </Link>
-
-        {passageHere && (
-          <Link prefetch={false}
-            href="/passage"
-            data-passage-login-link=""
-            data-liquid-pan="wide"
-            className="settings-glass-btn mx-auto mt-3 block w-fit rounded-full px-3.5 py-1.5 text-xs text-slate-300 transition-colors hover:text-white"
-          >
-            {t("passage.loginLink")}
-          </Link>
-        )}
 
         {/* Sous le formulaire et les recours : rien de ce qu'elle montre n'est privé — la
             version se lit déjà dans `/sw.js?v=`, public lui aussi (DECISIONS.md §41). */}

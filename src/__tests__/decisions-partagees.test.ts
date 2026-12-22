@@ -1893,11 +1893,9 @@ describe("proposer les notifications : une règle (§17, `canOfferPush`)", () =>
     }
   );
 
-  it("l'installation, le passage et les notifications reconnaissent l'iPhone et l'iPad par `isAppleTouchDevice` seulement", () => {
-    const lieux = SOURCES().filter(
-      (f) => f.startsWith("src/components/passage/") || /(InstallPrompt|PushToggle|PushResumePrompt|PlayerOnboarding)\.tsx$/.test(f)
-    );
-    expect(lieux.length).toBeGreaterThan(4);
+  it("l'installation et les notifications reconnaissent l'iPhone et l'iPad par `isAppleTouchDevice` seulement", () => {
+    const lieux = SOURCES().filter((f) => /(InstallPrompt|PushToggle|PushResumePrompt|PlayerOnboarding)\.tsx$/.test(f));
+    expect(lieux).toHaveLength(4);
     const copies = lieux.filter((f) => /iPad\|iPhone/.test(sansCommentaires(lire(f))));
     expect(copies).toEqual([]);
   });

@@ -78,7 +78,6 @@ describe("GET /api/config/public", () => {
       sceneRestartAvailable: false,
       bookRequests: false,
       // Pas de nouvelle adresse dans cette configuration : rien à proposer à la connexion (§119).
-      passageHost: null,
       configured: {
         radarr: true,
         sonarr: false,

@@ -884,24 +884,6 @@
         "evicted": "Removed from the server (space)"
       }
     },
-    "addressChange": {
-      "title": "Address change",
-      "intro": "Who opens the app at the new address ({host}) since {date}, and who still uses the old one. Openings before that day count for the old address; later ones with no recorded address stay \"unknown\".",
-      "summary": "{moved} of {total} moved · {installed} with the app installed",
-      "status": {
-        "movedInstalled": "Moved, app installed",
-        "moved": "Moved, not installed yet",
-        "old": "Still on the old address",
-        "unknown": "Opened since, address unknown",
-        "never": "Not opened since the change"
-      },
-      "lastOld": "Old address",
-      "lastNew": "New address",
-      "passage": "Switch",
-      "requested": "requested {when}",
-      "received": "received {when}",
-      "none": "No accounts."
-    },
     "shares": {
       "title": "Shares",
       "open": "Open",
@@ -1066,8 +1048,6 @@
         "calls": "{n} call over 30 days|{n} calls over 30 days",
         "ofBudget": "{spent} of the {cap} monthly cap ({pct}%)"
       },
-      "addressShow": "Address change",
-      "addressHide": "Hide the address change",
       "reason": {
         "stall": "stall",
         "rebuild": "rebuild",
@@ -2660,7 +2640,6 @@
       "notifTitle": "Notifications",
       "notifText": "Get told when something arrives for you.",
       "notifInstall": "On iPhone, first add the app to your Home Screen (Share → Add to Home Screen), then turn notifications on from Account.",
-      "notifInstallElsewhere": "On iPhone, notifications go through the Home Screen app: install it from the new address, {host}, not from this one.",
       "doneTitle": "You're all set",
       "doneText": "All of these settings are in Account, whenever you want."
     },
@@ -4154,78 +4133,6 @@
         "generic": "The link couldn't be created."
       }
     }
-  },
-  "passage": {
-    "screen": {
-      "tabTitle": "CineApp is now Laterna",
-      "tabBody": "Same account, same settings: nothing to redo.",
-      "continue": "Continue to Laterna",
-      "busy": "Signing in…",
-      "appTitle": "Install the new Laterna app",
-      "appBody": "This CineApp app has been replaced. 1 minute, follow the steps.",
-      "open": "I've read it, open Laterna",
-      "preparing": "Preparing…",
-      "copied": "Code copied",
-      "already": "Already have the Laterna icon? Open it, then delete this one.",
-      "relogin": "Sign out and sign in again once here, then try again.",
-      "rateLimited": "Too many requests. Try again in an hour.",
-      "error": "That didn't work. Check your connection and try again.",
-      "step": {
-        "open": "Read everything, then tap the button at the bottom.",
-        "iosSafari": "Tap the compass, bottom right.",
-        "iosShare": "Tap Share",
-        "iosAdd": "then “Add to Home Screen”",
-        "iosOpen": "Open the Laterna icon. If it asks for a code, paste this one:",
-        "androidInstall": "Tap “Install”.",
-        "desktopInstall": "Click “Install” in the address bar.",
-        "openIcon": "Open the Laterna icon.",
-        "remove": {
-          "ios": "Delete the CineApp icon: long-press, “Remove App”.",
-          "android": "Uninstall the CineApp icon: long-press, “Uninstall”.",
-          "desktop": "Uninstall the CineApp app from its ⋮ menu."
-        },
-        "openIos": "Read everything, then tap the button at the bottom. It copies your code.",
-        "iosConfirm": "then “Add”."
-      }
-    },
-    "page": {
-      "title": "Welcome to the new address",
-      "working": "Signing you in…",
-      "refused": "This transfer link is no longer valid. Enter your transfer code, or sign in.",
-      "codeLabel": "Transfer code",
-      "codeIntro": "Coming from the old address? Enter the code shown there.",
-      "submit": "Confirm",
-      "submitting": "Checking…",
-      "invalid": "This code isn't valid. Check it, or request a new one on the old address.",
-      "rateLimited": "Too many attempts. Try again in fifteen minutes.",
-      "network": "The server isn't responding. Check your connection.",
-      "signedIn": "You're signed in on this address.",
-      "confirm": "You're already signed in on this device. Switch to the account of this link? Your current session will be closed.",
-      "confirmSwitch": "Switch account",
-      "confirmStay": "Stay on my account",
-      "toApp": "Open Laterna",
-      "toLogin": "Sign in with a password"
-    },
-    "install": {
-      "title": "Add Laterna to your Home Screen",
-      "iosAdd": "On iPhone or iPad: if this page opened inside the app, first tap the compass, “Open in Safari”. Then, in Safari, tap Share, then “Add to Home Screen”.",
-      "androidAdd": "On Android: open the browser menu, then “Install app” or “Add to Home screen”.",
-      "open": "Open the new Laterna icon. If it asks you to sign in, paste your transfer code.",
-      "removeOld": "Delete the old CineApp icon from your Home Screen.",
-      "notifications": "Notifications will be offered afterwards in the Laterna app."
-    },
-    "downloads": {
-      "again": "Your downloads will be offered to you again in Laterna.",
-      "offerOne": "Re-download your download ({size})?",
-      "offerMany": "Re-download your {n} downloads ({size})?",
-      "offerBody": "The ones from the old address, with the same quality and language choices.",
-      "relaunch": "Re-download",
-      "later": "Later",
-      "dismiss": "Close",
-      "freedOne": "1 download removed from the old address: it is in Laterna.",
-      "freedMany": "{n} downloads removed from the old address: they are in Laterna."
-    },
-    "loginLink": "Coming from the old address? Transfer code"
   },
   "loginBackground": {
     "title": "Sign-in screen",

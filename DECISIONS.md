@@ -678,15 +678,7 @@ d'accueil, le bouton « Activer » de `PushToggle` — a le droit de paraître :
 (`isAppleTouchDevice`, l'iPad qui se dit Mac compris), **jamais hors de l'application installée** ;
 ailleurs, dès que le navigateur sait s'abonner (service worker, `PushManager`), comme avant. Là où elle
 répond non sur iPhone, l'étape d'accueil et l'interrupteur disent la phrase d'installation
-(`useInstallHintText`), la bannière se tait. Trouvé sur l'iPhone du propriétaire en 10.0.0 : « Passer »
-(§119) ouvre la nouvelle adresse dans la vue intégrée de l'ancienne application installée ; cette vue
-se dit « standalone » et expose `PushManager`, et la bannière « l'application installée ne reçoit pas
-encore de notifications » y est apparue à la place de l'aide à l'installation — dans un contexte qu'on
-allait quitter, dont l'abonnement n'aurait jamais servi à l'application Laterna. D'où aussi la règle de
-`isInstalledApp` : sur iPhone/iPad, un onglet **ouvert par un lien de passage** (`cine:passage-link-tab`
-dans `sessionStorage`, posé par `PassageEntry` dès qu'il lit le jeton) n'est pas l'application de
-l'écran d'accueil, quoi qu'en dise `display-mode` — iOS n'ouvre jamais une application de l'écran
-d'accueil par un lien. Sur Android, où un lien peut ouvrir l'application installée, rien ne change.
+(`player.onboarding.notifInstall`), la bannière se tait.
 Les trois copies du test « service worker et `PushManager` » ont disparu ; `decisions-partagees.test.ts`
 empêche qu'elles reviennent (et que l'iPhone soit reconnu ailleurs qu'à `isAppleTouchDevice` dans ces
 écrans). Tests : `push-offer-ios.test.tsx` (règle, bannière, interrupteur), `PlayerOnboarding.test.tsx`
@@ -6495,14 +6487,6 @@ dernier morceau redemandé —, et l'appareil qui a déjà tous ses octets ne pr
 le téléchargement dans l'application est ouvert à tous (Victor) ; ce droit ne règle que le fichier
 d'origine, « Télécharger le fichier » dans le lecteur.
 
-**Le passage d'adresse (23/10/2026, §119.2).** Les fichiers ne changent pas d'adresse (l'OPFS est par
-origine) : le passage emporte la **liste** des téléchargements terminés ou en cours de ce compte sur
-l'appareil ; la nouvelle adresse propose une fois de les retélécharger aux mêmes choix, par
-`startOfflineDownload` ; l'ancienne efface les siens titre par titre quand le serveur atteste que la
-nouvelle les a récupérés (`/api/passage/fetched`) — sur l'appareil seul quand la version est la même
-(`removeOfflineDownload(id, { server: false })` : la demande du serveur est celle du compte, commune
-aux deux adresses). La page des téléchargements porte l'invitation laissée pour « Plus tard »
-(`PassageDownloadsCard`).
 ## 110. La langue du son retenue par série
 
 **La règle (Victor, 20/10/2026).** Dans une série, changer la langue du son à la main dans deux épisodes
@@ -7326,293 +7310,28 @@ coûte plus rien fait tomber les grands écrans à 4,9 ; un aplat en coûte 2,9.
 
 **Décidé le 23/10/2026.**
 
-## 119. Le passage d'une adresse à l'autre, en un appui
+## 119. Le passage d'une adresse à l'autre — retiré le 22/12/2026
 
-**Règle.** Sur l'ancienne adresse d'une installation qui en annonce une nouvelle (§118,
-`NEWS_LATERNA_ADDRESS`), un compte du foyer passe à la nouvelle sans mot de passe, connecté, avec les
-réglages de son appareil, et sans recevoir ses notifications deux fois. L'appui (l'écran du passage, `PassageScreen`,
-ou l'adresse dans la carte « Une nouvelle adresse » des Nouveautés) demande au serveur **deux secrets à
-usage unique**, rangés hachés (SHA-256) dans `passages` : un **jeton** de 32 octets
-(`crypto.randomBytes`, deux minutes), placé dans le **fragment** de l'adresse ouverte
-(`/passage#t=…` — ni le proxy ni aucun journal ne voient un fragment), et un **code** de 8 caractères
-Crockford (`XXXX-XXXX`, quinze minutes), copié au même appui. L'un ou l'autre, présenté à
-`/api/passage/redeem` (POST de même origine), ouvre une session **jumelle** de celle d'origine — même
-compte, même rôle, même jeton Jellyfin et même appareil Jellyfin, nouveau `jti` —, posée comme une
-connexion (`setSignedInCookies`). Le code existe pour l'iPhone : une application installée y a son
-propre stockage, ni les cookies ni le `localStorage` de Safari (WebKit ne documente la copie des cookies
-qu'à l'ajout au Dock de macOS, pas sur l'écran d'accueil d'iOS) ; elle y entre par la page de connexion
-(« Vous venez de l'ancienne adresse ? Code de passage », montrée seulement sur la nouvelle adresse).
+**Règle.** Retiré à la demande du propriétaire : l'ancienne adresse n'est plus qu'une redirection (302, chemin
+conservé) dans le reverse proxy, l'application n'y tourne plus, et plus aucun code de passage ne pouvait être demandé.
+Sont partis : l'écran du passage, `/passage`, `/api/passage*`, le lien « Code de passage » de la connexion, l'aide
+d'installation d'après passage, les téléchargements proposés à nouveau (§119.2), le suivi « Changement d'adresse » de
+l'Activité (§119.1), `passageHost` de `/api/config/public`, et les tables `passages` et `passage_arrivals`, supprimées par
+`migrate()`. Les clés laissées sur les appareils s'effacent au lancement (`RETIRED_DEVICE_KEYS`). La conception complète
+et le code sont dans l'historique : version 10.71.1.
 
-**Sécurité.** Demande : session vivante du foyer seulement (`admin`, `user` — jamais `share`, dont la
-porte la refuse et la route aussi), même origine, dix par heure et par compte, ligne `passage-requested`
-dans `auth.log` ; une demande remplace les secrets non servis de la même session. Échange : consommé par
-**une seule écriture conditionnelle** (`UPDATE … WHERE used_at IS NULL AND expires_at > now RETURNING`),
-puis la session d'origine doit exister encore (une session fermée entre-temps invalide ses secrets) ;
-refus identiques (corps et code 401) pour inconnu, mal formé, expiré, déjà servi, session fermée, et
-d'au moins 400 ms (`passageTiming`) ; cinq échecs par adresse cliente (une IPv6
-par son /48) en quinze minutes, 2 000 échecs de code pour toute l'installation — cent laissaient un
-anonyme fermer l'entrée par code au foyer ; à 2 000, chercher un code de 40 bits reste sans espoir
-(calcul dans `attempts.ts`) —, puis 429 (`attempts.ts`, sur `globalThis`) ; `passage-received`,
-`passage-refused`, `passage-blocked` dans `auth.log`. Un navigateur déjà connecté sur la nouvelle
-adresse (session vivante, lien de partage compris) n'échange rien sans accord : `/passage` demande
-« Changer de compte » / « Rester sur mon compte » sans nommer le compte du lien, et la route répond 409
-(`passage-confirm`) sans `replace: true`, avant de lire le secret — ni consommé ni compté comme échec
-(un lien piégé connectait la victime au compte de l'attaquant, relecture du 23/10/2026). La session d'origine est gardée chiffrée
-(`encryptSecret`) dans la ligne le temps du passage ; la table est hors des sauvegardes
-(`DISPOSABLE_TABLES`). La destination est **toujours** celle du réglage (`passageTarget`, nom d'hôte
-validé par `laternaAddress`, `https` sauf `http://` écrit dans le réglage) : le serveur construit
-l'adresse, le client n'en fournit jamais — pas de redirection ouverte.
+**Ce qui reste, exprès.**
+- **Les sessions jumelles.** Une session ouverte par un passage partage l'appareil Jellyfin de celle d'origine, et il en
+  vit encore : un appareil n'est révoqué qu'avec la dernière session qui s'en sert (`orphanDevices`,
+  `sessionDb.deleteWithTwins`, `twinsForUser`). Retirer cette règle déconnecterait l'une en fermant l'autre.
+- **Les lignes passées** des journaux (`passage-*` d'`auth.log`, `passage-freed` d'`audit.log`) gardent leur libellé dans
+  l'Activité ; plus rien ne les écrit.
+- **`host`** sur chaque ligne `ouverture` de `startup.log`, lu par le serveur (`requestHost`, `src/lib/publicOrigin.ts`).
+- **`NEWS_LATERNA_ADDRESS`** ne sert plus qu'aux pages Nouveautés qui nomment l'adresse (§118).
+- **Une invitation flottante à la fois** (`useFloatingPromptTurn`) : l'installation et les Nouveautés, puis les notifications.
 
-**La connexion Jellyfin.** Le passage ne peut pas obtenir de nouveau jeton sans mot de passe (Quick
-Connect dépend d'un réglage du serveur Jellyfin). Les deux sessions partagent donc l'appareil, et
-**l'appareil ne tombe qu'avec la dernière session qui s'en sert** : `sessionDb.delete`, `deleteForUser`
-et le ménage de `create` ne rendent un appareil à révoquer que si plus aucune ligne de `sessions` ne le
-porte (`orphanDevices`). La déconnexion ne se rabat sur la révocation par jeton que pour une session dont la
-ligne existe encore sans appareil connu — une ligne absente est une session déjà fermée (« Déconnecter
-les autres appareils », l'administrateur), et son jeton peut servir encore à une jumelle : rien n'est
-révoqué (relecture du 23/10/2026) ; une session dans ce cas (ouverte avant le 24/09/2026) ne peut pas demander de passage
-(`passage-relogin` : se reconnecter une fois). Fermer une session depuis l'Activité ferme aussi ses
-jumelles (même compte, même `jf_device` : `sessionDb.deleteWithTwins`), puis révoque l'appareil ; la
-liste des sessions d'un compte dit « Jumelle de … » (`appSessionsOf`, `twinsForUser`). Le ménage des appareils (`jellyfinDevicePrune`) épargne
-déjà tout appareil d'une session vivante (`liveJfDevices`).
-
-**Réglages.** Liste blanche, `PASSAGE_SETTINGS` (`src/lib/passage/settings.ts`), par noms logiques :
-volume, style des sous-titres, deux sous-titres, interface (Tactile/Ordinateur), agrandissement des
-bandes noires, « Améliorer les dialogues », plafond HDR, qualité « Originale » (rangée sous le compte
-d'arrivée). Chaque valeur validée à la demande et à l'arrivée ; 2 Ko au plus. Ce qui suit déjà le compte
-côté serveur (langue, disposition de l'accueil, défilement guidé) n'y est pas. Gardés avec la session
-d'arrivée (`passage_arrivals`, 30 jours au plus) et posés **au lancement du cinéma** (`PassageArrival`)
-sur tout stockage qui ne les a pas encore (`cine:passage-applied`) — application installée comprise —,
-puis la page se recharge une fois (jamais pendant un film) ; effacés quand l'application installée les
-a posés.
-
-**Notifications.** L'abonnement de l'appareil sur l'ancienne adresse voyage avec le passage s'il est
-rangé sous ce compte ; quand la nouvelle adresse s'abonne (`POST /api/push/subscribe`), il est retiré
-**pour ce compte seulement** (`replaceArrivedPushEndpoint`, `removeForUser`), dans sa propre garde.
-
-Le ménage des secrets expirés (`prunePassages`) passe à chaque demande **et** à chaque échange, réussi
-ou non. Sur l'ancienne adresse (`passageHost` annoncé et différent de l'adresse de la page,
-`useOldAddress`), aucune aide à l'installation : ni `InstallPrompt`, ni `PassageInstallHelp`, et la phrase
-des notifications sur iPhone (`useInstallHintText`, `PushToggle` et l'accueil du compte) renvoie à la
-nouvelle adresse au lieu de faire installer celle-ci ; sur la nouvelle adresse et sans réglage, rien ne
-change.
-
-**Porteurs.** `src/lib/passage/service.ts` (secrets, échange, arrivée, notifications, ménage),
-`settings.ts` (liste blanche), `target.ts` (destination), `attempts.ts` (frein), `client.ts` (navigateur) ;
-`sessionDb.get` / `orphanDevices` (`db.ts`) ; `setSignedInCookies` (`src/lib/sessionCookies.ts`), seule
-écriture des cookies d'une connexion.
-
-**Appelants.** Routes `/api/passage` (GET destination, POST demande), `/api/passage/redeem` (publique),
-`/api/passage/arrival` ; `/api/push/subscribe` ; `/api/auth/logout` ; `/api/auth/jellyfin` et
-`adminSessionResponse` (cookies) ; `/api/config/public` (`passageHost`) ; `PassageBanner`,
-`PassageDialog`, `PassageArrival` (dans `PlayerShell`), page `/passage` (`PassageEntry`,
-`PassageInstallHelp`), lien de la page de connexion, `InstallPrompt` (l'aide d'installation aussitôt
-après l'arrivée, iPhone/iPad et Android), `NewsContentView` (le lien de la destination ouvre le passage).
-Chemins publics : `/passage`, `/api/passage/redeem` ; écritures d'un compte ordinaire : `POST
-/api/passage`, `POST /api/passage/arrival`.
-
-**Tests.** `passage-service.test.ts` (secrets hachés, durées, usage unique, concurrence, session fermée,
-jumelle, appareil partagé, liste blanche, notifications d'un seul compte, ménage, table), `passage-routes.test.ts`
-(demande : foyer, `share`, sans session, autre site, limite, journal ; échange : cookies identiques à une
-connexion, refus identiques, expiré, autre site, blocage au sixième essai, délai plancher, session
-précédente fermée ; arrivée ; abonnement remplacé), `passage-proxy.test.ts` (chemins publics, même origine,
-compte ordinaire, lien de partage), `passage-banner.test.tsx` (affiché, refermé, nouvelle adresse, sans
-réglage, pendant un film, lien des Nouveautés), `auth-routes.test.ts` (déconnexion sans révoquer un appareil
-partagé).
-
-**Voulu.** Pas de nouvel appareil Jellyfin ni de Quick Connect. Le bandeau ne se montre que sur
-l'ancienne adresse, sous la barre du haut, jamais pendant un film ni tant que l'écran d'accueil du compte
-reste « à faire » (comme l'invitation aux notifications : « Passer » ne l'éteint pas), et rien sans
-réponse de `/api/passage` — hors connexion, les téléchargements de l'ancienne restent lisibles.
-**Depuis le 25/10/2026 (10.1.0) c'est un écran plein, sans croix** (`PassageScreen`, rendu par
-`PassageBanner`) : le passage est obligatoire sur l'ancienne adresse (souhait du propriétaire). Un
-bandeau refermable l'avait précédé — pour de bon (10.0.0), pour la journée (10.0.1 à 10.0.3), pour le
-lancement (10.0.4) — et deux jours après, des comptes passés rouvraient encore l'ancienne icône,
-d'autres n'avaient jamais essayé. Deux formes, selon `isInstalledApp` :
-- **un onglet** : un seul gros bouton ; l'appui demande le passage et ouvre la nouvelle adresse dans
-  le même onglet (`location.assign`), connecté — rien n'est demandé au serveur avant l'appui ;
-- **l'application installée** : elle est liée à son adresse pour toujours, il faut en installer une
-  autre. Des étapes numérotées, une phrase courte chacune, pour l'appareil qu'on tient (iPhone/iPad :
-  boussole, Partager, « Sur l'écran d'accueil », le code montré en gros, supprimer CineApp ; Android et
-  ordinateur : « Installer », sans code — le navigateur partage la connexion avec l'application qu'il
-  installe), puis **le bouton après la dernière étape** (« J'ai lu, ouvrir Laterna ») : en tête, on
-  touchait l'étape 1 et on quittait l'écran sans avoir lu la suite. Le passage est demandé dès
-  l'affichage, parce que la copie du code et l'ouverture doivent avoir lieu *dans* l'appui.
-L'écran, lui, ne cède **pas** à l'écran d'accueil du compte encore « à faire » (10.1.3) : il est
-dessiné par-dessus (couche 75 contre 70), et l'accueil, dû au compte côté serveur, s'ouvre sur la
-nouvelle adresse. L'attendre laissait un compte qui passe l'accueil sans le finir regarder sur
-l'ancienne adresse indéfiniment — c'est arrivé le soir même de la 10.1.0.
-Le lien des Nouveautés est pris en charge tant que l'écran est là. Les clés de fermeture du bandeau
-(`PASSAGE_BANNER_CLOSED_KEYS`) ne sont plus relues et s'effacent au montage. Une installation sans
-nouvelle adresse annoncée n'a rien de tout cela. Tests : `passage-banner.test.tsx` (onglet sans
-demande avant l'appui, échec dit sur place, étapes iPhone et code, bouton après les étapes, ailleurs
-sans code, film, même sur un accueil dû, nouvelle adresse, hors connexion, anciennes clés, lien des Nouveautés).
-**« Installée », dans la vue « Changement d'adresse »** (§119.1) se lit dans `installedApp`, envoyé
-avec chaque ouverture depuis le 25/10/2026 (`isInstalledApp`) : `standalone` est vrai aussi dans la vue
-intégrée qu'ouvre le passage sur iPhone, et un compte qui n'avait fait qu'y passer se lisait installé.
-Les lignes d'avant ne comptent que loin (5 min) d'un passage reçu par ce compte (`installedOpening`).
-Depuis l'application installée, la nouvelle adresse s'ouvre dans le navigateur (`window.open`) ; sur
-iPhone, ce navigateur intégré n'est ni Safari ni l'application à venir, d'où le code et la phrase qui le
-dit.
-**Les téléchargements inachevés de l'ancienne adresse** (10.1.7) : une session passée — un de ses
-passages a ouvert une session sur la nouvelle adresse, `arrived` de `GET /api/passage/fetched`
-(`passageArrivedFrom`) — les efface de l'appareil au lancement suivant (`freeOldAddressDownloads`),
-jamais pendant une lecture, sans toucher la demande du serveur (la nouvelle adresse l'a peut-être
-reprise) et sans les compter dans le mot « ils sont dans Laterna ». Un iPhone gardait 660 Mo d'un
-épisode à moitié reçu sous l'écran du passage. Et une session refusée (401) arrête la boucle des
-téléchargements jusqu'au prochain chargement (`sessionLost`, `downloads.ts`) : elle réessayait toutes
-les 60 s sans fin. Tests : `passage-downloads.test.ts`, `passage-downloads-client.test.tsx`,
-`offline-session-perdue.test.ts`.
-
-**L'arrivée hors application installée (23/10/2026).** Sur l'iPhone du propriétaire en 10.0.0, la vue
-intégrée s'est dite « standalone » : la page s'est crue l'application Laterna installée, n'a pas montré
-l'aide d'installation et a proposé les notifications (§17). Désormais l'arrivée par le lien marque
-l'onglet (`noteOpenedByPassageLink`), et sur iPhone/iPad `isInstalledApp` le lit comme un onglet ; l'aide
-d'installation (`InstallPrompt`, mode « passage ») paraît **dès le montage** — plus de délai de 0,8 s —,
-plus grande que la bannière ordinaire, refermable, avec trois gestes numérotés écrits une fois
-(`PassageInstallSteps`, partagé avec `PassageInstallHelp` de la page `/passage`) : 1) ajouter Laterna à
-l'écran d'accueil — sur iPhone/iPad, « si cette page s'est ouverte dans l'app, touchez d'abord la
-boussole « Ouvrir dans Safari » », puis Partager → « Sur l'écran d'accueil » ; sur Android, le menu du
-navigateur ; 2) ouvrir la nouvelle icône et coller le code de passage si elle demande de se connecter ;
-3) supprimer l'ancienne icône CineApp. Sur iPhone/iPad, une ligne dit que les notifications viendront
-dans l'app Laterna : c'est là, une fois installée, que l'invitation « application installée sans
-abonnement » les propose (§17), et rien d'autre ne la masque (l'aide d'installation ne s'y montre pas).
-Tests : `InstallPrompt.test.tsx` (aussitôt, trois gestes, vue intégrée, application installée,
-Android, ordinateur, fermeture), `passage-entry.test.tsx` (le lien marque l'onglet). Un passage n'emporte ni reprise sur l'appareil, ni catalogue gardé,
-ni bilans ou lignes en attente ; des téléchargements hors ligne, **la liste seulement** (§119.2).
-
-**Décidé le 23/10/2026.**
-
-### 119.1 Qui est passé : le suivi dans l'Activité
-
-**Règle.** L'administrateur sait, compte par compte, qui ouvre déjà la nouvelle adresse et qui passe
-encore par l'ancienne — de quoi savoir quand l'ancienne peut s'éteindre. Chaque ligne `ouverture` de
-`startup.log` porte `host`, le nom d'hôte de la requête **lu par le serveur** (`requestHost`,
-`src/lib/publicOrigin.ts`) : `X-Forwarded-Host` seulement d'un relais de confiance
-(`forwardedFromTrustedPeer`, `src/lib/trustedProxy.ts` — la règle de `clientAddressOf`, §57), sinon
-`Host` ; réduit au nom (ni port ni schéma), en minuscules, validé comme un nom DNS, sinon absent. Un
-`host` envoyé dans le corps est ignoré. La vue « Changement d'adresse » de la vue d'ensemble de
-l'Activité (`AddressChangePanel`, route `GET /api/admin/activity/address`, `adminOnly`) ne s'affiche que
-si `NEWS_LATERNA_ADDRESS` est réglée — sans elle la route rend `newHost: null` sans lire aucun journal.
-Une ligne par compte actif du foyer (`getUsers` écarte les liens de partage, §112 ; un compte désactivé
-n'y est pas) : dernière ouverture sur l'ancienne adresse, sur la nouvelle, la nouvelle ouverte en
-application installée (`standalone`) ou non, dernier passage demandé / reçu (`auth.log`, depuis le
-changement). Statut, dans cet ordre de tri : « Encore sur l'ancienne adresse », « Jamais ouvert depuis
-le changement », « Ouvert depuis, adresse inconnue », « Passé, pas encore installé », « Passé, app
-installée » ; à statut égal, le plus récemment vu d'abord. Lu par `readRecords` (archives comprises),
-sans aucun stockage de plus.
-
-**Les lignes d'avant `host`.** `ADDRESS_CHANGE_START` = le 23/10/2026 à minuit, heure du foyer (le
-déploiement de la 10.0, premier jour où deux adresses ont existé). Une ouverture sans `host` d'avant
-cette date vaut l'ancienne adresse (il n'y en avait qu'une) ; d'après, « adresse inconnue » — entre la
-10.0 et la version qui écrit `host`, elle peut être l'une ou l'autre, et ne fait donc ni un « encore sur
-l'ancienne » ni un « jamais ouvert ». « Depuis le changement » se compte depuis cette date ; une
-ouverture de l'ancienne adresse d'avant ne fait pas « encore sur l'ancienne ».
-
-**Porteurs.** `src/lib/activity/addressChange.ts` (`addressOf`, `addressChangeRows`, `addressChange`,
-`newHostOf`) ; `requestHost` ; `forwardedFromTrustedPeer`.
-
-**Appelants.** `/api/startup-timing` (écrit `host`), `/api/admin/activity/address`,
-`ActivityOverview` (`AddressChangePanel`, `src/components/activity/AddressChange.tsx`).
-
-**Tests.** `startup-timing-route.test.ts` (nom d'hôte sans port, corps ignoré, relais de confiance contre
-client direct, hôte invalide omis), `activity-address-change.test.ts` (statuts depuis des lignes
-factices, lignes sans `host` avant et après, passages d'avant ignorés, comptes de partage et autres
-genres de ligne écartés, tri ; route refusée sans session, à un compte ordinaire et à un lien de
-partage, muette sans réglage), `activity-address-change-view.test.tsx` (statuts lisibles dans l'ordre,
-passage demandé / reçu, rien sans nouvelle adresse).
-
-**Voulu.** `publicOrigin` (l'adresse donnée au téléviseur) garde sa lecture d'avant : elle n'est pas
-un journal et n'a pas changé ici. Un compte passé qui rouvre ensuite l'ancienne reste « passé » ; les
-deux dates sont côte à côte.
-
-**Décidé le 23/10/2026.**
-
-### 119.2 Les téléchargements hors ligne suivent le passage
-
-**Règle.** Les fichiers ne traversent pas : chaque adresse a son propre stockage (OPFS), et sur iPhone
-l'application installée a le sien. Le passage emporte donc **la liste** des téléchargements de ce
-compte sur cet appareil — terminés ou en cours (en préparation, en téléchargement, en pause ; jamais un
-échec) —, la nouvelle adresse propose de les **retélécharger** aux mêmes choix, et l'ancienne libère sa
-place **seulement quand le serveur atteste** que ce même compte les a récupérés de l'autre côté.
-
-**Au départ.** La fenêtre du passage (`collectPassageInput` → `collectPassageDownloads`) joint la liste
-à la demande (`POST /api/passage`, `downloads`) : par titre, l'identifiant Jellyfin, la qualité, le
-codec, la piste son, le titre, la taille attendue, l'année, la durée, les pistes nommées, et pour un
-épisode sa place dans la série (de quoi grouper la page des téléchargements avant toute réponse).
-Revalidée champ par champ des deux côtés (`cleanPassageDownloads`, `src/lib/passage/downloads.ts` :
-identifiant au format Jellyfin, qualité et codec dans leur énumération, piste entière ; une entrée hors
-format est ignorée, les autres passent), une par titre, **50 au plus** (`PASSAGE_DOWNLOADS_MAX`), 64 Ko
-au plus pour le paquet. Gardée avec les secrets (`passages.downloads`), puis avec la session jumelle
-(`passage_arrivals.downloads`, 30 jours au plus, comme les réglages). La fenêtre et l'aide
-d'installation (`PassageInstallSteps`, `downloads`) disent en une phrase, **seulement s'il y en a** :
-« Vos téléchargements vous seront proposés à nouveau dans Laterna. » (l'échange répond `downloads:
-true`, retenu dans l'onglet : `passageFlags.carriedDownloads`).
-
-**À l'arrivée.** `GET /api/passage/arrival` rend la liste **filtrée par le serveur** : une seule question
-à Jellyfin sous l'identité du compte (`availablePassageItems`, `/Users/{jfId}/Items?Ids=`), où Jellyfin
-applique ses droits et les tags bloqués du compte (§54) ; un titre supprimé ou masqué disparaît sans
-bruit, jamais nommé. Jellyfin muet : la liste n'est pas rendue, l'arrivée la reposera. `PassageArrival`
-la garde sur ce stockage (`cine:passage-downloads`, `keepPassageOffer`) puis le serveur l'oublie (`POST
-… { downloads: true }`) : **proposée une seule fois**. Sur iPhone/iPad, seulement dans l'application
-installée — un onglet de Safari la rangerait dans le stockage qu'on va quitter, et l'application
-installée la reçoit par sa propre arrivée (le code ouvre sa propre session jumelle). L'invitation
-(`PassageDownloadsPrompt`) : « Retélécharger vos N téléchargements (X Go) ? », un appui relance chacun
-par le chemin normal (`relaunchPassageDownloads` → `startOfflineDownload` : droits, limite de 50, copie
-du serveur reprise si elle existe encore ; un refus passe sans bruit ; un titre déjà sur l'appareil
-n'est pas redemandé). « Plus tard » la laisse en tête de la page des téléchargements
-(`PassageDownloadsCard`) jusqu'à ce qu'on la ferme. Jamais pendant un film, ni pendant l'écran
-d'accueil d'un premier lancement, ni par-dessus l'aide d'installation, les Nouveautés ou l'invitation
-aux notifications : **une invitation flottante à la fois** (`useFloatingPromptTurn`,
-`src/lib/floatingPromptTurn.ts` — rang 0 pour les étapes qui ne cèdent jamais, l'aide d'installation et
-les Nouveautés ; 1 les notifications ; 2 le passage).
-
-**La preuve pour effacer l'ancienne adresse.** Chaque échange écrit désormais une ligne d'arrivée,
-même sans réglages, avec la session d'origine (`passage_arrivals.origin_jti`). Quand une session
-**venue d'un passage** reçoit la dernière plage d'une version finie (`/api/offline/jobs/<id>/file`, là
-où `markOfflineFetched` est noté), le titre et la version sont notés sur **sa** ligne d'arrivée
-(`notePassageFetched`, `passage_arrivals.fetched`, `{ itemId: jobId }`, 200 au plus). Au lancement de
-l'ancienne adresse (`PassageDownloadsCleanup`, `freeOldAddressDownloads`), l'appareil demande `GET
-/api/passage/fetched?items=…` : le serveur ne répond que pour les arrivées dont l'origine est **la
-session qui demande** et le compte **lui-même** (`passageFetchedFor`). Sûre parce que : le serveur l'a
-servie (pas une déclaration de l'appareil) ; à ce compte ; à une session dont le cookie n'existe que sur
-la nouvelle adresse ; issue du passage de cet appareil-là (une autre session du même compte — un autre
-appareil — n'atteste rien) ; après le passage par construction. `offline_requests.fetched_at` n'aurait pas
-suffi : commune à toutes les adresses et à tous les appareils du compte, et effacée avec la copie du
-serveur cinq minutes après la dernière plage (`releaseFetchedCopies`). Effacement **titre par titre**,
-la lecture relue avant chacun (jamais pendant une lecture, hors ligne comprise) ; même version des deux
-côtés : retrait sur l'appareil seul (`removeOfflineDownload(id, { server: false })` — la demande du
-serveur est celle du compte, commune aux deux adresses) ; une autre version : retrait ordinaire. Puis
-une ligne au journal (`POST /api/passage/fetched`, `server.log`, `scope: "offline"`, `event:
-"passage-freed"`, les seuls titres attestés) et un mot : « N téléchargements effacés de l'ancienne
-adresse : ils sont dans Laterna ». Sans attestation (30 jours passés, reconnecté depuis, jamais
-retéléchargé), rien ne s'efface. Sur iPhone, supprimer l'ancienne icône efface déjà tout ; ceci sert
-surtout Android et l'ordinateur.
-
-**Porteurs.** `src/lib/passage/downloads.ts` (liste, validation), `src/lib/passage/offer.ts` (navigateur :
-départ, invitation gardée, relance, effacement), `service.ts` (`availablePassageItems`,
-`notePassageFetched`, `passageFetchedFor`, `passageArrival`, `ackPassageArrival`),
-`src/components/passage/PassageDownloads.tsx`, `src/lib/floatingPromptTurn.ts`.
-
-**Appelants.** `PassageDialog`, `PassageArrival`, `PassageEntry` (`noteCarriedDownloads`), `InstallPrompt`,
-`PlayerShell`, `OfflineDownloadsView`, `PushResumePrompt` et `NewsGate` (le tour des invitations) ;
-routes `/api/passage`, `/api/passage/redeem`, `/api/passage/arrival`, `/api/passage/fetched` (GET lecture
-du compte ; POST au journal, écriture d'un compte ordinaire), `/api/offline/jobs/<id>/file`.
-
-**Tests.** `passage-downloads.test.ts` (liste validée, entrées hors format ignorées, rendue à la seule
-jumelle, titre masqué ignoré, Jellyfin muet, proposée une fois ; attestation après la dernière plage
-servie à la jumelle seulement, pas à l'ancienne adresse, rien pour un autre compte ni un autre appareil
-du même compte, ni pour un lien de partage ; ligne au journal), `passage-downloads-client.test.tsx`
-(liste du compte, sans échec ; relance aux mêmes choix, refus silencieux, déjà là ; invitation une fois,
-« Plus tard » vers la page, pas pendant un film ni l'accueil, pas par-dessus l'aide d'installation ;
-effacement attesté seulement, jamais pendant une lecture, même version gardée au serveur ; phrase de
-l'aide et de la fenêtre seulement avec des téléchargements), `passage-banner.test.tsx` (génération).
-
-**Voulu.** Pas de suivi de plus que la colonne `fetched` d'une ligne d'arrivée déjà là ; pas de transfert
-de fichiers ; la relance est un geste, jamais automatique (une saison en 4G n'est pas une surprise
-qu'on fait à quelqu'un).
-
-**Décidé le 23/10/2026.**
+**Tests.** `login-recours.test.tsx` (plus de lien, boutons secondaires sans verre), `InstallPrompt.test.tsx`,
+`push-offer-ios.test.tsx`, `auth-routes.test.ts` (appareil partagé non révoqué).
 
 ## 120. Le Stream Deck : un jeton à lui, qui ne lit que les lectures en cours
 

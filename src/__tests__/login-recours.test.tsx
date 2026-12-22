@@ -64,4 +64,19 @@ describe("connexion — la ligne des recours", () => {
     const recours = screen.getByRole("button", { name: "auth.local.heading" }).closest("[data-login-recours]")!;
     expect(recours.nextElementSibling).toBe(partage);
   });
+
+  // 22/12/2026 (demandé par le propriétaire) : ces boutons sont du texte seul, sans bulle de verre.
+  it("les boutons secondaires n'ont pas de verre, et le code de passage a disparu", () => {
+    const { container } = render(<LoginPage />);
+    const seconds = [
+      screen.getByRole("button", { name: "auth.local.heading" }),
+      screen.getByRole("link", { name: /auth\.statusLink/ }),
+      screen.getByRole("link", { name: "share.guest.loginButton" }),
+    ];
+    for (const el of seconds) {
+      expect(el.className).not.toContain("glass");
+      expect(el.hasAttribute("data-liquid-pan")).toBe(false);
+    }
+    expect(container.querySelector('a[href="/passage"]')).toBeNull();
+  });
 });

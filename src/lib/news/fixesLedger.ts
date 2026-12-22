@@ -1817,6 +1817,20 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.71.2 : la page de connexion allégée, le code de passage retiré (DECISIONS.md §119).
+  {
+    version: "10.71.2",
+    page: "10.60",
+    group: { fr: "Interface", en: "Interface", es: "Interfaz", de: "Oberfläche" },
+    items: [
+      {
+        fr: "La page de connexion est plus sobre : les liens secondaires n'ont plus de cadre.",
+        en: "The sign-in page is simpler: the secondary links no longer have a frame.",
+        es: "La página de inicio de sesión es más sobria: los enlaces secundarios ya no tienen marco.",
+        de: "Die Anmeldeseite ist schlichter: Die Nebenlinks haben keinen Rahmen mehr.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

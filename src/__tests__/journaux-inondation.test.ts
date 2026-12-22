@@ -200,7 +200,7 @@ describe("F44 (cause commune) — auth.log : une adresse anonyme ne le fait plus
   it("les refus anonymes d'une adresse sont bornés par jour ; une connexion réussie s'écrit toujours", async () => {
     const { logAuthEvent, AUTH_ANONYMOUS_DAILY_BYTES } = await import("@/lib/eventLogs");
     const n = Math.ceil(AUTH_ANONYMOUS_DAILY_BYTES / 100) + 500;
-    for (let i = 0; i < n; i++) logAuthEvent("passage-blocked", { user: "?", ip: "203.0.113.9", device: "curl", via: "code" });
+    for (let i = 0; i < n; i++) logAuthEvent("share-refused", { user: "?", ip: "203.0.113.9", device: "curl", via: "code" });
     expect(bytesOf("auth.log")).toBeLessThanOrEqual(AUTH_ANONYMOUS_DAILY_BYTES);
     // Une autre adresse, et une connexion réussie depuis la même : l'audit reste complet.
     logAuthEvent("login-failed", { user: "victor", ip: "198.51.100.7", device: "iPhone" });

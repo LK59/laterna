@@ -13,6 +13,11 @@ export const RETIRED_DEVICE_KEYS = [
   "cine:lumen-test-serie",
   "cine:lumen-reprise-saut",
   "cine:lumen-son-eveille",
+  // Le passage d'une adresse à l'autre, retiré le 22/12/2026 (DECISIONS.md §119).
+  "cine:passage-banner-closed-day",
+  "cine:passage-banner-closed",
+  "cine:passage-applied",
+  "cine:passage-downloads",
 ] as const;
 
 export function clearRetiredDeviceKeys(storage?: Pick<Storage, "removeItem"> | null): void {

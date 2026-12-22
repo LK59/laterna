@@ -884,24 +884,6 @@
         "evicted": "Vom Server gelöscht (Platz)"
       }
     },
-    "addressChange": {
-      "title": "Adresswechsel",
-      "intro": "Wer die App seit dem {date} unter der neuen Adresse ({host}) öffnet und wer noch die alte nutzt. Öffnungen vor diesem Tag zählen für die alte Adresse; spätere ohne erfasste Adresse bleiben „unbekannt“.",
-      "summary": "{moved} von {total} gewechselt · {installed} mit installierter App",
-      "status": {
-        "movedInstalled": "Gewechselt, App installiert",
-        "moved": "Gewechselt, noch nicht installiert",
-        "old": "Noch auf der alten Adresse",
-        "unknown": "Seitdem geöffnet, Adresse unbekannt",
-        "never": "Seit dem Wechsel nicht geöffnet"
-      },
-      "lastOld": "Alte Adresse",
-      "lastNew": "Neue Adresse",
-      "passage": "Wechsel",
-      "requested": "angefordert {when}",
-      "received": "empfangen {when}",
-      "none": "Keine Konten."
-    },
     "shares": {
       "title": "Freigaben",
       "open": "Öffnen",
@@ -1066,8 +1048,6 @@
         "calls": "{n} Aufruf in 30 Tagen|{n} Aufrufe in 30 Tagen",
         "ofBudget": "{spent} von {cap} Monatslimit ({pct} %)"
       },
-      "addressShow": "Adresswechsel",
-      "addressHide": "Adresswechsel ausblenden",
       "reason": {
         "stall": "Hänger",
         "rebuild": "Neuaufbau",
@@ -2660,7 +2640,6 @@
       "notifTitle": "Benachrichtigungen",
       "notifText": "Erfahren Sie es, wenn etwas für Sie ankommt.",
       "notifInstall": "Fügen Sie die App auf dem iPhone zuerst zum Home-Bildschirm hinzu (Teilen → Zum Home-Bildschirm) und aktivieren Sie dann die Benachrichtigungen unter Konto.",
-      "notifInstallElsewhere": "Auf dem iPhone laufen Benachrichtigungen über die App auf dem Home-Bildschirm: Installieren Sie sie von der neuen Adresse, {host}, nicht von dieser.",
       "doneTitle": "Alles bereit",
       "doneText": "Alle diese Einstellungen finden Sie jederzeit unter Konto."
     },
@@ -4154,78 +4133,6 @@
         "generic": "Der Link konnte nicht erstellt werden."
       }
     }
-  },
-  "passage": {
-    "screen": {
-      "tabTitle": "CineApp heißt jetzt Laterna",
-      "tabBody": "Gleiches Konto, gleiche Einstellungen: nichts neu einzurichten.",
-      "continue": "Weiter zu Laterna",
-      "busy": "Anmeldung…",
-      "appTitle": "Installieren Sie die neue Laterna-App",
-      "appBody": "Diese CineApp-App wurde ersetzt. 1 Minute, folgen Sie den Schritten.",
-      "open": "Gelesen, Laterna öffnen",
-      "preparing": "Wird vorbereitet…",
-      "copied": "Code kopiert",
-      "already": "Haben Sie das Laterna-Symbol schon? Öffnen Sie es und löschen Sie dann dieses hier.",
-      "relogin": "Melden Sie sich hier einmal ab und wieder an, dann versuchen Sie es erneut.",
-      "rateLimited": "Zu viele Anfragen. Versuchen Sie es in einer Stunde erneut.",
-      "error": "Das hat nicht geklappt. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-      "step": {
-        "open": "Lesen Sie alles, dann tippen Sie unten auf die Taste.",
-        "iosSafari": "Tippen Sie unten rechts auf den Kompass.",
-        "iosShare": "Tippen Sie auf Teilen",
-        "iosAdd": "dann „Zum Home-Bildschirm“",
-        "iosOpen": "Öffnen Sie das Laterna-Symbol. Fragt es nach einem Code, fügen Sie diesen ein:",
-        "androidInstall": "Tippen Sie auf „Installieren“.",
-        "desktopInstall": "Klicken Sie in der Adressleiste auf „Installieren“.",
-        "openIcon": "Öffnen Sie das Laterna-Symbol.",
-        "remove": {
-          "ios": "Löschen Sie das CineApp-Symbol: lange drücken, „App entfernen“.",
-          "android": "Deinstallieren Sie das CineApp-Symbol: lange drücken, „Deinstallieren“.",
-          "desktop": "Deinstallieren Sie die CineApp-App über ihr ⋮-Menü."
-        },
-        "openIos": "Lesen Sie alles, dann tippen Sie unten auf die Taste. Sie kopiert Ihren Code.",
-        "iosConfirm": "dann „Hinzufügen“."
-      }
-    },
-    "page": {
-      "title": "Willkommen unter der neuen Adresse",
-      "working": "Anmeldung läuft…",
-      "refused": "Dieser Wechsellink ist nicht mehr gültig. Geben Sie Ihren Wechselcode ein oder melden Sie sich an.",
-      "codeLabel": "Wechselcode",
-      "codeIntro": "Sie kommen von der alten Adresse? Geben Sie den dort angezeigten Code ein.",
-      "submit": "Bestätigen",
-      "submitting": "Wird geprüft…",
-      "invalid": "Dieser Code ist nicht gültig. Prüfen Sie ihn oder fordern Sie unter der alten Adresse einen neuen an.",
-      "rateLimited": "Zu viele Versuche. Versuchen Sie es in einer Viertelstunde erneut.",
-      "network": "Der Server antwortet nicht. Prüfen Sie Ihre Verbindung.",
-      "signedIn": "Sie sind unter dieser Adresse angemeldet.",
-      "confirm": "Sie sind auf diesem Gerät bereits angemeldet. Zum Konto dieses Links wechseln? Ihre aktuelle Sitzung wird beendet.",
-      "confirmSwitch": "Konto wechseln",
-      "confirmStay": "Bei meinem Konto bleiben",
-      "toApp": "Laterna öffnen",
-      "toLogin": "Mit Passwort anmelden"
-    },
-    "install": {
-      "title": "Fügen Sie Laterna zum Home-Bildschirm hinzu",
-      "iosAdd": "Auf iPhone oder iPad: Wenn sich diese Seite in der App geöffnet hat, tippen Sie zuerst auf den Kompass, „In Safari öffnen“. Tippen Sie dann in Safari auf Teilen und anschließend auf „Zum Home-Bildschirm“.",
-      "androidAdd": "Auf Android: Öffnen Sie das Browsermenü und dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
-      "open": "Öffnen Sie das neue Laterna-Symbol. Wenn es Sie zur Anmeldung auffordert, fügen Sie Ihren Wechselcode ein.",
-      "removeOld": "Löschen Sie das alte CineApp-Symbol von Ihrem Home-Bildschirm.",
-      "notifications": "Benachrichtigungen werden Ihnen danach in der Laterna-App angeboten."
-    },
-    "downloads": {
-      "again": "Ihre Downloads werden Ihnen in Laterna erneut angeboten.",
-      "offerOne": "Ihren Download erneut herunterladen ({size})?",
-      "offerMany": "Ihre {n} Downloads erneut herunterladen ({size})?",
-      "offerBody": "Die von der alten Adresse, mit derselben Qualität und Sprache.",
-      "relaunch": "Erneut herunterladen",
-      "later": "Später",
-      "dismiss": "Schließen",
-      "freedOne": "1 Download von der alten Adresse gelöscht: Er ist in Laterna.",
-      "freedMany": "{n} Downloads von der alten Adresse gelöscht: Sie sind in Laterna."
-    },
-    "loginLink": "Sie kommen von der alten Adresse? Wechselcode"
   },
   "loginBackground": {
     "title": "Anmeldebildschirm",

@@ -5,23 +5,18 @@ import { render, screen, cleanup, act, waitFor } from "@testing-library/react";
 /**
  * Où l'on propose d'activer les notifications (DECISIONS.md §17, `canOfferPush`).
  *
- * 23/10/2026, iPhone du propriétaire en 10.0.0 : « Passer » ouvre la nouvelle adresse dans la vue
- * intégrée de l'ancienne application installée ; la session s'ouvre, puis la bannière « l'application
- * installée ne reçoit pas encore de notifications » s'affiche — dans une vue qu'on va quitter, et à la
- * place de l'aide à l'installation. Cette vue se dit « standalone » et expose `PushManager`.
+ * Sur iPhone et iPad, seulement dans l'application installée ; ailleurs, dès que le navigateur sait s'abonner.
  */
 
 vi.mock("@/components/TranslationProvider", () => ({ useT: () => (key: string) => key, useLocale: () => ({ locale: "fr", setLocale: () => {} }) }));
 const onboarding = vi.hoisted(() => ({ value: { pending: false } as { pending: boolean } | undefined }));
-// `/api/onboarding` pour la bannière, `/api/config/public` (aucune nouvelle adresse annoncée) pour la
-// phrase d'installation.
-vi.mock("swr", () => ({ default: (key: string) => ({ data: key === "/api/onboarding" ? onboarding.value : { passageHost: null } }) }));
+vi.mock("swr", () => ({ default: (key: string) => ({ data: key === "/api/onboarding" ? onboarding.value : undefined }) }));
 vi.mock("@/lib/persistentCache", () => ({ persistedCacheAccount: () => "alice" }));
 vi.mock("@/components/Toast", () => ({ useToast: () => ({ error: vi.fn(), success: vi.fn() }) }));
 const wasOn = vi.hoisted(() => ({ value: false }));
 vi.mock("@/lib/pushOnSignOut", () => ({ pushWasOn: () => wasOn.value, forgetPushWasOn: () => {} }));
 
-import { canOfferPush, isInstalledApp, isIosSafariBrowserTab, noteOpenedByPassageLink, PASSAGE_LINK_TAB_KEY } from "@/lib/iosInstall";
+import { canOfferPush, isInstalledApp, isIosSafariBrowserTab } from "@/lib/iosInstall";
 import { PushResumePrompt } from "@/components/player/PushResumePrompt";
 import { PushToggle } from "@/components/PushToggle";
 
@@ -93,23 +88,6 @@ describe("canOfferPush : la règle commune", () => {
   });
 });
 
-describe("isInstalledApp après un lien de passage", () => {
-  it("sur iPhone, un onglet ouvert par le lien n'est pas l'application de l'écran d'accueil, même « standalone »", () => {
-    device(IPHONE, { standalone: true });
-    expect(isInstalledApp()).toBe(true);
-    noteOpenedByPassageLink();
-    expect(sessionStorage.getItem(PASSAGE_LINK_TAB_KEY)).not.toBeNull();
-    expect(isInstalledApp()).toBe(false);
-    expect(canOfferPush()).toBe(false);
-  });
-
-  it("sur Android, rien ne change : un lien peut y ouvrir l'application installée", () => {
-    device(ANDROID, { standalone: true });
-    noteOpenedByPassageLink();
-    expect(isInstalledApp()).toBe(true);
-  });
-});
-
 async function launchPrompt() {
   const view = render(<PushResumePrompt />);
   await act(async () => {
@@ -120,13 +98,6 @@ async function launchPrompt() {
 const promptShown = () => document.querySelector("[data-push-prompt]")?.getAttribute("data-push-prompt") ?? null;
 
 describe("la bannière des notifications (PushResumePrompt)", () => {
-  it("iPhone, vue intégrée arrivée par le lien de passage (« standalone ») : rien — ce qu'a vu le propriétaire", async () => {
-    device(IPHONE, { standalone: true });
-    noteOpenedByPassageLink();
-    await launchPrompt();
-    expect(promptShown()).toBeNull();
-  });
-
   it("iPhone hors de l'application installée : ni l'invitation de l'application installée, ni la reprise", async () => {
     device(IPHONE);
     wasOn.value = true;
@@ -160,14 +131,6 @@ describe("l'interrupteur des notifications (PushToggle)", () => {
     render(<PushToggle />);
     await waitFor(() => expect(screen.getByText("player.onboarding.notifInstall")).toBeInTheDocument());
     expect(screen.queryByText("notifications.pushToggle.enable")).toBeNull();
-  });
-
-  it("iPhone, vue intégrée arrivée par le lien : la phrase d'installation aussi", async () => {
-    vi.useRealTimers();
-    device(IPHONE, { standalone: true });
-    noteOpenedByPassageLink();
-    render(<PushToggle />);
-    await waitFor(() => expect(screen.getByText("player.onboarding.notifInstall")).toBeInTheDocument());
   });
 
   it("iPhone installé, Android et ordinateur dans un onglet : le bouton « Activer »", async () => {

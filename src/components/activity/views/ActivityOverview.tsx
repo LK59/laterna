@@ -14,7 +14,6 @@ import {
   Coins,
   Download,
   Gauge,
-  Globe,
   Hourglass,
   KeyRound,
   Link2,
@@ -68,7 +67,6 @@ import { DOWNLOADS_ADMIN_KEY, DownloadsTiles } from "@/components/activity/views
 import type { DownloadsOverview } from "@/lib/activity/offlineDownloads";
 import { SharesTiles, type SharesOverview } from "@/components/activity/views/ActivityShares";
 import { SHARE_ADMIN_KEY } from "@/components/share/shareClient";
-import { AddressChangePanel } from "@/components/activity/AddressChange";
 import { READINGS_ADMIN_KEY, ReadingsTiles, useBooksAvailable } from "@/components/activity/views/ActivityReadings";
 import type { ReadingsOverview } from "@/lib/activity/readings";
 
@@ -1134,21 +1132,6 @@ function Details({ data, dash }: { data: Overview; dash: Dashboard | undefined }
   );
 }
 
-/** Le changement d'adresse (§119), derrière un bouton discret en bas de page — il ne sert plus qu'à l'occasion. */
-function AddressFooter() {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="space-y-3 pt-4">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="mx-auto flex items-center gap-1.5 text-xs text-subtle hover:text-muted">
-        <Globe size={12} />
-        {open ? t("activity.dash.addressHide") : t("activity.dash.addressShow")}
-      </button>
-      {open && <AddressChangePanel />}
-    </div>
-  );
-}
-
 function Skeleton() {
   return (
     <div className="space-y-6" aria-busy="true">
@@ -1333,7 +1316,6 @@ export function ActivityOverview({ active = true }: { active?: boolean }) {
       {/* 8. Le détail, replié. */}
       <Details data={data} dash={dash} />
 
-      <AddressFooter />
     </div>
   );
 }

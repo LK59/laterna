@@ -311,7 +311,7 @@ refused tokens, with device and address; `data/logs/notifications.log` records e
 with what happened to it per account (delivered, failed, subscription removed, turned off). Both are
 written by `src/lib/eventLogs.ts` and read by the activity panel like the others.
 `data/logs/audit.log` (since 11/12/2026, `src/lib/auditLog.ts`, DECISIONS §203.10) is the audit trail:
-original-file downloads (`logDownload`), admin actions (`logAdminAction`) and `passage-freed` — written by the server
+original-file downloads (`logDownload`), admin actions (`logAdminAction`) — written by the server
 only, never a line a browser causes, sixty archives like `server.log`, 256 KB per author, per day and per kind, so no
 browser can rotate it away. Lines from before that date stay in `server.log`, and the Activity reads both (Logs →
 « Audit », Downloads, reports).
