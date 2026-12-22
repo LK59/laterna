@@ -2182,7 +2182,8 @@ ne se compte plus qu'*après* elle :
 - les connexions refusées et les notifications en échec ;
 - les titres du diagnostic dont le dernier échec précède la date.
 
-Un nouvel incident se voit aussitôt. « Réafficher » remet la date à zéro, et tout revient.
+Un nouvel incident se voit aussitôt. *« Réafficher », qui remettait la date à zéro, a été retiré le 07/11/2026 (§136 ;
+texte d'origine : [archive](docs/archives/decisions-retirees.md)).*
 
 **Pourquoi.** Une alerte traitée restait affichée jusqu'à sortir de la fenêtre de sept ou trente jours,
 et le panneau restait coloré pour des pannes déjà réglées.
@@ -2201,7 +2202,7 @@ de la semaine mêlent tous les comptes.
 **Porteurs.** `alertsClearedAt`, `setAlertsClearedAt`, `acknowledgeSeances` et `afterClear`
 (`src/lib/activity/alertsCleared.ts`), lus par `listAccounts`, `weekSignals`, `recentSeances`,
 `accountDetail` et `household` (`src/lib/activity/accounts.ts`). La route est
-`POST /api/admin/activity/alerts` (`clear` / `restore`).
+`POST /api/admin/activity/alerts` (`clear`, et `dismiss` pour une seule ligne, `dismissIssue`, §136).
 
 **Tests.** `activity-alerts-cleared.test.ts`.
 
@@ -3495,8 +3496,8 @@ Anthropic par le SDK officiel, OpenAI Responses et Gemini `generateContent` en `
 (`data/logs/subtitle-gen.log`, lu par le panneau Activité, jamais la clé ni le texte). Routes :
 `/api/subtitle-gen/options`, `/jobs`, `/jobs/<id>/poll`, `/jobs/<id>/resume`, `/files/<id>.vtt`,
 `/admin`, `/admin/jobs/<id>/cancel`. Réglages : groupe `subtitles` du schéma (§48) et
-`SubtitleGenCard` dans « Réglages serveur ». Libellé de piste : `trackLabel.ts` (`isGenerated`,
-`isGenerating` → « Français — généré », « Français — génération… »).
+`SubtitleGenCard` dans « Réglages serveur ». Libellé de piste : `trackLabel.ts` (`origin` :
+`generated` / `generating` → « Français — généré », « Français — génération… »).
 
 **Appelants.** Le lecteur natif (`/options` pour proposer, `/jobs` pour lancer, `/poll` toutes les
 ~2 s pour afficher les lignes et donner sa position) ; la route `/api/jellyfin/direct/[itemId]`, qui
@@ -4023,17 +4024,14 @@ pendant l'attente. Les trois conditions ensemble, sinon rien ne change :
 - au moins **256 Kio reçus** — en dessous, c'est une coupure, qui garde son écran « connexion perdue » ;
 - un débit **sous la moitié** du besoin : poids / durée du fichier pour le natif, débits vidéo + son du
   flux négocié pour le serveur.
-Alors : écran « Connexion trop lente pour ce film (≈0,3 Mbit/s reçus, il en faut environ 4). Réessaie
-quand la connexion sera meilleure. » avec Réessayer, et la ligne `fallback`/`error` porte
-`reason: "connexion trop lente"`, `recvMbps`, `needMbps`, `measuredS`, `bytes` (et `serverCanCarry` côté
-natif). Le natif ne passe la main au serveur que si la version la plus réduite que celui-ci sait demander
-(`CRAWL`, 1,5 Mbit/s) passe par le lien mesuré — et le serveur demande alors ce débit (`capForSlowLink`,
-par titre, dix minutes) ; sinon l'écran, sans relais.
+Alors la ligne `fallback`/`error` porte `reason: "connexion trop lente"`, `recvMbps`, `needMbps`, `measuredS`, `bytes`.
+*L'écran chiffré et le relais au serveur seulement s'il « peut porter » (`serverCanCarry`, `capForSlowLink`) ont été
+remplacés le même jour par la bascule d'elle-même, §78 ([archive](docs/archives/decisions-retirees.md)).*
 
 **La mesure.** Natif : un compteur armé tant qu'aucune image n'est prête (`armOpeningMeter`, réarmé à
-chaque reconstruction) ; pendant ce temps seulement, `HttpByteSource` lit le corps au fil de l'eau
-(`readCounted`, les mêmes octets qu'`arrayBuffer()`, toujours recopiés dans un tampon à soi). Hors
-ouverture le compteur n'existe pas et la lecture est celle d'avant. Serveur : `xhrSetup` d'hls.js ajoute
+chaque reconstruction) ; `HttpByteSource` lit d'un bloc et compte chaque morceau une fois arrivé (« Mesure sans toucher à
+la réception », plus bas ; la première forme, au fil de l'eau : [archive](docs/archives/decisions-retirees.md)). Hors
+ouverture le compteur n'existe pas. Serveur : `xhrSetup` d'hls.js ajoute
 des écouteurs (`meterXhr`) sans toucher aux siens ; Safari lit son HLS lui-même et n'en dit rien — pas
 de mesure, ancien comportement. Rien de tout cela ne lève (« A check that runs on someone else's error
 path must not become the error »).
@@ -4111,43 +4109,11 @@ avant 2,87 / 2,82 / 3,41 s, après 2,38 / 2,27 / 2,53 s ; lien bridé à 20 Mbit
 requêtes avant hls.js, `startPosition`, sans reprise inchangé, segment en erreur, fermeture pendant le
 chargement, Safari inchangé), `lighterPrewarm.test.ts` (inchangé).
 
-**Dire la lenteur pendant le chargement — informer tôt, ne jamais abandonner tôt (12/10/2026, choix de
-Victor).** Le verdict attendait le renoncement (35 s / 20 s) alors que le lien se savait lent bien avant.
-Pendant l'ouverture, le lien est lu chaque seconde (`openingLinkState`) — mesure et affichage seulement,
-aucune requête de plus, aucun abandon anticipé (une première version renonçait dès 10 s sous le quart du
-besoin ; écartée avant livraison) :
-- *Indice* — dès **5 s de réception** (`HINT_MEASURED_MS`), des octets reçus, et un débit **sous la
-  moitié** du besoin : « Connexion lente… » sous la ligne de chargement de l'ouverture (§60, `note` de
-  `PlaybackIntro`, avant « Toujours en cours… » ; aussi le mot sous la roue quand l'ouverture n'est pas
-  là). Sans chiffres. Retiré dès que le débit remonte.
-- *Message chiffré* — les preuves du verdict (10 s de réception, 256 Kio) **et** un débit **sous le
-  quart** du besoin (`NOTICE_SHARE` ; le cas du 12/10, ≈0,3 Mbit/s pour 3,9, est sous 10 %) : à la place
-  du mot, « Connexion trop lente pour ce film (≈X Mbit/s reçus, il en faut environ Y). » (`notice` de
-  `PlaybackIntro`), chiffres tenus à jour, avec **« Version allégée »** — présent seulement si
-  `serverCanCarry` (≥ `CRAWL`, 1,5 Mbit/s) et qu'il y a un lecteur serveur — et **« Fermer »**. Le
-  chargement continue derrière : la première image arrivée, le film part seul et le message s'en va avec
-  l'ouverture. Montré, il reste tant que le débit est sous la moitié (pas de clignotement autour du
-  quart) et s'efface au-dessus. Côté natif, il garde l'ouverture au-delà de 20 s (`STUCK_AFTER_MS`) : il
-  explique déjà l'attente.
-- *Choix* — « Version allégée » : natif, `noteSlowLink` puis `fallToStable` avec
-  `reason: "connexion trop lente (version allégée demandée)"` (`SLOW_LINK_LIGHTER_REASON`) et les
-  chiffres ; serveur, une négociation neuve au débit abaissé (`start`, `why: "lighter"`, chiffres en
-  `trigger`). « Fermer » : la fermeture ordinaire. Le panneau Activité range le motif allégé avec les
-  connexions trop lentes (`isSlowLinkReason`), jamais comme un échec du fichier.
-- *Renoncement* — inchangé : 35 s (natif) / 20 s (serveur), verdict chiffré, Réessayer, règle de relais,
-  y compris quand le message était affiché.
-- *Journal* — aucune ligne de plus. Natif : apparitions et retraits de l'indice et du message dans la
-  trace ; `slowNoticeAt` (ms depuis le montage) et `slowChoice` (`"allégée"` / `"fermer"` / `null`) sur
-  les lignes `opening`, `stop`, et celles du renoncement ou du relais — seulement quand le message a paru.
-  Serveur : les mêmes champs sur `stop`.
-Serveur : hls.js seulement (Safari HLS natif et la lecture directe ne mesurent rien : inchangés). Rien
-pendant une coupure (« connexion perdue » garde son écran ; le lien n'est plus lu) ni sous une erreur.
-**Tests** : `slowLink.test.ts` (« pendant l'ouverture »), `ExperimentalPlayerHost.test.tsx` (« le lien,
-mesuré » : bon réseau sans indice ni requête de plus ; < 10 % → indice à 5 s, message à ~10 s sans
-« Version allégée », chargement poursuivi, renoncement à 35 s ; première image tardive ; « Version
-allégée » ; « Fermer » ; 35 % → indice seul ; débit qui remonte ; coupure totale),
-`PlayerHost-connexion-lente.test.tsx` (« pendant le chargement », Safari compris),
-`activity-connexion-lente.test.ts`.
+**Dire la lenteur pendant le chargement — informer tôt, ne jamais abandonner tôt (12/10/2026).** Première forme : un
+indice à 5 s de réception, puis un message chiffré avec « Version allégée » et « Fermer » (`slowNoticeAt`, `openingLinkState`).
+L'indice est resté ; le message et ses boutons ont été remplacés le même jour par la bascule d'elle-même, sans chiffre à
+l'écran (§78). Une version qui renonçait dès 10 s sous le quart du besoin avait été écartée avant livraison. Texte
+d'origine : [archive](docs/archives/decisions-retirees.md).
 
 ## 78. La connexion lente : mesurée, préchauffée, basculée d'elle-même — jamais confondue avec une coupure
 
@@ -4541,7 +4507,7 @@ un compte désactivé ou créé doit se voir à la relecture suivante.
 
 **La règle.** L'interface n'a plus de couleur à elle : ce qui est principal, sélectionné, en cours,
 mis en avant ou focalisé est **blanc**, façon Apple TV (les états personnels — vu, dans ma liste,
-reprise, compteurs — sont passés au violet de la marque le même jour : voir « Option B » plus bas) —
+reprise, compteurs — sont passés à la couleur de la marque le même jour : voir « Option B » plus bas) —
 boutons principaux (fond blanc, texte noir,
 grisé d'un cran au survol et à l'appui), barres de progression (Reprendre, épisodes, lecteur,
 mini-lecteur, téléchargements, jauges), pastilles et compteurs (fond blanc, chiffre noir),
@@ -4556,9 +4522,8 @@ d'emplois ne bougent pas —, mais elle est un gris pur, et 400 à 600 sont du b
 endroits où un texte blanc était posé sur un fond d'accent plein ont changé (`text-ink`) ; un fond
 d'accent translucide (`/15`, `/22`) sous un texte blanc reste lisible et n'a pas bougé. Là où l'accent
 se posait sur le sélecteur blanc des fiches (barre de « Reprendre » d'une ligne de menu, pastille
-d'une action accomplie), il suit désormais la couleur du texte (`bg-current`). Les icônes de
-l'application et les écrans de lancement sont redessinés en blanc sur gris neutre, depuis
-`public/icon-flat.svg`.
+d'une action accomplie), il suit désormais la couleur du texte (`bg-current`). Les icônes et les écrans de lancement
+suivent le logo (§118).
 
 **Le verre de la gestion, en sourdine.** Le même jour : dans la gestion (`.gestion-liquid`, et les
 fenêtres ouvertes depuis elle — `body:has(.gestion-liquid)`), `--glass-fill` devient un voile plat à
@@ -4580,48 +4545,40 @@ Le badge rouge « Nouveau » et les couleurs des sites liés depuis une fiche pe
 
 **Décidé le 13/10/2026.**
 
-**Option B : blanc = action, violet de marque = état personnel, couleurs = états système (Victor,
+**Option B : blanc = action, couleur de la marque = état personnel, couleurs = états système (Victor,
 13/10/2026, le même jour).** Tout blanc, « vu » ne se distinguait plus de « marquer vu », ni une
 barre de reprise d'une barre de téléchargement. La règle devient à trois termes :
 - **Blanc** : ce qu'on *fait* — boutons principaux, focus, onglets et puces retenus, interrupteurs,
   liens, la pilule des barres de navigation. Inchangé.
-- **Violet de la marque** (celui du logo) : ce qui est *à moi* — la coche et l'état « Vu » (cartes,
-  fiches, épisodes, menus des fiches), « Dans ma liste » (bouton `btn-mine`, icônes, pastille du
-  menu), les barres de progression de reprise (cartes Reprendre, bannière, fiches, épisodes, ligne
-  « Reprendre » du menu), les pastilles
+- **La couleur de la marque** (`brand` ; violet alors, **or** depuis le 23/10/2026, plus bas) : ce qui est *à moi* — la
+  coche et l'état « Vu » (cartes, fiches, épisodes, menus des fiches, gestion comprise), « Dans ma liste » (bouton
+  `btn-mine`, icônes, pastille du menu, « déjà dans la liste »), les barres de progression de reprise (cartes Reprendre,
+  bannière, fiches, épisodes, ligne « Reprendre » du menu), les pastilles
   de compteur (signalements, réponses non lues, Activité). Le téléchargement en cours, une jauge,
   un graphique ne sont pas « à moi » et restent blancs ou à leurs teintes.
   **Sauf la partie lue de la barre du lecteur (et du mini-lecteur), rendue au blanc le 14/10/2026
   par Victor** : violette un jour, seul élément coloré pendant un film ; un lecteur façon Apple
   s'efface devant l'image, et dans le lecteur la barre est forcément la sienne. `design-tokens.test.ts`.
-- **Rouge, orange, vert** : `danger`, `warning`, `success`, et rien d'autre — « Vu » en vert dans
-  les fiches de la gestion passe au violet, « déjà dans la liste » aussi.
+- **Rouge, orange, vert** : `danger`, `warning`, `success`, et rien d'autre.
 
-Deux teintes, deux jetons (`globals.css`, `@theme`) : `brand` = `rgb(155 140 255)`, le violet du
-logo, pour une coche, une icône ou une barre posée sur le noir (7,2:1 sur `ink`) ; `brand-strong` =
-`rgb(110 90 230)` pour un fond plein sous un texte ou une icône blanche (4,9:1 — `brand` sous du
-blanc ne fait que 2,8:1). La pastille d'état du menu des fiches (`MENU_BADGE_ACTIVE`) est un fond
-`brand-strong` à icône blanche à elle : lisible au repos comme sous le sélecteur blanc, où la ligne
-devient noire. La barre « Reprendre » d'une ligne de menu est `brand-strong` pour la même raison ;
-celle du bouton principal blanc, un voile `brand/35`. La pastille qu'on saisit sur la barre du
-lecteur reste blanche : c'est une action. `btn-on` reste le voile blanc d'une option retenue
-(onglets, vues) ; `btn-mine` est son pendant pour un état personnel.
+Deux jetons (`globals.css`, `@theme`) : `brand` pour un signe posé sur le noir, `brand-strong` là où il se pose sur du
+blanc. La pastille qu'on saisit sur la barre du lecteur reste blanche : c'est une action. `btn-on` reste le voile blanc
+d'une option retenue (onglets, vues) ; `btn-mine` est son pendant pour un état personnel.
 
 Porteurs : `ProgressFill` (toutes les barres de reprise des cartes, de la bannière et des épisodes),
 `MENU_BADGE_ACTIVE` (`detailMenu.ts`), `PlayButton`, `btn-mine` et `.player-seek` (`globals.css`),
-`NavDot`. Tests : `design-tokens.test.ts` (« le violet de la marque dit ce qui est à moi » : teintes
-et contrastes, chaque surface porte le violet, **aucun violet hors d'une liste de fichiers tenue à
-la main**, jamais de texte blanc sur `brand`), `cinemaDetailMenu.test.ts`.
+`NavDot`. Tests : `design-tokens.test.ts` (teintes et contrastes, chaque surface porte la couleur, **aucune hors d'une
+liste de fichiers tenue à la main**), `cinemaDetailMenu.test.ts`.
 
-**Seule exception : le logo de l'application reste violet (Victor, 13/10/2026).** Icônes PWA (`public/icon-*.png`, SVG), favicon, écrans de lancement et logo de la page de connexion (qui affiche `icon-512.png`) gardent le clap violet : c'est la marque. Tout le reste de l'interface suit l'accent blanc neutre. *(Remplacé le 23/10/2026 : voir « L'or » plus bas.)*
+*Les valeurs du violet et le logo violet, remplacés par l'or et par §118 : [archive](docs/archives/decisions-retirees.md).*
 
 ---
 
 **Le faisceau (23/10/2026, nouveau logo).** La barre de progression d'une vignette (`ProgressFill` : cartes,
-rangées, bannière, épisodes) porte le dégradé du logo, violet → bleu (`bg-beam`, globals.css). C'est la
+rangées, bannière, épisodes) porte le dégradé du logo (`bg-beam`, globals.css ; violet → bleu ce jour-là, or depuis). C'est la
 seule surface qui le porte, sur décision du propriétaire : un premier essai l'étendait au voile du bouton
 Reprendre, aux marques « vu » / « à voir », aux pastilles et à la partie lue du lecteur ; il a été retiré
-le jour même. Ces surfaces gardent le violet, et la barre du lecteur reste blanche. Test :
+le jour même. Test :
 `design-tokens.test.ts` (« le faisceau ne sert qu'à la barre de progression des vignettes »).
 
 **L'or (23/10/2026, décision du propriétaire).** « Ce qui est à moi » passe du violet à l'**or**, et le
@@ -7279,8 +7236,7 @@ nouvelle ; un appareil abonné aux notifications sur les deux adresses les reço
 déploiement donne la nouvelle adresse : `NEWS_LATERNA_ADDRESS` (`.env`, déploiement seulement, hors du
 schéma des réglages et de `.env.example` — `config.news.laternaAddress`, lue par `envOnly`). Sans elle,
 `laternaNewsPage` rend `null` et rien n'est semé ; l'adresse affichée est celle du réglage (nom d'hôte
-seul, `laternaAddress`), jamais une valeur du code. Préparée le 23/10/2026, **pas encore branchée** :
-elle se publiera par deux lignes dans `migrate()` (`db.ts`), à côté des autres pages. Tests :
+seul, `laternaAddress`), jamais une valeur du code. Semée par `migrate()` (`db.ts`), à côté des autres pages. Tests :
 `news-page-laterna.test.ts`.
 
 **Le logo** (« le L-faisceau », 23/10/2026) remplace le clap partout où le clap *était le logo* : les
@@ -7686,12 +7642,9 @@ coupés compris. Seule écriture ouverte aux comptes : `POST /api/books/requests
 fin) : Jellyfin ne sait garder que des durées. Envoyée au fil de la lecture (regroupée, 1,5 s), à la
 fermeture et à `pagehide` (`sendBeacon`). Le livre fini la première fois, il est noté « lu » chez
 Jellyfin pour ce compte (`markPlayed`) ; un échec de cet appel ne perd pas la position.
-*Pas commencé (28/10/2026)* : sous 1 % (`MIN_STARTED_FRACTION`, `types.ts`), un livre n'est pas commencé.
-La route n'écrit rien pour un livre qu'on vient d'ouvrir ; revenu à sa première page et refermé, il redevient
-« pas commencé » (`forgetUnstarted` efface sa position, sauf s'il est terminé ; les signets restent, dans
-leur table). `resumeFrom`, `continueReading` et la barre des cartes appliquent le même seuil, aussi aux
-positions écrites avant la règle. Ouvert pour voir puis refermé, un livre entrait dans « Continuer la
-lecture ».
+*Pas commencé* : la règle est « Commencé dès la deuxième page » (§129). Le seuil de 1 % du 28/10/2026
+(`MIN_STARTED_FRACTION`, `types.ts` ; il ne vaut plus que pour un client d'avant) venait d'un livre ouvert pour voir puis
+refermé, qui entrait dans « Continuer la lecture ». Texte d'origine : [archive](docs/archives/decisions-retirees.md).
 
 **Les transitions (28/10/2026, mesurées avant d'être changées).** Sur 6 400 livres, iPhone émulé
 (WebKit) et ordinateur (Chromium), cache chaud :
@@ -7736,14 +7689,12 @@ l'allumer depuis la Configuration lance la file sans redémarrage. Elle ne combl
 le résumé, la couverture (ni Jellyfin ni l'EPUB n'en ont), les genres (par `bookGenres`), l'année —, posé
 au moment de répondre sur les champs vides : Jellyfin et l'EPUB l'emportent toujours, et rien ne touche
 un titre, un auteur ni une couverture existante (les corrections faites à la main dans Jellyfin restent).
-- *La recherche* : l'ISBN quand Jellyfin le connaît (`isbn:…`), sinon `intitle:<titre> inauthor:<nom>`,
-  encodé une fois par `URLSearchParams` — en français d'abord, puis sans restriction ; deux requêtes par
-  livre au plus.
-- *Mieux vaut rien qu'un mauvais résumé* : un candidat n'est retenu que si son titre est le même (égal,
-  ou l'un contient l'autre à 80 % des mots, article ignoré) et qu'un auteur est le nôtre (le nom de
+- *La recherche et le choix* : les règles v2 à v4 ci-dessous. La première version (opérateurs `isbn:`, `intitle:`, `inauthor:` ;
+  titre « l'un contient l'autre à 80 % ») a été remplacée le 28/10/2026 : [archive](docs/archives/decisions-retirees.md). Deux requêtes par livre au plus.
+- *Mieux vaut rien qu'un mauvais résumé* : un auteur au moins est le nôtre (le nom de
   famille au moins) ; jamais une analyse, un résumé, une fiche de lecture, un guide, un titre qui porte le
   nom de l'auteur (« L'inconnu de la forêt de Harlan Coben »), ni un éditeur d'études (lePetitLitteraire,
-  Encyclopaedia Universalis…). Le français d'abord, un résumé ensuite. Sinon : « sans correspondance »,
+  Encyclopaedia Universalis…). Sinon : « sans correspondance »,
   rien n'est rempli.
 - *Règles v4 (28/10/2026) — la langue du livre, jamais supposée.* Chaque livre a une langue, choisie dans
   cet ordre : celle que son EPUB déclare (`dc:language`, colonne `book_meta.language`, ramenée à deux
@@ -7776,7 +7727,7 @@ un titre, un auteur ni une couverture existante (les corrections faites à la ma
   quota. Le réveil du lendemain vise 00:05 heure du Pacifique ; un changement d'heure qui le fait sonner
   trop tôt trouve le jour encore bloqué et se rendort jusqu'au vrai minuit. Chaque livre n'est essayé qu'une fois,
   « sans correspondance » compris (`book_enrich`), sauf si son titre, son auteur ou son ISBN changent.
-  429 ou 403 : arrêt jusqu'au lendemain ; 503 ou réseau : reprise cinq minutes plus tard, le livre non
+  429 ou 403 : arrêt jusqu'au lendemain ; 503 ou réseau : reprise une minute plus tard (cinq avant 10.12.7, §129), le livre non
   compté comme essayé. L'ordre : les livres sans résumé chez Jellyfin d'abord, puis sans couverture, puis
   sans genres ni année.
 - *La clé* part dans l'en-tête `X-Goog-Api-Key`, jamais dans l'adresse ; toute erreur est passée par
@@ -8028,9 +7979,7 @@ qu'elles ont fixé comme règles :
   dans un nom d'entrée, donc rien qui se trouvait ne se perd.
 - **Le lavis de la fiche est un `blob:`**, pas un `data:` : la politique d'images du cinéma refuse `data:`.
 
-Laissé en l'état, exprès : au défilement continu sur WebKit, un toucher ne ramène pas les barres (les
-écouteurs posés dans un chapitre sans scripts ne s'y déclenchent pas ; remonter les ramène) — à juger sur
-un vrai iPhone ; Retour pendant les 200–600 ms d'ouverture du lecteur referme aussi la fiche ; l'option
+Laissé en l'état, exprès : Retour pendant les 200–600 ms d'ouverture du lecteur referme aussi la fiche ; l'option
 coupée n'est vue par un cinéma déjà ouvert qu'au rechargement ; la liste des demandes de l'administrateur
 cherche chaque demande (limite de 120 recherches par minute).
 
@@ -8177,8 +8126,7 @@ comme un robot qui fouille le site (`crowdsecurity/http-probing`, douze 404 en o
 été coupé de toute l'application pendant quatre heures. « Pas de couverture » répond désormais `204`, gardé une
 heure ; `BookCover` retient pour la page les couvertures absentes et ne les redemande plus ; le téléchargement
 hors ligne n'enregistre qu'une réponse `200` non vide. Un livre hors des droits du compte répond toujours 404.
-Laissé exprès : le relais `/api/jellyfin/image` garde son 404 (des `fetch` des téléchargements de films le
-lisent comme un échec ; ses 404 sont rares et espacés).
+Le relais `/api/jellyfin/image` suit la même règle depuis 10.12.5 (ci-dessous).
 
 ### Le relais d'images et les menus de « Voir tout » (29/10/2026, 10.12.5)
 
@@ -8476,7 +8424,7 @@ derniers jours ne se construisent qu'une fois tant que le journal du lecteur ne 
 **L'écran.** `ActivityOverview` reste monté sous les autres vues (`PlayerActivityPanel`) : revenir d'une
 fiche ne reconstruit rien, la hauteur de chaque vue est gardée. `ActivityLink` précharge la fiche d'un
 compte ou d'une séance au survol et à l'appui. Les sections secondaires sont repliées (`Fold`), le
-changement d'adresse (§119) est derrière un bouton en bas de page.
+passage d'une adresse à l'autre (§119), derrière un bouton en bas de page, a été retiré le 22/12/2026.
 
 **Tests.** `activity-dashboard.test.ts` ; `activity-core`, `activity-alerts-cleared`,
 `activity-connexion-lente` suivent la règle.
@@ -8752,19 +8700,14 @@ par compte, panne, épisode suivant), `xray-player-route.test.ts` (200 partout, 
 jointure), `xray-proxy-admin.test.ts` (portes), `xray-trigger.test.ts` (la ligne `start`) ;
 `share-gate.test.ts` parcourt la nouvelle route avec les autres.
 
-**La rangée « À l'écran »** (10.26, 09/11/2026, maquette validée par le propriétaire ; **forme d'origine** — depuis
-10.27 avec les commandes en lecture comme en pause, la question en bouton rond, pilules plus compactes, voile au
-lieu du masque en 10.29.1 : plus bas). Film en pause, au-dessus
-du titre, à gauche (la place de la pilule « Une question ? », `PROMPT_BOTTOM`) : une étiquette « À l'écran »
-(11 px, capitales, espacement .16em, blanc 60 %) puis une rangée de pilules de verre (`player-pill`) qui
-défile de côté — photo ronde TMDB (36 px, 32 sur un téléphone), nom de l'acteur (14/12 px, demi-gras),
-personnage (12/11 px, blanc 60 %). **Toutes** les personnes nommées de la scène, par temps à l'écran
-décroissant ; un visage sans nom (`name: null`) n'est pas montré. Aimantée sur chaque pilule, un fondu au
-bord droit quand d'autres attendent (un masque, posé seulement alors — un voile à part depuis 10.29.1, plus bas) ; au
-doigt on glisse, à la souris la molette verticale fait défiler de côté et deux petites flèches paraissent
-(pointeur fin seulement). « Une question ? » reste au bout, hors de ce qui défile. Le fondu des commandes
-(`player-fade`) est porté par chaque pilule, jamais par la rangée. Elle paraît et part avec les commandes,
-en pause seulement ; jamais pendant une diffusion (`castActive`), au lecteur hors ligne (`xrayable={false}`),
+**La rangée « À l'écran »** (née en 10.26, 09/11/2026 ; sa forme d'origine — film en pause seulement, pilule « Une
+question ? » au bout, masque en fondu — est dans l'[archive](docs/archives/decisions-retirees.md) ; la forme en vigueur est celle de 10.27, 10.27.1,
+10.29.1 plus bas, cachée par défaut depuis §151). Ce qui en tient toujours : **toutes** les personnes nommées de la scène, par
+temps à l'écran décroissant ; un visage sans nom (`name: null`) n'est pas montré. Pilules de verre (`player-pill`) aimantées, photo ronde TMDB, nom de l'acteur,
+personnage ; au doigt on glisse, à la souris la molette verticale fait défiler de côté et deux petites flèches paraissent
+(pointeur fin seulement). Le fondu des commandes
+(`player-fade`) est porté par chaque pilule, jamais par la rangée. Jamais pendant une diffusion (`castActive`), au lecteur
+hors ligne (`xrayable={false}`),
 au banc (`lab`), au mini-lecteur (les commandes n'y sont pas), ni pendant l'ouverture du film. Rien du
 tout quand la scène n'a personne de nommé ou que l'option est coupée pour ce compte. Une photo absente ou
 qui ne charge pas montre les initiales (`PersonAvatar`) ; l'adresse est celle que la route donne
@@ -8781,12 +8724,8 @@ comme `askAvailable`) — absente des doubles des empreintes du lecteur, donc au
 aucun scénario : les empreintes ne changent pas. Une requête `fetch` directe, pas SWR (en pause pendant un
 film, §SWR de CLAUDE.md).
 
-**Une personne touchée ouvre « Poser une question »** (10.26 ; remplacé en 10.27, plus bas) avec l'en-tête du panneau rempli
-(`AskPersonHeader` : photo, nom, personnage) et une seule question proposée, « Qui est <prénom du
-personnage> ? » (`characterFirstName` : premier mot qui n'est pas un titre abrégé, sans ce qui suit une
-barre ou une parenthèse ; sans personnage, les propositions d'office). La place sous l'en-tête
-(`data-ask-person-more`) est gardée pour la biographie résumée de TMDB et « Jusqu'ici » — pas encore
-faits. Sans l'option des questions, toucher une personne ne fait rien (la rangée reste une information).
+**Une personne touchée** ouvrait « Poser une question » avec « Qui est … ? » pour seule question, et rien sans l'option
+(10.26) ; remplacé en 10.27 par le panneau d'une personne, indépendant du modèle (ci-dessous ; [archive](docs/archives/decisions-retirees.md)).
 
 **10.27 (09/11/2026, essai du propriétaire sur iPhone en application installée).**
 - **Placement.** Couché, la rangée passait sous −10 / lecture / +10. Elle **mesure** maintenant le groupe du
@@ -8870,7 +8809,7 @@ publique).
 
 **Le planificateur de la bibliothèque** (09/11/2026, consigne du propriétaire). Jusque-là, seule une séance
 commandait une analyse : la première lecture d'un titre n'avait rien à montrer. Toute la bibliothèque est
-désormais analysée **en fond**, par paliers, et seulement quand personne ne regarde.
+désormais analysée **en fond**, par paliers, d'abord seulement quand personne ne regardait (jusqu'au 10/11/2026).
 - **Trois paliers, dans l'ordre** (`scanPlan.ts`, `buildPlan`, `watchingRanks`) : (1) ce qui se regarde —
   pour chaque compte (`getUsers`, liens de partage exclus), les films de « Reprendre » et, pour chaque
   série de « Reprendre » + « À suivre », l'épisode en cours ou suivant et les quatre d'après
@@ -8895,13 +8834,12 @@ désormais analysée **en fond**, par paliers, et seulement quand personne ne re
   (`/media/movies-seeds`) ne passent pas. Écarté avec la raison `outside-library`, vérifié avant toute
   commande du planificateur. Relevé ce jour-là : 920 films sous `/media/movies`, 9 398 épisodes sous
   `/media/tv`, rien ailleurs.
-- **Seulement sans lecture** : le signal de la recherche de répliques (§88, `mustWaitForPlayback` — séance
-  Jellyfin, relais de flux, battement, puis cinq minutes). Un tour par minute (`scanTick`, un seul à la fois,
-  état sur `globalThis`, démarré par `instrumentation.ts` trois minutes après le démarrage). Les commandes
+- **Un tour par minute** (`scanTick`, un seul à la fois, état sur `globalThis`, démarré par `instrumentation.ts` trois
+  minutes après le démarrage), **pendant une lecture aussi** depuis le 10/11/2026 (`scanWaitsForPlayback` ;
+  `XRAY_SCAN_DURING_PLAYBACK=false` rend l'attente d'avant, le signal de §88, `mustWaitForPlayback` : [archive](docs/archives/decisions-retirees.md)). Les commandes
   partent en `low`, **deux à nous en file au plus** (`MAX_PENDING`) et rien si la file du service en compte
   déjà trois (`MAX_SERVICE_PENDING`) : une commande `high` d'un spectateur ne trouve jamais une longue file
-  devant elle. Pendant une lecture, rien de neuf ne part ; ce qui est déjà en file y reste (le service cède
-  lui-même aux transcodages de Jellyfin).
+  devant elle ; le service cède lui-même aux transcodages de Jellyfin.
 - **Déjà fait, rien ne part.** Avant chaque commande, `/items/{id}` : fini au même `ETag` → compté fait ;
   en file au même `ETag` (la commande d'un spectateur) → compté dans l'avance. Les éléments finis sont
   relus lentement (dix par tour sans autre travail, chacun au plus une fois par semaine) : un `ETag` changé
@@ -9138,10 +9076,10 @@ décrites plus bas ont été remplacées le jour même, chacune le dit).
   avec les autres personnages de la scène.
 - **Les filets** : seulement ce que le compte a vu ; noms absents des sources (réponse retirée) ; mots de
   coulisse, horaires du lecteur, « attribué », parole du lecteur (`metaTalk`) ; Markdown retiré mot à mot
-  (10.30.1). Réponses diffusées **mot par mot** (10.28.0). Bornes : 60 questions par heure et 300 par jour,
+  (10.30.1). Réponses diffusées **mot par mot** (10.28.0). Bornes : 60 questions par heure, 300 appels payants par jour toutes fonctions confondues (`aiDailyTake`, §147),
   200 générations de « Jusqu'ici » par heure, par compte.
 - **« Jusqu'ici »** : une ou deux phrases sur le personnage, **qui commencent par son nom** (consigne de la
-  famille S7c, `SOFAR_VERSION` 10) ; générées **à la demande** — la demande part au toucher de la pilule —,
+  famille S7c, `SOFAR_VERSION` 11) ; générées **à la demande** — la demande part au toucher de la pilule —,
   préparées seulement sur une **intention au bureau** (pointeur fin posé 300 ms) ; **coupe** au début de la
   scène d'« À l'écran » en cours, plus les pas de deux minutes déjà passés dans une longue scène (`sofarCut`,
   le même calcul au client et au serveur ; sans scènes, la marque des cinq minutes) — et, pour une personne qui
@@ -9185,7 +9123,7 @@ ce titre, la question et les sources sont des données.
 
 **Les dialogues.** La source de §137 (`cuesOf` : piste texte non forcée de la langue du compte, sinon
 l'anglais), gardée une heure en mémoire par élément et par langue, sur `globalThis`. Lire des sous-titres
-intégrés prend 12 à 45 s à Jellyfin : l'ouverture du panneau les demande d'avance (`GET`, `warmDialogues`) ;
+intégrés prend 12 à 45 s à Jellyfin : l'ouverture du panneau les demande d'avance (`GET`, `prepareAskContext` → `cuesKept`) ;
 une question n'attend que 8 s (`DIALOGUE_WAIT_MS`), puis répond sans eux (`dialogue: "attente"` au journal)
 — la lecture continue pour la question suivante. Les résumés envoyés : 60 au plus ; les répliques : 2 000,
 les plus récentes.
@@ -9196,10 +9134,9 @@ réflexion Haiku prête des actes au mauvais personnage). Un seul message par qu
 ligne « où en est le spectateur », les échanges précédents de l'ouverture (quatre au plus, coupés,
 **après** les sources — jamais pris pour elles), la question.
 
-**Où.** (forme de 10.25 ; au lecteur, un bouton rond au bout de la rangée « À l'écran », avec les commandes en
-lecture comme en pause, depuis 10.27 — §138.) (1) **Au lecteur, film en pause** : la pilule « Une question ? » des commandes (`PlayerControls`,
-commun au lecteur natif et au lecteur serveur), au-dessus du titre, à gauche — loin de « Passer l'intro » et
-de l'épisode suivant —, qui paraît et part avec les commandes. Le panneau ouvert, les commandes ne se cachent
+**Où.** (1) **Au lecteur** : un bouton rond au bout de la rangée « À l'écran », avec les commandes, en lecture comme en
+pause (§138, 10.27 ; la pilule « Une question ? » de 10.25, en pause seulement : [archive](docs/archives/decisions-retirees.md)). Dans `PlayerControls`,
+commun au lecteur natif et au lecteur serveur. Le panneau ouvert, les commandes ne se cachent
 plus (`held`, comme un menu ouvert) et n'écoutent plus le clavier (`suspended`). Pas au lecteur hors ligne
 (`askable={false}`), ni au banc (`lab`), ni au mini-lecteur (les commandes n'y sont pas), ni pendant une
 diffusion vers un téléviseur (`castActive`), ni pendant l'ouverture du film. (2) **Sur les
@@ -9305,8 +9242,7 @@ reçoit `{"t":"error","code":"off"}`, la même réponse qu'option coupée, et le
 `askAvailable` de la configuration publique suit la même porte, pour que l'écran cache la pilule et la ligne
 des fiches — de la présentation seulement.
 
-**Bornes et journal.** 30 questions par heure et 100 par jour et par compte Jellyfin (60 et 300 depuis
-10.27, plus bas). Une ligne
+**Bornes et journal.** 60 questions par heure et par compte Jellyfin (« Bornes », plus bas). Une ligne
 par question dans `recherche.log` (`logAskQuestion`, `kind: "question"`) : compte, appareil, élément, `where`
 (`fiche` | `lecteur`), tranche de dix minutes de la position, `ms` et `firstMs` (premier morceau rendu),
 jetons, `dialogue` (`true` / `false` / `attente`), `episodes`, `turn`, verdict `ok` / `rejeté` / `limite` /
@@ -9318,7 +9254,7 @@ erreur dite, jamais un écran cassé.
 
 **Porteurs.** `src/lib/ask/core.ts` (`askSources`, `seenCues`, `seenEpisodes`, `askSystem`, `askMessage`,
 `AnswerGate`, `positionBucket`) ; `src/lib/ask/service.ts` (`askAvailable`, `gatherAskContext`,
-`warmDialogues`, le modèle remplaçable) ; `src/lib/ask/client.ts` (`useAskAvailable`, `useAskTitle`,
+`prepareAskContext`, `cuesKept`, le modèle remplaçable) ; `src/lib/ask/client.ts` (`useAskAvailable`, `useAskTitle`,
 `readAskStream`) ; `src/lib/ask/viewport.ts` (`askPanelLayout`, `useAskPanelLayout`) ;
 `src/components/ask/AskPanel.tsx`, `AskTitleControl.tsx` ; `src/app/api/cinema/ask/[itemId]/route.ts`.
 Reprend de §137 `cuesOf`, `episodesOf` et `unknownNames`, sans les recopier.
@@ -9365,23 +9301,17 @@ la tranche ne montre rien de plus, et deux comptes au même endroit envoient les
   la même entrée, rejetée à l'identique). Une génération par clé : la première demande lance
   le modèle **détaché de la requête** (un panneau refermé ne la perd pas) ; les suivantes lisent les mêmes
   phrases à mesure (`sofarStart`, `sofarSubscribe`).
-- **Préparé en fond** (10.27 à 10.27.1 — retiré en 10.27.2, voir plus bas) : la rangée affichée, pour les
-  **trois premières personnes** de la scène. Le panneau s'ouvre tout de suite avec ce qui ne dépend pas du modèle ;
-  « Jusqu'ici » montre une ligne d'attente, puis le texte (`useSofar`).
-- **L'affichage, règle du propriétaire (10.27.1 ; depuis 10.27.2 la section ne disparaît plus, une ligne
-  discrète la remplace ; depuis 10.28.0 le reflet est remplacé par des lignes d'attente, une à la fois en
-  10.29.1).** Le panneau s'ouvre tout de suite avec ce qui ne dépend
+- **L'affichage, règle du propriétaire.** Le panneau s'ouvre tout de suite avec ce qui ne dépend
   pas du modèle (faits, biographie, affiches — `usePersonFacts`, jamais en attente de « Jusqu'ici ») ; avec
   l'option pour cette séance, la section « Jusqu'ici » est **toujours** là, en haut, dès l'ouverture
-  (`AskPersonSofar`, un composant à lui) : une ligne d'attente discrète — deux traits sur lesquels passe un
-  reflet (`ask-shimmer`, un fond qui glisse, jamais une opacité animée), étiquetée « Un instant… » pour un
-  lecteur d'écran — qui ne paraît qu'après 350 ms sans texte (`SOFAR_LOADING_DELAY_MS`), puis le texte en
-  fondu (`ask-sofar-in`). Un texte gardé par le serveur (~230 ms) se montre donc sans ligne d'attente ; un
-  texte déjà lu par la page pour la même personne et la même tranche se montre à l'instant, sans requête
-  (`sofarRead`, en mémoire). La section ne disparaît que sur « rien à dire » (`rejected`), une panne
-  (réseau, 5xx, `error`, flux fini sans sa fin) ou **vingt-cinq secondes sans fin** côté client
-  (`SOFAR_CLIENT_TIMEOUT_MS`) — sans un mot, la cause dans `server.log` (`ask/jusquici`). Position inconnue :
+  (`AskPersonSofar`, un composant à lui). L'attente ne paraît qu'après 350 ms sans texte (`SOFAR_LOADING_DELAY_MS`) : un
+  texte gardé par le serveur (~230 ms) se montre donc sans elle ; un
+  texte déjà lu par la page pour la même personne et la même coupe se montre à l'instant, sans requête
+  (`sofarRead`, en mémoire). Panne ou **vingt-cinq secondes sans fin** côté client
+  (`SOFAR_CLIENT_TIMEOUT_MS`) : la ligne discrète de 10.27.2, la cause dans `server.log` (`ask/jusquici`). Position inconnue :
   demandée quand même (`positionS: null`, coupe au début), jamais une section muette.
+  *Remplacés, dans l'[archive](docs/archives/decisions-retirees.md) : la préparation en fond des trois premières personnes (retirée en 10.27.2) ; le reflet
+  `ask-shimmer` et la section qui disparaissait (10.27.1) — l'attente est celle de 10.29.1, plus bas.*
 - **Ce que 10.27.0 a montré sur l'iPhone** (le propriétaire, 09/11 vers 13 h) : pour Hannah Waddingh, faits et affiches
   mais aucune section ; pour Jason Sudeikis, « Jusqu'ici · Un instant… » figé, ni faits, ni biographie, ni
   affiches. Le serveur avait tout donné : `recherche.log` `cache: "compte"`, `ok`, ~230 ms, et le relais a
@@ -9406,7 +9336,8 @@ la tranche ne montre rien de plus, et deux comptes au même endroit envoient les
 - **Haiku** `claude-haiku-5-5`, réflexion adaptative à effort bas, comme les questions.
 
 **Bornes (10.27, consigne du propriétaire : ~100 €/mois de crédit, ne pas brider).** Questions : 60 par heure
-et 300 par jour et par compte (`ASK_PER_HOUR`, `ASK_PER_DAY`). « Jusqu'ici » : 200 générations par heure et
+et par compte (`ASK_PER_HOUR`) ; les 300 par jour (`ASK_PER_DAY`) sont devenues le 11/11/2026 une borne commune à tous
+les appels payants du compte (`aiDailyTake`, §147). « Jusqu'ici » : 200 générations par heure et
 par compte (`SOFAR_PER_HOUR` depuis 10.27.2, préparations sur intention comprises), comptées seulement quand
 le modèle est appelé.
 
@@ -9461,20 +9392,18 @@ minutes, tranche du client = celle du serveur).
   (`sofarKey(…, version)`), aucun « vide » d'avant n'est relu. Vérifié sur la vraie API (5 appels, un à la
   fois) : Bex, « vide » sous la consigne d'avant, rend « Bex apparaît dans la scène que vous regardez. » ;
   Rupert « Rupert Mannion apparaît dans cette scène, où il vient d'entrer à l'écran. ».
-- **Centré sur le récent** (consigne du propriétaire). Au plus une incise sur qui est le personnage, puis le
-  plus récent : l'épisode en cours jusqu'à la coupe, puis les derniers épisodes vus ; l'ancien seulement s'il
-  est indispensable. L'entrée est bornée : **les résumés des cinq derniers épisodes vus avant l'épisode en
-  cours** (`SOFAR_MAX_EPISODES`, ceux de la fin de la saison d'avant comptent au début d'une saison — option
-  `maxEpisodes` / `beforeCurrent` d'`askSources`), plus les répliques de l'épisode en cours jusqu'à la coupe,
+- **Centré sur le récent** (consigne du propriétaire). L'entrée est bornée aux résumés des derniers épisodes vus avant
+  l'épisode en cours (`SOFAR_MAX_EPISODES` : cinq ici, **trois** depuis 10.28.0 ; ceux de la fin de la saison d'avant comptent
+  au début d'une saison — option `maxEpisodes` / `beforeCurrent` d'`askSources`), plus les répliques de l'épisode en cours
+  jusqu'à la coupe,
   rien de plus ancien. Une série revue en entier (`sofarInput`) est coupée de même — « Jusqu'ici » parle de là
   où en est le spectateur. Les questions gardent leur fenêtre (soixante résumés).
-- **La coupe tombe sur un début de scène** (consigne du propriétaire). Le rythme reste de cinq minutes, mais
-  la coupe est le début de la **dernière scène d'« À l'écran » qui commence au plus tard à la marque** des cinq
-  minutes : un texte ne s'arrête jamais au milieu d'une conversation, les répliques partent jusqu'à ce début.
+- **La coupe tombe sur un début de scène** (consigne du propriétaire) : un texte ne s'arrête jamais au milieu d'une
+  conversation. La règle exacte est celle de 10.30.1 et 10.30.2 ; celle d'ici, au pas de cinq minutes, est dans l'[archive](docs/archives/decisions-retirees.md).
   Une seule fonction, `sofarCut` (`src/lib/ask/sofarCut.ts`, sans dépendance), lue par le serveur (sur les
   scènes de `scenesForPlayer`, celles que reçoit le lecteur) et par le client (préparation sur intention, textes
   déjà lus, sur la charge `useXrayScenes` passée à `AskPanel` → `AskPersonBlock` → `useSofar`). Sans scènes,
-  ou quand l'analyse ne va pas encore jusqu'à la marque, la marque elle-même. La coupe entre dans le message,
+  ou quand l'analyse ne va pas encore jusqu'à la marque, la marque des cinq minutes elle-même. La coupe entre dans le message,
   donc dans la clé ; `cutS` au journal (à côté de `bucket`, la marque en minutes).
 - **Rien à dire, rejet, panne ou délai : une ligne discrète**, « Encore trop peu vu pour en dire plus. »
   (`xray.sofarLittle`, quatre langues, `Sie`), état `little` de `useSofar` — la section ne disparaît plus
@@ -9537,11 +9466,8 @@ minutes, tranche du client = celle du serveur).
   (`SOFAR_MAX_OUTPUT_TOKENS`, `ASK_MAX_OUTPUT_TOKENS`, réflexion comprise ; le plus long relevé : 1 730 et
   1 151). Atteint (`stop_reason: "max_tokens"`) : une panne — la ligne discrète, « Réessayer » —, jamais une
   phrase coupée.
-- **Le coût, en euros, dans Activité** (sous « Recherche par description », administrateur seul) :
-  aujourd'hui, sept jours, trente jours, le mois en cours contre la référence de 100 € (`aiCost.ts`) — les
-  jetons de `recherche.log` (questions, « Jusqu'ici », « Précédemment » ; une recherche par description qui
-  en porterait aussi) au tarif de `officialPrice` (Haiku 5.5 : 0,10 $ / 0,50 $ par million, cache ×1,25 /
-  ×0,1), au taux fixe et approximatif `USD_TO_EUR` = 0,92 (« ≈ » à l'écran).
+- **Le coût dans Activité** : calculé d'abord depuis les jetons de `recherche.log`, il se lit depuis 10.28.0 à la source du
+  plafond (§140 ; première forme : [archive](docs/archives/decisions-retirees.md)).
 Tests : `ask-sofar.test.ts` (consigne, version dans la clé, « vide » d'avant jamais relu, cinq résumés au plus
 avant l'épisode en cours, série revue, préfixe partagé et personne en dernier, `cache_control` sur le seul
 premier bloc, jetons du cache au journal, plafond atteint jamais gardé, une seule borne) ; `ask-question-1027-2.test.ts` (mots de coulisse dans les quatre langues, reformulation, second
@@ -9590,14 +9516,14 @@ toucher, panneau pas encore monté, une seule demande ; le contexte préparé un
   n'est jamais montré. Le texte final est le même quel que soit le découpage (`ask-stream-1028.test.ts`). Le
   protocole garde `{"t":"text"}` (un mot, joint d'une espace comme l'étaient les phrases) : un onglet resté sur
   l'ancien code lit le même texte. Journal : `firstWordMs` (premier mot), `firstSentenceMs` reste la première phrase.
-- **L'attente vraie** (`SofarWaiting`, `AskPersonHeader.tsx`) : des lignes gris clair, l'une après l'autre (900 ms),
-  la dernière parcourue d'un reflet dans le texte — « Relecture des N scènes de {personnage}… » (scènes de la personne
+- **L'attente vraie** (`SofarWaiting`, `AskPersonHeader.tsx`) : des lignes qui disent ce qui se fait —
+  « Relecture des N scènes de {personnage}… » (scènes de la personne
   avant la coupe, lues des scènes du lecteur), « Épisodes {a} à {b}… » (la fenêtre des résumés, dite par le serveur
   dans un premier événement `{"t":"plan"}` quand une génération commence), « Rédaction… ». Aucun appel au modèle pour
   elles. **Règle du propriétaire : elle ne retarde jamais rien** — pas de durée minimale, le premier mot la remplace à
   l'instant, même au milieu de ses lignes ; un texte gardé (sur l'appareil, ou au serveur : pas de `plan`) n'en
-  montre aucune. Sans `plan`, elle paraît passé `SOFAR_LOADING_DELAY_MS` (le contexte se prépare). Mouvement réduit :
-  les lignes connues ensemble, immobiles. Le texte n'a plus de fondu : le premier mot est là à pleine lumière.
+  montre aucune. Sans `plan`, elle paraît passé `SOFAR_LOADING_DELAY_MS` (le contexte se prépare). Leur dessin est celui
+  de 10.29.1, plus bas (le premier, lignes accumulées et reflet : [archive](docs/archives/decisions-retirees.md)). Le texte n'a plus de fondu : le premier mot est là à pleine lumière.
 - **Appels réels du 09/11/2026** (compte de test, base copiée, Haiku, 4 appels) : *Ted Lasso* S01E08 à 15 min, Rebecca
   — « Rebecca Welton, qu'on appelle « patronne », est avec Ted : elle lui demande de l'accompagner à un rendez-vous
   avec deux actionnaires minoritaires, les sœurs Lait, et il accepte. » ; *Bullet Train* à 1 h 47 (coupe 1 h 45),
@@ -9610,14 +9536,11 @@ toucher, panneau pas encore monté, une seule demande ; le contexte préparé un
 **Nouveautés.** La page « 10.25 » (`src/lib/news/page1025.ts`), semée **en brouillon**
 (`news-seed-10.25-draft`) : rien ne s'affiche avant qu'elle soit publiée depuis Activité → Nouveautés.
 
-**Limites connues** (écrites en 10.25 ; depuis 10.30 les répliques portent le nom de qui parle quand la voix est
-sûre, et les bancs sur la vraie API ont eu lieu à partir de 10.27.2 — plus bas). Les répliques ne disent pas qui
-parle : une question « qui a dit… » reste générale. Un
+**Limites connues.** Un
 mot à majuscule au milieu d'une phrase qui n'est pas un nom (« Pourquoi » dans une citation) fait rejeter une
 réponse juste — un « je ne sais pas » de trop plutôt qu'une révélation. Un compte dans une autre langue que
-les résumés de Jellyfin voit plus de rejets (un nom traduit n'est pas dans les sources, §137). Pas encore
-passé sur la vraie API (le banc n'a pas été lancé) : l'effort et la tenue du format `NOMS:` sont à vérifier
-sur quelques questions avant d'allumer l'option.
+les résumés de Jellyfin voit plus de rejets (un nom traduit n'est pas dans les sources, §137). Depuis 10.30 les répliques
+portent le nom de qui parle, mais seulement quand la voix est sûre. *(Limites levées depuis 10.25 : [archive](docs/archives/decisions-retirees.md).)*
 
 **10.28.1 — une seule coupe par toucher, la sortie d'un compte, la préparation.** (1) Le toucher d'une
 personne (`startSofar`) coupait sur l'heure affichée, le panneau (`useSofar`) sur la position qu'il relisait un
@@ -10871,51 +10794,33 @@ serveur et de `MseSource` inchangées.
 
 ## 197. « Son par Lumen » : le son décodé lu par notre lecteur de conteneur et décodé par notre FFmpeg 7.1.5, à l'essai pour les administrateurs puis pour tous, seule chaîne depuis 10.64.0 (19/11/2026)
 
-**La règle.** Une piste son que le navigateur ne lit pas (AC-3, E-AC3, DTS, FLAC, l'Opus et l'AAC qu'il refuse) peut
-être lue par **notre** lecteur Matroska/MP4 — celui qui sert déjà l'image — au lieu de celui de mediabunny, et
-l'AC-3/E-AC3/DTS décodés par **notre** module FFmpeg 7.1.5 (`tools/ac3dts-wasm`, même chaîne figée que le TrueHD).
-Option du remultiplexeur `RemuxOptions.audioChain: "lumen"`, absente par défaut : le chemin d'avant, à l'octet près.
-Allumée par une préférence du compte, **administrateurs seulement** (`lumen_audio`, `/api/user/preferences` ne la
-renvoie ni ne l'accepte pour un autre rôle), lue au prochain film sur le miroir de l'appareil (`lumenAudio.ts`).
+**La règle.** Une piste son que le navigateur ne lit pas (AC-3, E-AC3, DTS, FLAC, l'Opus et l'AAC qu'il refuse) est
+lue par **notre** lecteur Matroska/MP4 — celui qui sert déjà l'image — et
+l'AC-3/E-AC3/DTS décodés par **notre** module FFmpeg (`tools/ac3dts-wasm`, même chaîne figée que le TrueHD). C'est la seule
+chaîne depuis 10.64.0 : l'essai pour les administrateurs, l'option `audioChain`, l'ouverture à tous (10.63.0) et leurs tests
+sont dans l'[archive](docs/archives/decisions-retirees.md).
 
 **Où.** `audioDemux.ts` (les paquets depuis l'instant voulu, l'étalement des trames laçées, l'horloge et le tri du
 décodé — copiés de `AudioSampleSink` pour un son identique), `ownAudio.ts` (le décodeur selon le codec),
 `ac3dts/ac3dtsCore.ts` et le worker du TrueHD (`truehdDecoder.ts`, un worker par module, `which` à l'ouverture),
-`decoderClasses.ts` (les décodeurs de mediabunny, non exportés, notés à leur enregistrement — pour comparer), `lumenFacts.ts`.
+`lumenFacts.ts`. Le FLAC est décodé par libFLAC directement (`flacOpener`, l'en-tête de `flacHeader.ts`), l'Opus et l'AAC par
+l'AudioDecoder du navigateur après un `isConfigSupported` (un AAC refusé repart vers le décodeur AAC en WebAssembly) ; le
+préchauffage télécharge nos modules (AC-3/DTS, TrueHD, libFLAC). Toute erreur du son mène au lecteur serveur (`fallToStable`).
 
-**Mesuré avant (100 pistes, `demux-son-bench.spec.ts`, `demux-son-decodeurs.spec.ts`).** Octets des paquets identiques
+**Mesuré avant (100 pistes, bancs `demux-son-*`, retirés avec mediabunny).** Octets des paquets identiques
 partout ; son décodé identique à l'échantillon sur 328 points AC-3/E-AC3/DTS avec nos décodeurs. Ouverture sans relire
 en-tête ni index ; ~40 % d'octets demandés en moins par saut ; décodage 760 ms contre 1 187 ms pour 30 s (Node).
 
 **Différent exprès.** Une trame laçée dans le dernier bloc d'un cluster prend sa vraie place : mediabunny donnait à toutes
-le même instant (Opus laçé : 21 chevauchements en 30 s sur *JoJo*, chemin des iPhone — `demux-son-opus.spec.ts`). Une
+le même instant (Opus laçé : 21 chevauchements en 30 s sur *JoJo*, chemin des iPhone). Une
 piste qui se tait 45 s (`GIVE_UP_S`) est finie pour cette lecture, au lieu de lire jusqu'à la fin du fichier.
 
-**Journal.** Allumé, `start` porte `audioChain: "lumen"`, `lumenDecoder` (« ffmpeg-7.1.5-eac3 », « flac »,
-« navigateur ») et `lumenThread` / `lumenWorkerError`. Coupé, rien.
+**Journal.** `start` porte `lumenDecoder` (« ffmpeg-7.1.6-eac3 », « flac », « navigateur ») et `lumenThread` /
+`lumenWorkerError`.
 
 **Tests.** `webcodecs-audioDemux`, `webcodecs-ac3dts-worker` (worker = fil principal au bit près, fixtures synthétiques
-`fixtures/ac3dts`), `webcodecs-decoderClasses`, `lumen-audio-worker-failure` (une panne mène au lecteur serveur, jamais
-au silence), la route dans `misc-routes-batch2`. Empreintes du lecteur inchangées.
-
-**Sans mediabunny** (10.62.1). Allumé, le lecteur ne charge plus mediabunny du tout : le FLAC est décodé par libFLAC
-directement (`flacOpener`, l'en-tête de `flacHeader.ts`), l'Opus et l'AAC par l'AudioDecoder du navigateur après un
-`isConfigSupported` (un AAC refusé repart vers le décodeur AAC en WebAssembly, comme avant), et le préchauffage
-télécharge nos modules au lieu des siens. `lumen-audio-sans-mediabunny.test.ts` échoue si un import revient.
-
-**Allumé pour tous** (10.63.0, étape 2). Le défaut s'inverse : `lumen_audio` vaut « allumé » sans ligne en base,
-le miroir de l'appareil ne porte que « off », et seul un administrateur peut le couper pour comparer (son `start`
-dit alors `audioChain: "mediabunny"`). Le filet est celui de toujours : toute erreur du son mène au lecteur
-serveur (`fallToStable`), avec `lumenDecoder` sur la ligne `start` pour attribuer un repli à cette chaîne. Le
-préchauffage télécharge nos modules (AC-3/DTS, TrueHD, libFLAC) et plus ceux de mediabunny. Empreintes du lecteur :
-le seul champ `audioChain: "lumen"` dans l'option `probe`, prouvé ligne à ligne.
-
-**Retrait de mediabunny** : prévu après quelques jours sans repli attribuable à cette chaîne — fait le jour même, en
-10.64.0 (paragraphe suivant) ; la référence du son est depuis `audio-ref-bench.spec.ts`, faite avec nos décodeurs.
-
-**Avant l'étape 2 (historique).** Séances réelles (iPhone, Opus d'animation, AAC refusé), lecture du journal ;
-ensuite, retirer mediabunny des dépendances (il ne resterait que le chemin coupé et les bancs de comparaison).
-
+`fixtures/ac3dts`), `lumen-audio-worker-failure` (une panne mène au lecteur serveur, jamais
+au silence) ; la référence du son est `audio-ref-bench.spec.ts`.
 **Retrait de mediabunny (19/11/2026, déployé en 10.64.0 ; préparé sur la branche `essai/retrait-mediabunny`).** `softwareAudio.ts` ne passe plus que par notre chaîne : TrueHD, AAC en
 WebAssembly, et sinon `ownAudio.ts` ; un codec sans décodeur ici lève une erreur nommée et le film part au lecteur
 serveur (aucun dans la bibliothèque : inventaire des 10 911 fichiers, 19/11/2026). Retirés avec lui : l'option
@@ -11311,7 +11216,7 @@ et `auth.log` par adresse pour les lignes anonymes : `login-failed`, refus de li
 
 **Voulu.** Les connexions réussies, écrites par le serveur, ne sont jamais comptées. Les autres lignes d'audit
 (téléchargement, action d'administration, `passage-freed`) ont leur propre journal et leur propre budget (203.10). Un geste répété sans changement d'état (« marqué lu », « retiré ») n'écrit
-plus de ligne, et `passage-blocked` s'écrit une fois par adresse et par fenêtre.
+plus de ligne, et `passage-blocked` (retiré avec §119) s'écrivait une fois par adresse et par fenêtre.
 
 ### 203.7 Un fichier venu d'ailleurs ne dicte ni la taille ni le nombre
 
@@ -11382,7 +11287,7 @@ titre pour la vie du processus est un LRU.
 
 **Identités** (F40, F76). Le compte Jellyseerr d'une session qui a un `jfId` se résout par cet identifiant seulement,
 jamais par un nom homonyme (`jellyseerrIdentity.ts`). Les annonces d'administrateur vont au compte local réel
-(`localAdminRecipient`, `push.ts`), et non à un compte Jellyfin qui porterait le même nom. Depuis le 11/12/2026, les
+(`localAdminRecipients`, `push.ts`), et non à un compte Jellyfin qui porterait le même nom. Depuis le 11/12/2026, les
 abonnements et préférences de notification du compte local sont rangés à part, sous `local:<nom>` (`pushAccountOf`,
 `pushAccountKey.ts` ; Jellyfin refuse « : » dans un nom), ceux des comptes Jellyfin et de partage sous le nom nu.
 Les lignes d'avant ne sont déplacées qu'une fois, et seulement si la liste des comptes Jellyfin, lue, ne porte aucun
@@ -11405,16 +11310,15 @@ faire durer (formulaire, `sharp`) : des envois simultanés passaient tous les pl
   signalement et celui du jour. `saveReportImage` relit le signalement à chaque écriture : un brouillon supprimé
   pendant l'envoi ne laisse ni fichier ni ligne hors quota (F5). Porteurs : `takeUploadSlot` / `reserveImages`
   (`reportUploads.ts`), `withUploadSlot` (`reportRequest.ts`), `claimReportImages`, `saveReportImage`.
-- **Passage** (§119). L'essai est compté avant d'être regardé (`reservePassageAttempt`, `passage/attempts.ts`), et rendu
-  sur une réussite ou un 409. La carte des adresses est rangée par fin de fenêtre, plafonnée à 10 000 entrées et
-  regroupée par /48. Ce qui n'est pas une IP compte sous une seule clé (F23, F62).
+- **Passage** (§119) : retiré le 22/12/2026 avec tout le passage d'une adresse à l'autre. L'essai y était compté avant
+  d'être regardé, et rendu sur une réussite ([archive](docs/archives/decisions-retirees.md)).
 
-**Tests.** `reports-envois-simultanes`, `passage-attempts`, `passage-routes`.
+**Tests.** `reports-envois-simultanes`.
 
 ### 203.10 La piste d'audit, à part des journaux que les navigateurs font tourner
 
 **La règle.** Un geste réel qu'on voudra retrouver — un fichier d'origine téléchargé, un geste de l'administrateur,
-l'effacement d'un téléchargement après un passage (`passage-freed`, §119) — s'écrit dans `data/logs/audit.log` par
+l'effacement d'un téléchargement après un passage (`passage-freed`, plus écrit depuis le 22/12/2026, §119) — s'écrit dans `data/logs/audit.log` par
 `appendAuditLine` (`src/lib/auditLog.ts`), jamais dans `server.log`. Aucune ligne venue d'un navigateur n'y entre.
 Ces lignes vivaient dans `server.log`, sans quota, à côté de celles que les navigateurs y font écrire
 (`logClientError`, gestes hors ligne) : chaque compte y est borné (203.6), mais une poignée de comptes complices
@@ -11424,13 +11328,13 @@ pouvaient encore en faire tourner les archives et emporter la trace de qui a té
 et par sorte (`scope` : `download` / `admin` / `offline`, un seau chacune : épuiser l'un ne tait pas les autres),
 des centaines de fois la pire journée mesurée. Il faut un budget même ici : chacun de ces gestes se répète depuis un
 navigateur (une plage `bytes=0-0` redemandée écrit une ligne « fichier téléchargé » à chaque fois,
-`POST /api/passage/fetched` réécrit la sienne à chaque appel). Au-delà, l'avis `scope: "journal"` s'écrit dans
+`POST /api/passage/fetched` réécrivait la sienne à chaque appel, avant §119). Au-delà, l'avis `scope: "journal"` s'écrit dans
 `server.log` (l'alarme de l'Activité) **et** dans la piste (`LogQuota.noticeKeep`, `logFile.ts`) : elle dit elle-même
 où elle s'arrête pour un auteur. `appendAuditLine` ne lève jamais : un disque plein ne coupe ni un téléchargement ni
 un réglage.
 
 **Appelants.** `logDownload`, `logAdminAction` (`logger.ts` ; ce dernier pose `scope`, `user` et `message` après le
-contexte, qui ne peut plus les remplacer), `api/passage/fetched`. **Lecteurs.** La `LogSource` `"audit"` (vue
+contexte, qui ne peut plus les remplacer). **Lecteurs.** La `LogSource` `"audit"` (vue
 Journaux, « Audit »), `recentDownloadEvents` (vue Téléchargements) et `captureReportLogs` (signalements), qui lisent
 aussi `server.log` pour les lignes d'avant le 11/12/2026, triées par instant. Les décomptes (`accounts.ts`,
 `activityHistory.ts`, `alarmsOf`) ne lisent ces lignes que pour les exclure, et restent sur `server.log`.
