@@ -6,6 +6,13 @@ chaque rapport de décision (`service.version`) et dans la ligne de démarrage d
 Les versions des résultats (`RESULT_VERSION`, `VOICE_VERSION`, `ASD_VERSION`) suivent leur propre règle
 (`app/config.py`) : elles ne bougent que quand un résultat ancien devient incomparable.
 
+## 1.8.0
+
+- Image sous Debian 13 (trixie), même Python 3.12 et même ffmpeg de Jellyfin : les alertes de sécurité des paquets du
+  système passent de 3 critiques et 89 hautes à 1 et 64, aucune corrigeable aujourd'hui.
+- Résultats inchangés, comparés sur six extraits (H.264, HEVC, 4K HDR) sur le processeur puis sur l'iGPU : plans,
+  visages, noms, voix et « qui parle » identiques octet par octet ; `RESULT_VERSION` ne bouge pas, rien n'est refait.
+
 ## 1.7.5
 
 - Image : correctifs de sécurité de Debian, et pip retiré de l'image finale. ffmpeg et le pilote de calcul ne changent

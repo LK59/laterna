@@ -3,7 +3,7 @@
 # laterna-xray. Aucun poids de modèle dans l'image : ils sont téléchargés au premier démarrage
 # dans le volume de données (voir README, « Modèles et licences »).
 
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+ARG PYTHON_IMAGE=python:3.12-slim-trixie
 
 # --- dépendances Python, installées à part pour ne pas emporter pip et ses caches -----------
 FROM ${PYTHON_IMAGE} AS deps
@@ -55,7 +55,7 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends ca-certificates curl gnupg; \
     install -d -m 0755 /etc/apt/keyrings; \
     curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /etc/apt/keyrings/jellyfin.gpg; \
-    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/debian bookworm main" > /etc/apt/sources.list.d/jellyfin.list; \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/debian trixie main" > /etc/apt/sources.list.d/jellyfin.list; \
     apt-get update; \
     apt-get install -y --no-install-recommends "${JELLYFIN_FFMPEG}"; \
     apt-get purge -y --auto-remove curl gnupg; \
