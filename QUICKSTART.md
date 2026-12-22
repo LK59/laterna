@@ -238,6 +238,8 @@ anyway** and fix it later in *Configuration → Connections*.
 - **People and the server**: *Account → Administration* in the cinema — account activity and logs,
   maintenance, the Lab.
 - **Service status**: `/status`, readable without signing in.
+- **The local administrator account**: while Jellyfin answers, the sign-in page does not show it; open
+  `/login?admin`.
 - **Lost administrator password**: `docker exec -it laterna node server-boot/reset-admin-password.mjs`.
 
 **Update:**
@@ -261,7 +263,7 @@ docker compose start
 ```
 
 Always copy the whole volume: `cine.db-wal` holds the most recent changes. The archive is created by
-root: `sudo chown $USER laterna-*.tgz` if needed. With a `./data` folder, archive that folder instead. Keep `config/secrets.json` in any copy: without
+root: `sudo chown $USER laterna-*.tgz` if needed. With a `./data` folder, archive that folder instead. Keep `data/config/secrets.json` in any copy: without
 it everyone is signed out and notifications must be turned on again. Restoring is in
 [DEPLOYMENT.md, step 6](DEPLOYMENT.md#6-updates-and-backups).
 

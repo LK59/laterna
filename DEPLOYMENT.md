@@ -332,7 +332,9 @@ points, watched state and preferences belong to that Jellyfin identity. Jellyfin
 administrators here; everyone else is a regular user.
 
 **The local administrator account** has no Jellyfin identity, so it cannot play films; it opens on
-Management. Use your own Jellyfin account to watch. Lost its password?
+Management. Use your own Jellyfin account to watch. While Jellyfin answers, the sign-in page does
+not show this account: open `/login?admin` (its link comes back by itself when Jellyfin is down).
+Lost its password?
 
 ```bash
 docker exec -it laterna node server-boot/reset-admin-password.mjs
@@ -366,7 +368,7 @@ at once, without a restart, unless the field says otherwise.
 
 | Page | What it holds |
 |---|---|
-| **Connections** | Address, key and *Test connection* for each service: Jellyfin, TMDB, Radarr and Sonarr (with the quality profile given to titles added from the app), Jellyseerr, qBittorrent, Bazarr, Jackett, ratings, and the *Actors on screen* service (the optional `laterna-xray`: its address and key only). The *Application* card: poster preparation (applies at the next start) and the notification contact. |
+| **Connections** | Address, key and *Test connection* for each service: Jellyfin, TMDB, Radarr and Sonarr (with the quality profile given to titles added from the app), Jellyseerr, qBittorrent, Bazarr, Jackett, ratings, the *Actors on screen* service (the optional `laterna-xray`: its address and key only) and the *Chalet rooms* service (the optional `laterna-salons`). The *Application* card: poster preparation (applies at the next start) and the notification contact. |
 | **Playback** | The built-in player, and handing unplayable files to Jellyfin. |
 | **Casting and offline** | Who sees the Chromecast button and the Chromecast receiver; offline downloads (on or off, who may use them, the server quota). |
 | **Books** | Off by default: books on or off, book requests, and filling gaps from Google Books with its key. The last two say they do nothing while books are off. |
@@ -579,7 +581,7 @@ docker exec laterna tail -n 50 /app/data/logs/player.log   # what each viewer's 
 
 (`cine-app` instead of `laterna` on installations made before 10.65.2.)
 
-The others: `auth.log` (sign-ins), `startup.log` (each opening of the cinema), `notifications.log`,
+The others: `auth.log` (sign-ins), `audit.log` (original files downloaded, administrator actions), `startup.log` (each opening of the cinema), `notifications.log`,
 `subtitle-gen.log`, `recherche.log` (one line per description search, « Previously », question and « So far »,
 never their text), `lectures.log` (one line per book reading session), `bench.log` and
 `bench-player.log` (the test bench).
@@ -589,7 +591,7 @@ never their text), `lectures.log` (one line per book reading session), `bench.lo
 | The container stops at once | [Step 2](#2-start-the-container): the last log line names the cause. |
 | Every page leads to `/setup` | The assistant is not finished: open it and press **Finish**. |
 | The assistant refuses the setup code | Copy it again from the container logs (`docker compose logs laterna`, the line starting `[setup] One-time setup code:`); case, spaces and dashes do not matter. Deleting `data/config/setup-code` and restarting prints a new one. |
-| No Jellyfin account can sign in | Jellyfin's address, seen from the container: *Test connection* in Management → Configuration → Connections, or the shell check below. The local administrator account does not depend on Jellyfin and tells which half is broken. |
+| No Jellyfin account can sign in | Jellyfin's address, seen from the container: *Test connection* in Management → Configuration → Connections, or the shell check below. The local administrator account (`/login?admin`) does not depend on Jellyfin and tells which half is broken. |
 | Sign-in works over `http://` but not behind the proxy, or the reverse | `COOKIE_SECURE`: `true` only when served over HTTPS. |
 | A page change fails, a reload of the same page works | The nginx header buffer, [step 3](#nginx-proxy-manager). |
 | A service reads *Offline* on `/status` | Its address or key: *Test connection* says which. |

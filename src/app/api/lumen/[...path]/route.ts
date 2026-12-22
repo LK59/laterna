@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
  *
  * Pas 404 : un onglet resté ouvert sur l'ancien code ou un téléviseur qui relit sa liste demanderait des dizaines
  * d'adresses distinctes en quelques secondes, et plus de dix 404/403/400 distincts depuis une adresse la font bannir
- * pour des heures par le pare-feu en amont (CrowdSec, « Known pitfalls » de CLAUDE.md). 410 dit aussi la vérité :
+ * pour des heures par le pare-feu en amont (CrowdSec, docs/agents/server.md). 410 dit aussi la vérité :
  * l'adresse a existé, elle ne reviendra pas. Sans session (`PUBLIC_PATHS`) : ces requêtes ne lisent rien, et un
  * téléviseur n'a jamais de cookie à présenter — un 401 ne lui apprendrait rien de plus.
  */

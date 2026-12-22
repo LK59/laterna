@@ -16,6 +16,7 @@ docker run --rm -v "$PWD":/app -w /app node:26-alpine sh -c \
 # (cine-app-dev:3000), an SSH tunnel, or DEV_BIND=0.0.0.0 on a private LAN.
 # Runs alongside production; does not rebuild the image.
 docker compose -f docker-compose.dev.yml up
+# Its networks, media path and `user:` are examples: adapt them to your machine first.
 
 # The gate — identical to CI's verify job. Run it before every commit.
 docker run --rm -v "$PWD":/app -w /app node:26-alpine sh -c \
@@ -28,22 +29,8 @@ docker run --rm -v "$PWD":/app -w /app node:26-alpine npx vitest run src/__tests
 `set -e` and no pipes: `npm test | grep` swallows the exit code, and a red test has been pushed
 that way before.
 
-**Building from source** instead of pulling the image — replace the `image:` line in your compose
-file with:
-
-```yaml
-build:
-  context: .
-  dockerfile: Dockerfile
-  args:
-    BUILD_REF: ${BUILD_REF:-}
-```
-
-then:
-
-```sh
-BUILD_REF=$(tools/build-ref.sh) docker compose build && docker compose up -d && docker builder prune -f --max-used-space 15GB
-```
+**Building from source** instead of pulling the image: the compose lines and the command are in
+[DEPLOYMENT.md](../DEPLOYMENT.md#building-the-image-yourself).
 
 `BUILD_REF` names the build: it is shown next to the version in the settings page (« Version 8.1
 (5526f39) ») and names the service worker's cache generation. The version itself comes from
@@ -66,7 +53,7 @@ each other's output.
 
 When a real build *is* needed, three things keep it cheap: `.dockerignore` excludes `data/` (the
 runtime state, which used to be copied into the build context and into a layer); the `manifest`
-stage hands `npm install` a `package.json` / `package-lock.json` whose version is reset to 0.0.0,
+stage hands `npm ci` a `package.json` / `package-lock.json` whose version is reset to 0.0.0,
 so the version bump before each release does not invalidate the dependency layer; and npm's
 download cache is a BuildKit cache mount, updated in place. Next's own compiler cache is
 deliberately *not* reused: a build fed the previous one once shipped fresh JavaScript with a stale
@@ -95,23 +82,11 @@ The container is `cine-app` on installations made before 10.65.2.
 
 Both are one JSON object per line, rotated at 5 MB, and live in the `data` volume — which matters,
 because `docker logs` dies with the container, and the container is recreated on every deploy.
-Beside them: `auth.log`, `startup.log`, `notifications.log`, `subtitle-gen.log`, `recherche.log`,
+Beside them: `auth.log`, `audit.log`, `startup.log`, `notifications.log`, `subtitle-gen.log`, `recherche.log`,
 `lectures.log` and the test bench's `bench.log` and `bench-player.log` — all listed in
 [DEPLOYMENT.md](../DEPLOYMENT.md#7-troubleshooting).
 
 ## Screenshot conventions
 
-Placeholders in [FEATURES.md](FEATURES.md) and [DEPLOYMENT.md](../DEPLOYMENT.md) are HTML
-comments naming the file to produce, what to frame, and the `<img>` tag to uncomment once it
-exists. They live in `docs/screenshots/`. The images the top-level README shows (the hero, the
-demo and the gallery) are referenced there directly, not through placeholders.
-
-For a consistent set: desktop shots at 1920×1080 in the dark theme, phone shots from one device,
-and the same handful of titles across all of them so the library reads as one library.
-
-The list of what is still missing is the placeholders themselves — there is no second list to keep
-in sync:
-
-```sh
-grep -n 'CAPTURE :' docs/FEATURES.md DEPLOYMENT.md
-```
+Where the images come from, their format, and how to list the shots still to capture:
+[screenshots/README.md](screenshots/README.md).

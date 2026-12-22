@@ -54,7 +54,7 @@ missing.
 
 | Management → Configuration → | Variables |
 |---|---|
-| **Connections** | Every service's address and key (Jellyfin, TMDB, Radarr, Sonarr, Jellyseerr, qBittorrent, Bazarr, Jackett, OMDb, MDBList), the actors-on-screen service (`XRAY_URL`, `XRAY_API_KEY`), `POSTER_PREWARM`, `VAPID_SUBJECT` |
+| **Connections** | Every service's address and key (Jellyfin, TMDB, Radarr, Sonarr, Jellyseerr, qBittorrent, Bazarr, Jackett, OMDb, MDBList), the actors-on-screen service (`XRAY_URL`, `XRAY_API_KEY`), the chalet rooms (`SALONS_*`), `POSTER_PREWARM`, `VAPID_SUBJECT` |
 | **Playback** | `PLAYER_ENABLED`, `PLAYER_SERVER_FALLBACK` |
 | **Casting and offline** | `CHROMECAST_FOR_EVERYONE`, `CAST_RECEIVER_APP_ID`, `OFFLINE_DOWNLOADS`, `OFFLINE_DOWNLOADS_FOR_EVERYONE`, `OFFLINE_SERVER_QUOTA_GB` |
 | **Books** | `BOOKS_ENABLED`, `BOOKS_REQUESTS_ENABLED`, `BOOKS_GOOGLE_ENRICH`, `GOOGLE_BOOKS_API_KEY` |
@@ -124,7 +124,7 @@ questions about a person) have their own settings, under *AI features* below. Sh
 row and the panel without the library titles, and never any AI feature.
 
 Set in the app in two places, one per kind of setting: the service's address and key in
-**Management → Configuration → Connections**, *Actors on screen* card, whose *Test the connection*
+**Management → Configuration → Connections**, *Actors on screen* card, whose *Test connection*
 button shows the service's model, whether it is ready, and hardware decoding; who the feature is on
 for (`XRAY_ENABLED`) in **Smart features → Actors on screen**, above the library analysis.
 
@@ -136,6 +136,20 @@ for (`XRAY_ENABLED`) in **Smart features → Actors on screen**, above the libra
 | `SCENE_RESTART_ENABLED` | `off` | Who sees « Back to the start of the scene »: `off`, `admins` or `tous`. Its card is marked *Lab beta*: not yet reliable enough to turn on. When a title is resumed after four hours or more, a button offers for eight seconds to go back to the start of the current scene — only where the analysis found a real scene start (an authored chapter, a fade to black, or both the colours and the people changing, not in the middle of a line of dialogue, between scenes of at least 40 s, on a pause in the speech, with a line within the minute) 20 to 90 s back, never across a refused boundary or a pause of 5 s or more. Also needs `XRAY_ENABLED`. Off, nothing is shown, but the decision is still made where the scenes are already read, and the session summary in the player log says what it would have offered (`sceneRestart`) — measure before turning it on. |
 | `XRAY_LIBRARY_ROOTS` | `/media/movies,/media/tv` | `.env` only. The folders, as Jellyfin sees them, whose files may be analysed — comma-separated. Anything else (downloads, seeds, books, a neighbour such as `/media/movies-seeds`) is never ordered, even if Jellyfin lists it. Changing it re-checks the items skipped as outside. |
 | `XRAY_SCAN_DURING_PLAYBACK` | `true` | `.env` only. Whether the library scan keeps feeding the analysis service while someone is watching. On by default: the analysis only competes with a server-side transcode, and the service already steps aside (it yields the integrated GPU, its orders are `low`, and the example compose gives its container fewer CPU shares than Jellyfin). `false` makes the scan wait for the end of every playback, except the priority list and a tier started by hand — for a server too small to do both. |
+
+## Chalet rooms
+
+An optional companion service, `laterna-salons`, lets several people share Immersion mode: rooms, a
+shared television, games. **Off by default**; without it, Immersion stays single-player. Installation, in
+French: [salons/docs/DEPLOIEMENT.md](salons/docs/DEPLOIEMENT.md).
+
+Set in the app: **Management → Configuration → Connections**, card *Chalet rooms*.
+
+| Variable | Default | Role |
+|---|---|---|
+| `SALONS_ENABLED` | `off` | Who multiplayer is open to: `off`, `admins` or `tous` (everyone; never share links). |
+| `SALONS_URL` | `http://laterna-salons:8090` | The service's address, from inside the container (same Docker network). |
+| `SALONS_KEY` | — | The key shared with the service (its own `SALONS_KEY`), 32 characters or more: `openssl rand -hex 32`. |
 
 ## Playback
 
@@ -204,9 +218,9 @@ actors-on-screen service for the last two) and its state, the subtitle jobs unde
 | `SUBTITLE_GEN_ENABLED` | `true` | `false` turns the feature off while keeping the key. |
 | `DESCRIBE_SEARCH_ENABLED` | `false` | Search by description: a sentence describing a film or series (« the film where a man relives the same day ») finds it, in the library or not. Uses the provider and key above. Each new sentence is one request, well under a tenth of a cent with Claude Haiku; counted in the monthly ceiling. |
 | `RECAP_ENABLED` | `false` | « Previously »: on the page of a series in progress, a short recap of the latest events the account watched — from the official episode summaries and the subtitles of the last ten minutes watched, never beyond — prepared in the background for every account that uses the app, three hours after it stops watching the series (before that, the page keeps the synopsis). A single finished episode shows its official summary as is. Each account can turn it off (Account → Interface). Uses the provider and key above, about a tenth of a cent per text with Claude Haiku; counted in the monthly ceiling. |
-| `ASK_ENABLED` | `off` | Who « Ask a question » about a **title** is on for: `off`, `admins` (administrators only — the route answers « off » to everyone else) or `tous` (every household account; share links never get any AI feature). The feature: a round button at the end of the player's *On screen* row (with the controls, in play or in pause), or on a film or series page; a short answer, streamed word by word, to a question about the title — built only from what the account has already watched (the synopsis and cast, the summaries of finished episodes, the subtitles up to the current position, named by speaker once the voice analysis of that file is complete), never beyond. An answer naming anything the sources do not contain is withheld. 60 questions an hour and 300 a day per account; one line per question in `recherche.log`, never its text. Not offered on Fire TV. Uses the provider and key above (streamed with Anthropic, shown all at once with OpenAI and Google); counted in the monthly ceiling. |
+| `ASK_ENABLED` | `off` | Who « Ask a question » about a **title** is on for: `off`, `admins` (administrators only — the route answers « off » to everyone else) or `tous` (every household account; share links never get any AI feature). The feature: a round button at the end of the player's *On screen* row (with the controls, in play or in pause), or on a film or series page; a short answer, streamed word by word, to a question about the title — built only from what the account has already watched (the synopsis and cast, the summaries of finished episodes, the subtitles up to the current position, named by speaker once the voice analysis of that file is complete), never beyond. An answer naming anything the sources do not contain is withheld. 60 questions an hour per account, and 300 AI calls a day per account for questions, « So far » and search by description together; one line per question in `recherche.log`, never its text. Not offered on Fire TV. Uses the provider and key above (streamed with Anthropic, shown all at once with OpenAI and Google); counted in the monthly ceiling. |
 | `ASK_PERSON_ENABLED` | *(empty: same as `ASK_ENABLED`)* | Who the suggested questions in the panel of an « On screen » actor are on for: `off`, `admins`, `tous`. The panel has no free input: it offers at most two « How is X connected to Y? » with the other characters of the scene. Also needs `XRAY_ENABLED`. Left empty, it follows `ASK_ENABLED`, which used to cover them — an installation set before keeps exactly what it had. |
-| `SOFAR_ENABLED` | *(empty: same as `ASK_ENABLED`)* | Who « So far » is on for — one or two sentences at the top of an actor's panel, starting with the character's name, on the latest thing that concerns them in what the account has watched: `off`, `admins`, `tous`. Written on demand when the panel opens (on a computer, also when the pointer rests 300 ms on the person), cut at the start of the current scene, then kept 30 days under a fingerprint of exactly what was sent — so two accounts at the same place read the same text, and a text already written costs nothing. 200 texts an hour per account. Also needs `XRAY_ENABLED`. Left empty, it follows `ASK_ENABLED`. |
+| `SOFAR_ENABLED` | *(empty: same as `ASK_ENABLED`)* | Who « So far » is on for — one or two sentences at the top of an actor's panel, starting with the character's name, on the latest thing that concerns them in what the account has watched: `off`, `admins`, `tous`. Written on demand when the panel opens (on a computer, also when the pointer rests 300 ms on the person), cut at the start of the current scene, then kept 30 days under a fingerprint of exactly what was sent — so two accounts at the same place read the same text, and a text already written costs nothing. 200 texts an hour per account, within the 300 AI calls a day described under `ASK_ENABLED`. Also needs `XRAY_ENABLED`. Left empty, it follows `ASK_ENABLED`. |
 
 ## Dialogue search
 
@@ -257,7 +271,7 @@ Deployment** shows each one with the line to copy. Recreate the container after 
 | Variable | Default | Role |
 |---|---|---|
 | `TZ` | the container's (UTC) | Time zone for logs and scheduled tasks, e.g. `Europe/Paris`. Times shown in the app follow each viewer's device. |
-| `MEDIA_ROOT` | `/mnt/media/video` | Where the media folder is mounted **inside the container**, read-only. Used by Management → Statistics, the storage card, and dialogue search. |
+| `MEDIA_ROOT` | `/mnt/media/video` | Where the media folder is mounted **inside the container**, read-only. Used by Management (Statistics, the storage card, the library check, Cleanup) and dialogue search. |
 | `MOVIES_PATH` | `$MEDIA_ROOT/movies` | Films folder, inside the container — the container's view of Radarr's root folder for films. Only if your layout differs. Dialogue search reads each film at `MOVIES_PATH/<film folder>/<file>` as Radarr names them, never seeds or downloads. |
 | `TV_PATH` | `$MEDIA_ROOT/tv` | Series folder. |
 | `SEEDS_PATH` | `$MEDIA_ROOT/downloads/seeds` | Downloads kept for seeding. |
@@ -270,7 +284,8 @@ Deployment** shows each one with the line to copy. Recreate the container after 
 | `APP_ADMIN_PASSWORD` | — | Its password. When set, this account replaces the one created by the setup assistant. The old example value `change-me` stops the startup. |
 | `SETUP_COMPLETE` | — | `true` skips the setup assistant. An installation whose environment already sets Jellyfin and TMDB skips it on its own. |
 
-The local administrator account works even when Jellyfin is down, and opens Management. Most
+The local administrator account works even when Jellyfin is down, and opens Management. While Jellyfin
+answers, the sign-in page does not show it: open `/login?admin`. Most
 installations use the one the assistant creates (its password is stored hashed and changed in
 **Management → Configuration → Administrator**). Fixing it in `.env` is for deployments managed
 as code.

@@ -14,13 +14,13 @@
 # It runs alongside production rather than replacing it: different container name, its own port,
 # and a separate build directory so the two never overwrite each other's compiled output.
 #
-# Install node_modules first (see README, Development): the working tree is mounted as it is.
+# Install node_modules first (see docs/DEVELOPMENT.md): the working tree is mounted as it is.
 # It reads the same .env as docker-compose.advanced.yml (ENV.md) and shares ./data with it. The
 # media path and the `user:` below are examples — adapt them to your own machine (DEPLOYMENT.md,
 # appendix: file permissions).
 
 # Same networks as production on this server (30/11/2026): proxy_media (Jellyfin, *arr, salons, X-Ray)
-# and proxy_download (qBittorrent, Jackett, qui). See /opt/stacks/README-reseaux.md.
+# and proxy_download (qBittorrent, Jackett, qui). Examples: adapt them to your own.
 networks:
   proxy_media:
     external: true

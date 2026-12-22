@@ -83,14 +83,14 @@ bottom:
 | **Spotlight** | A full-bleed banner rotating through the latest additions, with the TMDB title logo when there is one. On desktop it carries **Play** and **More info** and a row of dashes to move between titles, all reachable with the arrow keys; moving over a card turns it into a preview of that card, and a « Spotlight » pill brings the rotation back. On a phone it is a carousel of whole posters with their neighbours peeking at the edges, looping from the last to the first; touching the poster opens its page. |
 | **Continue watching** | Films in progress and the next episode of each series, the most recently played first, with the time left. A series whose first episode was never started is left out. |
 | **My list** | What you saved. With fewer than two titles it moves further down, just above the genres. |
-| **Top 10 of the day** | A daily ranked selection from the library — a genre, a decade, a pairing — by the IMDb rating the app already caches. |
+| **Top 10 today** | A daily ranked selection from the library — a genre, a decade, a pairing — by the IMDb rating the app already caches. |
 | **Recently added** | What Radarr and Sonarr actually landed, with a **New** badge for the last 30 days, and a *see all*. |
 | **One row per genre** | Alphabetical, each with a *see all* that opens the genre as a full grid. |
 | **Recommended for you / Trending** | TMDB rows of titles that are **not** in the library — a card here opens a request, not a player. |
 
 A row with nothing in it hides itself rather than showing an empty shelf.
 
-A **Browse all** button (top right) opens the whole library as one grid — sortable, and filtered by
+A **See all films** / **See all series** button (top right) opens the whole library as one grid — sortable, and filtered by
 genre, decade and duration, with genres that only differ by language (« Horror », « Horreur »)
 grouped under one name. One layout choice is a server setting with a per-account override in
 *Account → Interface*: a banner that shows what you are watching first, completed by the latest
@@ -171,8 +171,8 @@ since gone from the library, stays watched.
 ### Account
 
 Interface language (French, English, Spanish, German), preferred audio and subtitle languages,
-subtitle display mode, notifications, password, the home layout and guided scrolling (*Interface*),
-and the list of signed-in devices with a one-press sign-out for the others. Changing the password
+subtitle display mode, notifications, password, the home layout and guided scrolling (*Interface*;
+off by default, it stops the desktop home and title pages on a whole row or page), and the list of signed-in devices with a one-press sign-out for the others. Changing the password
 signs the other devices out of Jellyfin, and the form says so before you confirm.
 
 The playback preferences are **Jellyfin's own**, not a local copy: setting a preferred audio
@@ -292,8 +292,9 @@ finished, reading time and sessions over seven and thirty days ([DECISIONS.md](.
 ### Keyboard and remote
 
 The home screen is fully drivable with the arrow keys: focus moves across and between rows, the
-hero follows what you land on, Enter opens, Escape or Backspace goes back. A legend in the
-top-right corner says so. It is meant for a keyboard, and it happens to make the app usable from a
+hero follows what you land on, Enter opens, `/` opens the search, and Escape or Backspace closes what
+is open. On a wide window, a legend in the top-right corner says so while the keyboard is in use (always
+on a Fire TV). It is meant for a keyboard, and it happens to make the app usable from a
 TV remote for the same reason.
 
 ### On a phone

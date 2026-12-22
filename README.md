@@ -255,7 +255,7 @@ in the app.
 | **[docs/abandons.md](docs/abandons.md)** | What was built and then removed, and what was considered and set aside (in French) |
 | **[xray/README.md](xray/README.md)** | The optional actors-on-screen service: installation, contract, measurements |
 | **[streamdeck-plugin/README.md](streamdeck-plugin/README.md)** | Building the Stream Deck plugin |
-| **[CLAUDE.md](CLAUDE.md)** | Architecture and conventions, for anyone working on the code |
+| **[CLAUDE.md](CLAUDE.md)** | Architecture and conventions, for anyone working on the code; the detail per area is in [docs/agents/](docs/agents/) |
 | **[DECISIONS.md](DECISIONS.md)** | Rules decided in one shared function, their callers and tests |
 | **[`tools/truehd-wasm/`](tools/truehd-wasm/)**, **[`tools/aac-wasm/`](tools/aac-wasm/)**, **[`tools/ac3dts-wasm/`](tools/ac3dts-wasm/)** | Reproducible builds of the committed TrueHD, AAC and AC-3/E-AC-3/DTS WebAssembly decoders: pinned FFmpeg, checked SHA-256 |
 | **`.env.example`** | The configuration variables, commented out; optional, described in ENV.md |

@@ -9,8 +9,7 @@ inverse** : les navigateurs passent par l'adresse de Laterna.
 - Laterna **10.38** ou plus récent (le relais `/api/salons/ws` et la route du laissez-passer).
 - Un réseau Docker partagé avec le conteneur de Laterna (ici `media_net`).
 - Un relais inverse qui laisse passer les WebSockets jusqu'à Laterna (Nginx Proxy Manager : « Websockets
-  Support » coché sur l'hôte de Laterna — déjà le cas si le lecteur fonctionne derrière lui depuis longtemps, à
-  vérifier sinon).
+  Support » coché sur l'hôte de Laterna). À vérifier : rien d'autre dans Laterna ne se sert des WebSockets.
 - Environ 60 Mo de mémoire au repos ; un cœur suffit largement.
 
 ## 1. La clé
