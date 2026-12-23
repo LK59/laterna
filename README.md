@@ -40,12 +40,15 @@ design.
 ## Why Laterna
 
 - **Your files, played as they are.** A 4K Dolby Vision HEVC film with E-AC3 Atmos plays on an
-  iPhone with nothing running on the server. MKV and MP4 are repackaged into fragmented MP4 in the
+  iPhone with no transcoding on the server. MKV and MP4 are repackaged into fragmented MP4 in the
   tab; the picture is never re-encoded, HDR10 and Dolby Vision included. Sound the device cannot
   play (TrueHD 7.1, DTS and DTS-HD, FLAC) is decoded in the browser with FFmpeg's own decoders and
   libFLAC compiled to WebAssembly, then re-encoded there, every channel in its place. Jellyfin's transcoder
   takes over only for a file the browser cannot carry or a link too slow for it, and that fallback
   can be switched off.
+- **Less waiting.** A film whose sound the browser cannot decode opens in about 0.4 s, where Jellyfin's web client
+  takes over 3 s, and switches language in 0.9 s instead of 7.6 s (1080p H.264 with AC-3, Chromium, same server).
+  Every measurement, including where Jellyfin is faster: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **One container for the cinema and the console.** Everyone signs in at `/`; the administrator also
   gets `/gestion`: downloads, service status, storage, Radarr and Sonarr libraries, calendar,
   statistics, and every setting made in the browser, plus an
@@ -246,6 +249,7 @@ in the app.
 | **[DEPLOYMENT.md](DEPLOYMENT.md)** | Installing and running it: compose file, reverse proxy, setup assistant, settings, updates, backups, troubleshooting |
 | **[ENV.md](ENV.md)** | Every configuration variable: default, role, and whether the app can set it |
 | **[docs/FEATURES.md](docs/FEATURES.md)** | What the two interfaces do, feature by feature: Cinema, Management, books, Stream Deck, optional services |
+| **[docs/PERFORMANCE.md](docs/PERFORMANCE.md)** | Opening, skipping and switching language, timed against the Jellyfin web client: results, method, limits |
 | **[docs/SECURITY.md](docs/SECURITY.md)** | Authentication and roles, sessions, what the server refuses and why |
 | **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** | Working on the code: dev stack, test gate, building from source, debugging a deployment, screenshot conventions |
 | **[ARCHITECTURE.svg](ARCHITECTURE.svg)** | The whole application on one zoomable page: system, interfaces, both players, one playback, caches, logs, security, optional features. On a phone, open it then *Raw*; generated from DOC-TECH.md by `tools/architecture/build.sh` |

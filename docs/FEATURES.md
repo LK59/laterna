@@ -191,8 +191,8 @@ In-app playback is **on by default** (`PLAYER_ENABLED`), because of how it now w
 - **The native player** is the ordinary path. It asks the server for nothing beyond the file
   itself: the browser fetches the file (MKV or MP4) by byte ranges, repackages it into fragmented MP4 in the
   tab, and hands it to a real `<video>` — hardware decoding, native HDR, no transcoding at all: a
-  4K Dolby Vision HEVC film with E-AC3 Atmos plays on an iPhone with nothing running on the
-  server. Audio the device cannot play — TrueHD (FFmpeg's own decoder, compiled to
+  4K Dolby Vision HEVC film with E-AC3 Atmos plays on an iPhone while the server only
+  sends the file. Audio the device cannot play — TrueHD (FFmpeg's own decoder, compiled to
   WebAssembly), DTS, FLAC — is decoded in the browser and re-encoded. Each audio track is delivered
   in its best form, and switching to a track of another format rebuilds the player at the same
   position.
