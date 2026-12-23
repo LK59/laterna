@@ -47,7 +47,8 @@ design.
   takes over only for a file the browser cannot carry or a link too slow for it, and that fallback
   can be switched off.
 - **Less waiting.** A film whose sound the browser cannot decode opens in about 0.4 s, where Jellyfin's web client
-  takes over 3 s, and switches language in 0.9 s instead of 7.6 s (1080p H.264 with AC-3, Chromium, same server).
+  takes 3 s, and switches language in 0.9 s instead of 5.3 s (median of four 1080p H.264 films with AC-3, E-AC-3 or
+  DTS, Chromium, same server).
   Every measurement, including where Jellyfin is faster: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **One container for the cinema and the console.** Everyone signs in at `/`; the administrator also
   gets `/gestion`: downloads, service status, storage, Radarr and Sonarr libraries, calendar,

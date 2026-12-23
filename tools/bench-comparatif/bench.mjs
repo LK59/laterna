@@ -454,7 +454,10 @@ async function newPlayerPage(browser, player, state, file) {
   return { ctx, page, errors };
 }
 /** Ouvre le film depuis sa fiche et attend la première image : la mesure d'ouverture. */
-async function openAndPlay(browser, profile, player, state, file) {
+// `anywhere` : la position d'ouverture n'est pas ce qui est mesuré (changement de piste). La lecture précédente peut
+// avoir réécrit sa position après la remise à zéro : le film reprend alors au milieu, et exiger le début le comptait
+// comme une ouverture ratée (23/12/2026, deux fois).
+async function openAndPlay(browser, profile, player, state, file, anywhere = false) {
   await resetItem(file.jfId);
   const P = PLAYER[player];
   const { ctx, page, errors } = await newPlayerPage(browser, player, state, file);
@@ -473,7 +476,7 @@ async function openAndPlay(browser, profile, player, state, file) {
   // Le cinéma (ou jellyfin-web) a fini de se monter : une seconde de calme avant l'appui.
   await sleep(1000);
   const t0 = await clickAt(page, box.x + box.width / 2, box.y + box.height / 2);
-  const res = await waitFirstFrame(page, t0, 90000, (f) => f[2] < 60);
+  const res = await waitFirstFrame(page, t0, 90000, (f) => anywhere || f[2] < 60);
   if (!res) await page.screenshot({ path: `/out/shots/${profile}-${player}-${file.key}-ouverture.png` }).catch(() => {});
   return { ctx, page, errors, res, why: res ? null : "pas d'image en 90 s" };
 }
@@ -570,7 +573,7 @@ async function stepSeek(browser, profile, state, file) {
 
 async function stepAudio(browser, profile, state, file) {
   for (const player of PLAYERS) {
-    const o = await openAndPlay(browser, profile, player, state[player], file);
+    const o = await openAndPlay(browser, profile, player, state[player], file, true);
     if (!o.res) {
       write({ step: "audio", profile, player, file: file.key, why: o.why });
       await closeAll(o, player);
