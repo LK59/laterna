@@ -43,6 +43,13 @@ import type { BufferBudget, ByteRate } from "./bufferBudget";
 export { containerAccepts, playabilityOf } from "./mseSupport";
 export type { MseCallbacks, RecoveryFacts, UnreadableZoneEvent, UnreadableZoneNotice } from "./mseTypes";
 
+/** Le temps laissé à WebKit pour poser l'erreur de l'élément après avoir fermé la source — voir `announceLoss`. */
+const LOSS_SETTLE_MS = 100;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
 /** L'avance sous laquelle la tête est à court de son — voir `handSilentTrack`. */
 const SILENT_TRACK_LEAD_SECONDS = 0.5;
 
@@ -196,6 +203,11 @@ export class MseSource {
    * rebuild — its budget, its skip past a place that failed twice — takes over from here.
    */
   private stuck = false;
+  /** La plateforme a repris la source, même si elle l'a rouverte depuis — voir `sourceGone`. */
+  private gone = false;
+  /** La perte est dite à l'hôte, ou va l'être — voir `announceLoss`. */
+  private lossTimer: ReturnType<typeof setTimeout> | null = null;
+  private lossSaid = false;
   /** La zone illisible (§93) — voir `UnreadableZoneHold`. */
   private readonly zones: UnreadableZoneHold;
   /** Où reprendre après `handOver` — voir `position`. */
@@ -539,6 +551,7 @@ export class MseSource {
 
   /** The clock moved: the guard decides what that means, the source reads on. */
   private readonly request = () => {
+    if (this.sourceGone()) return;
     this.guard.clockTicked();
     void this.fill();
   };
@@ -566,6 +579,7 @@ export class MseSource {
   };
 
   private readonly onPlay = () => {
+    if (this.sourceGone()) return this.announceLoss();
     this.onResumed();
     this.guard.playing();
     void this.fill();
@@ -574,12 +588,61 @@ export class MseSource {
   private readonly onElementError = () => {
     trace(`l'élément a échoué : ${this.elementState()}`);
     this.noteLoss();
+    if (this.sourceGone()) this.announceLoss();
   };
 
   private readonly onSourceClosed = () => {
     trace(`la MediaSource s'est fermée — ${this.elementState()}`);
     this.noteLoss();
+    this.gone = true;
+    if (!this.finished) this.announceLoss();
   };
+
+  /**
+   * La plateforme a-t-elle repris cette source ? Une fois oui, toujours oui (DECISIONS.md §206).
+   *
+   * `readyState` ne suffit pas : WebKit, quand son processus vidéo s'arrête, recharge l'élément de
+   * lui-même — source fermée, tampons retirés, tête à zéro, aucune erreur — puis rouvre la **même**
+   * source, vide, quelques millisecondes plus tard. Lue à ce moment-là elle se disait « open », la perte
+   * était oubliée, et le film partait au lecteur serveur au lieu d'être reconstruit (iPad, 24/12/2026).
+   */
+  private sourceGone(): boolean {
+    if (this.gone || this.destroyed || !this.videoBuffer) return this.gone && !this.destroyed;
+    // Absent d'un vieux moteur ou d'un modèle de test : la question ne se pose alors pas.
+    const held = this.source.sourceBuffers as SourceBufferList | undefined;
+    const detached = held !== undefined && !Array.prototype.includes.call(held, this.videoBuffer);
+    if (this.source.readyState === "closed" || detached) this.gone = true;
+    return this.gone;
+  }
+
+  /** Le film est allé au bout : une source reprise sous l'écran de fin n'est reconstruite que sur un geste. */
+  private get finished(): boolean {
+    return this.ended && this.playerEnd - Math.max(this.lastPlayedAt, this.video.currentTime) < 1;
+  }
+
+  /**
+   * Dit la perte à l'hôte, une seule fois, qui reconstruit — en pause aussi, sans attendre qu'un envoi échoue.
+   *
+   * Un court instant après : WebKit ferme la source *avant* de poser l'erreur de l'élément, et c'est elle qui
+   * distingue un échec de décodage d'une source simplement reprise (`reclaimed`).
+   */
+  private announceLoss(detail = "source perdue"): void {
+    if (this.destroyed || this.stuck || this.networkGaveUp || this.zones.zoneHanded || this.lossSaid || this.lossTimer) return;
+    this.noteLoss();
+    // Ce qui était en lecture n'a plus où aller.
+    this.generation += 1;
+    this.lossTimer = setTimeout(() => {
+      this.lossTimer = null;
+      if (this.destroyed || this.stuck || this.networkGaveUp || this.lossSaid) return;
+      this.lossSaid = true;
+      this.callbacks.onError(`${detail} ${this.elementState()}`, "playback");
+    }, LOSS_SETTLE_MS);
+  }
+
+  /** Reprise par la plateforme sans échec de décodage : le passage du film n'y est pour rien. */
+  get reclaimed(): boolean {
+    return this.sourceGone() && !this.stuck && !this.video.error;
+  }
 
   private noteLoss(): void {
     this.loss.noteLoss();
@@ -622,6 +685,11 @@ export class MseSource {
   private readonly onSeeking = () => {
     if (this.destroyed) return;
     const target = this.video.currentTime;
+    if (this.sourceGone()) {
+      // Le retour à zéro du rechargement n'est pas un geste ; une vraie cible, elle, est où reconstruire.
+      if (target > 0) this.seekState.started(target, Date.now());
+      return this.announceLoss();
+    }
     this.seekState.started(target, Date.now());
     // This object's own move, already being served — serving it again would clear the buffers
     // it is in the middle of refilling.
@@ -793,6 +861,7 @@ export class MseSource {
   private async runFill(): Promise<void> {
     // Une zone illisible : le lecteur de fichier est resté devant elle, et il n'y a rien d'autre à lire.
     if (this.destroyed || this.ended || this.networkHold || this.networkGaveUp || this.zones.zone || this.zones.zoneHanded) return;
+    if (this.sourceGone()) return this.announceLoss();
     // À chaque battement d'horloge aussi, pas seulement après un envoi : une avance bornée par la
     // place du son (`audioRoom`) n'envoie plus rien, et l'arrière qui la bornait ne serait alors
     // retiré qu'une fois l'avance tombée au plancher.
@@ -1057,6 +1126,8 @@ export class MseSource {
       }
     } catch (error) {
       if (this.destroyed) return;
+      // Une source reprise : rien ne s'y relit, et les reprises ne feraient que retarder la reconstruction.
+      if (this.sourceGone()) return this.announceLoss(errorText(error));
       // Une zone illisible (§93) : ni segment refusé ni panne réseau, et aucune reprise — relire le
       // même endroit relirait les mêmes zéros, trois fois. Ce qui est déjà là se joue ; la main
       // passe au lecteur serveur à la fin de ce qui est sûr.
@@ -1486,6 +1557,7 @@ export class MseSource {
       })
       .catch((error) => {
         if (this.destroyed) return;
+        if (this.sourceGone()) return this.announceLoss(errorText(error));
         // Given the same second chance as a refused append, and for the same reason: a seek that
         // lands on a buffer operation the browser declines has lost nothing that cannot be read
         // again. Declaring playback over on the first one is what turned "one seek too many"
@@ -1504,6 +1576,8 @@ export class MseSource {
 
   private async performSeek(requested: number): Promise<void> {
     if (this.destroyed) return;
+    // La cible reste demandée : c'est là que l'hôte reconstruira (`position`).
+    if (this.sourceGone()) return this.announceLoss();
 
     // Un saut demandé remplace l'ouverture, il ne s'y ajoute pas. Sans cette ligne, sauter avant
     // que la tête ait été posée la ramènerait ensuite au point d'ouverture — le film repartirait
@@ -1562,6 +1636,7 @@ export class MseSource {
     // The loop breaks on the generation check, but only once whatever read it is awaiting comes
     // back. Moving the reader before then would corrupt it.
     await this.fillTask?.catch(() => {});
+    if (this.sourceGone()) return this.announceLoss();
     // Détruite pendant l'attente — une reconstruction pour un changement de piste, une passe au
     // lecteur serveur : cette source n'a plus rien à dire à l'élément, que le lecteur suivant est
     // en train d'ouvrir, et y écrire son ancienne cible le déplaçait (relu le 24/09/2026).
@@ -1769,7 +1844,7 @@ export class MseSource {
 
   /** Retire d'un tampon tout ce qui suit cet instant — voir `trimBeforeNextAppend`. */
   private async clearFrom(queue: BufferQueue, from: number): Promise<void> {
-    if (queue.buffer.buffered.length === 0 || this.source.readyState === "closed") return;
+    if (this.sourceGone() || queue.buffer.buffered.length === 0) return;
     const end = Number.isFinite(this.source.duration) ? this.source.duration + 1 : 1e9;
     if (from >= end) return;
     await this.removeRange(queue, Math.max(0, from), end).catch(() => {
@@ -1893,8 +1968,9 @@ export class MseSource {
   private async clear(queue: BufferQueue): Promise<void> {
     // « ended » n'empêche pas de retirer : la spécification rouvre la source d'elle-même. Refusé
     // jusqu'au 22/09/2026, ce qui laissait l'ancienne piste dans le tampon quand on changeait de
-    // langue une fois la fin du flux déclarée. Seule une source fermée n'a plus rien à vider.
-    if (queue.buffer.buffered.length === 0 || this.source.readyState === "closed") return;
+    // langue une fois la fin du flux déclarée. Seule une source fermée n'a plus rien à vider — la perte
+    // testée d'abord : lire `buffered` d'un tampon retiré lève.
+    if (this.sourceGone() || queue.buffer.buffered.length === 0) return;
     // A finite end rather than Infinity: it is what the specification's examples use and what
     // every implementation is exercised against.
     const end = Number.isFinite(this.source.duration) ? this.source.duration + 1 : 1e9;
@@ -1937,6 +2013,11 @@ export class MseSource {
     // A paused element is not stalled, and the frame it is showing is already on screen. Seeking
     // underneath it would move the picture for no reason and land the resume elsewhere.
     if (this.destroyed) return;
+    // Avant tout ce qui lit la tête : une source reprise l'a remise à zéro.
+    if (this.sourceGone()) {
+      if (!this.finished) this.announceLoss();
+      return;
+    }
     // Une zone illisible (§93) : la main est passée, ou elle passe quand la tête arrive au relais —
     // jamais une reprise au bout de ce qui est sûr, qui relirait la zone.
     if (this.zones.zoneHanded || (this.zones.zone && this.zones.checkZoneArrival())) return;
@@ -2219,6 +2300,11 @@ export class MseSource {
    * remplace cette méthode sur l'instance.
    */
   private recover(target: number): boolean {
+    // Rien à reprendre sur une source reprise : l'hôte reconstruit, l'échelle n'y est pour rien.
+    if (this.sourceGone()) {
+      this.announceLoss();
+      return true;
+    }
     return this.ladder.recover(target);
   }
 
@@ -2285,7 +2371,7 @@ export class MseSource {
   get lost(): boolean {
     // Or this source has handed over (`handOver`): open, but nothing left to try. The same answer
     // fits — build again at the head — and the host already knows how to give it.
-    return !this.destroyed && (this.stuck || this.source.readyState === "closed");
+    return !this.destroyed && (this.stuck || this.sourceGone() || this.source.readyState === "closed");
   }
 
   /**
@@ -2295,7 +2381,11 @@ export class MseSource {
    * donnée à `handOver`, qui peut être la cible d'un saut parti ailleurs plutôt que la tête.
    */
   get position(): number {
-    return this.stuck && this.handedOverAt !== null ? this.handedOverAt : this.video.currentTime;
+    if (this.stuck && this.handedOverAt !== null) return this.handedOverAt;
+    if (!this.sourceGone()) return this.video.currentTime;
+    // Une source reprise laisse l'élément à zéro : le geste en cours, sinon la dernière position jouée.
+    const head = this.video.currentTime;
+    return this.seekState.requested ?? this.seekState.intent?.target ?? this.pendingStart ?? (head > 0 ? head : this.lastPlayedAt);
   }
 
   /**
@@ -2389,6 +2479,8 @@ export class MseSource {
     this.clock.openingGraceTimer = null;
     if (this.networkRetryTimer) clearTimeout(this.networkRetryTimer);
     this.networkRetryTimer = null;
+    if (this.lossTimer) clearTimeout(this.lossTimer);
+    this.lossTimer = null;
     this.video.removeEventListener("error", this.onElementError);
     this.source.removeEventListener("sourceclose", this.onSourceClosed);
     for (const [buffer, listener] of this.evictionListeners) buffer.removeEventListener("bufferedchange", listener);

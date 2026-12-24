@@ -655,6 +655,11 @@ export class RemuxPlayback {
     return this.mse?.lost ?? false;
   }
 
+  /** Voir `MseSource.reclaimed` : perdue sans échec de décodage. */
+  get reclaimed(): boolean {
+    return this.mse?.reclaimed ?? false;
+  }
+
   /** Voir `MseSource.seekPathFor` : comment le saut vers cette cible a été servi, pour la ligne `seek`. */
   seekPathFor(target: number): SeekServed | null {
     return this.mse?.seekPathFor(target) ?? null;

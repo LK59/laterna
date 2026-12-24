@@ -133,7 +133,8 @@ import { useNativeSessionRecord } from "@/components/playerNative/useNativeSessi
 import { useNativeSlowLink } from "@/components/playerNative/useNativeSlowLink";
 import { useNativeSubtitleLanes } from "@/components/playerNative/useNativeSubtitleLanes";
 import { useNativeSubtitleGeneration } from "@/components/playerNative/useNativeSubtitleGeneration";
-import { useNativeRecovery } from "@/components/playerNative/useNativeRecovery";
+import { isWebKitEngine } from "@/lib/webkitEngine";
+import { rebuildAfterReturn, useNativeRecovery } from "@/components/playerNative/useNativeRecovery";
 import {
   CenterWord,
   NativeErrorScreen,
@@ -191,6 +192,9 @@ const WARNING_MS = 6000;
 
 /** Le plus longtemps qu'une image figée reste à l'écran, quoi qu'il arrive. */
 const FREEZE_MAX_MS = 4000;
+
+/** Une source reprise, dite moins d'une seconde après un retour d'arrière-plan, a été perdue pendant l'absence. */
+const RETURN_LOSS_MS = 1000;
 
 /**
  * The native player: the same chrome as the stable one, over a <video> element fed by the remuxer
@@ -2539,6 +2543,17 @@ export function ExperimentalPlayerHost({
           trace(`source perdue page cachée — reconstruction au retour (${message})`);
           return;
         }
+        // La cible d'un saut pas encore arrivé, sinon où en est la source (24/12/2026) : une source reprise
+        // pendant une rafale de sauts rouvrait à l'endroit quitté, puis sautait une seconde fois.
+        const lostAt = () => (seeks.pending() ? intendedPosition() : remuxRef.current?.position || positionRef.current);
+        const reclaimed = remuxRef.current?.reclaimed === true;
+        // Reprise pendant l'absence et dite juste après le retour : la règle du retour, pas celle d'une
+        // panne à l'écran (`backgroundLost` : la pause gardée, jamais un refus de budget).
+        const shownAgo = tally.backgroundFacts(Date.now()).shownAgoMs;
+        if (reclaimed && typeof shownAgo === "number" && shownAgo < RETURN_LOSS_MS) {
+          rebuildAfterReturn(lostAt(), { restart, lifecycle, background, tally, describeFileRef });
+          return;
+        }
         // A closed source is not a fault to report, it is a pipeline to build again. Safari
         // closes one from time to time — a decode failure it will not explain, sometimes on a
         // seek, sometimes at a change of track — and everything that follows is wreckage. The
@@ -2548,7 +2563,7 @@ export function ExperimentalPlayerHost({
         // (budget, saut au-delà du passage) est dans `lifecycle.sourceLost`.
         // Avant la première image de la lecture, pas de saut au-delà : voir `sourceLost`.
         const lost = remuxRef.current?.lost
-          ? lifecycle.sourceLost(remuxRef.current.position || positionRef.current, Date.now(), pictureSeenRef.current, (where) => remuxRef.current?.nextKeyframeAfter(where) ?? null)
+          ? lifecycle.sourceLost(lostAt(), Date.now(), pictureSeenRef.current, (where) => remuxRef.current?.nextKeyframeAfter(where) ?? null, reclaimed)
           : null;
         if (lost?.kind === "ignore") return;
         if (lost?.kind === "rebuild") {
@@ -2591,7 +2606,11 @@ export function ExperimentalPlayerHost({
             lossFacts = undefined;
           }
         }
-        fallToStable(message, undefined, lossFacts);
+        // Reprise encore et encore : le serveur, d'emblée en H.264. Sur ces appareils son HEVC finissait lui
+        // aussi en erreur, vingt fois sur vingt, avant d'en arriver là — une dizaine de secondes perdues (§206).
+        const h264 = lost?.kind === "giveUp" && reclaimed && everReadyRef.current && isWebKitEngine(navigator.userAgent);
+        const place = h264 ? takeoverNowRef.current() : undefined;
+        fallToStable(message, place ? { ...place, videoH264Only: true } : undefined, lossFacts);
       },
       // La lecture en avance a atteint une zone illisible (§93) : préparer le relais — ou, sur WebKit en
       // HLS natif, le faire tout de suite, à la tête.
@@ -2688,7 +2707,7 @@ export function ExperimentalPlayerHost({
   // le temps regardé, 28/09/2026). `stutter` et `runner` aussi (§78) : créés une fois au montage.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
-  }, [info, infoError, playbackState, fallToStable, restart, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch]);
+  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch]);
 
   useNativeRecovery({
     path,

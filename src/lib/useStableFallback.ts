@@ -58,6 +58,11 @@ export interface StableTakeover {
    */
   cast?: boolean;
   /**
+   * La source reprise par WebKit jusqu'au bout du budget : le lecteur serveur ouvre tout de suite en H.264
+   * (`H264_RUNG`), sans repasser par le HEVC qui échoue sur ces appareils (DECISIONS.md §206).
+   */
+  videoH264Only?: true;
+  /**
    * Vers quoi l'on diffuse, quand ce n'est pas AirPlay : `"chromecast"` (DECISIONS.md §64). Le
    * relais est alors pris par `ChromecastPlayer`, qui pilote le récepteur à distance, au lieu du
    * lecteur serveur. Absent, rien ne change — AirPlay compris. Il voyage avec le relais à

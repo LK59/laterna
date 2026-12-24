@@ -10,6 +10,34 @@ import type { PlayerLifecycle } from "@/lib/playerLifecycle";
 import type { SessionTally } from "@/lib/playerSessionTally";
 import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
 
+/** Ce qu'il faut pour reconstruire au retour d'arrière-plan. */
+interface ReturnRebuild {
+  restart: (at: number, why: string, byViewer?: boolean) => void;
+  lifecycle: PlayerLifecycle;
+  background: BackgroundWatch;
+  tally: SessionTally;
+  describeFileRef: RefObject<() => Record<string, unknown>>;
+}
+
+/**
+ * Reconstruit une source que la plateforme a reprise pendant l'absence — la vérification du retour, et la
+ * perte que la source annonce elle-même dans la seconde qui suit (`onError` de l'hôte, 24/12/2026).
+ */
+export function rebuildAfterReturn(position: number, { restart, lifecycle, background, tally, describeFileRef }: ReturnRebuild): void {
+  // Un retour qui laisse la lecture en pause (`holdPausedOnReturn`) : la reconstruction aussi,
+  // au même endroit un peu en arrière. Un film fini aussi : reconstruit en lecture, il rejouait
+  // tout seul ses deux dernières secondes et annonçait sa fin une seconde fois (24/09/2026).
+  // Les deux règles, et le budget, sont dans `lifecycle.backgroundLost`.
+  const at = lifecycle.backgroundLost({ position, hold: background.currentHold() }, Date.now());
+  if (at === null) return;
+  // Écrit au journal, et plus seulement dans la trace : une reconstruction au retour se lisait
+  // comme une ouverture de plus, et combien de retours d'arrière-plan en coûtent une restait
+  // une question sans réponse (23/09/2026).
+  tally.backgroundRebuilt();
+  reportPlayback("rebuild", rebuildLine(describeFileRef.current(), "source fermée en arrière-plan", at, { hiddenMs: tally.lastBackgroundMs }));
+  restart(at, "la plateforme a fermé la source");
+}
+
 export function useNativeRecovery({
   path,
   restart,
@@ -45,21 +73,7 @@ export function useNativeRecovery({
     const check = () => {
       const playback = remuxRef.current;
       if (!playback?.lost) return;
-      // Un retour qui laisse la lecture en pause (`holdPausedOnReturn`) : la reconstruction aussi,
-      // au même endroit un peu en arrière. Un film fini aussi : reconstruit en lecture, il rejouait
-      // tout seul ses deux dernières secondes et annonçait sa fin une seconde fois (24/09/2026).
-      // Les deux règles, et le budget, sont dans `lifecycle.backgroundLost`.
-      const at = lifecycle.backgroundLost(
-        { position: playback.position || positionRef.current, hold: background.currentHold() },
-        Date.now()
-      );
-      if (at === null) return;
-      // Écrit au journal, et plus seulement dans la trace : une reconstruction au retour se lisait
-      // comme une ouverture de plus, et combien de retours d'arrière-plan en coûtent une restait
-      // une question sans réponse (23/09/2026).
-      tally.backgroundRebuilt();
-      reportPlayback("rebuild", rebuildLine(describeFileRef.current(), "source fermée en arrière-plan", at, { hiddenMs: tally.lastBackgroundMs }));
-      restart(at, "la plateforme a fermé la source");
+      rebuildAfterReturn(playback.position || positionRef.current, { restart, lifecycle, background, tally, describeFileRef });
     };
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;

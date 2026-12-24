@@ -327,3 +327,14 @@ describe("un nouvel essai d'ouverture", () => {
     expect(lifecycle.rebuildAt).toBeNull();
   });
 });
+
+describe("une source reprise par la plateforme (§206)", () => {
+  it("ne saute jamais de passage, et ne compte pas comme « le même endroit »", () => {
+    const lifecycle = new PlayerLifecycle();
+    expect(lifecycle.sourceLost(100, 0, true, undefined, true)).toMatchObject({ at: 100, skipped: false });
+    expect(lifecycle.sourceLost(100, 1, true, undefined, true)).toMatchObject({ at: 100, skipped: false });
+    // Une vraie panne au même endroit : la première de son espèce.
+    expect(lifecycle.sourceLost(100, 2)).toMatchObject({ at: 100, skipped: false });
+    expect(lifecycle.sourceLost(100, 3, true, undefined, true)).toEqual({ kind: "giveUp" });
+  });
+});

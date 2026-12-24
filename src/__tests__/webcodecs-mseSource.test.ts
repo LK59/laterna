@@ -214,6 +214,8 @@ class FakeSource extends EventTarget {
   streaming = true;
   endedTimes = 0;
   buffers: FakeBuffer[] = [];
+  /** Ce que la source tient encore : vidé par `reclaim`, comme WebKit retire les tampons. */
+  sourceBuffers: FakeBuffer[] = [];
 
   constructor() {
     super();
@@ -227,6 +229,7 @@ class FakeSource extends EventTarget {
   addSourceBuffer(type: string) {
     const buffer = new FakeBuffer(type);
     this.buffers.push(buffer);
+    this.sourceBuffers.push(buffer);
     return buffer as unknown as SourceBuffer;
   }
   removeSourceBuffer(buffer: SourceBuffer) {
@@ -269,6 +272,8 @@ let mediaStartsAtDefault: number | null = null;
 /** The intersection of every buffer's ranges, which is what a media element reports. */
 function intersectionOfBuffers(): TimeRanges {
   const buffers = FakeSource.instances[0]?.buffers ?? [];
+  // Un élément n'a plus aucune plage une fois ses tampons retirés ; seul le tampon lui-même lève.
+  if (buffers.length > 0 && FakeSource.instances[0].sourceBuffers.length === 0) return { length: 0 } as unknown as TimeRanges;
   const lists = buffers.map((b) => b.buffered);
   // A track with nothing in it empties the intersection rather than being left out of it: an
   // element plays nowhere if any of its tracks has no media there.
@@ -4090,5 +4095,111 @@ describe("une coupure réseau dans un fichier sans index", () => {
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0][1]).toBe("playback");
     expect(onWarning).not.toHaveBeenCalled();
+  });
+});
+
+// 24/12/2026 (DECISIONS.md §206) : WebKit recharge l'élément quand son processus vidéo s'arrête — source fermée,
+// tampons retirés, tête à zéro, aucune erreur —, puis rouvre la même source, vide. Lue « open », la perte était
+// oubliée, et le film partait au lecteur serveur.
+describe("une source reprise par WebKit puis rouverte", () => {
+  function detach(source: FakeSource) {
+    source.sourceBuffers = [];
+    for (const buffer of source.buffers) {
+      Object.defineProperty(buffer, "buffered", {
+        get: () => {
+          throw new DOMException("removed", "InvalidStateError");
+        },
+      });
+    }
+  }
+  /** Le rechargement de WebKit, dans son ordre : tout est refermé et rouvert avant le premier événement. */
+  function reclaim(video: HTMLVideoElement) {
+    const source = FakeSource.instances.at(-1)!;
+    Object.defineProperty(video, "buffered", { get: () => ({ length: 0 }) as unknown as TimeRanges, configurable: true });
+    detach(source);
+    video.currentTime = 0;
+    source.readyState = "open";
+    source.dispatchEvent(new Event("sourceclose"));
+    source.dispatchEvent(new Event("sourceopen"));
+  }
+  async function playingAt(seconds: number) {
+    const video = fakeVideo();
+    const onError = vi.fn();
+    const remuxer = fakeRemuxer(500);
+    const mse = await MseSource.attach(video, remuxer, PLAN, { onError });
+    await until(() => video.buffered.length > 0 && video.buffered.end(0) >= seconds + 2, "du média devant la tête");
+    video.currentTime = seconds;
+    // Le chien de garde retient la dernière position jouée.
+    await new Promise((r) => setTimeout(r, 300));
+    return { video, onError, mse, remuxer };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 700));
+
+  it("reste perdue une fois rouverte, le dit une seule fois, et garde la position jouée", async () => {
+    const { video, onError, mse, remuxer } = await playingAt(12);
+    const seeks = remuxer.seeks.length;
+    reclaim(video);
+    expect(mse.lost).toBe(true);
+    await settle();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toMatch(/^source perdue \(MediaSource open/);
+    expect(mse.reclaimed).toBe(true);
+    expect(mse.position).toBeCloseTo(12, 1);
+    expect(FakeSource.instances[0].buffers).toHaveLength(2);
+    // Aucune reprise interne vers le zéro du rechargement.
+    expect(remuxer.seeks).toHaveLength(seeks);
+    mse.destroy();
+  });
+
+  it("le dit aussi quand les tampons partent sans aucun événement", async () => {
+    const { onError, mse } = await playingAt(8);
+    detach(FakeSource.instances[0]);
+    await settle();
+    expect(mse.lost).toBe(true);
+    expect(onError).toHaveBeenCalledTimes(1);
+    mse.destroy();
+  });
+
+  it("le dit pendant une pause", async () => {
+    const { video, onError, mse } = await playingAt(8);
+    (video as unknown as { paused: boolean }).paused = true;
+    reclaim(video);
+    await settle();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(mse.position).toBeCloseTo(8, 1);
+    mse.destroy();
+  });
+
+  it("reprend à la cible d'un saut demandé, pas à l'endroit quitté", async () => {
+    const { video, onError, mse } = await playingAt(12);
+    void mse.seek(900);
+    reclaim(video);
+    await settle();
+    expect(mse.position).toBe(900);
+    expect(onError).toHaveBeenCalledTimes(1);
+    mse.destroy();
+  });
+
+  it("un échec de décodage n'est pas une source reprise, même quand l'erreur arrive après la fermeture", async () => {
+    const { video, onError, mse } = await playingAt(12);
+    const source = FakeSource.instances[0];
+    source.readyState = "closed";
+    source.dispatchEvent(new Event("sourceclose"));
+    Object.defineProperty(video, "error", { value: { code: 3, message: "Media failed to decode" }, configurable: true });
+    video.dispatchEvent(new Event("error"));
+    await settle();
+    expect(mse.reclaimed).toBe(false);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toContain("élément code 3");
+    mse.destroy();
+  });
+
+  it("détruite, elle ne dit plus rien", async () => {
+    const { video, onError, mse } = await playingAt(8);
+    reclaim(video);
+    mse.destroy();
+    await settle();
+    expect(mse.lost).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
   });
 });

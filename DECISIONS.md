@@ -11761,3 +11761,28 @@ lancement (`/login?admin=1&next=/setup`, où Jellyfin n'existe pas encore).
 **Voulu.** Ce n'est pas une protection : `/api/auth/login` reste ouverte et garde ses freins (§203.5). Un doute montre le lien.
 
 **Tests.** `login-recours.test.tsx`, `misc-simple-routes.test.ts`, `auth-jellyfin-route.test.ts`.
+
+## 206. Une source que WebKit reprend est perdue pour de bon, même rouverte (24/12/2026)
+
+**Règle.** Dès que `sourceclose` arrive, que la source se lit « closed », ou que nos tampons ont quitté
+`source.sourceBuffers`, `MseSource` se tient pour perdue jusqu'à sa destruction (`sourceGone`). Elle ne tente plus aucune
+reprise, prévient l'hôte une seule fois (`announceLoss`, en pause aussi), et l'hôte reconstruit sur place.
+
+**Pourquoi.** Quand son processus vidéo s'arrête, WebKit recharge l'élément : source fermée, tampons retirés, tête à zéro,
+aucune erreur — puis la **même** source rouverte, vide (`HTMLMediaElement::mediaPlayerReloadAndResumePlaybackIfNeeded`).
+`lost` ne lisait que `readyState` : la perte était oubliée, et le film passait au lecteur serveur. Dix des douze replis de
+cette famille relevés depuis le 13/11/2026 ; reproduit dans WebKit par le lab « Perte de source ».
+
+**Détails.**
+- **Où reprendre** : la cible du saut en cours, sinon la dernière position jouée — jamais le zéro du rechargement.
+- **`reclaimed`** (perdue sans erreur de l'élément) : jamais de passage sauté (`PlayerLifecycle.sourceLost`), le film n'y est
+  pour rien. L'annonce attend 100 ms : WebKit ferme la source avant de poser l'erreur de décodage.
+- **Dans la seconde qui suit un retour d'arrière-plan** : la règle du retour (`rebuildAfterReturn`), pas celle d'une panne.
+- **Sous l'écran de fin** : rien avant un geste.
+- **Budget épuisé** (trois en trois minutes) : sur WebKit, le lecteur serveur ouvre d'emblée en H.264
+  (`StableTakeover.videoH264Only`). Pas dès la deuxième perte : une séance l'a passée et a tenu ensuite.
+
+**Ce que cela ne corrige pas.** L'arrêt du processus vidéo lui-même, dont la raison (mémoire, plantage) reste inconnue.
+
+**Tests.** `webcodecs-mseSource.test.ts`, `playerLifecycle.test.ts`, `ExperimentalPlayerHost-correctifs-23-10.test.tsx` (« §206 ») ;
+simulations du lab dans WebKit.

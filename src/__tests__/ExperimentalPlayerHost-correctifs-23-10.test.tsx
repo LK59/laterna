@@ -194,6 +194,7 @@ const logged = (kind: string) =>
     .map(([, init]) => JSON.parse((init as RequestInit).body as string) as { kind: string; fields: Record<string, unknown> })
     .filter((entry) => entry.kind === kind);
 
+const onFallback = vi.fn();
 function mount(over: { itemId?: string; episodes?: boolean } = {}) {
   return render(
     <ExperimentalPlayerHost
@@ -207,7 +208,7 @@ function mount(over: { itemId?: string; episodes?: boolean } = {}) {
         } as never
       }
       mode="full"
-      onFallback={() => {}}
+      onFallback={onFallback}
     />
   );
 }
@@ -367,5 +368,63 @@ describe("la reconstruction PCE demande d'abord si elle peut encore reconstruire
     act(() => probes[0].onError(REFUSED));
     await waitFor(() => expect(probes).toHaveLength(2));
     expect(logged("rebuild")).toHaveLength(1);
+  });
+});
+
+describe("une source reprise par WebKit (§206)", () => {
+  const REOPENED = "source perdue (MediaSource open, readyState 0, réseau 2)";
+  /** La source reprise : l'élément est à zéro, le pipeline suivant est neuf. */
+  async function reclaimedAt(position: number) {
+    const count = probes.length;
+    remux.lost = true;
+    Object.assign(remux, { reclaimed: true });
+    remux.position = position;
+    const rebuilt = fakeRemux();
+    nextProbe = () => ({ path: "remux", start: async () => rebuilt, discard: vi.fn() });
+    act(() => probes[count - 1].onError(REOPENED));
+    await act(async () => {});
+    remux = rebuilt;
+  }
+
+  it("rouverte aussitôt : reconstruite sur place, sans lecteur serveur ni passage sauté", async () => {
+    mount();
+    await ready();
+    await playFrom(118, 121);
+    await reclaimedAt(121);
+    await waitFor(() => expect(probes).toHaveLength(2));
+    await ready();
+    await reclaimedAt(121);
+    await waitFor(() => expect(probes).toHaveLength(3));
+    expect(probes.map((p) => p.startSeconds).slice(1)).toEqual([121, 121]);
+    expect(logged("rebuild").map((l) => l.fields.skipped)).toEqual([false, false]);
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
+  it("budget épuisé : le serveur, d'emblée en H.264 sur WebKit, là où en était le film", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Safari/605.1.15");
+    mount();
+    await ready();
+    await playFrom(118, 121);
+    for (let i = 0; i < 3; i++) {
+      await reclaimedAt(121);
+      await waitFor(() => expect(probes).toHaveLength(i + 2));
+      await ready();
+    }
+    await reclaimedAt(121);
+    await waitFor(() => expect(onFallback).toHaveBeenCalledTimes(1));
+    expect(onFallback.mock.calls[0][1]).toMatchObject({ videoH264Only: true });
+    expect((onFallback.mock.calls[0][1] as { resumeAt: number }).resumeAt).toBeCloseTo(121, 0);
+  });
+
+  it("dite juste après un retour d'arrière-plan : la règle du retour", async () => {
+    mount();
+    await ready();
+    await playFrom(118, 121);
+    act(() => setVisibility("hidden"));
+    act(() => setVisibility("visible"));
+    await reclaimedAt(121);
+    await waitFor(() => expect(probes).toHaveLength(2));
+    expect(logged("rebuild")).toHaveLength(1);
+    expect(logged("rebuild")[0].fields.reason).toBe("source fermée en arrière-plan");
   });
 });

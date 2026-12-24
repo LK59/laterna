@@ -285,10 +285,14 @@ export class PlayerLifecycle {
    * l'avoue, `cu_qp_delta` hors bornes, et la masque ; le décodeur d'Apple la refuse à chaque passage) coûtait
    * 12 s de film quand le groupe suivant commençait 1,7 et 2,9 s plus loin. Une clé au-delà des 12 s, ou derrière la
    * tête, garde l'ancien saut.
+   *
+   * Une source reprise par la plateforme sans échec de décodage (`reclaimed`, 24/12/2026, §206) ne dit rien du
+   * passage : jamais de saut, et sa position ne compte pas pour la perte suivante. Le budget, lui, reste.
    */
-  sourceLost(where: number, now: number, sawPicture = true, nextKeyframe?: (where: number) => number | null): LossDecision {
+  sourceLost(where: number, now: number, sawPicture = true, nextKeyframe?: (where: number) => number | null, reclaimed = false): LossDecision {
     if (this.isOver()) return { kind: "ignore" };
     if (!this.spendRebuild(now)) return { kind: "giveUp" };
+    if (reclaimed) return { kind: "rebuild", at: where, from: where, skipped: false, attempt: this.rebuilds };
     const again = sawPicture && this.lastLossAt !== null && Math.abs(where - this.lastLossAt) < SAME_PLACE_SECONDS;
     this.lastLossAt = where;
     return { kind: "rebuild", at: again ? stepPast(where, nextKeyframe) : where, from: where, skipped: again, attempt: this.rebuilds };

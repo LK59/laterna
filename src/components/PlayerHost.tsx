@@ -2048,7 +2048,7 @@ function ActivePlayer({
     // séance finissait sur « Lecture interrompue », que « Réessayer » rejouait à l'identique. Lu ici, avant que la
     // négociation de l'épisode ne remplace `lastPlaybackOpts` ; une ouverture neuve (autre `openId`) repart de rien.
     // Ou emportée par la page qu'un changement de piste vient de recharger (`changeAudio`, WebKit).
-    const inheritedH264 = lastPlaybackOpts.current ? lastPlaybackOpts.current.videoH264Only === true : session.reloadCarry?.videoH264Only === true;
+    const inheritedH264 = lastPlaybackOpts.current ? lastPlaybackOpts.current.videoH264Only === true : session.reloadCarry?.videoH264Only === true || mine?.videoH264Only === true;
 
     const graceMs = fromReload ? 3000 : 0;
     // Une position absente veut dire « demande au serveur », pas « du début » — voir
@@ -2092,7 +2092,7 @@ function ActivePlayer({
           resumeAt: at,
           audioStreamIndex: initialAudioStreamIndex,
           ...(inheritedH264 ? { videoH264Only: true, forceAudioTranscode: true } : {}),
-          cause: inheritedH264 ? { why, rung: H264_RUNG, trigger: "image en H.264 héritée de l'épisode précédent" } : { why },
+          cause: inheritedH264 ? { why, rung: H264_RUNG, trigger: mine?.videoH264Only ? "source reprise par le navigateur, image en H.264 d'emblée" : "image en H.264 héritée de l'épisode précédent" } : { why },
         });
       }, () => {
         // Position inconnue, Jellyfin muet (14/10/2026, §92) : `resolveResumeAt` lève plutôt que de
