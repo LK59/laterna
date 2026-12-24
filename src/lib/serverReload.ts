@@ -67,6 +67,8 @@ export interface ReloadCarry {
    * (`cast-reload`) au lieu de se faire passer pour un changement de piste — voir `relaunchCast`.
    */
   castRelaunch?: true;
+  /** La marche H.264 en cours au changement de piste (`changeAudio`) : la page rechargée la redemande d'emblée. */
+  videoH264Only?: true;
 }
 
 /** Une cause emportée reste lisible et bornée : c'est du texte relu d'un stockage de page. */
@@ -196,6 +198,7 @@ export function parseReloadIntent(raw: string): PlayerReloadIntent | null {
                 ? { scene: { watchedMs: Math.max(0, (carry.scene as { watchedMs: number }).watchedMs) } }
                 : {}),
               ...(carry.castRelaunch === true ? { castRelaunch: true as const } : {}),
+              ...(carry.videoH264Only === true ? { videoH264Only: true as const } : {}),
             },
           }
         : {}),

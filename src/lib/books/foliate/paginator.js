@@ -1047,13 +1047,20 @@ export class Paginator extends HTMLElement {
                 this.setStyles(this.#styles)
                 this.dispatchEvent(new CustomEvent('load', { detail }))
             }
-            await this.#display(Promise.resolve(this.sections[index].load())
-                .then(src => ({ index, src, anchor, onLoad, select }))
-                .catch(e => {
-                    console.warn(e)
-                    console.warn(new Error(`Failed to load section ${index}`))
-                    return {}
-                }))
+            // LATERNA PATCH (24/12/2026): a section that fails to load leaves the reader on the
+            // one it shows. Upstream displayed `{}`: `#index` became undefined, and from there no
+            // page turn could find a neighbour again. With nothing shown yet, the error is the
+            // caller's: the book did not open.
+            let src
+            try {
+                src = await this.sections[index].load()
+            } catch (e) {
+                console.warn(e)
+                console.warn(new Error(`Failed to load section ${index}`))
+                if (!this.#view) throw e
+                return
+            }
+            await this.#display({ index, src, anchor, onLoad, select })
         }
     }
     async goTo(target) {
@@ -1084,11 +1091,17 @@ export class Paginator extends HTMLElement {
         const pages = this.pages
         return this.#scrollToPage(page, 'page', true).then(() => page >= pages - 1)
     }
+    // LATERNA PATCH (24/12/2026): `page` and `pages` count the two blank pages the paginated layout
+    // adds around a section; a scrolled one has none. There, a last section shorter than two and a half
+    // screens was « at the end » from its first line, and the book was marked read on entering it.
+    // Same tolerance as `#scrollNext`.
     get atStart() {
-        return this.#adjacentIndex(-1) == null && this.page <= 1
+        return this.#adjacentIndex(-1) == null
+            && (this.scrolled ? this.start <= 2 : this.page <= 1)
     }
     get atEnd() {
-        return this.#adjacentIndex(1) == null && this.page >= this.pages - 2
+        return this.#adjacentIndex(1) == null
+            && (this.scrolled ? this.viewSize - this.end <= 2 : this.page >= this.pages - 2)
     }
     #adjacentIndex(dir) {
         for (let index = this.#index + dir; this.#canGoToIndex(index); index += dir)
@@ -1097,14 +1110,22 @@ export class Paginator extends HTMLElement {
     async #turnPage(dir, distance) {
         if (this.#locked) return
         this.#locked = true
-        const prev = dir === -1
-        const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
-        if (shouldGo) await this.#goTo({
-            index: this.#adjacentIndex(dir),
-            anchor: prev ? () => 1 : () => 0,
-        })
-        if (shouldGo || !this.hasAttribute('animated')) await wait(100)
-        this.#locked = false
+        // LATERNA PATCH (24/12/2026): when scrolled, `#scrollPrev` and `#scrollNext` say « go on » at
+        // the very start and end of the book too, where there is no neighbour. Loading section
+        // `undefined` threw, the lock was never released, and nothing could change chapter any more —
+        // not the contents, not a bookmark, not the position bar.
+        try {
+            const prev = dir === -1
+            const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
+            const index = shouldGo ? this.#adjacentIndex(dir) : undefined
+            if (index !== undefined) await this.#goTo({
+                index,
+                anchor: prev ? () => 1 : () => 0,
+            })
+            if (shouldGo || !this.hasAttribute('animated')) await wait(100)
+        } finally {
+            this.#locked = false
+        }
     }
     prev(distance) {
         return this.#turnPage(-1, distance)

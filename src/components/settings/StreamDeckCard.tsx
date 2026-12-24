@@ -50,14 +50,16 @@ export function StreamDeckCard() {
       setFresh(body.token);
       setName("");
       await mutate();
+    } catch {
+      toast.error(t("streamdeck.error"));
     } finally {
       setBusy(false);
     }
   }
 
   async function revoke(id: string) {
-    const res = await fetch(`/api/admin/streamdeck/tokens?id=${id}`, { method: "DELETE" });
-    if (!res.ok) return toast.error(t("streamdeck.error"));
+    const res = await fetch(`/api/admin/streamdeck/tokens?id=${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) return toast.error(t("streamdeck.error"));
     toast.success(t("streamdeck.revoked"));
     await mutate();
   }

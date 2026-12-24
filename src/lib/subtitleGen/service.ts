@@ -247,7 +247,7 @@ export function adminSummary() {
     hasKey: settings.hasKey,
     price: settings.price,
     budgetUsd: budgetOf(config.subtitleGen.budgetUsd),
-    month: { cost: month.cost, inputTokens: month.inputTokens, outputTokens: month.outputTokens, requests: month.requests },
+    month: { cost: month.cost, inputTokens: month.inputTokens, cacheWriteTokens: month.cacheWriteTokens, cacheReadTokens: month.cacheReadTokens, outputTokens: month.outputTokens, requests: month.requests },
     // Depuis le 09/11/2026 (§140) : la dépense du mois est celle de toutes les fonctions payantes, et le
     // budget leur plafond commun. La carte dit ce que chaque fonction fait chez quel fournisseur, ce qui
     // la bloque, et le modèle rapide qu'elles emploient (hors sous-titres).

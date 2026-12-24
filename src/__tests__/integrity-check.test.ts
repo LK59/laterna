@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { build, damaged } from "./helpers/zoneMatroska";
 
@@ -112,6 +113,38 @@ describe("intégrité — les fichiers de la bibliothèque", () => {
     expect(planFiles([{ ...file, size: 11 }], known).todo).toHaveLength(1);
     expect(planFiles([{ ...file, mtimeMs: 2000 }], known).todo).toHaveLength(1);
     expect(planFiles([file], new Map([["/a", { size: 10, mtimeMs: 1000, status: "error" }]])).todo).toHaveLength(1);
+  });
+});
+
+// 24/12/2026 : un disque démonté se lisait comme une bibliothèque vide, et la passe effaçait tout le suivi.
+describe("intégrité — rien n'est oublié sous un dossier qu'on n'a pas pu lire", () => {
+  const known = (...paths: string[]) => new Map(paths.map((p) => [p, { size: 1, mtimeMs: 1, status: "damaged" }]));
+  const plan = async (deps: Parameters<typeof libraryFiles>[0], ...paths: string[]) => {
+    const { files, unread } = await libraryFiles(deps);
+    return planFiles(files, known(...paths), unread).removed;
+  };
+
+  it("racine vide ou absente : ses lignes restent, l'autre racine oublie ce qui a disparu", async () => {
+    const empty = path.join(dirs.root, "films-demontes");
+    fs.mkdirSync(empty, { recursive: true });
+    for (const moviesPath of [empty, path.join(dirs.root, "absente")]) {
+      expect(await plan({ moviesPath }, path.join(moviesPath, "Film", "Film.mkv"), path.join(dirs.tv, "Partie", "S01E01.mkv"))).toEqual([path.join(dirs.tv, "Partie", "S01E01.mkv")]);
+    }
+  });
+
+  it("dossier ou fichier illisible : protégé ; dossier supprimé : oublié", async () => {
+    const eio = Object.assign(new Error("EIO"), { code: "EIO" });
+    const realReaddir = fsp.readdir;
+    const realStat = fsp.stat;
+    const readdir = vi.spyOn(fsp, "readdir").mockImplementation(((p: string, o: never) => (p === path.dirname(A) ? Promise.reject(eio) : realReaddir(p, o))) as never);
+    const stat = vi.spyOn(fsp, "stat").mockImplementation(((p: string) => (p === B ? Promise.reject(eio) : realStat(p))) as never);
+    const gone = path.join(dirs.movies, "Supprimé", "Supprimé.mkv");
+    try {
+      expect(await plan({}, A, B, gone)).toEqual([gone]);
+    } finally {
+      readdir.mockRestore();
+      stat.mockRestore();
+    }
   });
 });
 

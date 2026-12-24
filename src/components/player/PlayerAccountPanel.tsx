@@ -487,6 +487,14 @@ function PlaybackSection() {
   );
 }
 
+/**
+ * Les appareils connectés du compte — lus par la section qui les montre, et relus quand le changement de mot
+ * de passe vient d'en fermer. Pas de relecture au retour au premier plan (voir `docs/agents/cinema.md`).
+ */
+function useAccountSessions() {
+  return useSWR<{ sessions?: OtherSession[]; current?: OtherSession | null }>("/api/auth/sessions", fetcher, { revalidateOnFocus: false });
+}
+
 function PasswordSection() {
   const t = useT();
   const errorText = useErrorText();
@@ -495,12 +503,15 @@ function PasswordSection() {
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [saving, setSaving] = useState(false);
+  const { mutate: rereadSessions } = useAccountSessions();
   // Replié tant qu'on ne le demande pas : trois champs toujours ouverts occupaient un écran
   // entier de téléphone pour un geste qu'on fait une fois par an (23/09/2026).
   const [open, setOpen] = useState(false);
 
   const mismatch = confirm.length > 0 && next !== confirm;
-  const canSubmit = current.length > 0 && next.length >= 8 && !mismatch && !saving;
+  // L'égalité, pas « aucune différence vue » : une confirmation laissée vide passait, et une faute de frappe
+  // devenait le mot de passe du compte, autres appareils déconnectés compris (24/12/2026).
+  const canSubmit = current.length > 0 && next.length >= 8 && next === confirm && !saving;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -519,6 +530,8 @@ function PasswordSection() {
       setNext("");
       setConfirm("");
       setOpen(false);
+      // Relue, pas vidée : la liste juste dessous montrait encore ouverts les appareils qu'on vient de fermer.
+      void rereadSessions();
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -638,42 +651,41 @@ function SessionsSection() {
   const errorText = useErrorText();
   const { locale } = useLocale();
   const toast = useToast();
-  const [sessions, setSessions] = useState<OtherSession[] | null>(null);
+  const { data, error, mutate } = useAccountSessions();
+  const sessions = data ? (data.sessions ?? []) : null;
   // La session de cet appareil, en tête de liste et marquée (DECISIONS.md §102) — absente d'une
   // réponse de la version d'avant, ou d'une session que la table ne connaît pas.
-  const [current, setCurrent] = useState<OtherSession | null>(null);
+  const current = data?.current ?? null;
   const [revoking, setRevoking] = useState(false);
   // L'heure de l'ouverture du panneau, pour « Vue il y a 5 min » — voir `sessionSeenLabel`.
   const [now] = useState(() => Date.now());
   const count = sessions?.length ?? null;
 
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/auth/sessions")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (alive && j != null) {
-          setSessions(j.sessions ?? []);
-          setCurrent(j.current ?? null);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
-
   async function revoke() {
     setRevoking(true);
     try {
       await apiAction("/api/auth/sessions", { method: "DELETE" });
-      setSessions([]);
+      await mutate({ ...data, sessions: [] }, { revalidate: false });
       toast.success(t("player.account.devicesRevoked"));
     } catch (err) {
       toast.error(errorText(err));
     } finally {
       setRevoking(false);
     }
+  }
+
+  // « Chargement… » restait sans fin quand la lecture échouait (24/12/2026).
+  if (error && !data) {
+    return (
+      <Section icon={MonitorSmartphone} title={t("player.account.devices")}>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3.5">
+          <p className="text-sm text-muted">{t("errors.loadFailed")}</p>
+          <button type="button" onClick={() => void mutate()} className="btn btn-ghost btn-sm shrink-0">
+            {t("common.retry")}
+          </button>
+        </div>
+      </Section>
+    );
   }
 
   return (

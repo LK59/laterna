@@ -240,6 +240,35 @@ describe("un passage de la reprise instantanée", () => {
     expect(await readResumeChunk("victor", "b", lost)).not.toBeNull();
   });
 
+  it("et un morceau perdu au milieu aussi : lui ne se découvre qu'à sa lecture (24/12/2026)", async () => {
+    // Le dernier morceau est lu dès l'ouverture de la source ; celui du milieu ne l'est qu'en route.
+    const { recordTitle } = await import("@/lib/resumeCache/recordTitle");
+    const { dropResumeChunk, readResumeChunk } = await import("@/lib/resumeCache/store");
+    info = { streamUrl: URL_B, sizeBytes: BIG.length, fileVersion: "etag-1" };
+    await run([{ itemId: "b", startSeconds: 60.5, started: true }]);
+    const before = await readResumeManifest("victor", "b");
+    const lost = before!.chunks[1];
+    expect(before!.chunks.length).toBeGreaterThan(2);
+    await dropResumeChunk("victor", "b", lost);
+    const kept = await recordTitle("victor", { itemId: "b", startSeconds: 60.5, started: true }, 1024, new AbortController().signal);
+    expect(kept).toBe(before!.chunks.length);
+    expect((await readResumeManifest("victor", "b"))!.chunks).toEqual(before!.chunks);
+    expect(await readResumeChunk("victor", "b", lost)).toEqual(BIG.slice(lost << 20, (lost + 1) << 20));
+  });
+
+  it("une liste pas encore arrivée n'efface pas les titres qu'elle seule connaît (24/12/2026)", async () => {
+    const { runResumeCache, targetsFrom } = await import("@/lib/resumeCache/useResumeCache");
+    await run([{ itemId: "a", startSeconds: 20.5 }]);
+    const later = Date.now() + 6 * 60_000;
+    const signal = new AbortController().signal;
+    // « À suivre » répond la première, vide ou non ; « Reprendre » n'est pas là.
+    await runResumeCache(targetsFrom(undefined, []), signal, later, false);
+    expect(Object.keys(await readResumeIndex("victor"))).toEqual(["a"]);
+    // Les deux arrivées, l'absence veut dire quelque chose.
+    await runResumeCache([], signal, later, true);
+    expect(await readResumeIndex("victor")).toEqual({});
+  });
+
   it("« Vider le cache » pendant un passage : le passage ne recrée rien", async () => {
     const { clearResumeStore } = await import("@/lib/resumeCache/store");
     info = { streamUrl: URL_B, sizeBytes: BIG.length, fileVersion: "etag-1" };

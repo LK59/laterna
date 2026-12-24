@@ -26,6 +26,8 @@ interface State {
   started: boolean;
   keepWarm: ReturnType<typeof setInterval> | null;
   running: Promise<void> | null;
+  /** L'état de la bibliothèque que Google Books a déjà parcourue (`sharedIndexStamp`). */
+  enrichedStamp?: string | null;
 }
 const KEY = Symbol.for("laterna.books.prewarm");
 function state(): State {
@@ -36,6 +38,24 @@ function state(): State {
 const enabled = () => config.books?.enabled === true;
 const catalogueWarmed = () => typeof (globalThis as unknown as Record<symbol, unknown>)[CATALOGUE_WARMED] === "number";
 
+/**
+ * Un tour de la minuterie. Google Books ne partait qu'au démarrage : un livre ajouté ensuite restait sans résumé ni
+ * couverture jusqu'au redémarrage suivant (24/12/2026). Il repart quand la bibliothèque a vraiment changé, jamais à
+ * chaque tour (chaque départ relit la bibliothèque chez Jellyfin), et jamais avant une reprise déjà programmée —
+ * le quota du jour atteint, elle attend le lendemain.
+ */
+async function keepWarm(s: State): Promise<void> {
+  const { keepSharedIndexWarm, sharedIndexStamp } = await import("@/lib/books/bookIndex");
+  await keepSharedIndexWarm();
+  if (!config.books?.googleEnrich) return;
+  const stamp = sharedIndexStamp();
+  if (stamp === null || stamp === s.enrichedStamp) return;
+  const { googleEnrichIdle, startGoogleEnrich } = await import("@/lib/books/googleBooks");
+  if (!googleEnrichIdle()) return;
+  s.enrichedStamp = stamp;
+  startGoogleEnrich("bibliothèque changée");
+}
+
 /** Construit l'index commun (rien si l'option est coupée) et le garde chaud. */
 export function prewarmBooks(why: string): Promise<void> {
   const s = state();
@@ -44,11 +64,12 @@ export function prewarmBooks(why: string): Promise<void> {
     const startedAt = Date.now();
     try {
       // Importé ici : l'option coupée, rien de l'index n'est chargé.
-      const { warmSharedIndex } = await import("@/lib/books/bookIndex");
+      const { sharedIndexStamp, warmSharedIndex } = await import("@/lib/books/bookIndex");
       const count = await warmSharedIndex();
       taskLog("livres", "index préparé", { why, books: count, s: (Date.now() - startedAt) / 1000 });
       // Google Books (option) part derrière l'index, sans rien faire si elle est coupée.
       const { startGoogleEnrich } = await import("@/lib/books/googleBooks");
+      s.enrichedStamp = sharedIndexStamp();
       startGoogleEnrich(why);
     } catch (err) {
       // Jellyfin absent : la première ouverture le construira, comme avant. Mais dit : un préchauffage
@@ -65,7 +86,7 @@ export function prewarmBooks(why: string): Promise<void> {
         s.keepWarm = null;
         return;
       }
-      void import("@/lib/books/bookIndex").then(({ keepSharedIndexWarm }) => keepSharedIndexWarm()).catch(() => {});
+      void keepWarm(s).catch(() => {});
     }, KEEP_WARM_MS);
     (s.keepWarm as { unref?: () => void }).unref?.();
   }
@@ -95,7 +116,7 @@ export const __testing = {
   reset: () => {
     const s = state();
     if (s.keepWarm) clearInterval(s.keepWarm);
-    Object.assign(s, { started: false, keepWarm: null, running: null });
+    Object.assign(s, { started: false, keepWarm: null, running: null, enrichedStamp: null });
     delete (globalThis as unknown as Record<symbol, unknown>)[CATALOGUE_WARMED];
   },
   state,

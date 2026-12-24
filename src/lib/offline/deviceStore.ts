@@ -75,7 +75,12 @@ async function run(event) {
     if (op === "write") {
       const h = await handle(path);
       let done = 0;
-      while (done < data.byteLength) done += h.write(data.subarray(done), { at: at + done });
+      while (done < data.byteLength) {
+        // Rien d'écrit sans erreur : la boucle tournerait sans fin. C'est la place qui manque.
+        const n = h.write(data.subarray(done), { at: at + done });
+        if (!n) throw new DOMException("aucun octet écrit", "QuotaExceededError");
+        done += n;
+      }
       h.flush();
       result = done;
     } else if (op === "read") {

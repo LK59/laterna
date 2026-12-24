@@ -12,6 +12,7 @@ vi.mock("@/components/TranslationProvider", () => ({ useT: () => (k: string) => 
 
 import { useRemoveFromResume } from "@/lib/useRemoveFromResume";
 import { RESUME_KEY } from "@/lib/swr";
+import * as persistentCache from "@/lib/persistentCache";
 
 /**
  * Retirer un film de « Reprendre » (23/09/2026) : la carte part tout de suite, le serveur oublie la
@@ -40,8 +41,11 @@ describe("useRemoveFromResume", () => {
     apiAction.mockImplementation(async () => {
       seenBeforeServer = items();
     });
+    const noted = vi.spyOn(persistentCache, "noteOptimisticWrite");
     await act(async () => remove(FILM));
     expect(seenBeforeServer).not.toContain(FILM);
+    // Une correction de l'écran, pas une réponse du serveur (24/12/2026).
+    expect(noted).toHaveBeenCalledWith(RESUME_KEY, { items: [{ id: "c".repeat(32) }] });
     expect(apiAction).toHaveBeenCalledWith(RESUME_KEY, { method: "DELETE", body: JSON.stringify({ itemId: FILM }) });
     expect(toastError).not.toHaveBeenCalled();
   });

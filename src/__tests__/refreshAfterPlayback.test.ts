@@ -25,10 +25,22 @@ afterEach(() => setWatchingFullScreen(false));
 describe("refreshAfterPlayback", () => {
   // Le symptôme : quitter un film à trente minutes laissait sa fiche sur « Lecture » et la rangée
   // « Reprendre » inchangée, jusqu'à ce qu'on quitte l'écran et qu'on y revienne.
-  // Et « Ma liste », où un film fini entre dans « Vu » (DECISIONS.md §51, 06/10/2026).
   it("relit les vues que la fermeture rend fausses", async () => {
     await refreshAfterPlayback(Promise.resolve(), "item-42");
-    expect(namedKeys().sort()).toEqual([NEXT_UP_KEY, RESUME_KEY, progressKey("item-42"), "/api/player/lists"].sort());
+    expect(namedKeys().sort()).toEqual([NEXT_UP_KEY, RESUME_KEY, progressKey("item-42")].sort());
+  });
+
+  // « Ma liste », où un film fini entre dans « Vu » (DECISIONS.md §51, 06/10/2026), et les autres vues de
+  // la liste (24/12/2026) : retiré de « À voir » sur l'écran de fin, sous un film, SWR en pause, le titre y
+  // était encore dans la fiche dessous.
+  it("relit toutes les vues de la liste, une fois chacune", async () => {
+    await refreshAfterPlayback(Promise.resolve(), null);
+    const filtres = mutate.mock.calls.map((c) => c[0]).filter((k) => typeof k === "function");
+    const fois = (key: string) => filtres.filter((f) => f(key)).length;
+    expect(fois("/api/player/lists")).toBe(1);
+    expect(fois("/api/watchlist/bulk-status?items=movie:27205")).toBe(1);
+    expect(fois("/api/player/title/movie/27205")).toBe(1);
+    expect(fois("/api/cinema/movies")).toBe(0);
   });
 
   // Le symptôme : l'accueil se mettait à jour, la fiche de la série non — elle proposait encore
@@ -60,7 +72,7 @@ describe("refreshAfterPlayback", () => {
 
   it("se limite aux vues d'ensemble quand aucun titre n'est nommé", async () => {
     await refreshAfterPlayback(Promise.resolve(), null);
-    expect(namedKeys().sort()).toEqual([NEXT_UP_KEY, RESUME_KEY, "/api/player/lists"].sort());
+    expect(namedKeys().sort()).toEqual([NEXT_UP_KEY, RESUME_KEY].sort());
   });
 
   // Relire avant que Jellyfin ait enregistré l'arrêt redonne exactement la valeur qu'on voulait
@@ -90,7 +102,7 @@ describe("refreshAfterPlayback", () => {
       setWatchingFullScreen(false);
       await vi.advanceTimersByTimeAsync(100);
       await fini;
-      expect(namedKeys()).toHaveLength(4);
+      expect(namedKeys()).toHaveLength(3);
     } finally {
       vi.useRealTimers();
     }

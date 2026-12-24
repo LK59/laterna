@@ -48,7 +48,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     tmdb.isEnabled() && movie.tmdbId ? cachedTmdbMovieInfo(tmdb, lang, movie.tmdbId).catch(() => null) : Promise.resolve(null),
     movie.imdbId ? cachedOmdbRating(movie.imdbId).catch(() => null) : Promise.resolve(null),
     manages ? bazarr.getMovieDetails(id).catch(() => null) : Promise.resolve(null),
-    manages ? cachedRadarrQueue().catch(() => ({ records: [] as any[] })) : Promise.resolve({ records: [] as any[] }),
+    manages ? cachedRadarrQueue(id).catch(() => []) : Promise.resolve([]),
     // Le logo du film — la même image que le mode cinéma affiche déjà, mise en cache une
     // semaine. Fetché avec le reste plutôt qu'après : il est en tête de page, c'est la première
     // chose qu'on voit, et il n'a aucune raison d'arriver en dernier.
@@ -57,7 +57,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
 
   const tmdbInfo = tmdbPart?.details ?? null;
   const tmdbVideos = tmdbPart?.videos ?? { results: [] };
-  const activeDownload = queue.records.find((r: any) => r.movieId === id || r.movie?.id === id) ?? null;
+  const activeDownload = queue.find((r) => r.movieId === id) ?? null;
 
   const trailer = pickTrailer(tmdbVideos.results);
 

@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { onboardingDb } from "@/lib/db";
-import { jellyfin } from "@/lib/clients/jellyfin";
-import { config } from "@/lib/config";
+import { newsAccountNames } from "@/lib/news/admin";
 
 /**
  * L'écran d'accueil, vu de la gestion : qui l'a à faire, et le reproposer.
@@ -17,9 +16,12 @@ async function requireAdmin(req: NextRequest) {
   return session?.role === "admin" ? session : null;
 }
 
+/**
+ * La même liste que les Nouveautés, par la même fonction (24/12/2026) : recopiée ici, elle ajoutait
+ * `config.app.adminUser` — « admin » par défaut — au lieu du compte local créé par l'assistant.
+ */
 async function accountNames(): Promise<string[]> {
-  const users = await jellyfin.getUsers().catch(() => [] as { Name: string }[]);
-  return [...new Set([...users.map((u) => u.Name), config.app.adminUser])].sort((a, b) => a.localeCompare(b));
+  return (await newsAccountNames()).sort((a, b) => a.localeCompare(b));
 }
 
 export async function GET(req: NextRequest) {

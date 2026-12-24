@@ -67,6 +67,7 @@ export function CinemaModeToggle({
   // became active keeps focus visibly attached to the current selection, the same as any other
   // roving-focus control in this app.
   function onKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return; // le retour du navigateur, voir `useTvGridNav`
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       // Les catégories en boucle, dans l'ordre affiché (deux sans les livres).

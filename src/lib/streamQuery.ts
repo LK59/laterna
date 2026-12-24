@@ -112,6 +112,16 @@ export function filterStreamQuery(search: string): FilteredStreamQuery {
 }
 
 /**
+ * Cette adresse incruste-t-elle un sous-titre dans l'image ? Jellyfin écrit `SubtitleMethod=Encode` dans des
+ * transcodages ordinaires aussi : sans index de piste, rien n'est incrusté. Lu par la négociation (incrustation
+ * non demandée) et par le relais (délai de l'extraction) — `params` vient de `filterStreamQuery`, noms en minuscules.
+ */
+export function burnsSubtitle(params: Map<string, string>): boolean {
+  const index = params.get("subtitlestreamindex");
+  return params.get("subtitlemethod")?.toLowerCase() === "encode" && !!index && Number(index) >= 0;
+}
+
+/**
  * Chaque nom écarté, journalisé une fois par processus (`server.log`, `stream.param-dropped`) : si
  * Jellyfin se met à écrire un paramètre que la liste ne connaît pas et qu'une lecture casse, la
  * ligne dit lequel. La valeur n'est jamais écrite — elle pourrait être un secret. Le nombre de noms

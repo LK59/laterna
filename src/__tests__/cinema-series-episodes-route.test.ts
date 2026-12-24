@@ -50,7 +50,63 @@ describe("GET /api/cinema/series/[id]/episodes — l'épisode à lire", () => {
     mockNextUp.mockRejectedValue(new Error("panne"));
     const { GET } = await import("@/app/api/cinema/series/[jellyfinId]/episodes/route");
     const body = await (await GET(req, params)).json();
+    // La liste dit où il en est (24/12/2026) : la fiche garde son bouton Lire, sur le bon épisode.
+    expect(body.seasons).toHaveLength(2);
+    expect(body.nextEpisode).toMatchObject({ itemId: "s3e1", seasonNumber: 3, episodeNumber: 1 });
+    expect(body.nextEpisode.rewatch).toBeUndefined();
+    expect("nextUnknown" in body).toBe(false);
+  });
+
+  it("Jellyfin muet : l'épisode en cours l'emporte, avec sa position", async () => {
+    mockEpisodes.mockResolvedValue([ep("s1e1", 1, 1, true), ep("s1e2", 1, 2, false), { ...ep("s1e3", 1, 3, false), UserData: { Played: false, PlaybackPositionTicks: 6_000_000_000 } }]);
+    mockNextUp.mockRejectedValue(new Error("panne"));
+    const { GET } = await import("@/app/api/cinema/series/[jellyfinId]/episodes/route");
+    const body = await (await GET(req, params)).json();
+    expect(body.nextEpisode).toMatchObject({ itemId: "s1e3", resumeTicks: 6_000_000_000 });
+  });
+
+  it("Jellyfin muet et rien après le dernier vu : on ne sait pas, et on le dit", async () => {
+    mockEpisodes.mockResolvedValue([ep("s1e1", 1, 1, false), ep("s1e2", 1, 2, true)]);
+    mockNextUp.mockRejectedValue(new Error("panne"));
+    const { GET } = await import("@/app/api/cinema/series/[jellyfinId]/episodes/route");
+    const body = await (await GET(req, params)).json();
     expect(body.nextEpisode).toBeNull();
+    expect(body.nextUnknown).toBe(true);
+  });
+
+  it("« rien à suivre » répondu par Jellyfin n'est pas un silence", async () => {
+    mockEpisodes.mockResolvedValue([ep("s1e1", 1, 1, true), ep("s3e1", 3, 1, false)]);
+    mockNextUp.mockResolvedValue(null);
+    const { GET } = await import("@/app/api/cinema/series/[jellyfinId]/episodes/route");
+    const body = await (await GET(req, params)).json();
+    expect(body.nextEpisode).toBeNull();
+    expect("nextUnknown" in body).toBe(false);
+  });
+});
+
+// Une panne rendue « aucun épisode » en 200 remplaçait la bonne liste dans SWR : la fiche perdait ses
+// épisodes et son bouton Lire (24/12/2026, DECISIONS.md §92).
+describe("GET /api/cinema/series/[id]/episodes — Jellyfin en panne", () => {
+  it("injoignable ou en erreur : 502, pour que l'écran garde sa liste", async () => {
+    const { GET } = await import("@/app/api/cinema/series/[jellyfinId]/episodes/route");
+    const { UpstreamUnreachableError, HttpError } = await import("@/lib/http");
+    mockNextUp.mockResolvedValue(null);
+    mockEpisodes.mockRejectedValue(new UpstreamUnreachableError("jellyfin ne répond pas", "ETIMEDOUT"));
+    const res = await GET(req, params);
+    expect(res.status).toBe(502);
+    expect((await res.json()).code).toBe("upstream_unreachable");
+    mockEpisodes.mockRejectedValue(new HttpError("503", 503));
+    expect((await GET(req, params)).status).toBe(502);
+  });
+
+  it("un refus de Jellyfin reste une liste vide — jamais un 404", async () => {
+    const { GET } = await import("@/app/api/cinema/series/[jellyfinId]/episodes/route");
+    const { HttpError } = await import("@/lib/http");
+    mockNextUp.mockRejectedValue(new HttpError("404", 404));
+    mockEpisodes.mockRejectedValue(new HttpError("404", 404));
+    const res = await GET(req, params);
+    expect(res.status).toBe(200);
+    expect((await res.json()).seasons).toEqual([]);
   });
 });
 

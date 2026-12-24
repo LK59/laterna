@@ -60,6 +60,17 @@ test("seul : pas de bonus de première réponse ; une série se perd sur une man
   assert.equal(g.view().gains!.a, 1000, "la série est repartie de un");
 });
 
+test("un joueur qui a répondu puis s'en va ne ferme pas la manche à la place d'un autre", () => {
+  const g = new QuizGame(data(2), [1, 3], ["a", "b", "c"].map((id) => ({ id, name: id })), 0);
+  g.tick(INTRO_MS);
+  g.answer("a", 0, 1, INTRO_MS);
+  g.removePlayer("a");
+  g.answer("b", 0, 0, INTRO_MS + 100);
+  assert.equal(g.view().phase, "question", "il manque encore la réponse de C");
+  assert.equal(g.answer("c", 0, 1, INTRO_MS + 200), true);
+  assert.equal(g.view().phase, "reveal");
+});
+
 test("une partie reçue est vérifiée champ par champ", () => {
   assert.ok(parseGameData(data(3)));
   assert.equal(parseGameData({ ...data(3), rounds: data(2).rounds }), null);

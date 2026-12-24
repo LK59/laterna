@@ -21,7 +21,8 @@ export interface SimilarSeries {
 
 export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const tmdb = createTmdbClient(getTmdbLocale(req.cookies.get("cine-lang")?.value));
+  const lang = getTmdbLocale(req.cookies.get("cine-lang")?.value);
+  const tmdb = createTmdbClient(lang);
   const id = Number(params.id);
   if (!tmdb.isEnabled()) return NextResponse.json({ items: [] });
 
@@ -31,28 +32,23 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   const tmdbId = series.tmdbId;
   if (!tmdbId) return NextResponse.json({ items: [] });
 
-  const items = await withCache<SimilarSeries[]>(`similar:series:${tmdbId}`, 6 * 60 * 60_000, async () => {
-    const [recs, library] = await Promise.all([
-      tmdb.tvRecommendations(tmdbId).catch(() => ({ results: [] })),
-      cachedSeries().catch(() => []),
-    ]);
-    const byTmdbId = new Map(library.map((s) => [s.tmdbId ?? -1, s.id]));
-
-    return (recs.results ?? [])
+  // Les recommandations seules, par langue, et l'échec hors du cache : voir la route des films (24/12/2026).
+  const recs = await withCache(`similar:series:v2:${lang}:${tmdbId}`, 6 * 60 * 60_000, async () =>
+    ((await tmdb.tvRecommendations(tmdbId)).results ?? [])
       .filter((r) => r.poster_path)
       .slice(0, 18)
-      .map((r) => {
-        const sonarrId = byTmdbId.get(r.id) ?? null;
-        return {
-          tmdbId: r.id,
-          sonarrId: sonarrId ?? null,
-          title: r.name ?? "",
-          year: r.first_air_date ? Number(r.first_air_date.slice(0, 4)) : null,
-          posterPath: r.poster_path ? `${TMDB_IMAGE_BASE}/w342${r.poster_path}` : null,
-          voteAverage: r.vote_average ?? 0,
-          inLibrary: sonarrId !== null,
-        };
-      });
+      .map((r) => ({
+        tmdbId: r.id,
+        title: r.name ?? "",
+        year: r.first_air_date ? Number(r.first_air_date.slice(0, 4)) : null,
+        posterPath: r.poster_path ? `${TMDB_IMAGE_BASE}/w342${r.poster_path}` : null,
+        voteAverage: r.vote_average ?? 0,
+      }))
+  ).catch(() => []);
+  const byTmdbId = new Map((await cachedSeries().catch(() => [])).map((s) => [s.tmdbId ?? -1, s.id]));
+  const items = recs.map((r): SimilarSeries => {
+    const sonarrId = byTmdbId.get(r.tmdbId) ?? null;
+    return { ...r, sonarrId, inLibrary: sonarrId !== null };
   });
 
   // Ce que les tags bloqués du compte lui cachent n'apparaît pas parmi les titres similaires (DECISIONS.md §54).

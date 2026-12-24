@@ -56,6 +56,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ status: hidden ? 1 : (data.mediaInfo?.status ?? 1), seasons });
   } catch {
-    return NextResponse.json({ status: 1, seasons: [] });
+    // `unavailable` : la fenêtre de demande dit alors « impossible de charger les saisons », et non « aucune
+    // saison trouvée » (24/12/2026). Le reste ne change pas : les fiches de gestion ne lisent que `status`.
+    return NextResponse.json({ status: 1, seasons: [], unavailable: true });
   }
 }

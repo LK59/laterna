@@ -9,12 +9,12 @@ import useSWR from "swr";
 import { Calendar, ChevronLeft, ChevronRight, Globe, MapPin, Star, User, X } from "lucide-react";
 import { InstagramIcon } from "@/components/BrandIcons";
 import type { EnrichedPersonData } from "@/app/api/tmdb/person/[id]/enriched/route";
-import { ageAt, selectBio } from "@/lib/format";
+import { ageAt, longDate, selectBio } from "@/lib/format";
 import { getDateLocale } from "@/lib/i18n";
 import { fetcher } from "@/lib/swr";
 import { cinemaClose, cinemaNavigate, openLibraryTitle, arrivedByBack } from "@/lib/cinemaRoute";
 import { useT, useLocale } from "@/components/TranslationProvider";
-import { characterLabel } from "@/lib/characterLabel";
+import { creditLabel } from "@/lib/characterLabel";
 import { useErrorText } from "@/lib/useErrorText";
 import { PlayerResultCard } from "./PlayerResultCard";
 import type { PersonPhoto } from "@/app/api/tmdb/person/[id]/photos/route";
@@ -34,7 +34,8 @@ interface PersonCredit {
   year: number | null;
   posterPath: string | null;
   mediaType: "movie" | "tv";
-  character: string;
+  character?: string;
+  department?: string;
   voteAverage: number;
   inLibrary: boolean;
   libraryId: number | null;
@@ -45,6 +46,7 @@ interface PersonPayload {
   name: string | null;
   profilePath: string | null;
   biography: string | null;
+  biographyLang?: string;
   birthday: string | null;
   deathday: string | null;
   placeOfBirth: string | null;
@@ -52,10 +54,6 @@ interface PersonPayload {
 }
 
 const TMDB_PROFILE = "https://image.tmdb.org/t/p/w300";
-
-function formatDate(iso: string, dateLocale: string): string {
-  return new Date(iso).toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric" });
-}
 
 /**
  * Les photos de la personne, en une rangée qu'on fait défiler.
@@ -227,7 +225,7 @@ function creditCard(c: PersonCredit, t: (key: string) => string) {
       key={`${c.mediaType}-${c.tmdbId}`}
       kind={c.mediaType === "movie" ? "movie" : "series"}
       title={c.title}
-      subtitle={characterLabel(c.character, t) || (c.year ? String(c.year) : null)}
+      subtitle={creditLabel(c, t) || (c.year ? String(c.year) : null)}
       poster={c.posterPath ? `${TMDB_POSTER}${c.posterPath}` : null}
       missing={!c.inLibrary}
       onOpen={() => openCredit(c)}
@@ -475,7 +473,7 @@ export function PlayerPersonSheet({
   // tout le contenu vers le bas pendant qu'il bougeait. Avant, rien — plutôt que la biographie
   // de TMDB remplacée par celle de Wikipédia sous les yeux.
   const links = settled ? enriched : undefined;
-  const bio = settled ? selectBio(data?.biography, enriched?.wikiBio) : null;
+  const bio = settled ? selectBio(data?.biography, enriched?.wikiBio, { account: locale, tmdb: data?.biographyLang, wikiUrl: enriched?.wikipedia }) : null;
   const age = data?.birthday ? ageAt(data.birthday, data.deathday, now) : null;
 
   return createPortal(
@@ -629,11 +627,11 @@ export function PlayerPersonSheet({
                   {data.birthday && (
                     <span className="flex items-center gap-1.5">
                       <Calendar size={12} className="shrink-0 text-subtle" />
-                      {formatDate(data.birthday, dateLocale)}
+                      {longDate(data.birthday, dateLocale)}
                       {age !== null && (
                         <span className="text-subtle">
                           {data.deathday
-                            ? `— ${t("modals.actor.died", { date: formatDate(data.deathday, dateLocale), n: age })}`
+                            ? `— ${t("modals.actor.died", { date: longDate(data.deathday, dateLocale), n: age })}`
                             : `(${t("modals.actor.age", { n: age })})`}
                         </span>
                       )}
@@ -675,7 +673,7 @@ export function PlayerPersonSheet({
                 )}
                 {links.wikipedia && (
                   <a href={links.wikipedia} target="_blank" rel="noopener noreferrer" className={LINK_CHIP}>
-                    <Globe size={12} className="text-sky-400" /> Wikipédia
+                    <Globe size={12} className="text-sky-400" /> {t("person.wikipedia")}
                   </a>
                 )}
               </div>

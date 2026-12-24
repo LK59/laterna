@@ -11,6 +11,11 @@
 
 import { useCallback, useRef, useState, type RefObject } from "react";
 
+/** Deux réglages plus proches que cela font un seul geste — voir `audibleVolume`. */
+const VOLUME_GESTURE_MS = 1000;
+/** Le volume rendu quand on n'en connaît aucun : film ouvert avec un volume retenu à zéro. */
+const FALLBACK_VOLUME = 0.5;
+
 export function useVolumeControl(videoRef: RefObject<HTMLVideoElement | null>) {
   /** The element whose volume has already been probed, so it is probed once and not per render. */
   const probedVolumeOn = useRef<HTMLVideoElement | null>(null);
@@ -64,14 +69,32 @@ export function useVolumeControl(videoRef: RefObject<HTMLVideoElement | null>) {
     }
   }, []);
 
+  /**
+   * Le volume d'avant le dernier geste sur le curseur, à rendre par le bouton quand ce geste a fini à zéro
+   * (24/12/2026) : le bouton n'inversait que le muet, le volume restait nul, et le film suivant s'ouvrait en
+   * silence avec un bouton sans effet. D'avant le geste, et non la dernière valeur non nulle : un curseur
+   * glissé jusqu'à zéro passe par 1 %, qui ne rend pas le son.
+   */
+  const audibleVolume = useRef<number | null>(null);
+  const lastVolumeChangeAt = useRef(-Infinity);
+
   function toggleMute() {
     const video = videoRef.current;
-    if (video) video.muted = !video.muted;
+    if (!video) return;
+    if (video.volume > 0) {
+      video.muted = !video.muted;
+      return;
+    }
+    video.volume = audibleVolume.current ?? FALLBACK_VOLUME;
+    video.muted = false;
   }
 
   function changeVolume(value: number) {
     const video = videoRef.current;
     if (!video) return;
+    const now = performance.now();
+    if (now - lastVolumeChangeAt.current > VOLUME_GESTURE_MS && video.volume > 0) audibleVolume.current = video.volume;
+    lastVolumeChangeAt.current = now;
     video.volume = value;
     video.muted = value === 0;
     // The last word belongs to what actually happened. If the platform ignored the write, the

@@ -108,3 +108,119 @@ describe("un saut resté sans image, puis un autre saut ailleurs", () => {
     runner.dispose();
   });
 });
+
+/** Un hôte de saccades : la règle vient de jouer, la décision est celle des deux vrais lecteurs. */
+async function stuttering(options: { recvBps: number; needBps: number }) {
+  const { decidePlayback } = await import("@/lib/slowLinkPolicy");
+  const live = { ...options, paused: false, auto: true };
+  const switches: { targetBps: number; resumeAt: number }[] = [];
+  const runner = new SlowLinkRunner();
+  const log = new SlowLog();
+  const base = host({ at: 600 }).value;
+  const decide = (triggered = false, early = false) => {
+    const reading = { recvBps: live.recvBps, needBps: live.needBps };
+    runner.execute(
+      decidePlayback({ triggered: runner.armPlayback(triggered), early, auto: live.auto, prewarm: runner.status("lecture"), currentStep: null, ...reading }),
+      "lecture",
+      600,
+      reading
+    );
+  };
+  runner.attach({
+    ...base,
+    log: () => log,
+    paused: () => live.paused,
+    auto: () => live.auto,
+    playbackDecision: () => decide(),
+    switchTo: (step, resumeAt) => void switches.push({ targetBps: step.targetBps, resumeAt }),
+  });
+  return { runner, live, switches, decide, log };
+}
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+describe("la bascule de saccades pendant une pause (24/12/2026)", () => {
+  it("attend la reprise : un film arrêté par le spectateur ne repart pas tout seul en version allégée", async () => {
+    const s = await stuttering({ recvBps: 1_000_000, needBps: 8_000_000 });
+    s.live.paused = true;
+    s.decide(true);
+    await settle();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(started).toHaveLength(1);
+    expect(s.switches).toHaveLength(0);
+    expect(started[0].state).toBe("ready");
+    s.live.paused = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(s.switches).toHaveLength(1);
+    s.runner.dispose();
+  });
+
+  it("la pause dure : le transcodage préchauffé est refermé, et rien ne bascule à la reprise", async () => {
+    const s = await stuttering({ recvBps: 1_000_000, needBps: 8_000_000 });
+    s.live.paused = true;
+    s.decide(true);
+    await settle();
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(started[0].state).toBe("cancelled");
+    s.live.paused = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(s.switches).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+    s.runner.dispose();
+  });
+
+  it("en lecture, la bascule suit le préchauffage aussitôt, comme avant", async () => {
+    const s = await stuttering({ recvBps: 1_000_000, needBps: 8_000_000 });
+    s.decide(true);
+    await settle();
+    expect(s.switches).toHaveLength(1);
+  });
+});
+
+describe("le palier de la bascule (24/12/2026)", () => {
+  it("un débit qui a un peu bougé garde le palier préchauffé, sinon tout serait renégocié", async () => {
+    const s = await stuttering({ recvBps: 6_000_000, needBps: 16_000_000 });
+    s.decide(false, true);
+    await settle();
+    expect(started[0]).toMatchObject({ step: { targetBps: 3_000_000 } });
+    s.live.recvBps = 6_400_000;
+    s.decide(true);
+    expect(s.switches).toEqual([{ targetBps: 3_000_000, resumeAt: 600 }]);
+  });
+
+  it("un débit nettement tombé prend le palier recalculé, plus bas", async () => {
+    const s = await stuttering({ recvBps: 9_000_000, needBps: 16_000_000 });
+    s.decide(false, true);
+    await settle();
+    s.live.recvBps = 4_000_000;
+    s.decide(true);
+    expect(s.switches).toEqual([{ targetBps: 2_000_000, resumeAt: 600 }]);
+  });
+});
+
+describe("la règle armée ne survit ni à un refus ni à un changement de titre (24/12/2026)", () => {
+  it("armée en « Originale », puis « Automatique » : le 2e blocage préchauffe sans basculer", async () => {
+    const s = await stuttering({ recvBps: 1_000_000, needBps: 8_000_000 });
+    s.live.auto = false;
+    s.decide(true);
+    s.live.auto = true;
+    s.decide(false, true);
+    await settle();
+    expect(started).toHaveLength(1);
+    expect(s.switches).toHaveLength(0);
+    s.runner.dispose();
+  });
+
+  it("titre suivant : le préchauffage de l'ancien est refermé et ne bascule pas le nouveau", async () => {
+    const s = await stuttering({ recvBps: 1_000_000, needBps: 8_000_000 });
+    s.live.paused = true;
+    s.decide(true);
+    await settle();
+    s.runner.titleChanged();
+    s.live.paused = false;
+    s.decide();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(started[0].state).toBe("cancelled");
+    expect(s.switches).toHaveLength(0);
+    expect(s.log.fields().slowLink).toContain("préchauffage annulé (titre suivant)");
+  });
+});

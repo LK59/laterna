@@ -67,7 +67,7 @@ export async function personFactsForPlayer(
       withLibrary ? personCreditsCached(tmdb, locale, personId).catch(() => ({ cast: [] as never[] })) : Promise.resolve({ cast: [] as never[] }),
     ]);
     const details = await personWithBiography(localized, locale, personId);
-    const filmography = withLibrary ? await personFilmography(credits.cast ?? [], jfId) : [];
+    const filmography = withLibrary ? await personFilmography(credits, jfId) : [];
     const current = found.tmdb;
     const isCurrent = (c: { mediaType: string; tmdbId: number }) =>
       current?.kind === "movie" ? c.mediaType === "movie" && c.tmdbId === current.id : current?.kind === "episode" && c.mediaType === "tv" && c.tmdbId === current.tvId;
@@ -81,7 +81,7 @@ export async function personFactsForPlayer(
       birthday: details?.birthday ?? null,
       deathday: details?.deathday ?? null,
       placeOfBirth: details?.place_of_birth ?? null,
-      bio: selectBio(details?.biography, enriched.wikiBio)?.text ?? null,
+      bio: selectBio(details?.biography, enriched.wikiBio, { account: lang, tmdb: localized?.biography ? lang : "en", wikiUrl: enriched.wikipedia })?.text ?? null,
       ...(withLibrary ? { library } : {}),
     };
   } catch (error) {

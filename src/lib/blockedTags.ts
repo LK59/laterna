@@ -685,9 +685,17 @@ export async function hiddenTmdbKeysFor(jfId: string | null | undefined, now = D
     const tags: Record<string, Set<string>> = {};
     for (const tag of watched) tags[tag] = new Set();
     const restricted: string[] = [];
+    // Le même film dans deux bibliothèques, dont une interdite au compte : la copie cachée emportait la clé
+    // du titre, et la fiche d'un film présent au catalogue répondait « introuvable » (24/12/2026). Un titre
+    // dont la copie reliée au catalogue est visible garde ses clés — celles du catalogue seulement (§89) :
+    // le TMDB que Jellyfin a compris pourrait être celui d'un autre titre, caché.
+    const shown = new Set<string>();
     for (const [type, items] of [["movie", movies], ["series", series]] as const) {
       for (const item of items) {
-        if (view.visible !== null && hiddenByView({ blocked: [], visible: view.visible }, item)) restricted.push(...keysOf(type, item, links));
+        if (view.visible !== null) {
+          if (hiddenByView({ blocked: [], visible: view.visible }, item)) restricted.push(...keysOf(type, item, links));
+          else if (!carriesBlockedTag(item.Tags, blocked)) for (const key of keysOf(type, { Id: item.Id }, links)) shown.add(key);
+        }
         if (!item.Tags?.length) continue;
         const carried = item.Tags.map((t) => t.toLowerCase()).filter((t) => watched.has(t));
         if (carried.length === 0) continue;
@@ -697,10 +705,11 @@ export async function hiddenTmdbKeysFor(jfId: string | null | undefined, now = D
     }
     index = { tags: Object.fromEntries(Object.entries(tags).map(([tag, keys]) => [tag, [...keys].sort()])) };
     saveIndex(index, now);
-    for (const key of restricted) keys.add(key);
+    const hiddenKeys = restricted.filter((key) => !shown.has(key));
+    for (const key of hiddenKeys) keys.add(key);
     // Gardée seulement quand Jellyfin a dit ce que le compte voit : « tout caché faute de réponse »
     // n'est pas une liste à garder.
-    if (view.visible !== null && view.visible !== "unknown") saveRestricted(jfId, [...new Set(restricted)].sort(), now);
+    if (view.visible !== null && view.visible !== "unknown") saveRestricted(jfId, [...new Set(hiddenKeys)].sort(), now);
     else if (view.visible === null && viewKnown) forgetRestricted(jfId);
   } else {
     index = lastKnownIndex();

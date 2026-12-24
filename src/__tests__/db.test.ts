@@ -208,6 +208,27 @@ describe("sessionDb", () => {
     expect(db.sessionDb.exists("jti-2")).toBe(false);
   });
 
+  // 24/12/2026 : un invité absent plus de sept jours perdait sa session, son lien encore ouvert.
+  it("le ménage garde la session d'un lien encore ouvert, et son appareil Jellyfin", () => {
+    const now = Date.now();
+    const old = now - 10 * 24 * 3600_000;
+    const share = db.getDb().prepare(
+      "INSERT INTO shares (id, code, password_hash, kind, item_id, title, label, created_by, created_at, expires_at, revoked_at, jf_user_id) VALUES (?, ?, 'x', 'movie', 'i', 't', 'l', 'a', 1, ?, ?, ?)"
+    );
+    share.run("ouvert", "c-ouvert", now + 1e9, null, "u-ouvert");
+    share.run("passe", "c-passe", now - 1, null, "u-passe");
+    share.run("revoque", "c-revoque", now + 1e9, now - 1, "u-revoque");
+    const users = ["u-ouvert", "u-passe", "u-revoque", "u-foyer"];
+    for (const u of users) db.sessionDb.create(`j-${u}`, u, null, `cine-app-${u}`);
+    db.getDb().prepare("UPDATE sessions SET last_seen_at = ? WHERE user_id LIKE 'u-%'").run(old);
+    expect(db.sessionDb.liveJfDevices().filter((d) => d.startsWith("cine-app-u-"))).toEqual(["cine-app-u-ouvert"]);
+    expect(db.sessionDb.create("j-nouvelle", "autre").sort()).toEqual(["cine-app-u-foyer", "cine-app-u-passe", "cine-app-u-revoque"]);
+    expect(users.filter((u) => db.sessionDb.exists(`j-${u}`))).toEqual(["u-ouvert"]);
+    // Gardée n'est pas « active » : rien n'est préparé pour un invité qui ne vient plus (§137).
+    expect(db.sessionDb.activeUsers().has("u-ouvert")).toBe(false);
+    expect(db.sessionDb.activeUsers().has("autre")).toBe(true);
+  });
+
   it("countOthers excludes the current session", () => {
     db.sessionDb.create("jti-3", "user-b");
     db.sessionDb.create("jti-4", "user-b");
@@ -282,6 +303,32 @@ describe("availabilityNotifDb", () => {
     expect(db.availabilityNotifDb.hasBeenNotified("movie", 500)).toBe(false);
     db.availabilityNotifDb.markNotified("movie", 500);
     expect(db.availabilityNotifDb.hasBeenNotified("movie", 500)).toBe(true);
+    // Une marque plus ancienne que le rangement en cours ne compte pas.
+    expect(db.availabilityNotifDb.hasBeenNotified("movie", 500, Date.now() + 1000)).toBe(false);
+  });
+
+  // 24/12/2026 : la marque d'un titre resté dans « À voir », effacée à trente jours, le faisait annoncer
+  // de nouveau chaque mois.
+  it("le ménage n'efface que les marques d'épisodes", () => {
+    const mark = db.getDb().prepare("INSERT INTO availability_notifications (media_type, tmdb_id, notified_at) VALUES (?, ?, 1)");
+    for (const key of ["watchlist:ugo:movie", "series", "episode:ugo", "episode-id:ugo"]) mark.run(key, 77);
+    db.availabilityNotifDb.cleanupEpisodes(30 * 24 * 3600_000);
+    const left = ["watchlist:ugo:movie", "series", "episode:ugo", "episode-id:ugo"].filter((k) => db.availabilityNotifDb.hasBeenNotified(k, 77));
+    expect(left).toEqual(["watchlist:ugo:movie", "series"]);
+  });
+});
+
+describe("kvCacheDb.cleanup", () => {
+  // 24/12/2026 : le cadre de l'image, prévu pour six mois, partait avec le reste à trente jours.
+  it("épargne les clés qui se gardent plus longtemps, et elles seules", () => {
+    const old = Date.now() - 60 * 24 * 3600_000;
+    db.kvCacheDb.set("frame:v1:a:10", 1, old);
+    db.kvCacheDb.set("tmdb:titles:a", 1, old);
+    db.kvCacheDb.cleanup(30 * 24 * 3600_000, "frame:*");
+    expect(db.kvCacheDb.get("frame:v1:a:10")).not.toBeNull();
+    expect(db.kvCacheDb.get("tmdb:titles:a")).toBeNull();
+    db.kvCacheDb.cleanup(30 * 24 * 3600_000);
+    expect(db.kvCacheDb.get("frame:v1:a:10")).toBeNull();
   });
 });
 

@@ -37,6 +37,28 @@ describe("runDbBackup", () => {
     expect(files[0]).toMatch(/^cine-\d{4}-\d{2}-\d{2}\.db$/);
   });
 
+  // 24/12/2026 : arrêtée en pleine copie, elle laissait un fichier vide au nom du jour, pris pour fait ensuite.
+  it("une copie interrompue ne porte jamais le nom du jour, et la suivante l'efface", async () => {
+    const { runDbBackup } = await import("@/lib/dbBackup");
+    const { getDb } = await import("@/lib/db");
+    let written = "";
+    const spy = vi.spyOn(getDb(), "backup").mockImplementationOnce((async (to: string) => {
+      written = to;
+      fs.writeFileSync(to, "");
+      fs.writeFileSync(`${to}-journal`, "x");
+      throw new Error("arrêt");
+    }) as never);
+    await runDbBackup({ skipIfDone: true });
+    spy.mockRestore();
+    expect(fs.existsSync(written)).toBe(true);
+    expect(fs.readdirSync(BACKUP_DIR).filter((f) => f.endsWith(".db"))).toEqual([]);
+    await runDbBackup({ skipIfDone: true });
+    const files = fs.readdirSync(BACKUP_DIR);
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^cine-.*\.db$/);
+    expect(fs.statSync(path.join(BACKUP_DIR, files[0])).size).toBeGreaterThan(0);
+  });
+
   it("keeps only the 7 most recent backups", async () => {
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     for (let i = 1; i <= 9; i++) {

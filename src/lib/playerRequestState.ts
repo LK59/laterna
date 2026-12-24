@@ -22,6 +22,7 @@ export type PlayerRequestState = "unreleased" | "processing" | "available" | "re
 const REQUEST_DECLINED = 3;
 const REQUEST_FAILED = 4;
 /** Jellyseerr — statut du média. */
+const MEDIA_UNKNOWN = 1;
 const MEDIA_PARTIALLY_AVAILABLE = 4;
 const MEDIA_AVAILABLE = 5;
 /**
@@ -64,6 +65,18 @@ export function resolveRequestState(input: RequestStateInput): PlayerRequestStat
   }
   if (input.released === false) return "unreleased";
   return "processing";
+}
+
+/**
+ * Un titre que Jellyseerr connaît encore mais que plus rien n'attend : supprimé de la bibliothèque (7), ou
+ * « inconnu » (1), l'état où il remet un titre dont la demande a été retirée. Sa fiche propose « Demander »
+ * (24/12/2026) : elle disait « Plus disponible » ou « En cours » à la place, et le titre n'était plus
+ * demandable depuis le cinéma — la gestion, elle, le permet (`COVERED_STATUSES`, `RequestFlowModal`). Sauf s'il
+ * est en train d'arriver : annuler une demande en plein téléchargement laisse aussi ce statut 1. La liste noire
+ * (6) reste fermée, et une ancienne demande garde son « Plus disponible » dans « Mes demandes ».
+ */
+export function requestableAgain(mediaStatus: number, downloading: number | null): boolean {
+  return downloading === null && (mediaStatus === MEDIA_UNKNOWN || mediaStatus === MEDIA_DELETED);
 }
 
 /**

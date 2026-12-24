@@ -90,6 +90,9 @@ async function itemFor(jfId: string, itemId: string): Promise<FullItem | null> {
 // « Jusqu'ici » ensuite ne fait plus que couper à sa position (`ctx: "prêt"` au journal). Borné (quelques
 // éléments, les plus récents), quinze minutes : ce qui a été vu change lentement pendant un film, et une
 // préparation plus vieille est relue (`ctx: "construit"`). Sur `globalThis`, comme les répliques.
+// **Au lecteur seulement** : là, la position vient du client. Sur la fiche elle vient de l'élément (`UserData`), et
+// celui gardé datait d'avant la lecture — dix minutes regardées, ou le film fini, et la réponse s'arrêtait à
+// l'ancienne reprise (24/12/2026) : depuis la fiche, l'élément et les épisodes sont relus (`fresh`).
 const PREPARED_KEY = Symbol.for("cine-app.askPrepared");
 type Prepared = { at: number; item: FullItem; series: FullItem | null; episodes: EpisodeWithStreams[] | null };
 const preparedShared = globalThis as typeof globalThis & { [PREPARED_KEY]?: Map<string, Prepared> };
@@ -103,11 +106,11 @@ function keepPrepared(key: string, value: Prepared): void {
   while (prepared.size > PREPARED_KEEP) prepared.delete(prepared.keys().next().value as string);
 }
 
-/** L'élément, sa série et ses épisodes pour ce compte : gardés s'ils ont moins de quinze minutes, sinon relus. */
-async function contextParts(jfId: string, itemId: string, now = Date.now()): Promise<{ parts: Prepared | null; ready: boolean }> {
+/** L'élément, sa série et ses épisodes pour ce compte : gardés s'ils ont moins de quinze minutes, sinon (ou `fresh`) relus. */
+async function contextParts(jfId: string, itemId: string, fresh = false, now = Date.now()): Promise<{ parts: Prepared | null; ready: boolean }> {
   const key = `${jfId}:${itemId}`;
   const kept = prepared.get(key);
-  if (kept && now - kept.at < PREPARED_TTL_MS) return { parts: kept, ready: true };
+  if (!fresh && kept && now - kept.at < PREPARED_TTL_MS) return { parts: kept, ready: true };
   const item = await itemFor(jfId, itemId);
   if (!item) return { parts: null, ready: false };
   let series: FullItem | null = null;
@@ -224,7 +227,7 @@ export async function gatherAskContext(
    */
   opts: { movieEarly?: boolean } = {}
 ): Promise<AskContext> {
-  const { parts, ready } = await contextParts(jfId, itemId);
+  const { parts, ready } = await contextParts(jfId, itemId, where === "fiche");
   if (!parts) return { status: "indisponible" };
   const item = parts.item;
   const ctx = ready ? ("prêt" as const) : ("construit" as const);

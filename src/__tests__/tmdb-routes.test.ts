@@ -178,6 +178,34 @@ describe("GET /api/tmdb/person/[id]", () => {
   });
 });
 
+describe("GET /api/tmdb/person/[id] — ce qu'elle a réalisé (24/12/2026)", () => {
+  const base = { media_type: "movie", poster_path: null, vote_average: 8, vote_count: 9000, popularity: 1, release_date: "2010-07-16" };
+
+  it("un titre réalisé figure avec son métier ; un rôle garde son personnage, une apparition cède au métier", async () => {
+    mockCachedMovies.mockResolvedValue([{ id: 7, tmdbId: 1, hasFile: true }]);
+    mockTmdb.getPersonDetails.mockResolvedValue({ name: "Christopher Nolan", biography: "Bio" });
+    mockTmdb.getPersonCredits.mockResolvedValue({
+      cast: [{ ...base, id: 2, title: "Joué et réalisé", character: "Bob" }, { ...base, id: 3, title: "Making of", character: "Self" }],
+      crew: [
+        { ...base, id: 1, title: "Inception", job: "Director" },
+        { ...base, id: 1, title: "Inception", job: "Writer" },
+        { ...base, id: 2, title: "Joué et réalisé", job: "Director" },
+        { ...base, id: 3, title: "Making of", job: "Director" },
+        { ...base, id: 4, title: "Produit seulement", job: "Producer" },
+      ],
+    });
+    const { GET } = await import("@/app/api/tmdb/person/[id]/route");
+    const { credits } = await (await GET(fakeReq(), params("525"))).json();
+    expect(credits.map((c: { title: string }) => c.title).sort()).toEqual(["Inception", "Joué et réalisé", "Making of"]);
+    const byId = new Map(credits.map((c: { tmdbId: number }) => [c.tmdbId, c]));
+    expect(credits[0]).toMatchObject({ tmdbId: 1, inLibrary: true, department: "Directing" });
+    expect(byId.get(2)).toMatchObject({ character: "Bob" });
+    expect(byId.get(2)).not.toHaveProperty("department");
+    expect(byId.get(3)).toMatchObject({ department: "Directing" });
+    expect(byId.get(3)).not.toHaveProperty("character");
+  });
+});
+
 describe("GET /api/tmdb/person/[id]/photos", () => {
   it("returns empty photos when TMDB is disabled", async () => {
     mockTmdb.isEnabled.mockReturnValue(false);
@@ -284,7 +312,61 @@ describe("la fiche enrichie — échecs partiels", () => {
     const { GET } = await import("@/app/api/tmdb/person/[id]/enriched/route");
     const req = { cookies: { get: () => ({ value: "zz-anything" }) } } as unknown as NextRequest;
     await GET(req, params("10"));
-    expect([...persisted.keys()]).toEqual(["enriched:person:10:fr"]);
+    expect([...persisted.keys()]).toEqual(["enriched:person:v2:10:fr"]);
     vi.unstubAllGlobals();
+  });
+});
+
+/**
+ * La biographie d'un homonyme (24/12/2026) : sans page donnée par Wikidata, on cherchait le nom nu, et
+ * la réponse — celle de quelqu'un d'autre — était gardée une semaine.
+ */
+describe("la fiche enrichie — la bonne personne, ou personne", () => {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const HOMONYM = { extract: "Jean Martin est un général né en 1802.", content_urls: { desktop: { page: "https://fr.wikipedia.org/wiki/Jean_Martin" } } };
+  const NOTHING = { wikipedia: null, wikiBio: null };
+
+  async function enriched(wikidataId: string | null, answer: (url: string) => Response, birthday: string | null = "1962-07-03") {
+    mockTmdb.getPersonImages.mockResolvedValue({ profiles: [{ file_path: "/a.jpg", vote_average: 5 }] });
+    mockTmdb.getPersonExternalIds.mockResolvedValue({ imdb_id: "nm1", instagram_id: null, wikidata_id: wikidataId });
+    mockTmdb.getPersonDetails.mockResolvedValue({ name: "Jean Martin", birthday });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => answer(url)));
+    const { GET } = await import("@/app/api/tmdb/person/[id]/enriched/route");
+    try {
+      return await (await GET(fakeReq(), params("77"))).json();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it("Wikidata ne connaît aucune page dans nos langues : rien, et cette réponse-là se garde", async () => {
+    const body = await enriched("Q1", (url) => (url.includes("wikidata") ? json({ entities: { Q1: { sitelinks: {} } } }) : json(HOMONYM)));
+    expect(body).toMatchObject(NOTHING);
+    expect(persisted.size).toBe(1);
+  });
+
+  it("Wikidata en panne : ni homonyme ni cache, mais les photos et les liens sont là", async () => {
+    const body = await enriched("Q1", (url) => (url.includes("wikidata") ? json({}, 503) : json(HOMONYM)));
+    expect(body).toMatchObject({ ...NOTHING, imdb: "https://www.imdb.com/name/nm1" });
+    expect(body.photos).toHaveLength(1);
+    expect(persisted.size).toBe(0);
+  });
+
+  it("la page liée ne répond pas : la langue suivante sert, sans être gardée une semaine", async () => {
+    const sitelinks = { frwiki: { title: "Jean Martin (acteur)" }, enwiki: { title: "Jean Martin (actor)" } };
+    const body = await enriched("Q1", (url) =>
+      url.includes("wikidata") ? json({ entities: { Q1: { sitelinks } } }) : url.includes("//fr.") ? json({}, 503) : json({ extract: "Jean Martin is an actor." })
+    );
+    expect(body.wikiBio).toBe("Jean Martin is an actor.");
+    expect(persisted.size).toBe(0);
+  });
+
+  it("sans identifiant Wikidata : la page du nom, seulement si elle porte l'année de naissance", async () => {
+    expect(await enriched(null, () => json(HOMONYM))).toMatchObject(NOTHING);
+    persisted.clear();
+    expect(await enriched(null, () => json(HOMONYM), null)).toMatchObject(NOTHING);
+    persisted.clear();
+    const right = { extract: "Jean Martin, né le 3 juillet 1962, est un acteur." };
+    expect((await enriched(null, () => json(right))).wikiBio).toBe(right.extract);
   });
 });

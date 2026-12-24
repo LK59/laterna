@@ -152,6 +152,45 @@ describe("GET /api/jellyfin/stream/[itemId]/[...path]", () => {
       expect(signal?.aborted).toBe(true);
       await pending.catch(() => undefined);
     });
+
+    // Jellyfin écrit `SubtitleMethod=Encode` dans des transcodages ordinaires : sans piste, rien à extraire.
+    it.each(["", "&SubtitleStreamIndex=", "&SubtitleStreamIndex=-1"])("30 s pour `Encode` sans sous-titre choisi (%s)", async (index) => {
+      let signal: AbortSignal | undefined;
+      mockFetch.mockImplementation(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            signal = init.signal;
+            init.signal.addEventListener("abort", () => reject(init.signal.reason));
+          })
+      );
+      const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
+      const pending = GET(fakeReq(`http://app/api/jellyfin/stream/${validId}/hls1/main/0.mp4?PlaySessionId=p0&SubtitleMethod=Encode${index}`), {
+        params: Promise.resolve({ itemId: validId, path: ["hls1", "main", "0.mp4"] }),
+      });
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(signal?.aborted).toBe(true);
+      await pending.catch(() => undefined);
+    });
+
+    it("attend deux minutes un sous-titre à incruster, que Jellyfin extrait du fichier entier (24/12/2026)", async () => {
+      let signal: AbortSignal | undefined;
+      mockFetch.mockImplementation(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            signal = init.signal;
+            init.signal.addEventListener("abort", () => reject(init.signal.reason));
+          })
+      );
+      const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
+      const pending = GET(fakeReq(`http://app/api/jellyfin/stream/${validId}/hls1/main/0.mp4?PlaySessionId=p0&SubtitleMethod=Encode&SubtitleStreamIndex=5`), {
+        params: Promise.resolve({ itemId: validId, path: ["hls1", "main", "0.mp4"] }),
+      });
+      await vi.advanceTimersByTimeAsync(100_000);
+      expect(signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(signal?.aborted).toBe(true);
+      await pending.catch(() => undefined);
+    });
   });
 
   it("refuses a malformed item id and an unauthenticated caller", async () => {

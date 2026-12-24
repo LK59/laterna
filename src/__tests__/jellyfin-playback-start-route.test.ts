@@ -223,6 +223,7 @@ describe("POST /api/jellyfin/playback/start", () => {
         TranscodingUrl: "/videos/x/master.m3u8",
         MediaStreams: [
           { Type: "Subtitle", Index: 2, Language: "fre", DisplayTitle: "French", IsDefault: true },
+          { Type: "Subtitle", Index: 3, Language: "eng", IsExternal: true },
           { Type: "Audio", Index: 1, Language: "eng", DisplayTitle: "English" },
         ],
       }],
@@ -231,6 +232,8 @@ describe("POST /api/jellyfin/playback/start", () => {
     const res = await POST(fakeReq({ itemId: validId }));
     const body = await res.json();
     expect(body.subtitleTracks[0]).toMatchObject({ index: 2, language: "fre", isDefault: true });
+    // Seul un fichier à côté est revalidé à chaque choix : il peut être remplacé (24/12/2026).
+    expect(body.subtitleTracks.map((t: { url: string }) => t.url.includes("&external=1"))).toEqual([false, true]);
     expect(body.audioTracks[0]).toMatchObject({ index: 1, language: "eng" });
   });
 
@@ -287,6 +290,67 @@ describe("POST /api/jellyfin/playback/start", () => {
     expect(body.manifestUrl).toBe(`/api/jellyfin/stream/${validId}/stream.mp4?static=true&mediaSourceId=src-1`);
     expect(body.playbackInfo.playMethod).toBe("DirectPlay");
     expect(mockJellyfin.reportPlaybackStart).toHaveBeenCalledWith("jf-1", validId, "tok", "s", "src-1", "DirectPlay", "Laterna", { name: "Navigateur", id: null });
+  });
+
+  describe("un fichier servi tel quel, sur une autre piste que sa première (24/12/2026)", () => {
+    const streams = [
+      { Type: "Video", Index: 0, Codec: "h264" },
+      { Type: "Audio", Index: 1, Codec: "aac", Channels: 2, Language: "fre", IsDefault: true },
+      { Type: "Audio", Index: 2, Codec: "aac", Channels: 2, Language: "eng" },
+    ];
+    const directPlay = { PlaySessionId: "s1", MediaSources: [{ Id: "src-1", Container: "mp4", SupportsDirectPlay: true, DefaultAudioStreamIndex: 1, MediaStreams: streams }] };
+    const remuxed = { PlaySessionId: "s2", MediaSources: [{ Id: "src-1", Container: "mp4", SupportsDirectPlay: false, DefaultAudioStreamIndex: 1, TranscodingUrl: `/videos/${validId}/master.m3u8?VideoCodec=h264&PlaySessionId=s2`, MediaStreams: streams }] };
+    const codecSupport = { video: { "mp4/h264": true }, audio: { aac: true } };
+    const start = async (body: Record<string, unknown>) => {
+      mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
+      const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+      return (await POST(fakeReq({ itemId: validId, codecSupport, nativeHls: false, ...body }))).json();
+    };
+    const secondary = (call: number) =>
+      (mockJellyfin.getPlaybackInfo.mock.calls[call][3].deviceProfile.CodecProfiles as { Conditions: { Property: string }[] }[]).some((p) => p.Conditions.some((c) => c.Property === "IsSecondaryAudio"));
+
+    it("renégocie une fois : l'élément ne joue que la première piste d'un fichier", async () => {
+      mockJellyfin.getPlaybackInfo.mockReset().mockResolvedValueOnce(directPlay).mockResolvedValueOnce(remuxed);
+      const body = await start({ audioStreamIndex: 2 });
+      expect([secondary(0), secondary(1)]).toEqual([false, true]);
+      expect(mockJellyfin.getPlaybackInfo.mock.calls[1][3].audioStreamIndex).toBe(2);
+      expect(body).toMatchObject({ isDirectPlay: false, playSessionId: "s2", audioStreamIndex: 2 });
+    });
+
+    it("la première piste, demandée ou par défaut : une seule demande, la lecture directe d'avant", async () => {
+      for (const audioStreamIndex of [1, undefined]) {
+        mockJellyfin.getPlaybackInfo.mockReset().mockResolvedValue(directPlay);
+        const body = await start({ audioStreamIndex });
+        expect(mockJellyfin.getPlaybackInfo).toHaveBeenCalledTimes(1);
+        expect(body).toMatchObject({ isDirectPlay: true, audioStreamIndex: 1 });
+      }
+    });
+
+    it("sans flux en réponse, la lecture directe tient", async () => {
+      mockJellyfin.getPlaybackInfo.mockReset().mockResolvedValueOnce(directPlay).mockResolvedValueOnce({ PlaySessionId: "s2", MediaSources: [] });
+      expect(await start({ audioStreamIndex: 2 })).toMatchObject({ isDirectPlay: true, playSessionId: "s1" });
+    });
+  });
+
+  it("nomme la piste que Jellyfin sert quand aucune n'est demandée, pas la première du fichier (24/12/2026)", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
+    mockJellyfin.getPlaybackInfo.mockResolvedValue({
+      PlaySessionId: "s",
+      MediaSources: [{
+        Id: "src-1",
+        DefaultAudioStreamIndex: 2,
+        TranscodingUrl: `/videos/${validId}/master.m3u8?VideoCodec=h264`,
+        MediaStreams: [
+          { Type: "Video", Index: 0, Codec: "h264" },
+          { Type: "Audio", Index: 1, Codec: "ac3", Language: "fre", IsDefault: true },
+          { Type: "Audio", Index: 2, Codec: "eac3", Language: "eng" },
+        ],
+      }],
+    });
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    const body = await (await POST(fakeReq({ itemId: validId }))).json();
+    expect(body.audioStreamIndex).toBe(2);
+    expect(body.playbackInfo.audio).toMatchObject({ codec: "eac3", language: "eng" });
   });
 
   // Le banc saute à la fin des films : annoncée, sa séance marquait le film vu sur le compte qui le

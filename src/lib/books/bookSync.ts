@@ -1,3 +1,5 @@
+import { bookAccount, rememberedBookAccount } from "@/lib/books/offlineBooks";
+
 /**
  * Ce que le lecteur de livres envoie au serveur — la position et les signets (DECISIONS.md §127) — et
  * qui doit survivre à une absence de réseau : un livre lu hors ligne (dans le train, en avion) garde
@@ -13,6 +15,12 @@
  * rouvrir un livre téléchargé sans réseau au bon endroit. Tout passe par `try` : un stockage refusé
  * (navigation privée) ne casse rien, la lecture marche, seulement sans mémoire hors ligne. Tout est rangé
  * sous `laterna:books:`, que la déconnexion efface (`signOut.ts`) — sauf les réglages du lecteur.
+ *
+ * Chaque écriture et chaque position gardée porte son compte (`rememberedBookAccount`), et ne vaut que pour lui.
+ * Une session qui expire hors de la page n'efface rien : sur un appareil partagé, le compte suivant envoyait sous
+ * son nom la lecture hors ligne du précédent, et rouvrait ses livres à la page de l'autre (24/12/2026). Une entrée
+ * sans compte (gardée avant, ou faute de le connaître) est prise telle quelle : une lecture n'est jamais jetée au
+ * motif qu'on ne sait pas de qui elle est.
  */
 
 export interface ProgressBody {
@@ -33,7 +41,7 @@ export interface BookmarkBody {
   remove?: boolean;
 }
 
-export type BookOp = { kind: "progress"; id: string; body: ProgressBody } | { kind: "bookmark"; id: string; body: BookmarkBody };
+export type BookOp = ({ kind: "progress"; id: string; body: ProgressBody } | { kind: "bookmark"; id: string; body: BookmarkBody }) & { account?: string | null };
 
 const OUTBOX = "laterna:books:outbox";
 const MAX_OUTBOX = 300;
@@ -61,14 +69,28 @@ export function outbox(): BookOp[] {
   return Array.isArray(list) ? (list as BookOp[]) : [];
 }
 
+/** De ce compte-ci, ou de personne qu'on sache nommer. */
+const isMine = (entry: { account?: string | null }, account = rememberedBookAccount()) => !entry.account || !account || entry.account === account;
+
+/** Ce que `op` remplace : une seule position par livre, une seule intention par signet (posé puis retiré, ou l'inverse). */
+const supersedes = (op: BookOp, o: BookOp) =>
+  o.id === op.id && o.kind === op.kind && isMine(o) && (o.kind === "progress" || (op.kind === "bookmark" && o.body.cfi === op.body.cfi));
+
 function enqueue(op: BookOp): void {
-  let list = outbox();
-  // Une seule position par livre : la dernière.
-  if (op.kind === "progress") list = list.filter((o) => !(o.kind === "progress" && o.id === op.id));
-  // Un signet posé puis retiré (ou l'inverse) avant d'avoir pu partir : seule la dernière intention compte.
-  if (op.kind === "bookmark") list = list.filter((o) => !(o.kind === "bookmark" && o.id === op.id && o.body.cfi === op.body.cfi));
-  list.push(op);
+  const list = outbox().filter((o) => !supersedes(op, o));
+  list.push({ ...op, account: rememberedBookAccount() });
   write(OUTBOX, list.slice(-MAX_OUTBOX));
+}
+
+/**
+ * Ce qui attend encore et que `op` contredit s'en va avant qu'elle parte. Une écriture qui passait du premier coup ne
+ * touchait pas à la file : un signet posé pendant un redémarrage du serveur puis retiré reparaissait aussitôt, et la
+ * file le recréait plus tard ; dans l'autre sens, elle effaçait un signet reposé (24/12/2026).
+ */
+function dropSuperseded(op: BookOp): void {
+  const list = outbox();
+  const rest = list.filter((o) => !supersedes(op, o));
+  if (rest.length !== list.length) write(OUTBOX, rest);
 }
 
 const url = (op: BookOp) => `/api/books/${op.id}/${op.kind === "progress" ? "progress" : "bookmarks"}`;
@@ -101,8 +123,10 @@ export async function sendBookOp(op: BookOp): Promise<Response | null> {
     enqueue(op);
     return null;
   }
+  dropSuperseded(op);
   const { done, response } = await deliver(op);
   if (!done) enqueue(op);
+  if (op.kind === "progress" && response?.ok) noteServerKnows(op.id, !op.body.atStart);
   return done ? response : null;
 }
 
@@ -119,20 +143,33 @@ export function beaconProgress(id: string, body: ProgressBody): void {
 
 let flushing: Promise<void> | null = null;
 
+async function sendWaiting(): Promise<void> {
+  const waiting = outbox();
+  // Le compte de la session, demandé au serveur : celui que retient l'appareil est peut-être encore le précédent.
+  const account = waiting.some((o) => o.account) ? await bookAccount() : null;
+  for (const op of waiting) {
+    // Celle d'un autre compte attend qu'il revienne.
+    if (!isMine(op, account)) continue;
+    const same = (o: BookOp) => o.kind === op.kind && o.id === op.id && JSON.stringify(o.body) === JSON.stringify(op.body);
+    // Remplacée ou contredite pendant que les autres partaient.
+    if (!outbox().some(same)) continue;
+    const { done } = await deliver(op);
+    if (!done) return;
+    write(
+      OUTBOX,
+      outbox().filter((o) => !same(o))
+    );
+  }
+}
+
 /** Renvoie ce qui attend, dans l'ordre ; s'arrête au premier échec de réseau (la suite attendra encore). */
 export function flushOutbox(): Promise<void> {
-  flushing ??= (async () => {
-    try {
-      for (const op of outbox()) {
-        const { done } = await deliver(op);
-        if (!done) return;
-        const rest = outbox().filter((o) => !(o.kind === op.kind && o.id === op.id && JSON.stringify(o.body) === JSON.stringify(op.body)));
-        write(OUTBOX, rest);
-      }
-    } finally {
-      flushing = null;
-    }
-  })();
+  // `finally` accroché à la promesse, pas dans la fonction : une file vide se finissait avant que `flushing` ne soit
+  // posé, qui gardait alors pour toute la page une promesse déjà tenue — plus rien ne repartait au retour du réseau
+  // (24/12/2026).
+  flushing ??= sendWaiting().finally(() => {
+    flushing = null;
+  });
   return flushing;
 }
 
@@ -146,18 +183,61 @@ export function listenForReconnect(): void {
 
 /** Les écritures de signets encore en attente pour ce livre (la liste affichée en tient compte). */
 export function pendingBookmarks(id: string): BookmarkBody[] {
-  return outbox().flatMap((o) => (o.kind === "bookmark" && o.id === id ? [o.body] : []));
+  return outbox().flatMap((o) => (o.kind === "bookmark" && o.id === id && isMine(o) ? [o.body] : []));
 }
 
 // ─── Ce que l'appareil garde de chaque livre ────────────────────────────────────────────────
 
+/**
+ * La position gardée, avec son compte et `serverKnew` : le serveur a déjà eu une position de ce livre pour ce compte.
+ * Qu'il n'en ait plus veut alors dire qu'elle a été effacée exprès (« Marquer comme non lu », ici ou sur un autre
+ * appareil) ; sans cette marque, la copie de l'appareil est peut-être la seule trace d'un envoi perdu.
+ */
+type StoredPosition = ProgressBody & { account?: string | null; serverKnew?: boolean };
+
+function storedPosition(id: string): StoredPosition | null {
+  const p = read<StoredPosition | null>(posKey(id), null);
+  return p && typeof p.cfi === "string" && typeof p.at === "number" && isMine(p) ? p : null;
+}
+
 export function rememberPosition(id: string, body: ProgressBody): void {
-  write(posKey(id), body);
+  write(posKey(id), { ...body, account: rememberedBookAccount(), serverKnew: storedPosition(id)?.serverKnew } satisfies StoredPosition);
 }
 
 export function rememberedPosition(id: string): ProgressBody | null {
-  const p = read<ProgressBody | null>(posKey(id), null);
-  return p && typeof p.cfi === "string" && typeof p.at === "number" ? p : null;
+  return storedPosition(id);
+}
+
+function noteServerKnows(id: string, serverKnew: boolean): void {
+  const p = storedPosition(id);
+  if (p && p.serverKnew !== serverKnew) write(posKey(id), { ...p, serverKnew });
+}
+
+/** Le livre repart de zéro : ni la position gardée, ni celle qui attendait de partir ne le ramènent où il en était. */
+export function forgetPosition(id: string): void {
+  try {
+    localStorage.removeItem(posKey(id));
+  } catch {
+    /* stockage refusé : rien n'y était */
+  }
+  const list = outbox();
+  const rest = list.filter((o) => !(o.kind === "progress" && o.id === id && isMine(o)));
+  if (rest.length !== list.length) write(OUTBOX, rest);
+}
+
+/**
+ * La position de l'appareil, une fois la réponse du serveur connue. Il répond n'en avoir aucune alors qu'il en avait
+ * eu une, et rien n'attend de partir : elle a été effacée exprès, la copie d'ici aussi. « Marquer comme non lu »
+ * rouvrait sinon le livre à l'ancienne page, que la première page tournée renvoyait au serveur (24/12/2026).
+ */
+export function positionAfterServer(id: string, serverHas: boolean): ProgressBody | null {
+  const p = storedPosition(id);
+  if (serverHas) noteServerKnows(id, true);
+  else if (p?.serverKnew && !outbox().some((o) => o.kind === "progress" && o.id === id && isMine(o))) {
+    forgetPosition(id);
+    return null;
+  }
+  return p;
 }
 
 export interface StoredBookmark {
@@ -169,12 +249,15 @@ export interface StoredBookmark {
 }
 
 export function rememberBookmarks(id: string, list: StoredBookmark[]): void {
-  write(marksKey(id), list);
+  write(marksKey(id), { account: rememberedBookAccount(), list });
 }
 
 export function rememberedBookmarks(id: string): StoredBookmark[] {
-  const list = read<unknown>(marksKey(id), []);
-  return Array.isArray(list) ? (list as StoredBookmark[]) : [];
+  // Une liste nue : gardée avant que le compte n'y soit écrit.
+  const kept = read<unknown>(marksKey(id), []);
+  if (Array.isArray(kept)) return kept as StoredBookmark[];
+  const { account, list } = (kept ?? {}) as { account?: string | null; list?: unknown };
+  return Array.isArray(list) && isMine({ account }) ? (list as StoredBookmark[]) : [];
 }
 
 /** La liste du serveur, corrigée de ce qui attend encore dans la file (ajouts et retraits pas encore partis). */

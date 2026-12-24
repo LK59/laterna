@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { ArrowLeft, Check, ChevronRight, Film, Lightbulb, Loader2, MessageSquareWarning, Pencil, Save, Search, Send, Trash2, Tv } from "lucide-react";
 import { useLocale, useT } from "@/components/TranslationProvider";
 import { useToast } from "@/components/Toast";
 import { apiAction } from "@/lib/apiAction";
-import { cinemaClose, cinemaNavigate } from "@/lib/cinemaRoute";
+import { cinemaClose, cinemaNavigate, readCinemaRoute } from "@/lib/cinemaRoute";
 import { cacheOnlyOptions, MOVIES_CATALOGUE_KEY, SERIES_CATALOGUE_KEY } from "@/lib/swr";
 import { catalogueTitles, cinemaFetcher } from "@/lib/cinemaPayload";
 import { searchCinemaLibrary } from "@/lib/cinemaSearch";
@@ -16,7 +16,7 @@ import type { CinemaSeriesPayload } from "@/app/api/cinema/series/route";
 import type { ReportDetail } from "@/lib/reports";
 import { ImagePicker, MAX_PICKED } from "./ImagePicker";
 import { appendImages, reportContext } from "./prepareImage";
-import { useRefreshReports } from "./reportCache";
+import { reportKey, useRefreshReports } from "./reportCache";
 import { reportErrorText } from "./reportErrors";
 import { escapeBlurs } from "./escapeBlurs";
 import { usePanelBackStep } from "@/lib/panelBackStep";
@@ -254,6 +254,7 @@ export function ReportWizard({
   const [kept, setKept] = useState(existing?.images ?? []);
   const [busy, setBusy] = useState(false);
   const refresh = useRefreshReports();
+  const { mutate } = useSWRConfig();
 
   const steps = stepsFor(draft);
   const index = Math.max(0, steps.indexOf(step));
@@ -288,7 +289,19 @@ export function ReportWizard({
     description: draft.description,
   });
 
+  /**
+   * L'adresse porte-t-elle encore cet assistant, une fois l'envoi fini ? Quitté par le Retour pendant un
+   * envoi lent, il ouvrait le ticket par-dessus la fiche affichée depuis, ou refermait celle-ci
+   * (24/12/2026). L'adresse et non « encore monté » : la réponse, rangée dans le cache, remonte l'assistant
+   * d'un brouillon avant qu'on arrive ici.
+   */
+  const watchAddress = () => {
+    const from = readCinemaRoute().report;
+    return () => readCinemaRoute().report === from;
+  };
+
   const submit = async (send: boolean) => {
+    const stillHere = watchAddress();
     setBusy(true);
     try {
       const form = new FormData();
@@ -307,6 +320,7 @@ export function ReportWizard({
       await refresh(saved);
       toast.success(send ? t("report.ui.sent") : t("report.ui.draftSaved"));
       // Remplacé et non empilé : revenir en arrière depuis le ticket ne doit pas rouvrir l'assistant.
+      if (!stillHere()) return;
       if (send) cinemaNavigate({ report: String(id) }, "replace");
       else toList();
     } catch (error) {
@@ -325,12 +339,13 @@ export function ReportWizard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deleteDraft = async () => {
     if (!existing) return;
+    const stillHere = watchAddress();
     setBusy(true);
     try {
       await apiAction(`/api/reports/${existing.id}`, { method: "DELETE" });
       await refresh();
       toast.success(t("report.ui.draftDeleted"));
-      toList();
+      if (stillHere()) toList();
     } catch (error) {
       toast.error(reportErrorText(error, t));
     } finally {
@@ -343,6 +358,9 @@ export function ReportWizard({
     try {
       await apiAction(`/api/reports/${existing.id}/images/${imageId}`, { method: "DELETE" });
       setKept((list) => list.filter((i) => i.id !== imageId));
+      // La réponse gardée aussi (24/12/2026) : rouvert dans la même visite, le brouillon repartait d'elle, et la
+      // capture supprimée revenait, image cassée. Sans relecture : l'écran ne se remonte pas, la saisie reste.
+      void mutate<ReportDetail>(reportKey(existing.id), (d) => d && { ...d, images: d.images.filter((i) => i.id !== imageId) }, { revalidate: false });
     } catch (error) {
       toast.error(reportErrorText(error, t));
     }
@@ -452,6 +470,7 @@ export function ReportWizard({
             {...escapeBlurs}
             autoFocus
             value={draft.description}
+            readOnly={busy}
             maxLength={5000}
             rows={6}
             onChange={(e) => setDraft({ ...draft, description: e.target.value })}
@@ -480,7 +499,7 @@ export function ReportWizard({
               ))}
             </div>
           )}
-          <ImagePicker files={files} onChange={setFiles} max={Math.max(0, MAX_PICKED - kept.length)} />
+          <ImagePicker files={files} onChange={setFiles} max={Math.max(0, MAX_PICKED - kept.length)} disabled={busy} />
           {!suggestion && <p className="text-xs text-subtle">{t("report.ui.logsHint")}</p>}
         </div>
       )}

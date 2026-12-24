@@ -10,7 +10,7 @@ import { useT } from "@/components/TranslationProvider";
 import { LoadingState, ErrorState } from "@/components/StateViews";
 import { ConfirmButton, Panel, Tile, ago, secs, type T } from "@/components/activity/parts";
 import { LOCALE_LABELS } from "@/lib/i18n";
-import { NEWS_ICONS, NEWS_LANGS, isEmptyContent, type NewsContent, type NewsContentByLang, type NewsIcon, type NewsLang, type NewsPageView } from "@/lib/news/content";
+import { NEWS_ICONS, NEWS_LANGS, NEWS_LIMITS, isEmptyContent, type NewsContent, type NewsContentByLang, type NewsIcon, type NewsLang, type NewsPageView } from "@/lib/news/content";
 import { NEWS_KEY } from "@/lib/news/events";
 import type { NewsPageRow } from "@/lib/news/store";
 import type { NewsAccountRow, NewsSynthesis } from "@/lib/news/summary";
@@ -490,7 +490,7 @@ function EntryEditor({
       </label>
       <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_6rem]">
         <input className="input" value={entry.title} maxLength={90} placeholder={t("activity.news.entryTitle")} aria-label={t("activity.news.entryTitle")} onChange={(e) => onChange({ title: e.target.value })} />
-        <input className="input" value={entry.text} maxLength={240} placeholder={t("activity.news.entryText")} aria-label={t("activity.news.entryText")} onChange={(e) => onChange({ text: e.target.value })} />
+        <input className="input" value={entry.text} maxLength={NEWS_LIMITS.entryText} placeholder={t("activity.news.entryText")} aria-label={t("activity.news.entryText")} onChange={(e) => onChange({ text: e.target.value })} />
         <input className="input" value={entry.badge} maxLength={16} placeholder={t("activity.news.entryBadge")} aria-label={t("activity.news.entryBadge")} onChange={(e) => onChange({ badge: e.target.value })} />
       </div>
       <button type="button" onClick={onRemove} className="btn-ghost px-2 py-1 text-xs text-danger" aria-label={t("activity.news.remove")}>

@@ -18,13 +18,16 @@ await vi.hoisted(async () => {
   const path = await import("node:path");
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "laterna-books-warm-"));
 });
-const cfg = vi.hoisted(() => ({ on: true }));
+const cfg = vi.hoisted(() => ({ on: true, google: false }));
 vi.mock("@/lib/config", () => ({
   config: {
     jellyfin: { url: "http://jf", apiKey: "k" },
     books: {
       get enabled() {
         return cfg.on;
+      },
+      get googleEnrich() {
+        return cfg.google;
       },
     },
   },
@@ -77,6 +80,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   cfg.on = true;
+  cfg.google = false;
   indexTesting.reset();
   rightsTesting.reset();
   prewarmTesting.reset();
@@ -159,6 +163,81 @@ describe("le préchauffage", () => {
     await vi.advanceTimersByTimeAsync(6_000);
     vi.useRealTimers();
     await vi.waitFor(() => expect(indexTesting.shared().base?.entries.length).toBe(50));
+    prewarmTesting.reset();
+  });
+
+  it("un livre ajouté relance Google Books ; une bibliothèque inchangée, ou une reprise déjà programmée, non (24/12/2026)", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { __testing: google } = await import("@/lib/books/googleBooks");
+    const g = google.state();
+    const asked = vi.fn(async () => []);
+    Object.assign(g, { targets: asked, running: false, wake: null });
+    cfg.google = true;
+    serve(library(5));
+    await prewarmBooks("essai");
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+    const tick = async () => {
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      await new Promise((r) => setTimeout(r, 30));
+    };
+    await tick();
+    expect(asked).toHaveBeenCalledTimes(1);
+    // La bibliothèque a un livre de plus : lue, puis l'index refait derrière.
+    serve(library(6));
+    indexTesting.shared().fetchedAt = 0;
+    await tick();
+    expect(asked).toHaveBeenCalledTimes(1);
+    g.wake = setTimeout(() => {}, 60_000);
+    await tick();
+    expect(asked).toHaveBeenCalledTimes(1);
+    clearTimeout(g.wake);
+    g.wake = null;
+    await tick();
+    expect(asked).toHaveBeenCalledTimes(2);
+    await tick();
+    expect(asked).toHaveBeenCalledTimes(2);
+    prewarmTesting.reset();
+  });
+
+  it("un EPUB lu après l'ajout du livre : Google Books repart sur l'index qui le connaît, pas sur celui d'avant (24/12/2026)", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { __testing: google } = await import("@/lib/books/googleBooks");
+    const { enrichTargets } = await import("@/lib/books/bookIndex");
+    const added = hex(6);
+    const seen: { cover: boolean; author: string | undefined }[] = [];
+    Object.assign(google.state(), {
+      // Le vrai `enrichTargets` ; rien n'est rendu à la file, qui n'a donc rien à demander à Google.
+      targets: async () => {
+        const target = (await enrichTargets()).find((t) => t.id === added);
+        if (target) seen.push({ cover: target.needs.cover, author: target.authors[0] });
+        return [];
+      },
+      running: false,
+      wake: null,
+    });
+    cfg.google = true;
+    serve(library(5));
+    await prewarmBooks("essai");
+    const tick = async () => {
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      await new Promise((r) => setTimeout(r, 50));
+    };
+    // Un livre arrive, sans auteur chez Jellyfin ; l'index se refait, puis son EPUB est lu.
+    serve([...library(5), item(6, "Livre neuf", "x", { People: [], DateCreated: "2026-12-24T10:00:00.000Z" })]);
+    indexTesting.shared().fetchedAt = 0;
+    await tick();
+    expect(indexTesting.shared().base?.entries).toHaveLength(6);
+    metaTesting.queue().done.push({ id: added, etag: "e", at: Date.now(), meta: { series: null, seriesIndex: null, subjects: [], creators: ["Autrice Neuve"], coverPath: null } });
+    metaTesting.flushSoon(true);
+    // L'index attend vingt secondes avant de se refaire pour des métadonnées.
+    indexTesting.shared().base!.builtAt -= 60_000;
+    await tick();
+    await tick();
+    expect(seen.at(-1)).toEqual({ cover: true, author: "Autrice Neuve" });
+    // Rien n'a bougé depuis : plus aucun départ.
+    const before = seen.length;
+    await tick();
+    expect(seen).toHaveLength(before);
     prewarmTesting.reset();
   });
 

@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/db";
+import { getDb, nextNewsSeq } from "@/lib/db";
 import { sanitizeByLang, type NewsContentByLang, type NewsPageView, type NewsPayload } from "./content";
 
 /** Combien de pages un compte qui n'a jamais rien vu reçoit, fusionnées (DECISIONS.md §73). */
@@ -153,7 +153,7 @@ export const newsDb = {
     return getDb().prepare("DELETE FROM news_pages WHERE id = ?").run(id).changes > 0;
   },
   /**
-   * Publier : la page prend le numéro suivant, donc chaque compte — dont le dernier vu est forcément
+   * Publier : la page prend le numéro suivant (`nextNewsSeq`), donc chaque compte — dont le dernier vu est forcément
    * plus bas — l'a désormais à voir. Republier une page déjà publiée ne change rien.
    */
   publish(id: number, now = Date.now()): number | null {
@@ -162,7 +162,7 @@ export const newsDb = {
       const page = db.prepare("SELECT status, seq FROM news_pages WHERE id = ?").get(id) as { status: string; seq: number | null } | undefined;
       if (!page) return null;
       if (page.status === "published" && page.seq !== null) return page.seq;
-      const seq = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM news_pages").get() as { m: number }).m + 1;
+      const seq = nextNewsSeq(db);
       db.prepare("UPDATE news_pages SET status = 'published', seq = ?, published_at = ?, updated_at = ? WHERE id = ?").run(seq, now, now, id);
       return seq;
     })();

@@ -3,7 +3,7 @@
 import { ServiceNotConfigured } from "@/components/ServiceNotConfigured";
 import { useConfiguredServices } from "@/lib/useConfiguredServices";
 
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import Link from "next/link";
 import { fetcher } from "@/lib/swr";
@@ -39,6 +39,14 @@ function RequestRow({ r, showActions, onApprove, onDecline }: {
 
   const statusInfo = STATUS_LABELS[r.status];
 
+  // La ligne entière est un lien quand le titre est déjà dans la bibliothèque : le clic y remontait, et
+  // répondre à une demande quittait la page pour la fiche (24/12/2026).
+  const answer = (respond?: () => void) => (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    respond?.();
+  };
+
   const inner = (
     <div className="flex items-center gap-3 p-3">
       {r.media.posterPath ? (
@@ -73,10 +81,10 @@ function RequestRow({ r, showActions, onApprove, onDecline }: {
       </div>
       {showActions && (
         <div className="flex shrink-0 items-center gap-1">
-          <button onClick={onApprove} className="btn-ghost px-2 text-success" title={t('jellyseerr.approve')}>
+          <button onClick={answer(onApprove)} className="btn-ghost px-2 text-success" title={t('jellyseerr.approve')}>
             <Check size={14} />
           </button>
-          <button onClick={onDecline} className="btn-danger px-2" title={t('jellyseerr.deny')}>
+          <button onClick={answer(onDecline)} className="btn-danger px-2" title={t('jellyseerr.deny')}>
             <X size={14} />
           </button>
         </div>

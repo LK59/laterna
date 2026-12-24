@@ -45,6 +45,12 @@ function decadeOf(year: number): DecadeFilter {
 
 import { relDate } from "@/lib/format";
 
+/** Une série sans aucun épisode compté (annoncée, 0/0) n'est pas complète : la règle de sa fiche. */
+function isComplete(s: SonarrSeries): boolean {
+  const total = s.statistics?.episodeCount ?? 0;
+  return total > 0 && (s.statistics?.episodeFileCount ?? 0) >= total;
+}
+
 /** La clé sous laquelle la note d'une série est demandée, et retrouvée. Une seule définition. */
 function ratingKey(show: { tmdbId?: number | null; tvdbId?: number | null }): string {
   return show.tmdbId ? `series:${show.tmdbId}` : `tvdb:${show.tvdbId}`;
@@ -89,11 +95,7 @@ export default function SonarrPage() {
     const term = search.trim().toLowerCase();
     return series.filter((s) => {
       if (term && !s.title.toLowerCase().includes(term)) return false;
-      if (statusFilter === "complete") {
-        const complete =
-          (s.statistics?.episodeFileCount ?? 0) >= (s.statistics?.episodeCount ?? 1);
-        if (!complete) return false;
-      }
+      if (statusFilter === "complete" && !isComplete(s)) return false;
       if (statusFilter === "missing") {
         const hasMissing =
           (s.statistics?.episodeFileCount ?? 0) < (s.statistics?.episodeCount ?? 0);
@@ -146,9 +148,12 @@ export default function SonarrPage() {
 
   // Reset pagination when filters change — applied during render (not in an effect) per
   // React's guidance for adjusting state from a computed value change.
-  const [resetForFiltered, setResetForFiltered] = useState(filtered);
-  if (filtered !== resetForFiltered) {
-    setResetForFiltered(filtered);
+  // Sur ce que l'on a choisi (filtres et tri), jamais sur `filtered` : chaque réponse des notes le
+  // recalcule, et la clé des notes suit `visibleCount`. Défiler jusqu'à 120 redemandait des notes, dont
+  // l'arrivée ramenait la page à 60 : la suite de la bibliothèque ne restait jamais (24/12/2026).
+  const [resetFor, setResetFor] = useState({ list: filteredUnsorted, sort });
+  if (filteredUnsorted !== resetFor.list || sort !== resetFor.sort) {
+    setResetFor({ list: filteredUnsorted, sort });
     setVisibleCount(PAGE);
   }
   // Défilement sans fin : la sentinelle est suivie par une référence de rappel, et non par un
@@ -295,7 +300,7 @@ export default function SonarrPage() {
                       <div className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-56 -translate-x-1/2 rounded-xl border border-white/10 bg-surface/95 p-3 opacity-0 shadow-xl backdrop-blur-xs transition-opacity duration-150 group-hover/card:opacity-100 [@media(hover:hover)]:block">
                         <p className="mb-0.5 text-xs font-semibold leading-tight text-white">{show.title}</p>
                         <p className="mb-2 text-[11px] text-subtle">
-                          {show.year} · {show.statistics?.episodeCount ?? 0} épisodes
+                          {show.year} · {t('sonarr.episodesCount', { file: show.statistics?.episodeFileCount ?? 0, total: show.statistics?.episodeCount ?? 0 })}
                         </p>
                         {(show.genres?.length ?? 0) > 0 && (
                           <div className="mb-2 flex flex-wrap gap-1">
@@ -321,7 +326,11 @@ export default function SonarrPage() {
             <>
               <div className="card divide-y divide-white/5">
                 {visible.map((show, i) => {
-                  const complete = (show.statistics?.episodeFileCount ?? 0) >= (show.statistics?.episodeCount ?? 1);
+                  const badge = isComplete(show)
+                    ? "bg-success/15 text-success"
+                    : show.statistics?.episodeCount === 0
+                      ? "bg-white/10 text-muted"
+                      : "bg-warning/15 text-warning";
                   return (
                     <Link prefetch={false}
                       key={show.id}
@@ -338,8 +347,8 @@ export default function SonarrPage() {
                       </div>
                       <div className="hidden items-center gap-3 sm:flex">
                         <ImdbBadge rating={ratingsMap?.[ratingKey(show)]} />
-                        <span className={`badge ${complete ? "bg-success/15 text-success" : "bg-warning/15 text-warning"}`}>
-                          {show.statistics?.episodeFileCount ?? 0}/{show.statistics?.episodeCount ?? 0} ép.
+                        <span className={`badge ${badge}`}>
+                          {t('sonarr.episodesCount', { file: show.statistics?.episodeFileCount ?? 0, total: show.statistics?.episodeCount ?? 0 })}
                         </span>
                         <span className="text-xs text-subtle">{relDate(show.added, t)}</span>
                       </div>

@@ -230,3 +230,35 @@ describe("variante de la langue cible", () => {
     expect(batchSystem("es", "en")).toContain("standard, region-neutral variety of Spanish");
   });
 });
+
+describe("le détecteur de décalage et les écritures denses (24/12/2026)", () => {
+  const EN = [
+    "I told you not to come back here tonight.",
+    "She never said anything about the money.",
+    "We have to leave before the police arrive.",
+    "Do you remember the house by the lake?",
+    "My father worked in this factory for years.",
+    "There is nothing left for us in this town.",
+    "Please close the door when you go out.",
+    "He was the best friend I ever had.",
+  ];
+  const ZH = ["我告诉过你今晚别回来。", "她从没提过那笔钱的事。", "我们得在警察来之前离开。", "你还记得湖边的那座房子吗？", "我父亲在这家工厂干了很多年。", "这个镇上已经没有我们的容身之处了。", "出去的时候请把门关上。", "他是我这辈子最好的朋友。"];
+  const JA = ["今夜はここに戻るなと言っただろう。", "彼女はお金のことは何も言わなかった。", "警察が来る前に出発しなければならない。", "湖のそばのあの家を覚えていますか？", "父はこの工場で何年も働いていました。", "この町には私たちのものは何も残っていない。", "出かけるときはドアを閉めてください。", "彼は私の今までで一番の親友でした。"];
+  const judge = (src: string[], out: string[]) => validateBatch(src.map((source, id) => ({ id, source })), out.map((text, i) => ({ i, text })));
+
+  it("accepte des lots justes vers le chinois et depuis le japonais", () => {
+    expect(judge(EN, ZH).ok).toBe(true);
+    expect(judge(JA, EN).ok).toBe(true);
+    expect(judge(EN, JA).ok).toBe(true);
+  });
+  it("voit toujours un lot décalé vers le chinois", () => {
+    const src = ["Yes, I am quite sure of it.", ...EN.map((l, i) => (i % 2 ? `${l} ${l} ${l}` : l))];
+    const zh = ["是的，我非常确定。", ...ZH.map((l, i) => (i % 2 ? l + l + l : l))];
+    expect(judge(src, zh).ok).toBe(true);
+    expect(judge(src, [...zh.slice(1), "好的。"])).toMatchObject({ ok: false, problem: "drift" });
+  });
+  it("garde les bornes fixes pour les autres écritures : trois rapports aberrants suffisent", () => {
+    const out = EN.map((l) => `${l.replace(/e/g, "é")} ${l} ${l}`);
+    expect(judge(EN, out)).toMatchObject({ ok: false, problem: "drift" });
+  });
+});

@@ -72,6 +72,8 @@ export interface OfflineDownload {
   fromUser?: boolean;
   /** Vu jusqu'au bout avec le téléchargement automatique : effacé quand le suivant est arrivé. */
   watchedToEnd?: boolean;
+  /** En pause parce que l'appareil n'a pas pu enregistrer la suite (plein, le plus souvent) — `worker`. */
+  deviceFull?: boolean;
   /** Pour rouvrir la fiche depuis le gestionnaire (`cinemaNavigate({ film })`). */
   radarrId: number | null;
   title: string;
@@ -130,6 +132,8 @@ interface WakeLockLike {
 let wakeLock: WakeLockLike | null = null;
 /** Les suppressions en cours, par identifiant : une nouvelle demande les attend. */
 const removals = new Map<string, Promise<void>>();
+/** Ce qui a été retiré depuis le début du dernier chargement : ce que `load` a lu avant n'y revient pas. */
+const removedSinceLoad = new Set<string>();
 
 function emit(): void {
   downloads = [...downloads];
@@ -187,8 +191,10 @@ export function initOfflineDownloads(): Promise<void> {
 async function load(current: string): Promise<void> {
   account = current;
   sessionLost = false;
+  removedSinceLoad.clear();
+  for (const id of removals.keys()) removedSinceLoad.add(id);
   const ids = await deviceStore.list(current).catch(() => [] as string[]);
-  const loaded: OfflineDownload[] = [];
+  const found: OfflineDownload[] = [];
   for (const id of ids) {
     const meta = await deviceStore.readMeta<OfflineDownload>(current, id).catch(() => null);
     if (!meta) {
@@ -205,9 +211,13 @@ async function load(current: string): Promise<void> {
     // notée au dernier morceau écrit — jamais 0, qui affichait un épisode entier « 0 Mo » et le faisait
     // repartir de zéro (iPhone, 19/10/2026).
     const size = await deviceStore.videoSize(current, id).catch(() => meta.bytes ?? 0);
-    loaded.push({ ...meta, bytes: size });
+    found.push({ ...meta, bytes: size });
   }
   if (account !== current) return;
+  // Un retrait quitte la liste tout de suite, ses fichiers seulement une fois le serveur prévenu : le seul
+  // téléchargement de l'appareil, supprimé sur un réseau lent, revenait en fantôme si une fiche relisait
+  // le dossier entre les deux (24/12/2026).
+  const loaded = found.filter((d) => !removedSinceLoad.has(d.id));
   // Ce qui a été demandé pendant la lecture du dossier reste : la liste lue s'y ajoute.
   const started = downloads.filter((d) => !loaded.some((l) => l.id === d.id));
   downloads = [...started, ...loaded].sort((a, b) => b.createdAt - a.createdAt);
@@ -317,9 +327,11 @@ export async function startOfflineDownload(request: OfflineRequest): Promise<voi
   // Un échec redemandé (« Télécharger la saison », l'épisode suivant automatique) : le serveur reprend
   // la même version sous le même identifiant ; l'appareil repart de zéro avec elle. Gardé en
   // « Échec », il ne se téléchargeait jamais alors que le serveur la refaisait (relecture du 19/10/2026).
+  // Les choix de l'épisode sont ceux de cette demande : gardés du premier essai, l'interrupteur
+  // « Téléchargement automatique » changé en réessayant restait sans effet (24/12/2026).
   if (existing?.state === "failed") {
     await deviceStore.truncateVideo(owner, existing.id, 0).catch(() => {});
-    existing = patch(existing.id, { state: "preparing", error: null, generation: job.generation, bytes: 0, serverBytes: job.bytes, serverDone: job.status === "done", fromUser: true }) ?? undefined;
+    existing = patch(existing.id, { ...(request.episode ? { episode: request.episode } : {}), state: "preparing", error: null, generation: job.generation, bytes: 0, serverBytes: job.bytes, serverDone: job.status === "done", fromUser: true }) ?? undefined;
   }
   const download: OfflineDownload = existing ?? {
     id: job.id,
@@ -383,6 +395,7 @@ export async function startOfflineDownload(request: OfflineRequest): Promise<voi
  */
 export function removeOfflineDownload(id: string): Promise<void> {
   const owner = account;
+  removedSinceLoad.add(id);
   downloads = downloads.filter((d) => d.id !== id);
   emit();
   claimed.get(id)?.abort();
@@ -452,14 +465,18 @@ async function flushPendingDeletes(): Promise<void> {
 }
 
 /**
- * Réessayer un échec, aux mêmes choix (piste, qualité, téléchargement automatique) : le retrait, puis
- * la même demande — depuis la page des téléchargements et la fiche hors ligne, où il n'y a pas de
- * fenêtre de choix sous la main.
+ * Réessayer un échec, aux mêmes choix (piste, qualité, téléchargement automatique) : la même demande —
+ * depuis la page des téléchargements et la fiche hors ligne, où il n'y a pas de fenêtre de choix sous
+ * la main.
+ *
+ * Lève si elle est refusée (sans réseau, limite atteinte), et l'échec reste alors dans la liste avec ses
+ * choix : le retrait passait devant, et la ligne disparaissait sans un mot (24/12/2026).
+ * `startOfflineDownload` remplace l'échec lui-même une fois la demande acceptée. Les écrans passent par
+ * `useRetryOfflineDownload`, qui dit le refus.
  */
 export async function retryOfflineDownload(id: string): Promise<void> {
   const d = offlineDownloadById(id);
   if (!d) return;
-  await removeOfflineDownload(id);
   await startOfflineDownload({
     itemId: d.itemId,
     ...(d.episode ? { episode: d.episode } : {}),
@@ -574,6 +591,17 @@ const ELSEWHERE_MS = 30_000;
  * page mène déjà à la connexion ; rien n'est perdu, la reprise part de ce qui est sur l'appareil.
  */
 let sessionLost = false;
+/**
+ * Les échecs de l'appareil à enregistrer un téléchargement, depuis le dernier morceau écrit. Un fichier
+ * verrouillé se libère en deux ou trois essais (`resetDeviceStore`) ; au sixième, ou dès que l'appareil
+ * se dit plein, le téléchargement se met en pause et le dit. Il réessayait sans fin : le même morceau de
+ * 8 Mo redemandé toutes les cinq secondes, des gigaoctets de données mobiles par heure sous un
+ * pourcentage immobile (24/12/2026). En pause et non en échec : ce qui est arrivé reste.
+ */
+const storeFailures = new Map<string, number>();
+const MAX_STORE_FAILURES = 6;
+/** Le worker de stockage fait précéder le message du nom de l'erreur (`deviceStore.ts`). */
+const isDeviceFull = (error: unknown) => isDeviceStoreError(error) && /^QuotaExceededError/.test((error as Error).message);
 const isSessionLost = (error: unknown) => error instanceof Error && (error.message === "état 401" || error.message === "fichier 401");
 
 function waiting(): OfflineDownload[] {
@@ -609,7 +637,8 @@ async function worker(owner: string): Promise<void> {
     claimed.set(next.id, control);
     try {
       const once = async () => {
-        await step(owner, next, control.signal);
+        const current = await catchUp(owner, next);
+        if (current.state === "preparing" || current.state === "downloading") await step(owner, current, control.signal);
         failures = 0;
       };
       // Le verrou de ce téléchargement, s'il est libre : tenu par un autre onglet, on passe.
@@ -634,7 +663,18 @@ async function worker(owner: string): Promise<void> {
       // déploiement, un 401 de session perdue n'ont rien à voir avec un fichier verrouillé — comptés,
       // ils relançaient le stockage, et la relance fait échouer les lectures en vol du lecteur hors
       // ligne, celui qu'on utilise justement sans réseau (§109, relecture du 19/10/2026).
-      if (isDeviceStoreError(error)) failures += 1;
+      if (isDeviceStoreError(error)) {
+        failures += 1;
+        const refused = (storeFailures.get(next.id) ?? 0) + 1;
+        storeFailures.set(next.id, refused);
+        if (isDeviceFull(error) || refused >= MAX_STORE_FAILURES) {
+          failures = 0;
+          storeFailures.delete(next.id);
+          const stopped = patch(next.id, { state: "paused", deviceFull: true });
+          if (stopped) await saveMeta(stopped);
+          continue;
+        }
+      }
       // Deux échecs de suite : le stockage de l'appareil repart d'un worker neuf.
       if (failures >= 2) {
         failures = 0;
@@ -652,7 +692,6 @@ async function worker(owner: string): Promise<void> {
   }
 }
 
-/** Un pas : relire l'état de la préparation, puis télécharger au plus une plage. */
 /**
  * Mettre en pause (Victor, 19/10/2026 : garder sa 4G, laisser passer un autre téléchargement) : plus
  * rien n'arrive sur l'appareil ; la préparation du serveur continue — elle ne coûte rien à l'appareil,
@@ -669,11 +708,32 @@ export async function pauseOfflineDownload(id: string): Promise<void> {
 export async function resumeOfflineDownload(id: string): Promise<void> {
   const d = offlineDownloadById(id);
   if (!d || d.state !== "paused") return;
-  const updated = patch(id, { state: d.bytes > 0 || d.serverDone ? "downloading" : "preparing", fromUser: true });
+  storeFailures.delete(id);
+  const updated = patch(id, { state: d.bytes > 0 || d.serverDone ? "downloading" : "preparing", deviceFull: false, fromUser: true });
   if (updated) await saveMeta(updated);
   void runLoop();
 }
 
+/**
+ * Ce qu'une autre page a avancé pendant que celle-ci attendait. Le verrou se prend à chaque pas : un
+ * onglet resté figé reprenait avec son état d'alors, redemandait des morceaux déjà là, et — la copie du
+ * serveur libérée entre-temps — écrivait « Échec » par-dessus un fichier complet (24/12/2026). Relu sous
+ * le verrou ; la description seule d'ordinaire, et la taille du fichier (qui l'ouvre) seulement si l'autre
+ * est passée devant.
+ */
+async function catchUp(owner: string, d: OfflineDownload): Promise<OfflineDownload> {
+  const kept = await deviceStore.readMeta<OfflineDownload>(owner, d.id).catch(() => null);
+  if (!kept) return d;
+  // Supprimé puis redemandé par l'autre page, sous le même identifiant : ce n'est plus le même fichier.
+  const replaced = kept.createdAt !== d.createdAt;
+  const ahead = kept.generation > d.generation || (kept.generation === d.generation && (kept.bytes > d.bytes || (kept.state === "done" && d.state !== "done")));
+  if (!replaced && !ahead) return d;
+  const bytes = await deviceStore.videoSize(owner, d.id).catch(() => kept.bytes);
+  const { generation, expectedBytes, serverBytes, serverDone, state, error } = kept;
+  return patch(d.id, replaced ? { ...kept, bytes } : { generation, expectedBytes, serverBytes, serverDone, state, error, bytes }) ?? d;
+}
+
+/** Un pas : relire l'état de la préparation, puis télécharger au plus une plage. */
 async function step(owner: string, d: OfflineDownload, signal: AbortSignal): Promise<void> {
   const res = await fetch(`/api/offline/jobs/${d.id}`, { signal, cache: "no-store" });
   if (res.status === 404) {
@@ -684,6 +744,14 @@ async function step(owner: string, d: OfflineDownload, signal: AbortSignal): Pro
       const done = patch(d.id, { state: "done" });
       if (done) await saveMeta(done);
       if (done?.episode) await sweepWatchedBefore(done);
+      return;
+    }
+    // Retiré depuis un autre onglet : son dossier n'est plus là. La ligne s'en va aussi — « Échec »
+    // aurait recréé un dossier pour un téléchargement que la personne a supprimé.
+    const files = await deviceStore.files(owner, d.id).catch(() => null);
+    if (files?.length === 0) {
+      downloads = downloads.filter((x) => x.id !== d.id);
+      emit();
       return;
     }
     // La version n'existe plus sur le serveur : effacée par l'administrateur (Activité), ou expirée
@@ -741,6 +809,7 @@ async function step(owner: string, d: OfflineDownload, signal: AbortSignal): Pro
   // ces octets étaient pour l'ancien fichier, à une position qui n'est plus la bonne.
   if (signal.aborted || offlineDownloadById(d.id)?.createdAt !== d.createdAt) return;
   await deviceStore.writeVideo(owner, d.id, bytes, chunk);
+  storeFailures.delete(d.id);
   current = patch(d.id, { bytes: bytes + chunk.byteLength });
   if (current) await saveMeta(current);
 }
@@ -757,6 +826,23 @@ const sameChain = (a: OfflineEpisodeFacts, b: OfflineEpisodeFacts) =>
   a.sonarrId === b.sonarrId && a.seriesTitle === b.seriesTitle && (a.seasonNumber === 0) === (b.seasonNumber === 0);
 
 /**
+ * Les téléchargements que le lecteur tient, et si le ménage en a laissé un de côté. L'épisode est noté
+ * « vu » dès le seuil de Jellyfin, bien avant la fin : le suivant arrivant à ce moment-là, le ménage
+ * effaçait le fichier sous le lecteur, qui se fermait avant la fin de l'épisode (24/12/2026).
+ */
+const playing = new Map<string, boolean>();
+
+/** Le lecteur hors ligne tient ce fichier ; à rappeler en partant — le ménage laissé de côté se fait alors. */
+export function holdOfflinePlayback(id: string): () => void {
+  playing.set(id, false);
+  return () => {
+    const skipped = playing.get(id);
+    playing.delete(id);
+    if (skipped && offlineDownloadById(id)?.watchedToEnd) void removeOfflineDownload(id);
+  };
+}
+
+/**
  * Le téléchargement automatique, côté ménage : un épisode vu jusqu'au bout s'efface dès qu'un
  * épisode plus loin de la même série est arrivé sur l'appareil — on garde toujours de quoi
  * continuer, jamais ce qu'on a fini.
@@ -766,7 +852,9 @@ async function sweepWatchedBefore(arrived: OfflineDownload): Promise<void> {
   for (const d of downloads) {
     if (!d.episode || !d.watchedToEnd || !d.episode.autoNext || d.id === arrived.id) continue;
     if (!sameChain(d.episode, series)) continue;
-    if (episodeRank(d.episode) < episodeRank(series)) await removeOfflineDownload(d.id);
+    if (episodeRank(d.episode) >= episodeRank(series)) continue;
+    if (playing.has(d.id)) playing.set(d.id, true);
+    else await removeOfflineDownload(d.id);
   }
 }
 
@@ -779,7 +867,8 @@ export async function markOfflineWatched(id: string): Promise<void> {
   const later = downloads.find(
     (x) => x.episode && x.state === "done" && sameChain(x.episode, d.episode!) && episodeRank(x.episode) > episodeRank(d.episode!)
   );
-  if (later) await removeOfflineDownload(d.id);
+  // Déjà parti avec le lecteur (`holdOfflinePlayback`) pendant l'écriture ci-dessus.
+  if (later && offlineDownloadById(d.id)) await removeOfflineDownload(d.id);
 }
 
 /** Les téléchargements d'une série sur l'appareil, dans l'ordre de ses épisodes. */

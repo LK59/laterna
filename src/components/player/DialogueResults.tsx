@@ -79,8 +79,11 @@ export function DialogueResults({
 
 function DialogueFilmRow({ film, movie, terms, prefixes, query }: { film: DialogueFilm; movie: CinemaMovie; terms: string[]; prefixes: string[]; query: string }) {
   const t = useT();
-  const [expanded, setExpanded] = useState(false);
-  const more = useDialogueSearch(expanded ? dialogueSearchUrl(query, film.itemId) : null);
+  // Le nombre d'appuis sur « voir plus » : un échec se dit et rend le bouton (24/12/2026) — la ligne « Recherche… »
+  // disparaissait sans un mot, le bouton avec, et il fallait changer la question pour réessayer.
+  const [attempt, setAttempt] = useState(0);
+  const expanded = attempt > 0;
+  const more = useDialogueSearch(expanded ? dialogueSearchUrl(query, film.itemId) : null, attempt);
   const lines = expanded && more.data?.films?.[0] ? more.data.films[0].lines : film.lines;
   return (
     <li className="flex gap-3">
@@ -99,8 +102,9 @@ function DialogueFilmRow({ film, movie, terms, prefixes, query }: { film: Dialog
             <DialogueLineButton key={`${line.lang}:${line.startMs}`} itemId={film.itemId} title={movie.title} line={line} terms={terms} prefixes={prefixes} />
           ))}
         </ul>
-        {!expanded && film.more > 0 && (
-          <button type="button" data-nav-item onClick={() => setExpanded(true)} className="mt-1 text-xs font-medium text-muted transition-colors hover:text-white">
+        {more.failed && <p className="mt-1 text-xs text-warning/90">{t(more.limited ? "player.search.dialogue.limited" : "player.search.dialogue.failed")}</p>}
+        {(!expanded || more.failed) && film.more > 0 && (
+          <button type="button" data-nav-item onClick={() => setAttempt((n) => n + 1)} className="mt-1 text-xs font-medium text-muted transition-colors hover:text-white">
             {t("player.search.dialogue.more", { n: film.more })}
           </button>
         )}

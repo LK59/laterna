@@ -199,6 +199,11 @@ export function useSwipeToDismiss(
     return () => clearTimeout(timer);
   }, [dismissed, addressed]);
   const active = useRef(false);
+  /**
+   * Le doigt qui tire la fiche (24/12/2026). Un second doigt posé sur la bannière réécrivait le départ du geste :
+   * le premier était mesuré depuis le second, la fiche sautait de l'écart entre les deux, et pouvait se fermer.
+   */
+  const pointer = useRef<number | null>(null);
   const startY = useRef(0);
   const startedAt = useRef(0);
   const latest = useRef(0);
@@ -263,6 +268,10 @@ export function useSwipeToDismiss(
     if (typeof Node !== "undefined" && handle instanceof Node && target instanceof Node && !handle.contains(target)) return;
     // La carte est déjà lancée vers sa fermeture (le pont du relâché) : elle ne se ressaisit plus.
     if (bridging.current) return;
+    // Un second doigt ne prend pas la main. Un pointeur principal, si : c'est un geste neuf, et la fin du précédent
+    // s'est perdue.
+    if (active.current && e.pointerId !== pointer.current && !e.isPrimary) return;
+    pointer.current = e.pointerId;
     active.current = true;
     startY.current = e.clientY;
     startedAt.current = performance.now();
@@ -285,7 +294,7 @@ export function useSwipeToDismiss(
   }, [capture]);
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!active.current) return;
+    if (!active.current || e.pointerId !== pointer.current) return;
     // Clamped at 0 rather than allowed to go negative: dragging back up returns the sheet
     // exactly to where it started and stops there, which is what "you can change your mind"
     // should feel like. Pulling it up beyond its own top edge would just tear it off the screen.
@@ -307,7 +316,9 @@ export function useSwipeToDismiss(
     }
   }, []);
 
-  const finish = useCallback(() => {
+  const finish = useCallback((e: React.PointerEvent) => {
+    // Le second doigt qui se lève : le premier tient toujours la fiche, et sa capture.
+    if (active.current && e.pointerId !== pointer.current) return;
     // Rendue avant toute autre chose, et même si le geste n'était pas actif : c'est la seule
     // ligne qui doit s'exécuter quoi qu'il arrive ensuite.
     capture.release();

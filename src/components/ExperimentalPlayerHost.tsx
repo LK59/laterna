@@ -151,6 +151,7 @@ import {
   castSubtitleOf,
   generationMenu,
   jellyfinAudioIndex,
+  jellyfinSubtitleIndex,
   leadAt,
   rebuildLine,
   seekElapsed,
@@ -471,6 +472,8 @@ export function ExperimentalPlayerHost({
     const path = pathRef.current ?? "non décidé";
     // Un extrait de test non plus : le lecteur serveur ouvrirait le film entier, pas l'extrait.
     if (serverFallbackRef.current === false || session.labSample) {
+      // Le film continuait de jouer, avec le son, sous l'écran d'erreur (24/12/2026).
+      videoElRef.current?.pause();
       trace(`abandon : ${session.labSample ? "extrait de test" : "aucun lecteur serveur sur cette installation"} — ${reason}`);
       reportPlayback("error", { ...file, reason, path, ...extra, ...tally.backgroundFacts(Date.now()) });
       setRuntimeError(reason);
@@ -515,7 +518,7 @@ export function ExperimentalPlayerHost({
    * The moment matters twice. It is what withdraws the notice on its own, and it is what makes a
    * repeat of the same sentence a new notice rather than an unchanged value that re-arms nothing.
    */
-  const [warning, setWarning] = useState<{ text: string; at: number } | null>(null);
+  const [warning, setWarning] = useState<{ text: string; at: number; untilPlaying?: boolean } | null>(null);
   const subtitleStyle = useSyncExternalStore(
     subtitleStyleStore.subscribe,
     subtitleStyleStore.snapshot,
@@ -524,8 +527,8 @@ export function ExperimentalPlayerHost({
   /** Ce que les commandes affichées occupent, pour que les sous-titres passent au-dessus — `null` cachées. */
   const [chromeEdges, setChromeEdges] = useState<ChromeEdges | null>(null);
 
-  const showWarning = useCallback((text: string | null) => {
-    setWarning(text ? { text, at: Date.now() } : null);
+  const showWarning = useCallback((text: string | null, untilPlaying = false) => {
+    setWarning(text ? { text, at: Date.now(), untilPlaying } : null);
   }, []);
   /**
    * Un avertissement du pipeline : un code, dit dans la langue du spectateur ; le détail
@@ -535,7 +538,7 @@ export function ExperimentalPlayerHost({
     (warning: unknown) => {
       if (!isPlayerWarning(warning)) return;
       trace(`avertissement : ${warning.code}${warning.detail ? ` — ${warning.detail}` : ""}`);
-      showWarning(tRef.current(`player.warnings.${warning.code}`));
+      showWarning(tRef.current(`player.warnings.${warning.code}`), warning.code === "noIndexSeek");
     },
     [showWarning]
   );
@@ -788,7 +791,7 @@ export function ExperimentalPlayerHost({
   /** Le choix retenu sur l'appareil n'est réappliqué qu'une fois par lecteur, à la première ouverture. */
   const dualMemoryAppliedRef = useRef(false);
 
-  const { generationLane, clearSecond, chooseSubtitle, chooseSecond, showGeneratedAt, showSecondGeneratedAt, showSubtitleAt, showReplay } = useNativeSubtitleLanes({
+  const { generationLane, clearSecond, chooseSubtitle, chooseSecond, showGeneratedAt, showSecondGeneratedAt, showSubtitleAt, showReplay, redrawPaused } = useNativeSubtitleLanes({
     generation,
     wantedSubtitleRef,
     secondWantedRef,
@@ -813,6 +816,8 @@ export function ExperimentalPlayerHost({
     subtitleScaleRef,
     secondScaleRef,
     subtitleSyncRef,
+    videoElRef,
+    readyRef,
   });
 
   // Reset for every attempt, not fixed at the mount. A rebuild lowers `ready`, and measured from
@@ -1097,24 +1102,48 @@ export function ExperimentalPlayerHost({
     if (info && infoAtRef.current === null) infoAtRef.current = Date.now();
   }, [info]);
 
+  /** L'état du spectateur — voir l'effet qui le lit, plus bas. */
+  const [playbackState, setPlaybackState] = useState<PlaybackState | null | undefined>(undefined);
+  /** Le numéro de sa lecture : redemandé après une coupure à l'ouverture. */
+  const [stateAttempt, setStateAttempt] = useState(0);
   /**
    * Le nouvel essai après une coupure : une reconstruction si le fichier était ouvert, sinon une
    * nouvelle demande de sa description — `restart` relancerait un pipeline qui attend une
    * description qu'il n'aura jamais, et sa position effacerait celle de l'ouverture.
+   *
+   * Et la position de reprise est redemandée tant que rien n'a joué et que personne ne la connaît
+   * (24/12/2026) : la même coupure avait emporté sa réponse, et le film rouvrait à zéro au retour du
+   * réseau — ses rapports effaçaient ensuite la vraie reprise chez Jellyfin.
    */
   const retryAfterNetwork = useCallback(
     (at: number, why: string, byViewer = false) => {
-      if (info) {
+      const askState =
+        !everReadyRef.current &&
+        positionRef.current <= 0 &&
+        (session.resumeAt ?? null) === null &&
+        (playbackState === null || playbackState?.positionUnknown === true);
+      if (info && !askState) {
         restart(at, why, byViewer);
         return;
       }
       if (!lifecycle.retryOpening(byViewer)) return;
-      trace(`reprise : ${why} — nouvelle demande de la description du fichier`);
+      trace(`reprise : ${why} — nouvelle demande ${info ? "de la position" : "de la description du fichier"}`);
       setOpenedAt(Date.now());
       setNetworkLost(null);
-      setInfoAttempt((attempt) => attempt + 1);
+      if (askState) {
+        // Le pipeline coupé ne dit plus rien, et l'ouverture se décide de nouveau, avec la réponse.
+        pipelineGenerationRef.current += 1;
+        openingDecidedRef.current = false;
+        positionKnownRef.current = false;
+        setStartHeld(false);
+        clearStall();
+        setRuntimeError(null);
+        setPlaybackState(undefined);
+        setStateAttempt((attempt) => attempt + 1);
+      }
+      if (!info) setInfoAttempt((attempt) => attempt + 1);
     },
-    [info, restart, lifecycle]
+    [info, playbackState, session.resumeAt, restart, lifecycle, clearStall]
   );
 
   /**
@@ -1196,6 +1225,8 @@ export function ExperimentalPlayerHost({
     showSecondGeneratedAt,
     chooseSubtitle,
     chooseSecond,
+    subtitleSyncRef,
+    embeddedIndexes: info?.embeddedSubtitleIndexes,
   });
 
   /**
@@ -1210,16 +1241,36 @@ export function ExperimentalPlayerHost({
    * dire. La position, elle, se lit dans la référence au moment de l'appel : c'est celle de
    * l'appui qu'on veut, pas celle du rendu qui a créé le gestionnaire.
    */
-  const takeoverNow = useCallback(
+  const placeNow = useCallback(
     (): StableTakeover => ({
       // Un nombre, jamais un champ omis : voir `PlaybackSession.resumeAt`. La position suivie, et
       // non celle de l'élément : juste après une reconstruction, il n'a pas encore été posé là où
-      // le film en était.
-      resumeAt: positionKnownRef.current ? positionRef.current : session.resumeAt ?? 0,
+      // le film en était. Un saut encore en chargement compte : le relais pris pendant ce temps
+      // rouvrait à l'endroit quitté (24/12/2026).
+      resumeAt: positionKnownRef.current ? intendedPosition() : session.resumeAt ?? 0,
       audioStreamIndex: jellyfinAudioIndex(tracks.audio, info?.audio, currentAudio ?? -1),
     }),
-    [session.resumeAt, tracks.audio, info?.audio, currentAudio]
+    [session.resumeAt, tracks.audio, info?.audio, currentAudio, intendedPosition]
   );
+  /** Le sous-titre montré est-il une génération en cours ? Jellyfin ne la connaît pas encore. */
+  const subtitleGenerating = isGeneratingTrack(currentSubtitle) || generationView.entries.some((e) => e.track.number === currentSubtitle);
+  /** Le relais vers le lecteur serveur : avec le sous-titre, comme la version allégée (24/12/2026). */
+  const takeoverNow = useCallback(
+    (): StableTakeover => {
+      const index = subtitleGenerating ? null : jellyfinSubtitleIndex(currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals);
+      return { ...placeNow(), ...(index !== null ? { subtitleStreamIndex: index } : {}) };
+    },
+    [placeNow, subtitleGenerating, currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals]
+  );
+  /**
+   * Le relais d'une diffusion, le même pour AirPlay et le Chromecast : le sous-titre montré ici part dans
+   * `castSubtitle` — incrusté dans l'image pour l'un, allumé sur le récepteur pour l'autre. Absent sans
+   * sous-titre. Écrit pour AirPlay seul, il manquait au Chromecast (24/12/2026).
+   */
+  const castTakeover = useCallback((): StableTakeover => {
+    const castSubtitle = castSubtitleOf(currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals, subtitleGenerating);
+    return { ...placeNow(), cast: true, ...(castSubtitle ? { castSubtitle } : {}) };
+  }, [placeNow, subtitleGenerating, currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals]);
   useEffect(() => {
     takeoverNowRef.current = takeoverNow;
   }, [takeoverNow]);
@@ -1283,7 +1334,7 @@ export function ExperimentalPlayerHost({
   const chromecastAllowed = useChromecastAllowed(serverFallback === true && !session.bench && !shareMode);
   const chromecastState = useChromecast(chromecastAllowed);
   const requestChromecast = useCallback(() => {
-    const handOver = () => fallToStable("diffusion demandée", { ...takeoverNow(), cast: true, castTarget: "chromecast" });
+    const handOver = () => fallToStable("diffusion demandée", { ...castTakeover(), castTarget: "chromecast" });
     // Reprise sans liste seulement d'une session qui peut encore charger : fermée par la croix il y a
     // un instant, ou refusant ses chargements, elle est fermée et la liste rouverte (29/11/2026).
     if (chromecastSessionReusable()) {
@@ -1294,7 +1345,7 @@ export function ExperimentalPlayerHost({
       if (answer.ok) handOver();
       else if (answer.code !== "cancel") trace(`chromecast : session refusée — ${answer.code}`);
     });
-  }, [fallToStable, takeoverNow]);
+  }, [fallToStable, castTakeover]);
   /**
    * Où en est ce spectateur, et dans quelles langues il regarde — relu à chaque ouverture.
    *
@@ -1310,9 +1361,9 @@ export function ExperimentalPlayerHost({
    * donc un pipeline reconstruit et un film qui repart en cours de route.
    *
    * `undefined` tant qu'on ne sait pas, `null` si le serveur n'a pas répondu — auquel cas le film
-   * s'ouvre à son début sur ses pistes par défaut, ce qui vaut mieux que de ne pas s'ouvrir.
+   * s'ouvre à son début sur ses pistes par défaut, ce qui vaut mieux que de ne pas s'ouvrir. (L'état
+   * est déclaré plus haut : `retryAfterNetwork` le lit et le redemande.)
    */
-  const [playbackState, setPlaybackState] = useState<PlaybackState | null | undefined>(undefined);
   /**
    * Les sous-titres d'un passage rejoué (§150) : la piste que l'aide montrerait maintenant — jamais une génération
    * en cours, qu'on ne sait pas dater — et la voie qui la dessine (`showReplay`). Seulement sur ce chemin-ci : le
@@ -1355,7 +1406,7 @@ export function ExperimentalPlayerHost({
     return () => {
       abandoned = true;
     };
-  }, [itemId]);
+  }, [itemId, stateAttempt]);
 
   /** L'erreur affichée est-elle celle d'une connexion trop lente ? Voir `slowLink`. */
   const slowShown = slowLink !== null && runtimeError === SLOW_LINK_REASON;
@@ -2082,7 +2133,7 @@ export function ExperimentalPlayerHost({
         (track) => track.delivered ?? { channels: track.channels ?? 0, copied: false }
       );
       applyDualMemory(playback.subtitleTracks);
-      const wantedAudio = wantedAudioRef.current ?? preferred;
+      let wantedAudio = wantedAudioRef.current ?? preferred;
       const wantedSubtitle = wantedSubtitleRef.current;
       // A track number from a file beside the film means nothing to a pipeline reading the
       // file itself; it is answered here instead, out of what was already fetched.
@@ -2127,13 +2178,27 @@ export function ExperimentalPlayerHost({
       // reconstruisait sur la piste d'avant, puis redemandait, sans fin (relevé le 23/09/2026 :
       // un compte réglé sur le japonais, une piste Opus 3.0 sur iPhone).
       if (wantedAudio !== null && wantedAudio !== playback.currentAudioTrack && !playback.canCarryAudio(wantedAudio)) {
-        const wanted = playback.audioTracks.find((track) => track.number === wantedAudio);
-        fallToStable(`la piste ${wanted?.codecId ?? "demandée"} ne peut pas être portée ici`, {
-          // À l'ouverture, là où le film s'ouvre — voir `PlaybackSession.resumeAt`.
-          resumeAt: startSeconds,
-          audioStreamIndex: jellyfinAudioIndex(playback.audioTracks, info?.audio, wantedAudio),
-        });
-        return;
+        // Personne d'autre pour la porter : la piste ouverte continue, avec un mot, comme depuis le menu
+        // (`changeAudioTrack`). Un compte réglé sur cette langue avait l'écran d'erreur à chaque ouverture,
+        // sur un film dont l'autre piste jouait très bien (24/12/2026).
+        if (serverFallbackRef.current === false || session.labSample) {
+          reportAudioSwitch(playback.currentAudioTrack, playback.diagnostics["Audio"] ?? "", wantedAudio, Date.now(), playback, "refus");
+          showWarning(tRef.current("player.experimental.audioTrackRefused"));
+          wantedAudio = playback.currentAudioTrack;
+          wantedAudioRef.current = wantedAudio;
+        } else {
+          const wanted = playback.audioTracks.find((track) => track.number === wantedAudio);
+          // Le sous-titre voulu part avec, comme dans `takeoverNow` : le film s'ouvrait sans lui (24/12/2026).
+          // Une génération en cours n'a pas d'index Jellyfin : rien n'est nommé.
+          const subtitleIndex = jellyfinSubtitleIndex(wantedSubtitle, playback.subtitleTracks, info?.embeddedSubtitleIndexes, externalsRef.current);
+          fallToStable(`la piste ${wanted?.codecId ?? "demandée"} ne peut pas être portée ici`, {
+            // À l'ouverture, là où le film s'ouvre — voir `PlaybackSession.resumeAt`.
+            resumeAt: startSeconds,
+            audioStreamIndex: jellyfinAudioIndex(playback.audioTracks, info?.audio, wantedAudio),
+            ...(subtitleIndex !== null ? { subtitleStreamIndex: subtitleIndex } : {}),
+          });
+          return;
+        }
       }
       const openingSwitch =
         wantedAudio !== null && wantedAudio !== playback.currentAudioTrack
@@ -2171,8 +2236,16 @@ export function ExperimentalPlayerHost({
         warmNextNear(nextEpisodeIdRef.current, element.currentTime, element.duration, info.creditsStart ?? null);
       };
       // A warning about not being able to reach a position is obsolete the instant pictures are
-      // moving again. Leaving it up made a recovered hiccup look like a lasting fault.
+      // moving again. Leaving it up made a recovered hiccup look like a lasting fault. That one only
+      // (`untilPlaying`): a track that could not open, a passage skipped, are said just before the
+      // film starts again, and vanished unread (24/12/2026). They withdraw on their own timer.
       const onPlay = () => {
+        // Le lecteur a renoncé, son erreur est à l'écran : une image arrivée après coup ne relance pas le
+        // film dessous (`PlaybackGuard.mediaArrived` rejoue un démarrage avorté).
+        if (lifecycle.isOver()) {
+          element.pause();
+          return;
+        }
         // Après une longue pause, quelques secondes en arrière pour se remettre dans la scène.
         // Pas après la fin — c'est « Revoir », ou un épisode relancé —, ni pendant un saut.
         habits.play(element);
@@ -2180,12 +2253,13 @@ export function ExperimentalPlayerHost({
         keepAwakeRef.current?.release();
         setPlaying(true);
         setEnded(false);
-        showWarning(null);
+        setWarning((shown) => (shown?.untilPlaying ? null : shown));
         reopenAfterEnd();
       };
       const onPause = () => {
         setPlaying(false);
-        background.notePaused(Date.now(), { visible: document.visibilityState === "visible", ended: element.ended });
+        // La pause d'un lecteur qui a renoncé est la sienne : comptée, « Réessayer » rouvrait en pause.
+        if (!lifecycle.isOver()) background.notePaused(Date.now(), { visible: document.visibilityState === "visible", ended: element.ended });
         tally.waitEnded(Date.now());
         endWait(diagWaitEnded());
         // Un saut posé en pause a son image : il n'attend plus rien (§78).
@@ -2335,7 +2409,10 @@ export function ExperimentalPlayerHost({
       });
 
       // Reconstruit pour un changement de piste pendant une pause : il reste en pause.
-      if (lifecycle.consumeKeepPaused()) return;
+      if (lifecycle.consumeKeepPaused()) {
+        background.noteOpenedPaused();
+        return;
+      }
       // Une coupure signalée pendant l'attache : l'écran de coupure est là, et le nouvel essai
       // rouvrira à sa position — ce qui est en tampon ne doit pas jouer derrière lui.
       if (lifecycle.isNetworkLost()) return;
@@ -2611,7 +2688,7 @@ export function ExperimentalPlayerHost({
   // le temps regardé, 28/09/2026). `stutter` et `runner` aussi (§78) : créés une fois au montage.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
-  }, [info, infoError, playbackState, fallToStable, restart, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch]);
+  }, [info, infoError, playbackState, fallToStable, restart, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch]);
 
   useNativeRecovery({
     path,
@@ -2799,10 +2876,20 @@ export function ExperimentalPlayerHost({
     // que sa langue est indisponible.
     if (path === "remux" && remuxRef.current?.canCarryAudio(id) === false) {
       const wanted = tracks.audio.find((track) => track.number === id);
+      // Personne d'autre pour la porter : la piste d'avant continue, avec un mot, comme pour un fichier
+      // sans index. L'écran d'erreur prenait la place d'un film qui jouait très bien (24/12/2026).
+      if (serverFallback === false || session.labSample) {
+        const playback = remuxRef.current;
+        reportAudioSwitch(playback.currentAudioTrack, playback.diagnostics["Audio"] ?? "", id, Date.now(), playback, "refus");
+        showWarning(t("player.experimental.audioTrackRefused"));
+        return;
+      }
       fallToStable(`la piste ${wanted?.codecId ?? "demandée"} ne peut pas être portée ici`, {
         ...takeoverNow(),
         // La piste *demandée*, et non celle qui joue : c'est elle qu'on va chercher.
         audioStreamIndex: jellyfinAudioIndex(tracks.audio, info?.audio, id),
+        // Un film à l'arrêt reste à l'arrêt, comme pour une piste portée ici (plus bas).
+        ...(videoElRef.current?.paused ? { paused: true } : {}),
       });
       return;
     }
@@ -3136,18 +3223,7 @@ export function ExperimentalPlayerHost({
               // lui-même : se tromper dans ce sens donne une bascule, jamais une fausse erreur.
               serverFallback === false
                 ? undefined
-                : () => {
-                    // Le sous-titre montré ici, incrusté dans l'image du téléviseur : il n'a pas d'autre
-                    // moyen d'en avoir un (`castSubtitle.ts`). Absent sans sous-titre — le relais d'avant.
-                    const castSubtitle = castSubtitleOf(
-                      currentSubtitle,
-                      tracks.subtitles,
-                      info?.embeddedSubtitleIndexes,
-                      externals,
-                      isGeneratingTrack(currentSubtitle) || generationView.entries.some((e) => e.track.number === currentSubtitle)
-                    );
-                    fallToStable("diffusion demandée", { ...takeoverNow(), cast: true, ...(castSubtitle ? { castSubtitle } : {}) });
-                  }
+                : () => fallToStable("diffusion demandée", castTakeover())
             }
             chromecast={chromecastAllowed && chromecastState.devices ? { active: chromecastState.connected, onRequest: requestChromecast } : undefined}
             currentAudioId={currentAudio}
@@ -3198,6 +3274,7 @@ export function ExperimentalPlayerHost({
                         const next = Math.round((secondOffsetRef.current + delta) * 10) / 10;
                         secondOffsetRef.current = next;
                         setSecondOffset(next);
+                        redrawPaused();
                       },
                     },
                   } satisfies SecondSubtitleMenu)
@@ -3222,6 +3299,7 @@ export function ExperimentalPlayerHost({
                 const next = Math.round((subtitleOffsetRef.current + delta) * 10) / 10;
                 subtitleOffsetRef.current = next;
                 setSubtitleOffset(next);
+                redrawPaused();
               },
             }}
             onTogglePlaybackInfo={() => setShowInfo((open) => !open)}

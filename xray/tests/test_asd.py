@@ -516,3 +516,31 @@ def test_lecture_des_levres_sans_nom_garde_le_resultat(db, rng, monkeypatch):
     assert tuple(after) == tuple(kept)
     st = json.loads(db.one("SELECT stats_json FROM asd_runs WHERE item_id=?", (item,))["stats_json"])
     assert st["resultKept"] and st["voicesUndecided"] == st["undecidedBefore"] == json.loads(kept["stats_json"])["voicesUndecided"]
+
+
+def test_le_plafond_ne_compte_pas_l_autre_voie(monkeypatch):
+    # Deux voies (24/12/2026) : le calcul de la voie B passait pour celui de la lecture des lèvres.
+    t = {"cpu": 0.0, "wall": 0.0, "other": False}
+    monkeypatch.setattr(asdjob, "cpu_now", lambda: t["cpu"])
+    monkeypatch.setattr(asdjob.time, "monotonic", lambda: t["wall"])
+    monkeypatch.setattr(asdjob.settings, "asd_threads", 2)
+
+    def step(cpu, wall):
+        t["cpu"] += cpu
+        t["wall"] += wall
+
+    meter = asdjob.CpuMeter(10.0, lambda: t["other"])
+    step(30, 10)
+    assert meter.read() == 40.0  # seule : le compteur du processus, comme avant, même au-dessus de 2 fils
+    t["other"] = True
+    meter.read()
+    step(50, 10)  # cinq cœurs pendant dix secondes : au plus deux sont à cette lecture
+    assert meter.read() == 60.0
+    step(5, 10)
+    assert meter.read() == 65.0  # jamais plus que le compteur
+    step(50, 10)
+    t["other"] = False  # la voie B a fini pendant la fenêtre
+    assert meter.read() == 85.0
+    step(50, 10)
+    assert meter.read() == 135.0
+    assert asdjob.CpuMeter(0.0).read() >= 0.0

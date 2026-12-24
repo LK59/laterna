@@ -90,6 +90,15 @@ describe("le cache d'un compte", () => {
     expect(await readAccountCache("cyril")).toEqual([]);
   });
 
+  it("« Ma liste » lue sans les demandes ne remplace pas celle qui les avait", async () => {
+    await hydrateFromDisk("victor", { has: () => false, set: () => {} });
+    noteResponse("/api/player/lists", { requests: [{ id: 1 }], toWatch: [], watched: [] });
+    flushPersistentWritesForTests();
+    noteResponse("/api/player/lists", { requests: [], requestsUnavailable: true, toWatch: [], watched: [] });
+    flushPersistentWritesForTests();
+    await vi.waitFor(async () => expect((await readAccountCache("victor"))[0]?.data).toMatchObject({ requests: [{ id: 1 }] }));
+  });
+
   it("sans IndexedDB — navigation privée —, il n'y a rien, et rien ne lève", async () => {
     resetPersistentCacheForTests();
     vi.stubGlobal("indexedDB", undefined);

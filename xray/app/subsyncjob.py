@@ -461,7 +461,11 @@ def run_job(db: Database, row, vad_factory, should_stop) -> str:
     le Silero de la passe « parole seule », ou None s'il n'est pas prêt."""
     item_id, etag, path = row["item_id"], row["etag"], row["path"]
     externals = [External(**e) for e in json.loads(row["externals_json"] or "[]")]
-    db.run("UPDATE subsync_jobs SET status='running', attempts=attempts+1, updated=? WHERE item_id=?", (time.time(), item_id))
+    # `seq` : cet ordre-ci. Une nouvelle demande pendant la mesure (un sous-titre ajouté à côté, un autre fichier) le
+    # change et repart en file ; sans ce contrôle, la fin de la mesure la marquait faite sans l'avoir servie (24/12/2026).
+    this_job = (item_id, row["seq"])
+    db.run("UPDATE subsync_jobs SET status='running', attempts=attempts+1, updated=? WHERE item_id=? AND seq=?",
+           (time.time(), *this_job))
     t0 = time.monotonic()
     event(log, "[xray] %s : synchro des sous-titres commencée (%d fichiers à côté)", item_id, len(externals),
           item=item_id, action="subsync_start", path=path, etag=etag, externals=len(externals),
@@ -553,7 +557,8 @@ def run_job(db: Database, row, vad_factory, should_stop) -> str:
                       "stats_json, ext_sig, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                       (item_id, etag, subsync.ALGO_VERSION, source, json.dumps(out_tracks, ensure_ascii=False),
                        json.dumps(stats, ensure_ascii=False), row["ext_sig"], time.time()))
-            c.execute("UPDATE subsync_jobs SET status='done', error=NULL, updated=? WHERE item_id=?", (time.time(), item_id))
+            served = c.execute("UPDATE subsync_jobs SET status='done', error=NULL, updated=? WHERE item_id=? AND seq=?",
+                               (time.time(), *this_job)).rowcount > 0
         verdicts: dict[str, int] = {}
         for t in out_tracks:
             verdicts[t["verdict"]] = verdicts.get(t["verdict"], 0) + 1
@@ -561,7 +566,7 @@ def run_job(db: Database, row, vad_factory, should_stop) -> str:
               len(out_tracks), ", ".join(f"{k} {v}" for k, v in sorted(verdicts.items())) or "aucune", source,
               time.monotonic() - t0, item=item_id, action="subsync_done", tracks=len(out_tracks), verdicts=verdicts,
               speechSource=source, **stats)
-        return "done"
+        return "done" if served else "yield"
     except Yielded:
         db.run("UPDATE subsync_jobs SET status='queued', updated=? WHERE item_id=?", (time.time(), item_id))
         event(log, "[xray] %s : synchro des sous-titres — cède la place à un ordre plus pressé", item_id, item=item_id,
@@ -569,7 +574,8 @@ def run_job(db: Database, row, vad_factory, should_stop) -> str:
         return "yield"
     except Exception as e:
         msg = f"{type(e).__name__}: {e}"[:500]
-        db.run("UPDATE subsync_jobs SET status='failed', error=?, updated=? WHERE item_id=?", (msg, time.time(), item_id))
+        db.run("UPDATE subsync_jobs SET status='failed', error=?, updated=? WHERE item_id=? AND seq=?",
+               (msg, time.time(), *this_job))
         event(log, "[xray] %s : synchro des sous-titres en échec", item_id, level=logging.ERROR, item=item_id,
               action="subsync_failed", exc_info=True, error=msg, path=path, seconds=round(time.monotonic() - t0, 1))
         return "failed"

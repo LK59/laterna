@@ -146,6 +146,41 @@ describe("la grille", () => {
     expect(plainOverview("<p>Un&nbsp;<i>résumé</i></p><p>L&#39;autre &amp; fin</p>")).toBe("Un résumé\nL'autre & fin");
     expect(plainOverview(null)).toBe("");
   });
+  it("un résumé abîmé ne lève pas et ne bloque pas ; un résumé ordinaire est rendu comme avant (24/12/2026)", () => {
+    // Hors d'Unicode : la fiche, le fichier et la position du livre répondaient tous en erreur.
+    expect(plainOverview("a &#99999999; b &#0; c &#xD800;")).toBe("a \ufffd b \ufffd c \ufffd");
+    // Les références hexadécimales et les entités nommées s'affichaient telles quelles.
+    expect(plainOverview("L&#x27;ombre &#xE9;t&eacute; l&rsquo;autre&hellip; c&oelig;ur, &inconnue; &frac12;")).toBe("L'ombre été l’autre… cœur, &inconnue; ½");
+    // Quadratique, 80 000 caractères arrêtaient le serveur six secondes.
+    for (const raw of ["<".repeat(200_000), " ".repeat(200_000) + "x", "\t ".repeat(100_000) + "\n.", "a <" + " <br".repeat(50_000)]) {
+      const started = performance.now();
+      plainOverview(raw);
+      expect(performance.now() - started, raw.slice(0, 10)).toBeLessThan(250);
+    }
+    // La version d'avant, figée : identique sur tout ce qui ne porte ni référence hexadécimale ni entité nommée.
+    const before = (raw: string) =>
+      raw
+        .replace(/<\s*(br|\/p|\/div|\/li)\s*\/?>/gi, "\n")
+        .replace(/<[^>]*>/g, "")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#0*39;|&apos;/gi, "'")
+        .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    const parts = ["<p>", "</p>", "<br/>", "< br >", "<", ">", "<i class='x'>", " ", "\t", "\n", "\r\n", "mot", "é", "&nbsp;", "&amp;", "&lt;", "&gt;", "&quot;", "&#39;", "&#039;", "&apos;", "&#233;", "&", ";", "&#", "39;", "<>"];
+    let seed = 20261224;
+    const next = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
+    for (let n = 0; n < 5000; n++) {
+      let raw = "";
+      for (let k = Math.floor(next() * 25); k > 0; k--) raw += parts[Math.floor(next() * parts.length)];
+      expect(plainOverview(raw), JSON.stringify(raw)).toBe(before(raw));
+    }
+  });
 });
 
 describe("la copie de foliate-js", () => {

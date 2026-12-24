@@ -79,7 +79,9 @@ export function rewriteVttTimes(vtt: string, sync: SubtitleSync): string {
   if (isNeutralSync(sync)) return vtt;
   const map = (t: number) => sync.offset + sync.scale * t;
   return vtt
-    .split("\n")
+    // `\r?\n` : sur des fins de ligne CRLF, `VTT_TIMING` ne reconnaissait aucun temps (`.` ne couvre pas `\r`) et
+    // la correction était perdue sans bruit (24/12/2026).
+    .split(/\r?\n/)
     .map((line) => {
       const m = VTT_TIMING.exec(line);
       if (!m) return line;

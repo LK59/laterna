@@ -20,7 +20,7 @@ import type { SettingView } from "@/lib/settings/schema";
  *
  * Deux choses que la carte commune ne sait pas faire : le champ modèle arrive **prérempli** avec
  * celui du fournisseur, et changer de fournisseur y met le modèle par défaut du nouveau — sauf si
- * l'administrateur en avait saisi un autre à la main.
+ * l'administrateur en avait saisi un à la main, hors du menu.
  */
 
 interface AdminJob {
@@ -104,8 +104,10 @@ export function AiProviderCard({
   const draftWithProvider = (key: string, value: string) => {
     if (key === "SUBTITLE_GEN_PROVIDER" && (PROVIDERS as readonly string[]).includes(value)) {
       const current = draft.SUBTITLE_GEN_MODEL ?? shownViews.get("SUBTITLE_GEN_MODEL")?.value ?? "";
-      // Un modèle saisi à la main reste ; le défaut de l'ancien fournisseur suit le nouveau.
-      if (current === "" || (Object.values(DEFAULT_MODELS) as string[]).includes(current)) onDraft("SUBTITLE_GEN_MODEL", DEFAULT_MODELS[value as ProviderName]);
+      // Un modèle saisi à la main reste ; un modèle du menu d'un autre fournisseur suit le nouveau. Seul leur défaut
+      // était reconnu : un autre choix du menu restait réglé chez un fournisseur qui ne le connaît pas (24/12/2026).
+      const foreign = PROVIDERS.filter((p) => p !== value).flatMap(modelChoices);
+      if (current === "" || foreign.includes(current)) onDraft("SUBTITLE_GEN_MODEL", DEFAULT_MODELS[value as ProviderName]);
     }
     onDraft(key, value);
   };

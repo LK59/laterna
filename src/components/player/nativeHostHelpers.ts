@@ -10,7 +10,7 @@ import type { SeekTiming } from "@/lib/hostSeek";
 import type { SeekServed } from "@/lib/webcodecs/mseTypes";
 import { seekElapsed } from "@/components/player/session/seekElapsed";
 import { traceRecent } from "@/lib/webcodecs/trace";
-import { normaliseLanguage, toJellyfinLanguage, trackLanguage } from "@/lib/trackPreferences";
+import { isForcedTrack, normaliseLanguage, titleSaysForced, toJellyfinLanguage, trackLanguage } from "@/lib/trackPreferences";
 import type { CastSubtitle } from "@/lib/castSubtitle";
 import { languageName } from "@/lib/trackLabel";
 import type { SessionTally } from "@/lib/playerSessionTally";
@@ -186,6 +186,10 @@ export function jellyfinAudioIndex(
  * côté porte son index dans son adresse (`&index=`) ; une piste du conteneur, par son rang parmi
  * celles que Jellyfin liste dans le même ordre (comme `jellyfinAudioIndex`). `null` : aucun sous-titre,
  * ou un qu'on ne sait pas nommer — mieux vaut pas de sous-titre qu'un sous-titre dans une autre langue.
+ *
+ * Le rang est celui du fichier entier (`PlayerTrack.containerRank`), pas celui du menu : le menu ne
+ * montre que les pistes texte, Jellyfin les compte toutes. Avec un PGS à côté du SRT, les deux nombres
+ * différaient toujours : recalage ignoré, sous-titre perdu en version allégée et en AirPlay (24/12/2026).
  */
 export function jellyfinSubtitleIndex(
   current: number | null,
@@ -199,9 +203,10 @@ export function jellyfinSubtitleIndex(
     const match = /[?&]index=(\d+)/.exec(external.url);
     return match ? Number(match[1]) : null;
   }
-  if (!embedded || embedded.length !== fileTracks.length) return null;
   const ordinal = fileTracks.findIndex((t) => t.number === current);
-  return ordinal >= 0 ? embedded[ordinal] ?? null : null;
+  if (!embedded || ordinal < 0) return null;
+  const { rank, of } = fileTracks[ordinal].containerRank ?? { rank: ordinal, of: fileTracks.length };
+  return embedded.length === of ? embedded[rank] ?? null : null;
 }
 
 /**
@@ -214,7 +219,7 @@ export function castSubtitleOf(
   current: number | null,
   fileTracks: PlayerTrack[],
   embedded: number[] | undefined,
-  externals: { id: number; url: string; language: string | null }[],
+  externals: { id: number; url: string; language: string | null; title?: string | null }[],
   generating: boolean
 ): CastSubtitle | undefined {
   if (current === null || generating) return undefined;
@@ -225,7 +230,8 @@ export function castSubtitleOf(
   return {
     index,
     language: toJellyfinLanguage(external ? external.language : track ? trackLanguage(track) : null),
-    forced: track?.isForced === true,
+    // Le titre aussi, comme `castSubtitleStream` à l'épisode suivant : les deux lectures doivent s'accorder.
+    forced: external ? titleSaysForced(external.title) : track !== null && track !== undefined && isForcedTrack(track),
   };
 }
 
@@ -272,7 +278,14 @@ export function generationMenu(
   resumable: { code: string; label: string }[];
 } {
   const generatedLanguages = new Set(externals.filter((s) => s.generated === true).map((s) => normaliseLanguage(s.language)));
-  const live = state.jobs.filter((job) => job.status !== "failed" && !job.finalized && !generatedLanguages.has(normaliseLanguage(job.target)));
+  // Une génération obsolète (`stale` : le fichier du film a changé) ne reprend jamais — le serveur répond 200
+  // sans rien faire, et « Reprendre » tournait en rond (24/12/2026). Sa langue se redemande ; son entrée ne
+  // reste que si elle est à l'écran.
+  const active = normaliseLanguage(state.active);
+  const gone = (job: { status: string }) => job.status === "failed" || job.status === "stale";
+  const live = state.jobs.filter(
+    (job) => (!gone(job) || (job.status === "stale" && normaliseLanguage(job.target) === active)) && !job.finalized && !generatedLanguages.has(normaliseLanguage(job.target))
+  );
   const name = (code: string) => languageName(code, locale) ?? code.toUpperCase();
   const entries = live.map((job) => ({
     track: { number: job.id, codecId: "S_TEXT/UTF8", language: job.target, name: null, isDefault: false, isForced: false },
@@ -286,14 +299,14 @@ export function generationMenu(
   }));
   const taken = new Set([
     ...(state.options?.existing ?? []).map(normaliseLanguage),
-    ...state.jobs.filter((job) => job.status !== "failed").map((job) => normaliseLanguage(job.target)),
+    ...state.jobs.filter((job) => !gone(job)).map((job) => normaliseLanguage(job.target)),
     ...generatedLanguages,
   ]);
   const targets = state.options?.enabled
     ? state.options.targets.filter((code) => !taken.has(normaliseLanguage(code))).map((code) => ({ code, label: name(code) }))
     : [];
   const resumable = live
-    .filter((job) => job.status === "paused" || job.status === "stale")
+    .filter((job) => job.status === "paused")
     .map((job) => ({ code: job.target, label: name(job.target) }));
   return { entries, targets, resumable };
 }

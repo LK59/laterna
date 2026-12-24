@@ -84,3 +84,24 @@ describe("un seul lien pour toutes les requêtes", () => {
     expect(done).toBe(2);
   });
 });
+
+describe("un saut pendant la simulation (24/12/2026)", () => {
+  it("les morceaux abandonnés rendent leur place : le suivant ne les attend plus, et ils ne comptent pas comme livrés", async () => {
+    vi.useFakeTimers();
+    armLinkSimulator();
+    setSimulatedLink({ mbps: 8 });
+    const seek = new AbortController();
+    const dropped = [0, 1, 2].map(() => simulateTransfer(1_000_000, performance.now(), seek.signal));
+    const outcomes = Promise.allSettled(dropped);
+    await vi.advanceTimersByTimeAsync(500);
+    seek.abort();
+    expect((await outcomes).map((o) => o.status === "rejected" && (o.reason as Error).name)).toEqual(["AbortError", "AbortError", "AbortError"]);
+    let done = false;
+    void simulateTransfer(1_000_000, performance.now()).then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(900);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(done).toBe(true);
+    expect((await import("@/lib/linkSimulator")).deliveredMbps(10_000)).toBe(0.8);
+  });
+});

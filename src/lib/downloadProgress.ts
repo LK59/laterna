@@ -11,13 +11,13 @@ import { withCache, TTL, cachedMovies, cachedSeries } from "@/lib/server-cache";
  * un film de la bibliothèque : le catalogue n'y montre que des films qui ont un fichier, donc un
  * téléchargement n'y serait qu'un remplacement de qualité, et « arrive… » y mentirait.
  *
- * Une seule lecture de la file par service, mise en cache quelques secondes : plusieurs fiches
- * ouvertes l'une après l'autre ne la redemandent pas chacune.
+ * La file **du titre**, mise en cache quelques secondes, et plus la file du service (24/12/2026) :
+ * `getQueue` n'en rend que les cinquante premières lignes, et une série de 263 épisodes les occupait
+ * toutes — un autre titre en plein téléchargement paraissait ne pas arriver. Le même piège que
+ * l'annulation d'une demande (DECISIONS.md §49, `getQueueForSeries`).
  */
 
 interface QueueRecord {
-  movieId?: number;
-  seriesId?: number;
   episodeId?: number;
   size?: number;
   sizeleft?: number;
@@ -31,10 +31,11 @@ export function queueProgress(records: QueueRecord[]): number | null {
   return Math.min(1, Math.max(0, (total - left) / total));
 }
 
-export const radarrQueue = () =>
-  withCache("radarr:queue", TTL.VERY_SHORT, () => radarr.getQueue()).then((q) => (q.records ?? []) as QueueRecord[]);
-export const sonarrQueue = () =>
-  withCache("sonarr:queue", TTL.VERY_SHORT, () => sonarr.getQueue()).then((q) => (q.records ?? []) as QueueRecord[]);
+/** Les fiches de la gestion lisent ces deux mêmes files (`titleInfoCache.ts`) : une seule définition par clé. */
+export const radarrQueue = (movieId: number) =>
+  withCache(`radarr:queue:movie:${movieId}`, TTL.VERY_SHORT, () => radarr.getQueueForMovie(movieId));
+export const sonarrQueue = (seriesId: number) =>
+  withCache(`sonarr:queue:series:${seriesId}`, TTL.VERY_SHORT, () => sonarr.getQueueForSeries(seriesId));
 
 /**
  * La progression d'un titre qui n'est pas encore là, par son identifiant TMDB — ou `null` s'il
@@ -45,11 +46,11 @@ export async function titleDownloadProgress(type: "movie" | "series", tmdbId: nu
     if (type === "movie") {
       const movie = (await cachedMovies()).find((m) => m.tmdbId === tmdbId);
       if (!movie) return null;
-      return queueProgress((await radarrQueue()).filter((r) => r.movieId === movie.id));
+      return queueProgress(await radarrQueue(movie.id));
     }
     const show = (await cachedSeries()).find((s) => s.tmdbId === tmdbId);
     if (!show) return null;
-    return queueProgress((await sonarrQueue()).filter((r) => r.seriesId === show.id));
+    return queueProgress(await sonarrQueue(show.id));
   } catch {
     return null;
   }

@@ -23,6 +23,8 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     if (error instanceof NewsTranslationError) {
       if (error.kind === "unavailable") return NextResponse.json({ error: "Aucun fournisseur d'IA configuré" }, { status: 409 });
+      if (error.kind === "price") return NextResponse.json({ error: "Prix du modèle inconnu : saisissez-le dans les réglages, ou traduisez à la main" }, { status: 409 });
+      if (error.kind === "budget") return NextResponse.json({ error: "Plafond mensuel des fonctions d'IA atteint : traduisez à la main" }, { status: 402 });
       logError("news-translate", error, { user: session.u });
       return NextResponse.json({ error: error.kind === "shape" ? "Traduction incomplète, réessayez" : "Le fournisseur n'a pas répondu" }, { status: 502 });
     }

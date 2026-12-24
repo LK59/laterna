@@ -1,4 +1,5 @@
 import { jellyfin } from "@/lib/clients/jellyfin";
+import { HttpError } from "@/lib/http";
 import { isJellyfinId } from "@/lib/jellyfinPath";
 import type { Share } from "@/lib/share/store";
 
@@ -12,24 +13,28 @@ import type { Share } from "@/lib/share/store";
  * les segments d'une ouverture arrivent ensemble, une seule question pour tous.
  *
  * Une question sans réponse (Jellyfin injoignable) vaut un refus : on ne laisse pas passer ce qu'on
- * n'a pas pu vérifier.
+ * n'a pas pu vérifier. Mais ce refus n'est pas gardé, et un « oui » déjà connu lui survit, même expiré
+ * (24/12/2026, comme `assertVisible`, §203.1) : retenu trente minutes comme une vraie réponse, il coupait
+ * l'épisode d'un invité longtemps après le retour de Jellyfin. Un épisode ne change pas de série, et la fin
+ * du lien est vérifiée ailleurs.
  */
 
 const TTL_MS = 30 * 60_000;
 const MAX = 4_000;
 const verdicts = new Map<string, { inScope: boolean; at: number }>();
-const inflight = new Map<string, Promise<boolean>>();
+const inflight = new Map<string, Promise<boolean | null>>();
 
-async function askJellyfin(share: Share, itemId: string): Promise<boolean> {
+/** `null` : Jellyfin n'a pas répondu à la question. Seul un élément qu'il dit introuvable est un « non ». */
+async function askJellyfin(share: Share, itemId: string): Promise<boolean | null> {
   if (!share.jfUserId) return false;
   try {
     const item = await jellyfin.getItemBasic(share.jfUserId, itemId);
-    if (!item) return false;
+    if (!item) return null;
     const type = (item as { Type?: string }).Type;
     const seriesId = (item as { SeriesId?: string | null }).SeriesId;
     return (type === "Episode" || type === "Season") && seriesId === share.itemId;
-  } catch {
-    return false;
+  } catch (error) {
+    return error instanceof HttpError && (error.status === 404 || error.status === 400) ? false : null;
   }
 }
 
@@ -46,6 +51,7 @@ export async function itemInShare(share: Share, itemId: string | null | undefine
     inflight.set(key, pending);
   }
   const inScope = await pending;
+  if (inScope === null) return known?.inScope ?? false;
   verdicts.delete(key);
   verdicts.set(key, { inScope, at: now });
   while (verdicts.size > MAX) verdicts.delete(verdicts.keys().next().value as string);

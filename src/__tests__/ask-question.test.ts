@@ -312,6 +312,39 @@ describe("/api/cinema/ask/[itemId]", () => {
     expect(seen[0]).not.toContain("APRES-LA-POSITION");
   });
 
+  it("sur la fiche après avoir regardé : la position du moment, pas celle gardée à l'ouverture du lecteur (24/12/2026)", async () => {
+    const seen: string[] = [];
+    setAskModelForTests(scripted("NOMS: —\n\nLe film parle de rêves.", seen));
+    const who = account();
+    movieState = movie(0);
+    // Le lecteur s'ouvre : le contexte est préparé, avec la position d'avant la lecture.
+    await ask(who, MOVIE, { where: "lecteur", positionS: 60 });
+    movieState = movie(0, true);
+    // Au lecteur, la préparation sert toujours ; depuis la fiche, le film fini est relu.
+    await ask(who, MOVIE, { where: "lecteur", positionS: 60 });
+    expect(askLog).toHaveBeenLastCalledWith(expect.objectContaining({ ctx: "prêt" }));
+    await ask(who, MOVIE, { where: "fiche" });
+    expect(seen[2]).toContain("FIN-DU-FILM");
+    expect(askLog).toHaveBeenLastCalledWith(expect.objectContaining({ ctx: "construit" }));
+  });
+
+  it("le panneau refermé pendant la préparation du contexte : le modèle n'est pas appelé, « abandon » au journal (24/12/2026)", async () => {
+    const model = vi.fn(scripted("NOMS: —\n\nLe film parle de rêves."));
+    setAskModelForTests(model);
+    const leave = new AbortController();
+    const serve = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (...args: unknown[]) => {
+      leave.abort();
+      return serve(...args);
+    });
+    const { POST } = await import("@/app/api/cinema/ask/[itemId]/route");
+    const request = Object.assign(req(account(), { question: "Qui est-ce ?", where: "fiche" }), { signal: leave.signal });
+    await (await POST(request, { params: Promise.resolve({ itemId: MOVIE }) })).text();
+    expect(model).not.toHaveBeenCalled();
+    expect(askLog).toHaveBeenCalledTimes(1);
+    expect(askLog).toHaveBeenCalledWith(expect.objectContaining({ status: "abandon" }));
+  });
+
   it("un film terminé : tout ce qu'on a est permis", async () => {
     const seen: string[] = [];
     setAskModelForTests(scripted("NOMS: —\n\nLe film parle de rêves.", seen));

@@ -23,13 +23,13 @@ vi.mock("@/lib/clients/jellyseerr", () => ({ jellyseerr }));
 
 const sonarr = {
   getEpisodes: vi.fn(),
-  getQueue: vi.fn(async () => ({ records: [] as unknown[] })),
+  getQueueForSeries: vi.fn(async () => [] as unknown[]),
   updateEpisode: vi.fn(),
   triggerSearch: vi.fn(),
   triggerEpisodeSearch: vi.fn(),
 };
 vi.mock("@/lib/clients/sonarr", () => ({ sonarr }));
-const radarr = { getQueue: vi.fn(async () => ({ records: [] as unknown[] })) };
+const radarr = { getQueueForMovie: vi.fn(async () => [] as unknown[]) };
 vi.mock("@/lib/clients/radarr", () => ({ radarr }));
 
 const tmdbClient = { isEnabled: () => true, getMovie: vi.fn(), getTv: vi.fn() };
@@ -201,6 +201,18 @@ describe("GET /api/player/title", () => {
     expect(body.downloading).toBeNull();
   });
 
+  it("laisse redemander un titre supprimé de la bibliothèque (24/12/2026)", async () => {
+    tmdbClient.getMovie.mockResolvedValue({
+      title: "Retiré", release_date: "2020-01-01", overview: "", genres: [], runtime: 100,
+      vote_average: 0, poster_path: null, backdrop_path: null, credits: { cast: [] },
+    });
+    jellyseerr.getMovieMedia.mockResolvedValue({ mediaInfo: { id: 1, status: 7 } });
+    const { GET } = await import("@/app/api/player/title/[type]/[tmdbId]/route");
+    const body = await (await GET(req(), { params: Promise.resolve({ type: "movie", tmdbId: "555" }) })).json();
+    expect(body.libraryId).toBeNull();
+    expect(body.requestState).toBeNull();
+  });
+
   // « Arrive · 63 % » : un film demandé, surveillé par Radarr sans fichier, dans sa file.
   it("dit où en est le téléchargement d'un titre demandé qui arrive", async () => {
     tmdbClient.getMovie.mockResolvedValue({
@@ -208,7 +220,7 @@ describe("GET /api/player/title", () => {
       vote_average: 0, poster_path: null, backdrop_path: null, credits: { cast: [] },
     });
     jellyseerr.getMovieMedia.mockResolvedValue({ mediaInfo: { id: 1, status: 3 } });
-    radarr.getQueue.mockResolvedValueOnce({ records: [{ movieId: 99, size: 1000, sizeleft: 370 }] });
+    radarr.getQueueForMovie.mockResolvedValueOnce([{ movieId: 99, size: 1000, sizeleft: 370 }]);
     const { GET } = await import("@/app/api/player/title/[type]/[tmdbId]/route");
     const body = await (await GET(req(), { params: Promise.resolve({ type: "movie", tmdbId: "700" }) })).json();
     expect(body.downloading).toBeCloseTo(0.63);
@@ -221,7 +233,7 @@ describe("GET /api/player/title", () => {
       vote_average: 0, poster_path: null, backdrop_path: null, credits: { cast: [] },
     });
     jellyseerr.getMovieMedia.mockResolvedValue({});
-    radarr.getQueue.mockResolvedValueOnce({ records: [{ movieId: 42, size: 1000, sizeleft: 500 }] });
+    radarr.getQueueForMovie.mockResolvedValueOnce([{ movieId: 42, size: 1000, sizeleft: 500 }]);
     const { GET } = await import("@/app/api/player/title/[type]/[tmdbId]/route");
     const body = await (await GET(req(), { params: Promise.resolve({ type: "movie", tmdbId: "603" }) })).json();
     expect(body.downloading).toBeNull();
@@ -436,6 +448,18 @@ describe("GET /api/player/lists", () => {
     expect(Object.keys(body).sort()).toEqual(["requests", "toWatch", "watched"]);
   });
 
+  it("says the requests could not be read when Jellyseerr is down, and keeps the other lists (24/12/2026)", async () => {
+    watchlistDb.getAll.mockReturnValue([{ tmdbId: 603, mediaType: "movie", title: "À voir", year: 1999, posterPath: null, status: "to_watch" }]);
+    jellyseerr.getMe.mockResolvedValue({ id: 5 });
+    jellyseerr.getRequestsByUser.mockRejectedValue(new Error("fetch failed"));
+    const { GET } = await import("@/app/api/player/lists/route");
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ requests: [], requestsUnavailable: true });
+    expect(body.toWatch).toHaveLength(1);
+  });
+
   it("refuses an anonymous caller", async () => {
     mockVerify.mockResolvedValue(null);
     const { GET } = await import("@/app/api/player/lists/route");
@@ -542,14 +566,14 @@ describe("a series that is only partly here", () => {
 
   // Le « demandé » de cet écran ne durait que la séance : la file de Sonarr le rend durable.
   it("dit où en est un épisode manquant qui se télécharge", async () => {
-    sonarr.getQueue.mockResolvedValueOnce({ records: [{ seriesId: 151, episodeId: 3, size: 400, sizeleft: 100 }] });
+    sonarr.getQueueForSeries.mockResolvedValueOnce([{ seriesId: 151, episodeId: 3, size: 400, sizeleft: 100 }]);
     const { GET } = await import("@/app/api/player/series/[sonarrId]/missing/route");
     const body = await (await GET(req(), { params: Promise.resolve({ sonarrId: "151" }) })).json();
     expect(body.seasons[0].episodes.map((e: { downloading: number | null }) => e.downloading)).toEqual([0.75, null]);
   });
 
   it("dit quand même ce qui manque si la file de Sonarr ne répond pas", async () => {
-    sonarr.getQueue.mockRejectedValueOnce(new Error("sonarr down"));
+    sonarr.getQueueForSeries.mockRejectedValueOnce(new Error("sonarr down"));
     const { GET } = await import("@/app/api/player/series/[sonarrId]/missing/route");
     const body = await (await GET(req(), { params: Promise.resolve({ sonarrId: "151" }) })).json();
     expect(body.seasons[0].episodes).toHaveLength(2);

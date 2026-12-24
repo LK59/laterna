@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { useSWRConfig } from "swr";
 import { RESUME_KEY, revalidateWatchState } from "@/lib/swr";
 import { apiAction } from "@/lib/apiAction";
+import { noteOptimisticWrite } from "@/lib/persistentCache";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/TranslationProvider";
 
@@ -23,8 +24,12 @@ export function useRemoveFromResume(): (itemId: string) => Promise<void> {
     async (itemId: string) => {
       await mutate(
         RESUME_KEY,
-        (current: { items: { id: string }[] } | undefined) =>
-          current ? { ...current, items: current.items.filter((item) => item.id !== itemId) } : current,
+        (current: { items: { id: string }[] } | undefined) => {
+          if (!current) return current;
+          const without = { ...current, items: current.items.filter((item) => item.id !== itemId) };
+          noteOptimisticWrite(RESUME_KEY, without);
+          return without;
+        },
         { revalidate: false }
       );
       try {

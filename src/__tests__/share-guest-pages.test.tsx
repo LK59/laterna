@@ -23,7 +23,10 @@ vi.mock("@/components/TranslationProvider", () => ({ useT: () => (k: string) => 
 vi.mock("@/components/AppSignature", () => ({ AppSignature: () => null }));
 vi.mock("@/lib/liquidGlass/useLiquidDelegation", () => ({ useLiquidDelegation: () => {} }));
 const navigated = vi.hoisted(() => ({ to: [] as string[] }));
-vi.mock("@/lib/signOut", () => ({ hardNavigate: (path: string) => navigated.to.push(path) }));
+vi.mock("@/lib/signOut", () => ({
+  hardNavigate: (path: string) => navigated.to.push(path),
+  forgetAccountOnDevice: async () => void navigated.to.push("oubli"),
+}));
 vi.mock("@/components/shareGuest/ShareTitleView", () => ({ ShareTitleView: () => <div data-testid="fiche" /> }));
 
 import SharePage from "@/app/partage/[code]/page";
@@ -32,7 +35,7 @@ import { ShareRedeemForm } from "@/components/shareGuest/ShareRedeemForm";
 import { ShareTitleView } from "@/components/shareGuest/ShareTitleView";
 
 const CODE = "abcdefghjk";
-const page = (code: string) => SharePage({ params: Promise.resolve({ code }) });
+const page = (code: string, reason?: string) => SharePage({ params: Promise.resolve({ code }), searchParams: Promise.resolve({ reason }) });
 
 beforeEach(() => {
   cookieValue.token = "t";
@@ -51,6 +54,14 @@ describe("/partage/<code>, côté serveur", () => {
     expect((await page(CODE)).type).toBe(ShareTitleView);
     // Le code se lit sans tenir compte de la casse, comme l'entrée.
     expect((await page(CODE.toUpperCase())).type).toBe(ShareTitleView);
+  });
+
+  // 24/12/2026 : Jellyfin refuse le jeton du lien, « Se reconnecter » ramenait à la fiche, donc au même refus.
+  it("la session de ce lien, venue du lecteur se reconnecter : le mot de passe, code déjà connu", async () => {
+    mockVerify.mockResolvedValue({ role: "share", sh: "s1" });
+    const el = await page(CODE, "playback");
+    expect(el.type).toBe(ShareRedeemForm);
+    expect(el.props).toEqual({ code: CODE, household: false });
   });
 
   it("sans session, ou celle d'un autre lien : le mot de passe, sans prévenir de rien", async () => {
@@ -94,6 +105,7 @@ describe("le formulaire", () => {
   }
 
   it("ne dit rien du titre, prévient un compte du foyer, et ouvre la fiche une fois le mot de passe accepté", async () => {
+    // L'appareil oublie ce compte avant de partir (§113, 24/12/2026) : ses notifications continuaient d'arriver.
     const fetchMock = respond(200, { ok: true });
     render(<ShareRedeemForm code={CODE} household />);
     expect(screen.getByText("share.guest.tagline")).toBeTruthy();
@@ -102,7 +114,7 @@ describe("le formulaire", () => {
     expect(document.getElementById("share-code")).toBeNull();
     fireEvent.change(document.getElementById("share-pass")!, { target: { value: "k7fm-2qxp-9tre" } });
     fireEvent.click(screen.getByText("share.guest.submit"));
-    await waitFor(() => expect(navigated.to).toEqual([`/partage/${CODE}`]));
+    await waitFor(() => expect(navigated.to).toEqual(["oubli", `/partage/${CODE}`]));
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/share/redeem");
     expect(JSON.parse(String(init.body))).toEqual({ code: CODE, password: "k7fm-2qxp-9tre" });
@@ -127,7 +139,8 @@ describe("le formulaire", () => {
       [502, { code: "share-unavailable" }, "share.guest.errors.unavailable"],
     ] as const) {
       respond(status, body);
-      render(<ShareRedeemForm code={CODE} household={false} />);
+      // Sous un compte du foyer : un mot de passe faux n'efface rien de lui.
+      render(<ShareRedeemForm code={CODE} household />);
       fireEvent.change(document.getElementById("share-pass")!, { target: { value: "faux" } });
       fireEvent.click(screen.getByText("share.guest.submit"));
       await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(text));

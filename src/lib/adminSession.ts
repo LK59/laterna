@@ -7,6 +7,7 @@ import { sessionDb, userPrefsDb } from "@/lib/db";
 import { logAuthEvent } from "@/lib/eventLogs";
 import { setSignedInCookies } from "@/lib/sessionCookies";
 import { closeRotatedLocalAdminSessions } from "@/lib/session";
+import { closeReplacedSession } from "@/lib/sessionRevocation";
 
 /**
  * Ouvre une session administrateur locale et la pose dans la réponse — la seule écriture de ces
@@ -21,6 +22,7 @@ export async function adminSessionResponse(req: NextRequest, username: string, i
   const expired = sessionDb.create(jti, username, requestDeviceLabel(req));
   // Les sessions expirées effacées au passage : leurs jetons Jellyfin ne serviront plus.
   void revokeJellyfinDevices(expired, "session expirée");
+  await closeReplacedSession(req, "remplacée par une connexion");
   logAuthEvent("login", { user: username, ip, device: requestDeviceLabel(req), role: "admin", local: true });
   const lang = userPrefsDb.getLang(username, config.app.language);
   const res = NextResponse.json({ ok: true, role: "admin" });

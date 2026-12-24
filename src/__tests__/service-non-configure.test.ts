@@ -22,7 +22,7 @@ const mockConfig = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/config", () => ({ config: mockConfig }));
 const mockCachedTorrents = vi.fn(async () => []);
-vi.mock("@/lib/server-cache", () => ({ cachedTorrents: () => mockCachedTorrents() }));
+vi.mock("@/lib/server-cache", () => ({ cachedTorrentsSeen: async () => ({ torrents: await mockCachedTorrents(), seenAt: Date.now() }) }));
 const mockLogError = vi.fn();
 vi.mock("@/lib/logger", () => ({ logError: (...a: unknown[]) => mockLogError(...a) }));
 vi.mock("@/lib/push", () => ({ sendPushToAdmins: vi.fn() }));

@@ -64,14 +64,15 @@ const AUDIO_CANDIDATES: Candidate[] = [
 
 const SOURCEBUFFER_TIMEOUT_MS = 2000;
 
-function testSourceBuffer(mime: string): Promise<boolean> {
+/** `null` : pas de réponse à temps — ni oui ni non (voir `detectCodecSupport`). */
+function testSourceBuffer(mime: string): Promise<boolean | null> {
   return new Promise((resolve) => {
     let settled = false;
     const video = document.createElement("video");
     const ms = new MediaSource();
     const objectUrl = URL.createObjectURL(ms);
 
-    function finish(result: boolean) {
+    function finish(result: boolean | null) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -81,7 +82,7 @@ function testSourceBuffer(mime: string): Promise<boolean> {
       resolve(result);
     }
 
-    const timer = setTimeout(() => finish(false), SOURCEBUFFER_TIMEOUT_MS);
+    const timer = setTimeout(() => finish(null), SOURCEBUFFER_TIMEOUT_MS);
 
     ms.addEventListener(
       "sourceopen",
@@ -120,7 +121,7 @@ function checkViaCanPlayType(mime: string): boolean {
   return result === "probably" || result === "maybe";
 }
 
-async function checkOneMime(mime: string, nativeHls: boolean): Promise<boolean> {
+async function checkOneMime(mime: string, nativeHls: boolean): Promise<boolean | null> {
   if (typeof window === "undefined") return false;
   if (nativeHls) return checkViaCanPlayType(mime);
   if (!("MediaSource" in window) || !MediaSource.isTypeSupported(mime)) return false;
@@ -129,11 +130,14 @@ async function checkOneMime(mime: string, nativeHls: boolean): Promise<boolean> 
 
 // Supported if any spelling is — see Candidate.mimes. Sequential on purpose: the common case is
 // the first one answering yes, and the fallback spellings each cost a real SourceBuffer probe.
-async function checkCodec(candidate: Candidate, nativeHls: boolean): Promise<boolean> {
+async function checkCodec(candidate: Candidate, nativeHls: boolean): Promise<boolean | null> {
+  let inconclusive = false;
   for (const mime of candidate.mimes) {
-    if (await checkOneMime(mime, nativeHls)) return true;
+    const answer = await checkOneMime(mime, nativeHls);
+    if (answer) return true;
+    if (answer === null) inconclusive = true;
   }
-  return false;
+  return inconclusive ? null : false;
 }
 
 // Bumped to v2 to auto-invalidate any client's cache from before the Safari native-HLS
@@ -144,7 +148,17 @@ async function checkCodec(candidate: Candidate, nativeHls: boolean): Promise<boo
 // blocklist in PlayerHost then handles genuinely-broken codecs from real playback evidence).
 // v4: the HEVC probe now asks about Main 10 separately from Main — a cached v3 answer was
 // built from an 8-bit-only question and cannot be reinterpreted, so every client re-detects.
-const CACHE_KEY = "cine:codec-support:v4";
+// v5 (24/12/2026) : un sondage resté sans réponse en deux secondes (onglet en arrière-plan, machine
+// chargée) était gardé comme un « non » jusqu'à la mise à jour du navigateur — HEVC réencodé en H.264
+// pendant des semaines. Rien ne distingue ces « non » des vrais dans une réponse v4 : on redemande.
+const CACHE_KEY = "cine:codec-support:v5";
+
+/**
+ * Une réponse avec un sondage sans réponse, prise page visible : gardée pour cette page seulement. La
+ * redemander à chaque ouverture coûterait deux à quatre secondes sur l'appareil où `sourceopen` ne vient
+ * jamais. Prise page cachée, elle n'est pas gardée du tout : c'est l'arrière-plan qui l'a faussée.
+ */
+let pageAnswer: CodecSupport | null = null;
 
 interface CachedSupport {
   userAgent: string;
@@ -178,17 +192,18 @@ export async function detectCodecSupport(): Promise<CodecSupport> {
 
   const cached = readCache();
   if (cached) return cached;
+  if (pageAnswer) return pageAnswer;
 
   const nativeHls = isNativeHlsBrowser();
   const [videoEntries, audioEntries] = await Promise.all([
-    Promise.all(VIDEO_CANDIDATES.map(async (c): Promise<[string, boolean]> => [c.key, await checkCodec(c, nativeHls)])),
-    Promise.all(AUDIO_CANDIDATES.map(async (c): Promise<[string, boolean]> => [c.key, await checkCodec(c, nativeHls)])),
+    Promise.all(VIDEO_CANDIDATES.map(async (c): Promise<[string, boolean | null]> => [c.key, await checkCodec(c, nativeHls)])),
+    Promise.all(AUDIO_CANDIDATES.map(async (c): Promise<[string, boolean | null]> => [c.key, await checkCodec(c, nativeHls)])),
   ]);
 
-  const support: CodecSupport = {
-    video: Object.fromEntries(videoEntries),
-    audio: Object.fromEntries(audioEntries),
-  };
-  writeCache(support);
+  // Sans réponse, la prudence pour cette lecture : non — mais jamais écrit comme une réponse.
+  const settled = (entries: [string, boolean | null][]) => Object.fromEntries(entries.map(([key, answer]) => [key, answer === true]));
+  const support: CodecSupport = { video: settled(videoEntries), audio: settled(audioEntries) };
+  if (![...videoEntries, ...audioEntries].some(([, answer]) => answer === null)) writeCache(support);
+  else if (document.visibilityState !== "hidden") pageAnswer = support;
   return support;
 }

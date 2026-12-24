@@ -3,8 +3,6 @@ import { radarr } from "@/lib/clients/radarr";
 import { jellyseerr } from "@/lib/clients/jellyseerr";
 import { withErrorHandling } from "@/lib/api-helpers";
 import { invalidateLibrary } from "@/lib/server-cache";
-import { SESSION_COOKIE } from "@/lib/auth";
-import { verifySessionFull } from "@/lib/session";
 
 export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -14,10 +12,14 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const payload = await req.json();
-  return withErrorHandling(() => radarr.updateMovie(Number(params.id), payload));
+  return withErrorHandling(async () => {
+    const updated = await radarr.updateMovie(Number(params.id), payload);
+    invalidateLibrary();
+    return updated;
+  });
 }
 
-export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const id = Number(params.id);
   try {
@@ -31,10 +33,11 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ id: st
     invalidateLibrary();
 
     if (movie?.tmdbId) {
-      const session = await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value);
       try {
-        const media = await jellyseerr.getMovieMedia(movie.tmdbId, session?.jsCookie);
-        if (media.mediaInfo?.id) await jellyseerr.deleteMedia(media.mediaInfo.id, session?.jsCookie);
+        // La clé d'API, pas le cookie de l'administrateur : périmé, il laissait le titre « déjà demandé »
+        // sans rien dire (`jellyseerr-scope.ts`, 24/12/2026).
+        const media = await jellyseerr.getMovieMedia(movie.tmdbId);
+        if (media.mediaInfo?.id) await jellyseerr.deleteMedia(media.mediaInfo.id);
       } catch {
         // Jellyseerr unreachable/no stale record/etc. — the actual deletion above already
         // succeeded, this cleanup just doesn't happen this time.

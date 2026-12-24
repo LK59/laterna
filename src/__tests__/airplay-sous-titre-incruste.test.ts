@@ -100,10 +100,52 @@ describe("POST /api/jellyfin/playback/start — sous-titre incrusté pour AirPla
   it("ignoré hors diffusion et pour un Chromecast", async () => {
     const { POST } = await import("@/app/api/jellyfin/playback/start/route");
     await POST(req({ itemId: validId, burnSubtitle: { index: 4, language: "fre", forced: false } }));
-    expect(call(0).subtitleStreamIndex).toBeUndefined();
+    expect(call(0).subtitleStreamIndex).toBe(-1);
     expect(methods(0)).toEqual(["External", "Hls"]);
     await POST(req({ itemId: validId, castTarget: "chromecast", burnSubtitle: { index: 4, language: "fre", forced: false } }));
-    expect(call(1).subtitleStreamIndex).toBeUndefined();
+    expect(call(1).subtitleStreamIndex).toBe(-1);
     expect(methods(1)).toEqual(["External", "Encode"]);
+  });
+});
+
+// Sans sous-titre demandé, Jellyfin prenait celui par défaut du compte ; en images, il l'incrustait en
+// ré-encodant la vidéo, sans que personne l'ait choisi (24/12/2026).
+describe("POST /api/jellyfin/playback/start — aucun sous-titre demandé", () => {
+  const withUrl = (query: string) => ({
+    ...ANIME,
+    MediaSources: [{ ...ANIME.MediaSources[0], TranscodingUrl: `/videos/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/master.m3u8?DeviceId=x${query}` }],
+  });
+
+  it("la page et le Chromecast le disent (-1), en une seule négociation ; un sous-titre demandé reste demandé", async () => {
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    await POST(req({ itemId: validId }));
+    await POST(req({ itemId: validId, castTarget: "chromecast" }));
+    await POST(req({ itemId: validId, castTarget: "chromecast", subtitleStreamIndex: 3 }));
+    expect(mockJellyfin.getPlaybackInfo).toHaveBeenCalledTimes(3);
+    expect([call(0), call(1), call(2)].map((c) => c.subtitleStreamIndex)).toEqual([-1, -1, 3]);
+  });
+
+  it("AirPlay : une incrustation que personne n'a demandée est renégociée sans sous-titre", async () => {
+    mockJellyfin.getPlaybackInfo
+      .mockResolvedValueOnce(withUrl("&SubtitleStreamIndex=5&SubtitleMethod=Encode"))
+      .mockResolvedValueOnce(withUrl("&SubtitleMethod=Encode"));
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    const res = await POST(req({ itemId: validId, forCast: true }));
+    expect(mockJellyfin.getPlaybackInfo).toHaveBeenCalledTimes(2);
+    expect(call(0).subtitleStreamIndex).toBeUndefined();
+    expect(call(1).subtitleStreamIndex).toBe(-1);
+    expect((await res.json()).manifestUrl).not.toContain("SubtitleStreamIndex=5");
+  });
+
+  it("AirPlay : des sous-titres texte dans le manifeste, ou l'incrustation demandée, ne changent pas", async () => {
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    mockJellyfin.getPlaybackInfo.mockResolvedValue(withUrl("&SubtitleStreamIndex=4&SubtitleMethod=Hls"));
+    await POST(req({ itemId: validId, forCast: true }));
+    expect(mockJellyfin.getPlaybackInfo).toHaveBeenCalledTimes(1);
+    expect(call(0).subtitleStreamIndex).toBeUndefined();
+    mockJellyfin.getPlaybackInfo.mockResolvedValue(withUrl("&SubtitleStreamIndex=4&SubtitleMethod=Encode"));
+    await POST(req({ itemId: validId, forCast: true, burnSubtitle: { index: 4, language: "fre", forced: false } }));
+    expect(mockJellyfin.getPlaybackInfo).toHaveBeenCalledTimes(2);
+    expect(call(1).subtitleStreamIndex).toBe(4);
   });
 });

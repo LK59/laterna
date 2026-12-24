@@ -76,6 +76,23 @@ export interface SlowLinkHost {
  */
 const SEEK_PREWARM_SLACK_S = 1;
 
+/**
+ * Une bascule de saccades qui tombe film en pause ou page cachée attend la reprise, tant que ceci : au-delà,
+ * le transcodage préchauffé est refermé — personne ne le regarde, et le lien aura changé d'ici là.
+ */
+const DEFERRED_SWITCH_MS = 60_000;
+
+/**
+ * Le palier préchauffé sert tant que le débit mesuré depuis n'a pas nettement baissé : un tiers. En dessous,
+ * le palier recalculé, plus bas, l'emporte — le préchauffé recommencerait à saccader.
+ */
+const HELD_STEP_SHARE = 2 / 3;
+
+/** La page est-elle cachée ? Faux sans document (tests, rendu serveur). */
+function pageHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
 export class SlowLinkRunner {
   /** Le préchauffage de la version allégée en cours (`lighterPrewarm.ts`), et pour quoi. */
   held: { prewarm: Prewarm; cause: SwitchCause } | null = null;
@@ -90,6 +107,8 @@ export class SlowLinkRunner {
   private playbackArmed = false;
   /** L'annulation du préchauffage du 2e blocage, si la bascule ne vient pas (`EARLY_PREWARM_MS`). */
   private earlyTimer: ReturnType<typeof setTimeout> | null = null;
+  /** La bascule de saccades qui attend la reprise de la lecture — voir `deferSwitch`. */
+  private deferTimer: ReturnType<typeof setInterval> | null = null;
 
   /** L'hôte, tel qu'il est à son dernier rendu (posé par un effet). */
   attach(host: SlowLinkHost): void {
@@ -129,8 +148,57 @@ export class SlowLinkRunner {
     this.earlyTimer = null;
   }
 
+  /**
+   * La règle de bascule ne vaut plus. Restée armée après un préchauffage abandonné ou un refus de la
+   * qualité « Originale », elle faisait basculer dès le 2e blocage, bien plus tard dans le film (24/12/2026).
+   */
+  private disarm(): void {
+    this.playbackArmed = false;
+    if (this.deferTimer !== null) clearInterval(this.deferTimer);
+    this.deferTimer = null;
+  }
+
+  /**
+   * La bascule remonte ou renégocie le lecteur, dont la balise est en `autoPlay` : décidée pendant une pause
+   * — le spectateur laisse charger, ou verrouille l'appareil —, elle relançait le film avec le son
+   * (24/12/2026). Elle attend donc que ça joue, page visible ; le préchauffage reste tenu jusque-là.
+   */
+  private deferSwitch(log: SlowLog): void {
+    if (this.deferTimer !== null) return;
+    log.note("bascule en attente (film en pause ou page cachée)");
+    const since = Date.now();
+    this.deferTimer = setInterval(() => {
+      try {
+        const host = this.host();
+        if (host.paused() || pageHidden()) {
+          if (Date.now() - since < DEFERRED_SWITCH_MS) return;
+          this.disarm();
+          this.drop(`film en pause depuis ${DEFERRED_SWITCH_MS / 1000} s`);
+          return;
+        }
+        if (this.deferTimer !== null) clearInterval(this.deferTimer);
+        this.deferTimer = null;
+        host.playbackDecision();
+      } catch {
+        this.disarm();
+      }
+    }, 1000);
+  }
+
+  /**
+   * Le lecteur passe à un autre titre sans se démonter (épisode suivant en version allégée) : rien de ce
+   * qui se préparait pour l'ancien ne doit survivre. Le préchauffage de l'épisode précédent, prêt après
+   * l'enchaînement, renégociait le nouveau à l'ancienne position (24/12/2026). À appeler avant que le fil du
+   * journal change de séance.
+   */
+  titleChanged(): void {
+    this.drop("titre suivant");
+    this.seekDone();
+  }
+
   /** Le préchauffage ne sert plus (une image, une fermeture) : arrêté chez Jellyfin, noté. */
   drop(why: string): void {
+    this.disarm();
     const held = this.held;
     if (!held) return;
     this.held = null;
@@ -154,7 +222,8 @@ export class SlowLinkRunner {
         // « Originale » choisie pendant qu'un préchauffage se préparait : plus aucune bascule ne le
         // reprendra (`decide*` ne rend plus que `none`). Tenu, il restait ouvert chez Jellyfin jusqu'à la
         // fermeture du lecteur — la bascule armée avait coupé l'annulation à la minute (13/10/2026).
-        if (this.held && !host.auto()) this.drop("qualité Originale");
+        // Sans rien de tenu aussi : la règle, armée, ne doit pas attendre un retour en « Automatique ».
+        if (!host.auto()) this.drop("qualité Originale");
         return;
       }
       if (action.kind === "prewarm") {
@@ -182,16 +251,22 @@ export class SlowLinkRunner {
         return;
       }
       if (action.kind === "switch") {
+        if (cause === "lecture" && (host.paused() || pageHidden())) return this.deferSwitch(log);
         const held = this.held;
         this.held = null;
         this.clearEarlyTimer();
-        if (cause === "lecture") this.playbackArmed = false;
+        this.disarm();
+        // Le palier préchauffé, pas celui recalculé sur la mesure d'à présent : 6 puis 6,4 Mbit/s mesurés
+        // donnaient 3,0 puis 3,2, le lecteur serveur refusait le préchauffage pour 0,2 Mbit/s et refaisait
+        // toute la négociation, un second ffmpeg avec (24/12/2026).
+        const warmed = held && prewarmStatusOf(held, held.cause) !== "failed" ? held.prewarm.step : null;
+        const step = warmed && warmed.tier === action.step.tier && action.step.targetBps >= warmed.targetBps * HELD_STEP_SHARE ? warmed : action.step;
         // Un préchauffage d'ouverture ou de saut fixe la position : le lecteur serveur part de son segment.
         const resumeAt = held && cause !== "lecture" ? held.prewarm.startSeconds : at;
-        log.note(`bascule (${cause}) à ${Math.round(resumeAt)} s, ${mbps(action.step.targetBps)} Mb/s palier ${action.step.tier}${held ? "" : ", sans préchauffage"}`);
+        log.note(`bascule (${cause}) à ${Math.round(resumeAt)} s, ${mbps(step.targetBps)} Mb/s palier ${step.tier}${held ? "" : ", sans préchauffage"}`);
         host.trace?.(`connexion lente : bascule en version allégée (${cause}) à ${resumeAt.toFixed(1)} s`);
         this.seekDone();
-        host.switchTo(action.step, resumeAt, cause, held?.prewarm ?? null, reading);
+        host.switchTo(step, resumeAt, cause, held?.prewarm ?? null, reading);
         return;
       }
       if (action.kind === "screen") {
@@ -240,6 +315,7 @@ export class SlowLinkRunner {
   /** Le lecteur se démonte : le minuteur seulement — plus d'état à écrire. */
   dispose(): void {
     this.clearEarlyTimer();
+    this.disarm();
     if (this.seekTimer !== null) clearInterval(this.seekTimer);
     this.seekTimer = null;
     this.seekAt = null;

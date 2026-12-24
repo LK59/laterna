@@ -94,16 +94,38 @@ describe("BackgroundWatch", () => {
 
   it("donne à la reconstruction la dernière pause du spectateur et le dernier départ", () => {
     const watch = new BackgroundWatch();
-    expect(watch.pauseFacts()).toEqual({ viewerPausedAt: null, hiddenAt: null });
+    expect(watch.pauseFacts()).toEqual({ viewerPausedAt: null, hiddenAt: null, waitingPaused: false });
     watch.notePaused(5_000, { visible: true, ended: false });
     watch.hide(10_000, paused(100));
-    expect(watch.pauseFacts()).toEqual({ viewerPausedAt: 5_000, hiddenAt: 10_000 });
+    expect(watch.pauseFacts()).toEqual({ viewerPausedAt: 5_000, hiddenAt: 10_000, waitingPaused: false });
     watch.notePlaying();
     expect(watch.pauseFacts().viewerPausedAt).toBeNull();
     // Une pause page masquée, ou sur un film fini, n'est pas celle du spectateur.
     watch.notePaused(20_000, { visible: false, ended: false });
     watch.notePaused(21_000, { visible: true, ended: true });
     expect(watch.pauseFacts().viewerPausedAt).toBeNull();
+  });
+
+  // Chasse du 24/12/2026 : la retenue d'un premier retour ne laissait aucune trace pour la reconstruction
+  // suivante — second déverrouillage, source fermée : le film repartait seul, avec le son.
+  it("une lecture retenue au retour attend toujours, jusqu'à ce qu'elle rejoue vraiment", () => {
+    const watch = new BackgroundWatch();
+    watch.hide(10_000, playing(100));
+    expect(watch.show(70_000, 60_000, paused(100))).not.toBeNull();
+    // La relance de WebKit, refusée : `play` puis `pause`, la retenue tient.
+    expect(watch.refusePlay(70_500)).toBe(true);
+    watch.notePlaying();
+    watch.hide(80_000, paused(97));
+    expect(watch.show(140_000, 60_000, paused(97))).toBeNull();
+    expect(watch.pauseFacts().waitingPaused).toBe(true);
+    // Le spectateur appuie sur Lecture.
+    watch.noteGesture(150_000);
+    expect(watch.refusePlay(150_001)).toBe(false);
+    watch.notePlaying();
+    expect(watch.pauseFacts().waitingPaused).toBe(false);
+    // Un lecteur reconstruit en pause attend de même.
+    watch.noteOpenedPaused();
+    expect(watch.pauseFacts().waitingPaused).toBe(true);
   });
 });
 

@@ -70,6 +70,16 @@ describe("la vue d'ensemble d'une installation incomplète", () => {
     expect(screen.queryByText("dashboard.unavailableWord", { exact: false })).toBeNull();
   });
 
+  // 24/12/2026 : les dernières vitesses connues d'un qBittorrent arrêté passaient pour le direct.
+  it("dit de quand datent les téléchargements quand qBittorrent ne répond plus", () => {
+    const torrent = { hash: "h", name: "Un fichier", state: "downloading", progress: 0.5, dlspeed: 1, upspeed: 0, size: 1, eta: 1 };
+    renderDashboard(payload({ torrents: section([torrent], { stale: true, updatedAt: Date.now() - 600_000 }) as DashboardPayload["torrents"] }));
+    expect(screen.getByTitle("common.cachedData")).toBeTruthy();
+    cleanup();
+    renderDashboard(payload({ torrents: section([torrent], { updatedAt: Date.now() }) as DashboardPayload["torrents"] }));
+    expect(screen.queryByTitle("common.cachedData")).toBeNull();
+  });
+
   it("dit de monter le dossier des médias au lieu de « — libres sur 1.0 B »", () => {
     renderDashboard(payload());
     expect(screen.getByText("dashboard.storageNoMedia")).toBeTruthy();

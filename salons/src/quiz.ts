@@ -132,6 +132,9 @@ export class QuizGame {
 
   removePlayer(id: string): void {
     this.players.delete(id);
+    // Sa réponse part avec lui : comptée parmi celles de la manche, elle la fermait avant que tous les présents aient
+    // répondu (24/12/2026).
+    this.answeredThisRound.delete(id);
   }
 
   get playerCount(): number {

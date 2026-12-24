@@ -44,10 +44,13 @@ export interface PlayerRequest {
  * requête suivante, sans synchronisation à écrire ni à débuguer.
  */
 export async function getPlayerRequests(session: SessionPayload): Promise<PlayerRequest[]> {
-  const { userId, cookie } = await resolveJellyseerrIdentity(session);
+  const { userId, cookie, unreachable } = await resolveJellyseerrIdentity(session);
+  // Une panne se dit (24/12/2026) : rendue en liste vide, elle affichait « aucune demande » à quelqu'un qui
+  // en avait trente. Sans compte Jellyseerr, en revanche, il n'y a simplement aucune demande.
+  if (unreachable) throw unreachable;
   if (userId == null) return [];
 
-  const data = await jellyseerr.getRequestsByUser(userId, cookie, ALL_REQUESTS).catch(() => ({ results: [] }));
+  const data = await jellyseerr.getRequestsByUser(userId, cookie, ALL_REQUESTS);
   const [requests, hidden] = await Promise.all([
     decorate(requestsToShow(data.results)),
     hiddenTmdbKeysFor(session.jfId),

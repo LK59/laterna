@@ -209,6 +209,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ itemId: 
   // Le panneau refermé, la page quittée : le modèle s'arrête aussi.
   req.signal?.addEventListener?.("abort", () => abort.abort(), { once: true });
   const dialogue: boolean | "attente" = context.dialogueLate ? "attente" : sources.dialogue;
+  // Parti pendant que le contexte se préparait (plusieurs secondes quand les sous-titres sont à lire) : l'événement
+  // `abort` est déjà passé et ne se rejoue pas — le modèle était appelé et payé pour personne (24/12/2026).
+  if (req.signal?.aborted) {
+    logAskQuestion({ ...who, status: "abandon", ms: Date.now() - started, contextMs, ctx: context.ctx });
+    return oneShot({ t: "error", code: "erreur" });
+  }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

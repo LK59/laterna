@@ -111,6 +111,17 @@ export interface RadarrRelease {
   publishDate: string;
 }
 
+/** Une ligne de la file (`/queue/details`) — les champs que l'application lit. */
+export interface RadarrQueueItem {
+  movieId?: number;
+  title?: string;
+  status?: string;
+  trackedDownloadStatus?: string;
+  size?: number;
+  sizeleft?: number;
+  indexer?: string;
+}
+
 export const radarr = {
   getSystemStatus: () => fetchJson<{ version: string }>(`${cfg.url}/api/v3/system/status`, { headers }),
   getMovies: () => fetchJson<RadarrMovie[]>(`${cfg.url}/api/v3/movie`, { headers }),
@@ -128,7 +139,7 @@ export const radarr = {
     ),
   /** La file d'un seul film, entière — voir `sonarr.getQueueForSeries`. */
   getQueueForMovie: (movieId: number) =>
-    fetchJson<{ movieId?: number }[]>(`${cfg.url}/api/v3/queue/details?movieId=${movieId}`, { headers }),
+    fetchJson<RadarrQueueItem[]>(`${cfg.url}/api/v3/queue/details?movieId=${movieId}`, { headers }),
   getQueueCount: () =>
     fetchJson<{ totalRecords: number }>(`${cfg.url}/api/v3/queue?pageSize=1`, { headers }).then(
       (r) => r.totalRecords
@@ -173,12 +184,17 @@ export const radarr = {
     ),
   searchReleases: (movieId: number) =>
     fetchJson<RadarrRelease[]>(`${cfg.url}/api/v3/release?movieId=${movieId}`, { headers }, 60000),
+  /**
+   * 45 s (24/12/2026) : Radarr va chercher le torrent chez l'indexeur avant de répondre. Aux 8 s par défaut,
+   * l'écran annonçait un échec, invitait à reprendre la même version, et le film restait non surveillé. Sous
+   * la minute d'un proxy, qui répondrait à notre place.
+   */
   grabRelease: (guid: string, indexerId: number) =>
     fetchJson<void>(`${cfg.url}/api/v3/release`, {
       method: "POST",
       headers,
       body: JSON.stringify({ guid, indexerId }),
-    }),
+    }, 45_000),
   triggerSearch: (movieId: number) =>
     fetchJson<void>(`${cfg.url}/api/v3/command`, {
       method: "POST",

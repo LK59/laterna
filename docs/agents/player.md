@@ -51,8 +51,10 @@ on every `timeupdate` — except the last one before a pause or the end, which t
 removed for the devices' sake. **A view is never written as-is** (`exactBytes`): Safari wrote a 1 MiB
 `subarray` of an 8 MiB range as the whole 8 MiB — 7 GB on an iPhone after two sessions; the store moved
 to `cine-reprise-2`, wiping the old folder. A chunk read back at the wrong size is deleted, and
-`overQuota` stops adding titles once the browser's *measured* usage passes the ceiling. The next
-episode's 16 MiB opening is written a minute before the end. `player.log` gets **no running
+`overQuota` stops adding titles once the browser's *measured* usage passes the ceiling — offline downloads
+of every account on the device excluded since 24/12/2026 (one kept film stopped every addition), while
+`deviceBudget` still counts the whole usage. The next episode's 16 MiB opening is written a minute before
+the end, except under data saver (header and index only, DECISIONS §104). `player.log` gets **no running
 `reserve` lines any more** (2026-10-13, DECISIONS §84): `point` (34 posts per hour of film, read by
 nothing) and the ordinary `arrêt` are gone, `départ` rides on `start` (`reserveAllowedMB`,
 `reserveSpeedMbps`), and the session's reserve summary is in `stop`'s `diag.reserve*` — summed over

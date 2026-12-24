@@ -14,7 +14,7 @@
 //
 // Pur et sans horloge propre : chaque fonction reçoit l'instant et les mesures. Rien ici ne lève.
 
-import { MIN_MEASURED_MS, MIN_RECEIVED_BYTES, NOTICE_SHARE, SLOW_SHARE, HINT_MEASURED_MS, slowLinkVerdict, type LinkMeasure, type SlowLink } from "@/lib/slowLink";
+import { MIN_MEASURED_MS, MIN_RECEIVED_BYTES, NOTICE_SHARE, SLOW_SHARE, HINT_MEASURED_MS, linkBps, slowLinkVerdict, type LinkMeasure, type SlowLink } from "@/lib/slowLink";
 import { CRAWL } from "@/lib/networkBitrate";
 import { pushSlowLinkEvent } from "@/lib/slowLinkMonitor";
 
@@ -70,7 +70,7 @@ export function openingAdvice(
     const { bytes, receivingMs } = measure;
     if (!Number.isFinite(bytes) || !Number.isFinite(receivingMs) || !(bytes > 0)) return NOTHING;
     if (receivingMs < HINT_MEASURED_MS) return NOTHING;
-    const recvBps = (bytes * 8) / (receivingMs / 1000);
+    const recvBps = linkBps(measure);
     const reading = { recvBps, needBps };
     if (!(recvBps < SLOW_SHARE * needBps)) return { ...NOTHING, ...reading };
     const proven = receivingMs >= MIN_MEASURED_MS && bytes >= MIN_RECEIVED_BYTES;
@@ -308,7 +308,7 @@ export function playbackLinkSlow(measure: LinkMeasure | null | undefined, needBp
 /** Le débit d'une mesure, en bits par seconde, ou `null`. */
 export function measuredBps(measure: LinkMeasure | null | undefined): number | null {
   if (!measure || !(measure.receivingMs > 0) || !(measure.bytes > 0)) return null;
-  const bps = (measure.bytes * 8) / (measure.receivingMs / 1000);
+  const bps = linkBps(measure);
   return Number.isFinite(bps) ? bps : null;
 }
 

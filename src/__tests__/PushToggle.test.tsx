@@ -3,9 +3,10 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+let locale = "fr";
 vi.mock("@/components/TranslationProvider", () => ({
   useT: () => (key: string) => key,
-  useLocale: () => ({ locale: "fr", setLocale: () => {} }),
+  useLocale: () => ({ locale, setLocale: () => {} }),
 }));
 const toastError = vi.fn();
 vi.mock("@/components/Toast", () => ({
@@ -189,11 +190,12 @@ describe("PushToggle", () => {
   });
 
   /**
-   * « Déjà renvoyé aujourd'hui » se retient par compte (revue de sécurité du 20/10/2026).
+   * « Déjà renvoyé aujourd'hui » dit sous quel compte et dans quelle langue (20/10 et 24/12/2026).
    *
    * Le serveur range un point de terminaison sous le compte qui l'a envoyé en dernier. Avec une seule
    * clé pour l'appareil, un second compte ouvrant son panneau le même jour ne renvoyait rien :
-   * l'abonnement restait rangé sous le premier, qui recevait les notifications de l'autre.
+   * l'abonnement restait rangé sous le premier, qui recevait les notifications de l'autre. Avec une clé
+   * par compte, c'est le retour au premier qui ne renvoyait rien.
    */
   it("un autre compte sur le même appareil renvoie l'abonnement sous son nom", async () => {
     localStorage.clear();
@@ -207,7 +209,7 @@ describe("PushToggle", () => {
     pageAccount = "victor";
     render(<PushToggle />);
     await waitFor(() => expect(posts()).toBe(1));
-    await waitFor(() => expect(localStorage.getItem("cine-push-sent:victor")).not.toBeNull());
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("cine-push-sent") ?? "{}").account).toBe("victor"));
     cleanup();
 
     // Le même compte, le même jour : rien à redire.
@@ -221,6 +223,21 @@ describe("PushToggle", () => {
     pageAccount = "cyril";
     render(<PushToggle />);
     await waitFor(() => expect(posts()).toBe(2));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("cine-push-sent") ?? "{}").account).toBe("cyril"));
+    cleanup();
+
+    // Le premier, revenu : l'appareil est à l'autre pour le serveur, il le reprend.
+    pageAccount = "victor";
+    render(<PushToggle />);
+    await waitFor(() => expect(posts()).toBe(3));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("cine-push-sent") ?? "{}").account).toBe("victor"));
+    cleanup();
+
+    // Une autre langue : ses notifications changent de langue avec lui.
+    locale = "de";
+    render(<PushToggle />);
+    await waitFor(() => expect(posts()).toBe(4));
+    locale = "fr";
     pageAccount = null;
     localStorage.clear();
   });

@@ -17,8 +17,8 @@ import type { ShareKind } from "@/lib/share/store";
  * quinzaine de routes en dépendent. Un compte par lien les garde toutes telles quelles, et c'est
  * Jellyfin lui-même qui garde la reprise du lien.
  *
- * Verrouillé au plus serré que Jellyfin permette, en défense : caché, une seule bibliothèque (celle
- * du genre du titre), sans téléchargement, sans gestion des sous-titres, ni télévision en direct, ni
+ * Verrouillé au plus serré que Jellyfin permette, en défense : caché, les seules bibliothèques qui
+ * peuvent tenir le titre (celles de son genre, et les mixtes), sans téléchargement, sans gestion des sous-titres, ni télévision en direct, ni
  * contrôle des autres, ni partage public. La vraie limite au titre partagé est celle de
  * l'application (`share/gate.ts`, `share/scope.ts`) — Jellyfin ne sait pas restreindre un compte à
  * un seul élément sans écrire des tags dans la bibliothèque, ce que ce dépôt ne fait pas.
@@ -86,12 +86,16 @@ export function sharePolicy(current: Policy, libraryIds: readonly string[]): Pol
   };
 }
 
-/** Les bibliothèques du genre du titre — films ou séries. */
+/**
+ * Les bibliothèques du genre du titre — films ou séries —, et les mixtes, sans genre chez Jellyfin : le
+ * catalogue les compte (`blockedTags.ts`), et un titre qui s'y trouve recevait un lien que le compte ne
+ * pouvait pas lire (24/12/2026).
+ */
 async function librariesFor(kind: ShareKind): Promise<string[]> {
   const res = await call("/Library/VirtualFolders", { headers: adminHeaders() });
-  const folders = (await res.json()) as { ItemId?: string; CollectionType?: string }[];
+  const folders = (await res.json()) as { ItemId?: string; CollectionType?: string | null }[];
   const wanted = kind === "movie" ? "movies" : "tvshows";
-  const ids = folders.filter((f) => f.CollectionType === wanted && typeof f.ItemId === "string").map((f) => f.ItemId as string);
+  const ids = folders.filter((f) => [wanted, "mixed"].includes(f.CollectionType || "mixed") && typeof f.ItemId === "string").map((f) => f.ItemId as string);
   if (ids.length === 0) throw new Error(`aucune bibliothèque « ${wanted} »`);
   return ids;
 }

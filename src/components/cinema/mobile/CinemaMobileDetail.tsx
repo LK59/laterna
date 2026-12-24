@@ -45,6 +45,7 @@ import type { CinemaEpisode } from "@/app/api/cinema/series/[jellyfinId]/episode
 import { PhoneSheetTitle } from "@/components/cinema/CinemaDetailPages";
 import { resumeAtFor } from "@/lib/resumePosition";
 import { useQueuedPlay } from "@/lib/useQueuedPlay";
+import { episodeNumberLabel, episodeTitles } from "@/lib/episodeDisplay";
 import { episodeRowFacts, playEpisodeFrom } from "@/lib/episodeRow";
 import { useSheetPlay } from "@/lib/useSheetPlay";
 import { CinemaTagline, DottedFacts, ReservedLine, useLateArrival, useRuntimeLabel } from "@/components/cinema/CinemaDetailExtras";
@@ -768,7 +769,7 @@ export function CinemaMobileDetail({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-white">
-                      {episode.episodeNumber}. {episode.title}
+                      {episodeNumberLabel(episode)}. {episodeTitles(episode).join(" · ")}
                       {row.isNext && (
                         // D'un bloc : coupée entre « À » et « suivre », l'étiquette se dessinait en deux
                         // morceaux sur deux lignes (Victor, 19/10/2026).

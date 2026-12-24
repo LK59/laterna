@@ -90,3 +90,56 @@ describe("le catalogue à l'ouverture", () => {
     await waitFor(() => expect(screen.getByTestId("titre").textContent).toBe("chez victor"));
   });
 });
+
+// 24/12/2026 : retirer une carte faisait passer toute la rangée du cache pour fraîche (DECISIONS.md §86).
+describe("une correction de l'écran n'est pas une réponse", () => {
+  it("« Reprendre » attend toujours la relecture d'après le geste, et la réponse d'avant ne compte pas", async () => {
+    const { isAwaitingFresh, noteOptimisticWrite } = await import("@/lib/persistentCache");
+    const { RESUME_KEY } = await import("@/lib/swr");
+    await writeEntries([{ account: "victor", key: RESUME_KEY, savedAt: Date.now(), schema: PERSISTED_CACHE_SCHEMA, data: { items: ["a", "b"] } }]);
+    type Feed = { items: string[] };
+    const answers: ((value: Feed) => void)[] = [];
+    const fetcher = vi.fn(() => new Promise<Feed>((resolve) => answers.push(resolve)));
+    let mutateFeed!: ReturnType<typeof useSWR<Feed>>["mutate"];
+    function Row() {
+      const { data, mutate } = useSWR<Feed>(RESUME_KEY, fetcher, { dedupingInterval: 0 });
+      useEffect(() => {
+        mutateFeed = mutate;
+      }, [mutate]);
+      return <p data-testid="rangée">{data?.items.join(",") ?? "chargement"}</p>;
+    }
+    // La promesse de `catalogueCacheReady` est celle de la page : déjà tenue par les tests d'avant.
+    const provider = new Map();
+    const page = (ready: boolean) => (
+      <SWRConfig value={{ provider: () => provider }}>
+        <SWRProvider account="victor">{ready ? <Row /> : null}</SWRProvider>
+      </SWRConfig>
+    );
+    const { rerender } = render(page(false));
+    await waitFor(() => expect(isAwaitingFresh(RESUME_KEY)).toBe(true));
+    rerender(page(true));
+    await waitFor(() => expect(screen.getByTestId("rangée").textContent).toBe("a,b"));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await mutateFeed(
+        (current) => {
+          const without = { items: current!.items.filter((i) => i !== "a") };
+          noteOptimisticWrite(RESUME_KEY, without);
+          return without;
+        },
+        { revalidate: false }
+      );
+    });
+    expect(screen.getByTestId("rangée").textContent).toBe("b");
+    expect(isAwaitingFresh(RESUME_KEY)).toBe(true);
+    // La requête de lancement répond après le geste : SWR la jette, elle ne tranche rien.
+    await act(async () => answers[0]({ items: ["a", "b"] }));
+    expect(isAwaitingFresh(RESUME_KEY)).toBe(true);
+
+    await act(async () => void mutateFeed());
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    await act(async () => answers[1]({ items: ["b"] }));
+    expect(isAwaitingFresh(RESUME_KEY)).toBe(false);
+  });
+});

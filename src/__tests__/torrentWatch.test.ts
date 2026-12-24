@@ -137,3 +137,33 @@ describe("diffTorrents — qBittorrent 5", () => {
     expect(diffTorrents(state, [{ hash: "a", name: "A", state: "stoppedUP" }]).completed).toEqual(["A"]);
   });
 });
+
+// 24/12/2026 : la date gardée était celle du dernier changement. Un film qui téléchargeait seul depuis plus
+// d'une heure passait pour un état périmé, et sa fin pendant un redéploiement n'était jamais annoncée.
+describe("persistTorrentWatch", () => {
+  it("dit quand qBittorrent a répondu pour la dernière fois, même sans rien de neuf", async () => {
+    const { persistTorrentWatch } = await import("@/lib/torrentWatch");
+    const { kvCacheDb } = await import("@/lib/db");
+    const set = vi.spyOn(kvCacheDb, "set").mockImplementation(() => undefined);
+    const state = createTorrentWatchState();
+    const digest = createTorrentDigest();
+    // Jamais répondu : rien ne se garde — un état vide ferait tout annoncer au démarrage suivant.
+    persistTorrentWatch(state, digest);
+    expect(set).not.toHaveBeenCalled();
+
+    diffTorrents(state, [{ hash: "h9", name: "Long", state: "downloading" }]);
+    const t0 = 1_000_000_000;
+    state.seenAt = t0;
+    persistTorrentWatch(state, digest);
+    state.seenAt = t0 + 15_000;
+    persistTorrentWatch(state, digest);
+    expect(set).toHaveBeenCalledTimes(1);
+    state.seenAt = t0 + 10 * 60_000;
+    persistTorrentWatch(state, digest);
+    expect(set.mock.calls.map((c) => c[2])).toEqual([t0, t0 + 10 * 60_000]);
+    // qBittorrent muet : la date n'avance plus, quel que soit le temps qui passe.
+    persistTorrentWatch(state, digest);
+    expect(set).toHaveBeenCalledTimes(2);
+    set.mockRestore();
+  });
+});

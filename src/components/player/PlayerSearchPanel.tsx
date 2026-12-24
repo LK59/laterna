@@ -312,8 +312,13 @@ export function PlayerSearchPanel({ leaving, replaced, fromTab }: { leaving?: bo
    * la grille montre déjà en tête : un titre que la recherche ordinaire a trouvé n'est pas répété.
    */
   const { data: describeState } = useSWR<DescribeResponse>("/api/search/describe", fetcher, { revalidateOnFocus: false });
-  const describeWanted =
-    describeState?.available === true && searching && (requested === "all" || requested === "movie" || requested === "series") && looksLikeDescription(typed);
+  // Sur la vue montrée, pas sur la puce retenue (24/12/2026) : « Personnes » ou « Livres » gardée d'une recherche
+  // précédente retombe sur « Tout » quand elle ne compte rien (`filter`, plus bas), et la description ne partait
+  // alors jamais. Une fois la réponse connue seulement, pour ne pas appeler le modèle avant de savoir.
+  const answered = debounced === typed && !isLoading;
+  const describeView =
+    requested === "person" ? answered && persons.length === 0 : requested === "book" ? answered && bookCount === 0 : requested !== "dialogue" || !dialogueAvailable;
+  const describeWanted = describeState?.available === true && searching && describeView && looksLikeDescription(typed);
   const described = useDescribeSearch(describeWanted ? describeSearchUrl(typed) : null);
   const describedEntries: Entry[] = useMemo(() => {
     const leading = new Set(titles.slice(0, 6).map((e) => `${e.kind}:${e.tmdbId}`));

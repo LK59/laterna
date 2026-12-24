@@ -1,4 +1,4 @@
-import { firstEpisodeOf } from "@/lib/nextEpisode";
+import { firstEpisodeOf, nextEpisodeFromList } from "@/lib/nextEpisode";
 import { errorBody } from "@/lib/apiErrorCodes";
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
@@ -12,6 +12,8 @@ import { catalogueLinks } from "@/lib/sonarrLink";
 import type { SonarrSeries } from "@/lib/clients/sonarr";
 import { localeOf } from "@/lib/i18n";
 import { episodeTextTrustDb } from "@/lib/libraryCheck/store";
+import { HttpError } from "@/lib/http";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 
 export interface CinemaEpisode {
   jellyfinItemId: string;
@@ -53,7 +55,17 @@ export interface CinemaEpisodesPayload {
     /** Tout a été vu : c'est un revisionnage depuis le premier épisode — « Lire », pas « À suivre ». */
     rewatch?: boolean;
   } | null;
+  /**
+   * Jellyfin a donné la liste, pas l'épisode à suivre, et la liste ne permet pas de le déduire
+   * (`nextEpisodeFromList`, 24/12/2026) : `nextEpisode` est nul faute de réponse, et non parce qu'il n'y
+   * a rien à lire. La fiche garde alors ce que l'appareil sait
+   * (`useSheetPlay`), au lieu de perdre son bouton Lire. Absent sinon.
+   */
+  nextUnknown?: true;
 }
+
+/** Ce que les noms et résumés d'épisodes ont pour arriver avant que la liste ne parte sans eux. */
+const EPISODE_TEXT_BUDGET_MS = 3000;
 
 function toCinemaEpisode(arranged: ArrangedEpisode): CinemaEpisode & { path: string | null } {
   const { item } = arranged;
@@ -124,39 +136,67 @@ export async function GET(req: NextRequest, props: { params: Promise<{ jellyfinI
   const session = await verifySessionFull(token);
   if (!session?.jfId) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
 
-  const [items, nextUp, series] = await Promise.all([
-    jellyfin.getSeriesEpisodes(session.jfId, jellyfinId).catch(() => []),
-    jellyfin.getNextUp(session.jfId, jellyfinId).catch(() => null),
+  const [listed, next, series] = await Promise.all([
+    jellyfin.getSeriesEpisodes(session.jfId, jellyfinId).then(
+      (items) => ({ ok: true as const, items }),
+      (reason: unknown) => ({ ok: false as const, reason })
+    ),
+    jellyfin.getNextUp(session.jfId, jellyfinId).then(
+      (item) => ({ item, failed: false }),
+      () => ({ item: null, failed: true })
+    ),
     cachedItemProviderIds(session.jfId, jellyfinId).catch(() => null),
   ]);
+  // Une panne n'est pas une série sans épisode (24/12/2026, DECISIONS.md §92) : la liste vide remplaçait la
+  // bonne dans SWR, et la fiche perdait ses épisodes et son bouton Lire. L'erreur, elle, laisse à l'écran ce
+  // qu'il tenait. Un refus (série que ce compte ne voit pas, ou plus) reste une liste vide.
+  if (!listed.ok && !(listed.reason instanceof HttpError && listed.reason.status < 500)) {
+    return upstreamErrorResponse(listed.reason, "cinema-episodes", { status: 502 });
+  }
+  const items = listed.ok ? listed.items : [];
+  const nextUp = next.item;
 
   const locale = localeOf(req);
   const providerIds = series?.ProviderIds as Record<string, string> | undefined;
   const identity = await seriesIdentity(jellyfinId, providerIds).catch(() => ({ tmdbId: null, sonarr: null, jellyfinText: false }));
   const seriesName = items.find((item) => item.SeriesName)?.SeriesName ?? null;
-  const episodes = arrangeEpisodes(items, seriesName, locale).map(toCinemaEpisode);
+  const arranged = arrangeEpisodes(items, seriesName, locale).map(toCinemaEpisode);
 
   // Noms et résumés selon la règle de vérité (§89) : l'épisode que Sonarr a rattaché au fichier,
   // puis — pour les autres — ce que Jellyfin a, complété par TMDB au TMDB du catalogue, dans la
   // langue de qui regarde puis en anglais (`fillEpisodeText`). Jamais bloquant pour le reste.
-  let settled = new Set<(typeof episodes)[number]>();
-  if (identity.sonarr) {
-    const attached = await cachedSonarrEpisodeTexts(identity.sonarr.id).catch(() => []);
-    settled = await applyAttachedEpisodeText(episodes, attached, identity.sonarr.tmdbId, jellyfinAgreesWith(identity.sonarr, providerIds), locale).catch(
-      () => new Set<(typeof episodes)[number]>()
-    );
-  }
-  // Une série que Jellyfin a seule (§89), ou que l'administrateur lui a confiée (§90) : son texte, jamais
-  // complété par TMDB. Ses saisons sont celles du disque, que TMDB peut numéroter autrement — *La Casa
-  // de Papel* rangée comme Netflix (5 parties) recevait, en saison 2, les titres de la saison 2 de TMDB,
-  // qui sont ceux de la partie 3 (14/10/2026).
-  if (!identity.jellyfinText) {
-    const rest = episodes.filter((e) => !settled.has(e));
-    // Dans la langue de qui regarde quand ce n'est pas celle de la bibliothèque (§100) — les épisodes
-    // réglés par Sonarr ont déjà la leur — puis les trous comblés comme avant.
-    await translateEpisodeText(rest, identity.tmdbId, locale).catch(() => {});
-    await fillEpisodeText(rest, identity.tmdbId, locale).catch(() => {});
-  }
+  const withTexts = async (episodes: typeof arranged) => {
+    let settled = new Set<(typeof episodes)[number]>();
+    if (identity.sonarr) {
+      const attached = await cachedSonarrEpisodeTexts(identity.sonarr.id).catch(() => []);
+      settled = await applyAttachedEpisodeText(episodes, attached, identity.sonarr.tmdbId, jellyfinAgreesWith(identity.sonarr, providerIds), locale).catch(
+        () => new Set<(typeof episodes)[number]>()
+      );
+    }
+    // Une série que Jellyfin a seule (§89), ou que l'administrateur lui a confiée (§90) : son texte, jamais
+    // complété par TMDB. Ses saisons sont celles du disque, que TMDB peut numéroter autrement — *La Casa
+    // de Papel* rangée comme Netflix (5 parties) recevait, en saison 2, les titres de la saison 2 de TMDB,
+    // qui sont ceux de la partie 3 (14/10/2026).
+    if (!identity.jellyfinText) {
+      const rest = episodes.filter((e) => !settled.has(e));
+      // Dans la langue de qui regarde quand ce n'est pas celle de la bibliothèque (§100) — les épisodes
+      // réglés par Sonarr ont déjà la leur — puis les trous comblés comme avant.
+      await translateEpisodeText(rest, identity.tmdbId, locale).catch(() => {});
+      await fillEpisodeText(rest, identity.tmdbId, locale).catch(() => {});
+    }
+    return episodes;
+  };
+  // Pour de bon, depuis le 24/12/2026 : TMDB muet coûtait huit secondes par saison et par langue, et la
+  // fiche attendait des minutes une liste que Jellyfin avait déjà donnée. Passé le délai, elle part avec les
+  // textes de Jellyfin. L'enrichissement écrit sur des copies : ce qui arrive trop tard ne touche plus la
+  // réponse, mais reste gardé (`seasonText`) pour l'ouverture suivante.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const episodes = await Promise.race([
+    withTexts(arranged.map((e) => ({ ...e }))),
+    new Promise<typeof arranged>((resolve) => {
+      timer = setTimeout(() => resolve(arranged), EPISODE_TEXT_BUDGET_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
 
   const bySeasonNumber = new Map<number, CinemaEpisode[]>();
   for (const { path: _path, ...ep } of episodes) {
@@ -176,19 +216,21 @@ export async function GET(req: NextRequest, props: { params: Promise<{ jellyfinI
   const regular = seasons.filter((s) => s.seasonNumber !== 0).flatMap((s) => s.episodes);
   const allWatched = regular.length > 0 && regular.every((episode) => episode.watched);
   const first = !nextUp && allWatched ? firstEpisodeOf(seasons) : null;
+  // Jellyfin muet sur « à suivre » seulement : la liste, elle, dit où en est la personne.
+  const derived = next.failed && !first ? nextEpisodeFromList(seasons) : null;
 
   // « À suivre » sous le même titre et le même numéro que dans la liste juste en dessous.
-  const listed = nextUp ? episodes.find((e) => e.jellyfinItemId === nextUp.Id) : undefined;
+  const inList = nextUp ? episodes.find((e) => e.jellyfinItemId === nextUp.Id) : undefined;
   const payload: CinemaEpisodesPayload = {
     seasons,
     nextEpisode: nextUp
       ? {
           itemId: nextUp.Id,
-          title: listed?.title ?? nextUp.Name,
+          title: inList?.title ?? nextUp.Name,
           resumeTicks: nextUp.UserData?.PlaybackPositionTicks,
           runtimeTicks: nextUp.RunTimeTicks,
-          seasonNumber: listed?.seasonNumber ?? nextUp.ParentIndexNumber ?? 0,
-          episodeNumber: listed?.episodeNumber ?? nextUp.IndexNumber ?? 0,
+          seasonNumber: inList?.seasonNumber ?? nextUp.ParentIndexNumber ?? 0,
+          episodeNumber: inList?.episodeNumber ?? nextUp.IndexNumber ?? 0,
         }
       : first
         ? {
@@ -201,7 +243,17 @@ export async function GET(req: NextRequest, props: { params: Promise<{ jellyfinI
             episodeNumber: first.episodeNumber,
             rewatch: true,
           }
-        : null,
+        : derived
+          ? {
+              itemId: derived.jellyfinItemId,
+              title: derived.title,
+              resumeTicks: derived.resumeTicks ?? undefined,
+              runtimeTicks: derived.runtimeTicks ?? undefined,
+              seasonNumber: derived.seasonNumber,
+              episodeNumber: derived.episodeNumber,
+            }
+          : null,
+    ...(next.failed && !first && !derived ? { nextUnknown: true as const } : {}),
   };
   return NextResponse.json(payload);
 }

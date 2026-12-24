@@ -472,3 +472,31 @@ describe("la position de lecture", () => {
     expect(getDb().prepare("SELECT COUNT(*) AS n FROM book_progress").get()).toEqual({ n: 0 });
   });
 });
+
+describe("ce que chaque position et chaque fiche demandent (24/12/2026)", () => {
+  it("un livre ne lit que sa ligne des métadonnées et de Google Books, jamais les deux tables", async () => {
+    getDb().prepare("INSERT INTO book_meta (item_id, etag, series, series_index, checked_at) VALUES (?, 'e', 'Cherub', 3, 1)").run(BOOK);
+    const prepare = vi.spyOn(getDb(), "prepare");
+    const res = await detailGET(req(), params(BOOK));
+    const asked = prepare.mock.calls.map(([sql]) => sql).filter((sql) => /FROM book_(meta|enrich)\b/.test(sql));
+    prepare.mockRestore();
+    expect(JSON.stringify(await res.json())).toContain('"index":3');
+    expect(asked).toHaveLength(2);
+    for (const sql of asked) expect(sql).toMatch(/WHERE item_id = \?/);
+  });
+
+  it("Jellyfin qui refuse la liste des livres lus ne la vide pas : la dernière connue reste", async () => {
+    const { forgetPlayed, playedBooksOf } = await import("@/lib/books/library");
+    const caller = { role: "user" as const, jfId: JF };
+    forgetPlayed(JF);
+    jellyfinAnswers([bookItem({ UserData: { Played: true } })]);
+    const t0 = Date.now();
+    expect([...(await playedBooksOf(caller, t0))]).toEqual([BOOK]);
+    upstream.mockImplementation(async () => json({}, 503));
+    expect([...(await playedBooksOf(caller, t0 + 180_000))]).toEqual([BOOK]);
+    // Et rien n'a été rangé : Jellyfin revenu, la demande suivante le voit aussitôt.
+    jellyfinAnswers([bookItem()]);
+    expect([...(await playedBooksOf(caller, t0 + 181_000))]).toEqual([]);
+    forgetPlayed(JF);
+  });
+});

@@ -73,30 +73,52 @@ def chunk_order(chunks: list[tuple[int, float, float]], start_at: float) -> list
 
 def _prefetch(gen, depth: int = 48, clock: StageClock | None = None):
     """Le décodage (ffmpeg) avance pendant que l'inférence travaille : sans cette file, le tuyau
-    de ffmpeg se remplit et il attend que Python lise."""
+    de ffmpeg se remplit et il attend que Python lise.
+
+    Si l'appelant s'arrête en route (une erreur d'inférence au milieu d'un tronçon), `stop` le dit au fil de
+    lecture : bloqué pour toujours sur la file pleine, il gardait son ffmpeg vivant, avec ses tampons et sa session
+    VA-API, un de plus à chaque échec (24/12/2026). C'est lui qui ferme `gen` — un générateur ne se ferme pas depuis
+    un autre fil pendant qu'il s'exécute —, et cette fermeture arrête ffmpeg."""
     q: queue.Queue = queue.Queue(maxsize=depth)
     END = object()
     err: list[BaseException] = []
+    stop = threading.Event()
+
+    def put(item) -> bool:
+        while not stop.is_set():
+            try:
+                q.put(item, timeout=0.5)
+                return True
+            except queue.Full:
+                pass
+        return False
 
     def run() -> None:
         try:
-            for item in gen:
-                q.put(item)
+            try:
+                for item in gen:
+                    if not put(item):
+                        break
+            finally:
+                gen.close()
         except BaseException as e:  # remonté dans le fil de l'ouvrier
             err.append(e)
         finally:
-            q.put(END)
+            put(END)
 
     t = threading.Thread(target=run, daemon=True)
     t.start()
-    while True:
-        t0 = time.perf_counter()
-        item = q.get()
-        if clock is not None:
-            clock.add("decode_wait", time.perf_counter() - t0)
-        if item is END:
-            break
-        yield item
+    try:
+        while True:
+            t0 = time.perf_counter()
+            item = q.get()
+            if clock is not None:
+                clock.add("decode_wait", time.perf_counter() - t0)
+            if item is END:
+                break
+            yield item
+    finally:
+        stop.set()
     t.join()
     if err:
         raise err[0]
@@ -282,9 +304,10 @@ class Worker:
             event(log, "[xray] %s : échec", item_id, level=logging.ERROR, item=item_id, action="job_failed",
                   exc_info=True, seconds=round(time.monotonic() - t0, 1), attempts=row["attempts"] + 1,
                   chunks=done["n"] if done else None, chunksDone=(done["d"] or 0) if done else None, path=row["path"])
-            if self._same(item_id, row["etag"]):
-                self.store.set_status(item_id, "failed", error=msg)
+            self.store.set_status(item_id, "failed", error=msg, etag=row["etag"])
         finally:
+            if self.voice_stage is not None:
+                self.voice_stage.forget(item_id)
             self.store.release(self.lane)
             # La mémoire après chaque élément (`heap.py`) : fuite ou tas morcelé, et ce qu'un `malloc_trim` rend.
             event(log, "[xray] %s : mémoire", item_id, item=item_id, action="heap", **heap.measure_and_trim())
@@ -361,7 +384,8 @@ class Worker:
             asdjob.run_item(self.db, row, self.engine, self.asd_net, vm.name, built,
                             lambda: self.store.cancel.is_set() or self.db.one(
                                 "SELECT 1 FROM items WHERE status='queued' AND priority < 2 LIMIT 1") is not None,
-                            guard=self.guard, cancel=self.store.cancel)
+                            guard=self.guard, cancel=self.store.cancel,
+                            shared=lambda: self.store.others_analysing(self.lane))
         except Exception as e:
             # Une panne ne se répète pas en boucle : le passage est noté fait, avec l'erreur.
             event(log, "[xray] %s : lecture des lèvres en échec", row["item_id"], level=logging.ERROR,
@@ -405,6 +429,11 @@ class Worker:
 
     # --- un ordre --------------------------------------------------------------------------
 
+    def _mark(self, item_id: str, etag: str, status: str, **extra) -> None:
+        """L'état de l'ordre en cours ; un ordre remplacé (autre fichier) ou supprimé entre-temps arrête ce passage."""
+        if not self.store.set_status(item_id, status, etag=etag, **extra):
+            raise Cancelled()
+
     def run(self, row) -> None:
         item_id, etag, path = row["item_id"], row["etag"], row["path"]
         model = self.models.name
@@ -419,7 +448,7 @@ class Worker:
                               "asd_votes", "asd_runs", "reports"):
                     c.execute(f"DELETE FROM {table} WHERE item_id=?", (item_id,))
                 c.execute("UPDATE items SET stats_json=NULL WHERE item_id=?", (item_id,))
-        self.store.set_status(item_id, "running", attempts=row["attempts"] + 1, model=model, version=RESULT_VERSION)
+        self._mark(item_id, etag, "running", attempts=row["attempts"] + 1, model=model, version=RESULT_VERSION)
         t_job = time.monotonic()
         raw_skip = row["skip_json"] if "skip_json" in row.keys() else None
         event(log, "[xray] %s : analyse commencée (voie %s)", item_id, self.lane, item=item_id, action="job_start",
@@ -432,11 +461,15 @@ class Worker:
         info = decode.probe(path)
         if info.duration <= 0:
             raise RuntimeError("durée nulle")
-        self.store.set_status(item_id, "running", duration=info.duration)
+        self._mark(item_id, etag, "running", duration=info.duration)
         step = settings.chunk_seconds
         if self.db.one("SELECT COUNT(*) FROM chunks WHERE item_id=?", (item_id,))[0] == 0:
             n = max(1, math.ceil(info.duration / step))
             with self.db.tx() as c:
+                # Le découpage de ce fichier-ci, jamais sous la commande d'un autre.
+                cur = c.execute("SELECT etag FROM items WHERE item_id=?", (item_id,)).fetchone()
+                if cur is None or cur["etag"] != etag:
+                    raise Cancelled()
                 for i in range(n):
                     c.execute("INSERT INTO chunks (item_id, idx, start, end) VALUES (?, ?, ?, ?)",
                               (item_id, i, i * step, min(info.duration, (i + 1) * step)))
@@ -516,12 +549,12 @@ class Worker:
                 self._pause("jellyfin_transcode")
                 event(log, "[xray] %s : rendu à la file, voie %s en pause", item_id, self.lane, item=item_id,
                       action="job_yield", reason="lane_pause", seconds=round(time.monotonic() - t_job, 1))
-                self.store.set_status(item_id, "queued")
+                self._mark(item_id, etag, "queued")
                 return
             if self.store.should_yield(item_id, cpu_lane=self.cpu_only):
                 event(log, "[xray] %s : cède la place à un ordre plus pressé", item_id, item=item_id, action="job_yield",
                       seconds=round(time.monotonic() - t_job, 1))
-                self.store.set_status(item_id, "queued")
+                self._mark(item_id, etag, "queued")
                 return
             self.chunk_audio = [] if self.voice_track is not None else None
             calls0 = device_calls(self.engine)
@@ -575,7 +608,7 @@ class Worker:
             castmod.update_series(self.db, row["series_id"], model, built, label_t, item_id)
             # Les chapitres du fichier, une fois (« Revenir au début de la scène », scenecuts.py) : l'en-tête seul.
             scenecuts.store_chapters(self.db, item_id, path)
-            self.store.set_status(item_id, "done")
+            self._mark(item_id, etag, "done")
             st = job_stats(self.db, item_id, info.duration)
             event(log, "[xray] %s : terminé en %.0f s (%.0f s de calcul, %s× le temps réel), %d scènes — %s",
                   item_id, time.monotonic() - t_job, st["seconds"], st["realtime"], len(built.scenes), line(st),
@@ -734,7 +767,7 @@ class Worker:
             last = splitter.flush(p1)
             if self.cancel.is_set():
                 raise Cancelled()
-            if stats.failed:
+            if stats.failed and not decode.past_last_frame(stats, p0, p1, info):
                 raise DecodeFailed(f"ffmpeg ({stats.decoder}) code {stats.returncode} : {stats.stderr[-300:]}")
             if last is not None:
                 analyse(last)

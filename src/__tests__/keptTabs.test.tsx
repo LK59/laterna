@@ -66,7 +66,7 @@ describe("les listes personnelles redemandées", () => {
     vi.resetModules();
     mutate.mockReset();
     fullScreen = false;
-    vi.doMock("swr", () => ({ useSWRConfig: () => ({ mutate }) }));
+    vi.doMock("swr", () => ({ mutate, useSWRConfig: () => ({ mutate }) }));
     vi.doMock("@/lib/playbackBusy", () => ({ isWatchingFullScreen: () => fullScreen }));
   });
   afterEach(() => {
@@ -101,6 +101,16 @@ describe("les listes personnelles redemandées", () => {
     setVisibility("visible");
     const once = mutate.mock.calls.length;
     expect(once).toBeGreaterThan(0);
+    // 24/12/2026 : et la fiche restée ouverte, dont la position affirmée repartait de l'ancien endroit —
+    // jamais le catalogue des séries, ni une liste deux fois.
+    const keys = mutate.mock.calls.map(([k]) => k as unknown);
+    const names = keys.filter((k): k is string => typeof k === "string");
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toContain("/api/jellyfin/resume");
+    const matches = (key: string) => keys.some((k) => typeof k === "function" && (k as (key: string) => boolean)(key));
+    expect(matches("/api/cinema/progress/film")).toBe(true);
+    expect(matches("/api/cinema/series/abc/episodes")).toBe(true);
+    expect(matches("/api/cinema/series")).toBe(false);
     t += 1000;
     setVisibility("visible");
     expect(mutate.mock.calls.length).toBe(once);

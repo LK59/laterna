@@ -59,6 +59,7 @@ import {
 import { openDiscoveryItem, openResumeTarget, openSimilarTitle, openTitle } from "@/lib/cinemaOpen";
 import { uniqueById, type NewBadgeMode, type SeriesArrival } from "@/lib/cinemaRails";
 import { BROWSE_ALL, browseSheetKey } from "@/lib/cinemaBrowse";
+import { useBrowseTab } from "@/lib/useBrowseTab";
 import { useExitDelay } from "@/lib/useExitDelay";
 import { CinemaBrowseSheet } from "@/components/cinema/CinemaBrowseSheet";
 import { useIsShortViewport, useIsTablet } from "@/lib/useIsMobile";
@@ -175,6 +176,8 @@ export function CinemaMobileClient() {
   // close a sheet instead of leaving Cinema Mode — see lib/cinemaRoute.
   const route = useCinemaRoute();
   const mediaType = route.tab;
+  // Ce que montre la grille complète : l'onglet, sans suivre une fiche posée dessus — voir `useBrowseTab`.
+  const browseTab = useBrowseTab(route);
   // Les livres (option, §127) : un mode posé sur l'accueil, sans rien changer à `tab`.
   const books = useBooksMode(route.books);
   /**
@@ -185,7 +188,7 @@ export function CinemaMobileClient() {
    * premier appui (04/10/2026). La bascule suit `mediaType`, tout de suite ; le contenu suit
    * `shownTab`, que React construit en arrière-plan — interruptible, le doigt reste servi — avec un
    * fil de chargement sous la barre en attendant. L'adresse, les fiches et la grille complète, eux,
-   * suivent toujours `mediaType`.
+   * suivent toujours `mediaType` (`browseTab` pour la grille).
    */
   const shownTab = useDeferredValue(mediaType);
   const switchingTab = shownTab !== mediaType;
@@ -242,7 +245,7 @@ export function CinemaMobileClient() {
   // s'y abonne dès que c'est prêt — sans quoi le cache serait rempli pour personne.
   const seriesWarmed = useWarmSeriesCatalogue(movies !== undefined);
   const { data: series, error: seriesError, isLoading: seriesLoading } = useSWR<CinemaSeriesPayload>(
-    mediaType === "series" || route.serie !== null || seriesWarmed ? SERIES_CATALOGUE_KEY : null,
+    mediaType === "series" || browseTab === "series" || route.serie !== null || seriesWarmed ? SERIES_CATALOGUE_KEY : null,
     cinemaFetcher
   );
   // Jellyfin en panne : le bandeau, la relecture toutes les 30 s, et le bouton Lecture qui le dit (§92).
@@ -333,11 +336,12 @@ export function CinemaMobileClient() {
   const byIdSeries = useMemo(() => indexByItemId(series), [series]);
   // Une fiche demandée que le catalogue (relu au réseau) n'a pas : le message est dit par le filet
   // (`useRepairUnresolvedSheet`, plus bas), une fois sa relecture répondue — DECISIONS.md §47.
-  /** Celui de l'onglet affiché : c'est lui, et lui seul, qui alimente la grille. */
-  const byId = isSeries ? byIdSeries : byIdMovies;
+  /** Celui de la grille complète : c'est lui, et lui seul, qui l'alimente. */
+  const byId = browseTab === "series" ? byIdSeries : byIdMovies;
+  const browseGenres = (browseTab === "series" ? series : movies)?.genres;
 
   /**
-   * Toute la bibliothèque de l'onglet courant, une fois chacune.
+   * Toute la bibliothèque de la grille complète, une fois chacune.
    *
    * La charge utile répète un titre une fois par genre : l'index ci-dessus en tient déjà la
    * version dédoublonnée, il n'y a donc rien de plus à calculer que de le lire comme une liste.
@@ -830,17 +834,17 @@ export function CinemaMobileClient() {
           les propriétés de la fiche courante plutôt que d'en ouvrir une — le contenu se
           remplacerait sur place, sans animation, en gardant l'état du geste de fermeture de la
           précédente. */}
-      {browseExit.render && lastBrowse !== null && payload && (
+      {browseExit.render && lastBrowse !== null && browseGenres && (
         <CinemaBrowseSheet
           // Une autre grille est un autre écran (règle 1 des fiches) : sans clé, rouvrir « Voir
           // tout » sur un autre genre pendant la sortie de la précédente gardait son tri, sa
           // décennie et sa recherche. La clé du bureau, par la même fonction.
-          key={browseSheetKey(mediaType, lastBrowse)}
+          key={browseSheetKey(browseTab, lastBrowse)}
           leaving={browseExit.leaving}
           genre={lastBrowse}
-          mediaType={mediaType}
+          mediaType={browseTab}
           items={catalogue}
-          genres={payload.genres}
+          genres={browseGenres}
           idOf={itemId}
           posterOf={posterOf}
           libraryIdOf={itemId}
@@ -1295,21 +1299,18 @@ export function LongPressButton({
   className: string;
   children: React.ReactNode;
 }) {
-  const longFired = useRef(false);
+  const tap = useTap(onClick);
+  // L'appui long retire l'appui en cours, au lieu de lever un drapeau à part (24/12/2026) : seul un doigt ou une souris
+  // le baissait, et après le menu ouvert puis refermé au clavier, Entrée n'ouvrait plus jamais la carte.
   const press = useLongPress(() => {
-    longFired.current = true;
+    tap.onPointerCancel();
     onLongPress();
-  });
-  const tap = useTap(() => {
-    if (longFired.current) return;
-    onClick();
   });
   return (
     <button
       type="button"
       {...press}
       onPointerDown={(e) => {
-        longFired.current = false;
         press.onPointerDown?.(e);
         tap.onPointerDown(e);
       }}

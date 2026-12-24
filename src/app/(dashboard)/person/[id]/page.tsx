@@ -15,14 +15,14 @@ import {
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { EnrichedPersonData } from "@/app/api/tmdb/person/[id]/enriched/route";
-import { selectBio } from "@/lib/format";
+import { longDate, selectBio } from "@/lib/format";
 import { InstagramIcon } from "@/components/BrandIcons";
 import { MediaCard } from "@/components/MediaCard";
 import { DetailSkeleton } from "@/components/DetailSkeleton";
 import { RatingBadge } from "@/components/RatingBadge";
 import { apiAction } from "@/lib/apiAction";
 import { useT, useLocale } from "@/components/TranslationProvider";
-import { characterLabel } from "@/lib/characterLabel";
+import { creditLabel } from "@/lib/characterLabel";
 import { getDateLocale } from "@/lib/i18n";
 import { useToast } from "@/components/Toast";
 
@@ -34,7 +34,8 @@ interface PersonCredit {
   year: number | null;
   posterPath: string | null;
   mediaType: "movie" | "tv";
-  character: string;
+  character?: string;
+  department?: string;
   voteAverage: number;
   inLibrary: boolean;
   libraryHref: string | null;
@@ -44,6 +45,7 @@ interface PersonData {
   name: string | null;
   profilePath: string | null;
   biography: string | null;
+  biographyLang?: string;
   birthday: string | null;
   deathday: string | null;
   placeOfBirth: string | null;
@@ -125,7 +127,7 @@ function CreditCard({ c }: { c: PersonCredit }) {
     >
       <div className="flex flex-1 flex-col gap-1 p-2">
         <p className="line-clamp-2 text-xs font-medium leading-snug text-white">{c.title}</p>
-        {c.character && <p className="line-clamp-1 text-[11px] text-subtle italic">{characterLabel(c.character, t)}</p>}
+        {creditLabel(c, t) && <p className="line-clamp-1 text-[11px] text-subtle italic">{creditLabel(c, t)}</p>}
         {c.year && <p className="text-[11px] text-subtle">{c.year}</p>}
       </div>
     </MediaCard>
@@ -185,17 +187,11 @@ function GenericPersonPage({ id, data }: { id: string; data: PersonData }) {
   const movies = data.credits.filter((c) => c.mediaType === "movie");
   const tvShows = data.credits.filter((c) => c.mediaType === "tv");
   const photos = enriched?.photos ?? [];
-  const bio = selectBio(data.biography, enriched?.wikiBio);
+  const bio = selectBio(data.biography, enriched?.wikiBio, { account: locale, tmdb: data.biographyLang, wikiUrl: enriched?.wikipedia });
   const bioText = bio?.text ?? null;
   const bioSource = bio?.source ?? "tmdb";
 
-  function formatDate(d: string | null) {
-    if (!d) return null;
-    // Une date seule (« 1962-07-03 ») se lit à minuit UTC : à l'ouest de Greenwich elle tombait la
-    // veille. Prise à midi, aucun fuseau ne la fait changer de jour.
-    const at = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : new Date(d);
-    return at.toLocaleDateString(getDateLocale(locale), { year: "numeric", month: "long", day: "numeric" });
-  }
+  const formatDate = (d: string | null) => (d ? longDate(d, getDateLocale(locale)) : null);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -203,7 +199,7 @@ function GenericPersonPage({ id, data }: { id: string; data: PersonData }) {
         onClick={() => router.back()}
         className="btn btn-ghost btn-sm mb-6"
       >
-        <ArrowLeft size={14} /> Retour
+        <ArrowLeft size={14} /> {t("person.back")}
       </button>
 
       <div className="mb-8 flex flex-col gap-6 sm:flex-row sm:gap-8">
@@ -262,7 +258,7 @@ function GenericPersonPage({ id, data }: { id: string; data: PersonData }) {
               {enriched.wikipedia && (
                 <a href={enriched.wikipedia} target="_blank" rel="noopener noreferrer"
                   className="flex items-center gap-1.5 rounded-lg border border-sky-500/20 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20">
-                  <Globe size={12} /> Wikipédia
+                  <Globe size={12} /> {t("person.wikipedia")}
                 </a>
               )}
             </div>
@@ -292,7 +288,7 @@ function GenericPersonPage({ id, data }: { id: string; data: PersonData }) {
         <section className="mb-8">
           <h2 className="mb-4 flex items-center gap-2 text-base font-semibold text-white">
             <Film size={15} className="text-accent-400" />
-            Films <span className="text-sm font-normal text-subtle">({movies.length})</span>
+            {t("player.kind.moviePlural")} <span className="text-sm font-normal text-subtle">({movies.length})</span>
           </h2>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8">
             {movies.map((c) => <CreditCard key={`m-${c.tmdbId}`} c={c} />)}
@@ -304,7 +300,7 @@ function GenericPersonPage({ id, data }: { id: string; data: PersonData }) {
         <section>
           <h2 className="mb-4 flex items-center gap-2 text-base font-semibold text-white">
             <Tv size={15} className="text-accent-400" />
-            Séries <span className="text-sm font-normal text-subtle">({tvShows.length})</span>
+            {t("player.kind.seriesPlural")} <span className="text-sm font-normal text-subtle">({tvShows.length})</span>
           </h2>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8">
             {tvShows.map((c) => <CreditCard key={`t-${c.tmdbId}`} c={c} />)}

@@ -155,7 +155,7 @@ export async function setWatched(who: Who, type: WatchedType, tmdbId: number, on
   // Tous ses épisodes vus dans Jellyfin : elle reste vue, et la prochaine synchronisation la remet.
   if (present && who.jfId) {
     try {
-      const played = await cachedJellyfinPlayed(who.jfId, { forceRefresh: true });
+      const played = await cachedJellyfinPlayed(who.jfId, { forceRefresh: true, noFallback: true });
       if (played.some((i) => i.Id === jellyfinId)) return { watched: true, stillWatched: true };
     } catch {
       /* sans réponse, on s'en tient au geste */
@@ -193,7 +193,9 @@ export async function syncWatched(who: Who, opts: { force?: boolean; now?: numbe
   if (!opts.force && now - (lastSync.get(who.userId) ?? 0) < SYNC_EVERY_MS) return;
   lastSync.set(who.userId, now);
 
-  const [played, index] = await Promise.all([cachedJellyfinPlayed(who.jfId).catch(() => null), libraryIndex()]);
+  // Sans repli sur la dernière liste connue (24/12/2026) : elle date d'avant le geste, et la suite en
+  // concluait que le film marqué à l'instant avait été démarqué chez Jellyfin.
+  const [played, index] = await Promise.all([cachedJellyfinPlayed(who.jfId, { noFallback: true }).catch(() => null), libraryIndex()]);
   if (!played) return; // Jellyfin muet : on ne touche à rien
   // Liens du catalogue incomplets (Radarr ou Sonarr muet) : la copie depuis Jellyfin rangerait un vu
   // sous le TMDB que Jellyfin a compris — *Aliens* sous *Alien³* —, et la suite reporterait chez

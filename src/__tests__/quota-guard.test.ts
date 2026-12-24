@@ -63,13 +63,26 @@ describe("atMostEvery", () => {
 describe("la pause d'OMDb", () => {
   it("se tait une heure après un refus, sans rappeler OMDb", async () => {
     vi.useFakeTimers();
-    fetchJson.mockRejectedValueOnce(new Error("401 Request limit reached!"));
+    fetchJson.mockRejectedValueOnce(Object.assign(new Error("401 Request limit reached!"), { status: 401 }));
     await expect(omdb.getRating("tt1")).rejects.toThrow("limit");
     await expect(omdb.getRating("tt2")).rejects.toThrow("pause");
     expect(fetchJson).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(3600_000);
     fetchJson.mockResolvedValueOnce({ Response: "True", imdbRating: "8.1", imdbVotes: "1" });
     await expect(omdb.getRating("tt3")).resolves.toMatchObject({ imdbRating: "8.1" });
+  });
+
+  // Un seul délai dépassé coupait les notes de toute la maison pendant une heure (24/12/2026).
+  it("ne se tait qu'une minute après un délai dépassé ou une erreur du serveur", async () => {
+    vi.useFakeTimers();
+    for (const err of [new Error("délai dépassé"), Object.assign(new Error("503"), { status: 503 })]) {
+      fetchJson.mockRejectedValueOnce(err);
+      await expect(omdb.getRating("tt1")).rejects.toThrow(err.message);
+      await expect(omdb.getRating("tt2")).rejects.toThrow("pause");
+      vi.advanceTimersByTime(60_000);
+      fetchJson.mockResolvedValueOnce({ Response: "True", imdbRating: "8.1", imdbVotes: "1" });
+      await expect(omdb.getRating("tt3")).resolves.toMatchObject({ imdbRating: "8.1" });
+    }
   });
 });
 

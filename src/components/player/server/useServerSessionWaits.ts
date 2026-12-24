@@ -41,6 +41,7 @@ export function useServerSessionWaits({
   tallyRef,
   resumeSeekPendingRef,
   hasPlayedOnceRef,
+  lastKnownTimeRef,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   videoKey: number;
@@ -58,6 +59,7 @@ export function useServerSessionWaits({
   resumeSeekPendingRef: RefObject<boolean>;
   /** Une image depuis la dernière négociation — posé ici et par `useRebufferBadge`, remis à faux par `startPlayback`. */
   hasPlayedOnceRef: RefObject<boolean>;
+  lastKnownTimeRef: RefObject<number>;
 }): void {
   useEffect(() => {
     const video = videoRef.current;
@@ -117,6 +119,9 @@ export function useServerSessionWaits({
       waitStart = null;
       // Le saut de reprise de la négociation : ni compté, ni traité comme un saut qui attend (§78).
       if (resumeSeek) return;
+      // La cible, dès le geste : `timeupdate` ne la suit qu'une fois l'image là, et changer de langue, « Réessayer »
+      // ou une marche de l'échelle pendant ce chargement ramenaient le film avant le saut (24/12/2026).
+      lastKnownTimeRef.current = video.currentTime;
       seekSince ??= seekStart(tallyRef.current);
       // Un saut attend son image : au-delà de 10 s, traité comme une ouverture (§78). Compté depuis le
       // premier d'une série de sauts.
@@ -147,5 +152,5 @@ export function useServerSessionWaits({
       video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("pause", onPause);
     };
-  }, [videoKey, runner, videoRef, hlsRef, unstableRef, linkMeterRef, streamNeedRef, stutterRef, offerStutterRef, playbackDecisionRef, setAwaitingTap, sessionPlayedRef, tallyRef, resumeSeekPendingRef, hasPlayedOnceRef]);
+  }, [videoKey, runner, videoRef, hlsRef, unstableRef, linkMeterRef, streamNeedRef, stutterRef, offerStutterRef, playbackDecisionRef, setAwaitingTap, sessionPlayedRef, tallyRef, resumeSeekPendingRef, hasPlayedOnceRef, lastKnownTimeRef]);
 }

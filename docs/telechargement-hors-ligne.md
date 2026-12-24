@@ -41,7 +41,8 @@ l'épisode reste son bouton de lecture en ligne.
 
 **Une saison.** « Télécharger la saison » annonce la taille estimée et ne pose qu'une question pour
 toute la saison : la **langue** (les pistes diffèrent d'un épisode à l'autre ; chaque épisode prend
-sa première piste dans cette langue, sinon sa piste par défaut), la qualité et le téléchargement
+la piste de cette langue que le lecteur en ligne prendrait — jamais une audiodescription ni un
+commentaire, celle par défaut d'abord —, sinon sa piste par défaut), la qualité et le téléchargement
 automatique. Les épisodes absents partent un à un, dans l'ordre. Une place libre insuffisante sur
 l'appareil est signalée sans bloquer : certains navigateurs annoncent un quota pessimiste.
 
@@ -57,10 +58,16 @@ plus loin de la même suite y est.
   par compte.
 - **Lire avant la fin.** « Lire le fichier en cours de téléchargement » est possible dès que le
   début est lisible ; ce qui manque sur l'appareil est lu dans la copie du serveur (mêmes octets).
-  Un saut au-delà de ce que le serveur a préparé le dit et revient à la position d'avant.
+  Un saut au-delà de ce que le serveur a préparé le dit et revient à la position d'avant ; une reprise
+  au-delà le dit aussi et n'ouvre pas, pour ne pas écraser la vraie position. Une coupure du réseau se
+  rattrape seule au retour. Si la préparation repart de zéro pendant la lecture (redémarrage du serveur),
+  le tampon se joue, puis le lecteur rouvre à la même position si la nouvelle version l'atteint, ou le dit.
 - **Pause, reprise, réessai, suppression.** La pause arrête l'arrivée sur l'appareil, pas la
   préparation sur le serveur. Une coupure reprend là où le fichier s'était arrêté. Un échec se
-  relance par « Réessayer ». Annuler et supprimer se confirment.
+  relance par « Réessayer » ; si la demande est refusée, l'échec reste dans la liste et la raison
+  s'affiche. Annuler et supprimer se confirment.
+- **Appareil plein.** Le téléchargement se met en pause et le dit, au lieu de redemander sans fin le
+  même morceau ; ce qui est arrivé reste, et « Reprendre » continue une fois la place faite.
 - **Un onglet à la fois** télécharge pour un compte ; l'écran est gardé allumé tant qu'un
   téléchargement visible avance ; l'application demande au navigateur un stockage persistant au
   premier téléchargement.
@@ -107,6 +114,9 @@ Un chemin à part (`OfflinePlayerHost`, `src/lib/offline/offlineEngine.ts`), pou
 ligne n'en dépende jamais : il ne partage que les commandes et le mini-lecteur. Les fragments du MP4
 vont tels quels à MediaSource (ManagedMediaSource sur iPhone) ; seul l'en-tête est retouché.
 
+- La source reprise par le système pendant que l'application est derrière (iPhone) : au retour, le
+  lecteur la rouvre une fois à la même position ; ce que le navigateur retire devant la tête est relu.
+- La minuterie de veille, comme en ligne, et elle passe à l'épisode suivant.
 - Pas de menu son : le fichier n'a qu'une piste.
 - Sous-titres texte gardés, aperçus de la barre, partie téléchargée de la barre plus sombre que la
   partie lue, panneau technique.
@@ -136,7 +146,8 @@ publique, qui liste et lit les téléchargements de l'appareil sans rien demande
 Le lecteur hors ligne rapporte sa lecture à Jellyfin comme le lecteur en ligne : la position est la
 même des deux côtés, et Jellyfin applique ses seuils (position de reprise minimale et maximale,
 durée minimale). Sans réseau, l'appareil applique les mêmes seuils, relus chez Jellyfin auparavant,
-garde la position, et l'envoie au retour du réseau. Un titre vu au seuil de Jellyfin est marqué vu.
+garde la position, et l'envoie au retour du réseau. Un titre vu au seuil de Jellyfin est marqué vu —
+sans réseau aussi, dès que la position part (`recoverLostPosition`).
 
 ## Le serveur
 
@@ -147,6 +158,8 @@ garde la position, et l'envoie au retour du réseau. Un titre vu au seuil de Jel
   (« En file d'attente sur le serveur »). La préparation continue si l'application est fermée.
   Une préparation n'est prête que si elle atteint la fin du film ; deux minutes sans octet sont un
   échec. Une préparation interrompue par un redémarrage repart de zéro, et l'appareil recommence.
+  Jellyfin absent ou en train de démarrer avant le premier octet : la file attend et réessaie chaque
+  minute, au lieu de passer en échec.
 - **La place.** Une préparation est refusée s'il ne reste pas sa taille estimée plus une marge sur
   le disque du serveur.
 - **La conservation.** Une version prête est gardée trois jours après son dernier téléchargement ;

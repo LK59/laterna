@@ -98,3 +98,19 @@ describe("upstreamErrorResponse — routes qui gardent leur propre statut", () =
     expect(JSON.stringify(await res.json())).not.toMatch(/jellyfin:8096|ECONNREFUSED/);
   });
 });
+
+describe("upstreamFailure — catalogue, reprise, fiches, lien de partage (24/12/2026)", () => {
+  it("masque l'amont pour un compte ordinaire, garde 502 et le code", async () => {
+    const { UpstreamUnreachableError, HttpError, UPSTREAM_UNREACHABLE } = await load();
+    const { upstreamFailure } = await import("@/lib/upstreamResponse");
+    const down = await upstreamFailure(new UpstreamUnreachableError("jellyfin:8096 ne répond pas (ECONNREFUSED)", "ECONNREFUSED", "jellyfin:8096"), "resume");
+    expect(down.status).toBe(502);
+    const body = await down.json();
+    expect(body.code).toBe(UPSTREAM_UNREACHABLE);
+    expect(JSON.stringify(body)).not.toMatch(/jellyfin:8096|ECONNREFUSED/);
+    // Un 404 de l'amont reste un 502 ici : le lecteur et le pare-feu ne doivent pas voir changer le statut.
+    const refused = await upstreamFailure(new HttpError("404 Not Found: corps amont", 404), "resume");
+    expect(refused.status).toBe(502);
+    expect(JSON.stringify(await refused.json())).not.toContain("corps amont");
+  });
+});

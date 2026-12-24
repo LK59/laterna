@@ -282,3 +282,63 @@ describe("GlobalSearch", () => {
     expect(screen.queryByTitle("search.removeFromList")).not.toBeInTheDocument();
   });
 });
+
+/** Chasse du 24/12/2026. */
+describe("GlobalSearch — au clavier, et vers la bonne fiche", () => {
+  async function open(remote: Record<string, unknown>, text: string) {
+    mockUseRole.mockReturnValue({ role: "admin" });
+    stubFetch(remote);
+    const user = userEvent.setup();
+    renderSearch();
+    fireEvent(window, new CustomEvent("open-search"));
+    await user.type(await screen.findByPlaceholderText("search.placeholder"), text);
+    return user;
+  }
+  const person = { id: 525, name: "Une Personne", profilePath: null, department: "Directing", knownFor: [], libraryCount: 0, libraryTitles: [] };
+
+  it("Entrée suit l'ordre de l'écran : la personne avant TMDB, qui ouvre la demande sans l'envoyer", async () => {
+    const user = await open({ persons: [person], tmdb: [TMDB_RESULT] }, "zzz");
+    await screen.findByText("Une Personne", undefined, { timeout: 1000 });
+
+    await user.keyboard("{ArrowDown}{Enter}");
+    const calls = vi.mocked(fetch).mock.calls.map(([url]) => url);
+    expect(calls).not.toContain("/api/jellyseerr/requests");
+    expect(screen.getByText("modals.request.confirmTitle")).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+
+    await user.keyboard("{ArrowUp}{Enter}");
+    expect(push).toHaveBeenCalledWith("/person/525");
+  });
+
+  it("le curseur s'arrête au dernier résultat montré", async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ ...TMDB_RESULT, tmdbId: 900 + i, title: `Titre ${i}` }));
+    const user = await open({ tmdb: many }, "zzz");
+    await screen.findByText("Titre 5", undefined, { timeout: 1000 });
+    expect(screen.queryByText("Titre 6")).not.toBeInTheDocument();
+    await user.keyboard("{ArrowDown>12/}");
+    expect(screen.getByText("Titre 5").closest(".bg-white\\/10")).not.toBeNull();
+  });
+
+  it("un titre que Jellyfin a seul s'ouvre dans le cinéma, un titre suivi dans la gestion", async () => {
+    const only = { tmdbId: 71446, title: "La casa de papel", type: "series", year: 2017, rating: 8, posterPath: null, radarrId: null, sonarrId: 1_234_567_890 };
+    const user = await open({ library: [only, { ...only, tmdbId: 5, title: "Suivie", sonarrId: 12 }] }, "zzz");
+    await user.click(await screen.findByText("La casa de papel", undefined, { timeout: 1000 }));
+    expect(push).toHaveBeenLastCalledWith("/#tab=series&serie=1234567890");
+  });
+
+  it("un film dont le titre porte « show » reste dans la liste locale", async () => {
+    mockUseRole.mockReturnValue({ role: "admin" });
+    stubFetch();
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) =>
+      url === "/api/radarr/movies"
+        ? Promise.resolve({ ok: true, json: async () => [{ ...movie, title: "The Truman Show" }] } as Response)
+        : base(url, init)
+    );
+    const user = userEvent.setup();
+    renderSearch();
+    fireEvent(window, new CustomEvent("open-search"));
+    await user.type(await screen.findByPlaceholderText("search.placeholder"), "truman show");
+    expect(await screen.findByText("The Truman Show")).toBeInTheDocument();
+  });
+});

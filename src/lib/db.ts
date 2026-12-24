@@ -22,6 +22,7 @@ import { NEWS_1043_CONTENT, NEWS_1043_SEED, NEWS_1043_VERSION } from "@/lib/news
 import { NEWS_1058_CONTENT, NEWS_1058_SEED, NEWS_1058_VERSION } from "@/lib/news/page1058";
 import { NEWS_1059_CONTENT, NEWS_1059_SEED, NEWS_1059_VERSION } from "@/lib/news/page1059";
 import { NEWS_1060_CONTENT, NEWS_1060_PUBLISH, NEWS_1060_SEED, NEWS_1060_VERSION } from "@/lib/news/page1060";
+import { NEWS_1072_CONTENT, NEWS_1072_SEED, NEWS_1072_VERSION } from "@/lib/news/page1072";
 import { config } from "@/lib/config";
 import { FIXES_LEDGER, RETIRED_LEDGER_ITEMS, ledgerMarker, ledgerTarget, withLedgerEntry, withoutLedgerItems, type FixLedgerEntry } from "@/lib/news/fixesLedger";
 import { NEWS_8672_CONTENT, NEWS_8672_FIRST_VERSION, NEWS_8672_REPUBLISH, NEWS_8672_SEED, NEWS_8672_VERSION } from "@/lib/news/page8672";
@@ -944,6 +945,14 @@ function migrate(db: Database.Database): void {
   try { db.exec("ALTER TABLE book_meta ADD COLUMN cover_path TEXT"); } catch { /* already exists */ }
   // La langue de l'EPUB (`dc:language`) : Google Books ne donne un résumé que dans la langue du livre.
   try { db.exec("ALTER TABLE book_meta ADD COLUMN language TEXT"); } catch { /* already exists */ }
+  // Les références hexadécimales (`O&#x27;Brien`) n'étaient pas décodées avant le 24/12/2026 : les seules lignes qui
+  // en portent sont relues une fois, par le même moyen que les apostrophes plus haut.
+  if (!db.prepare("SELECT 1 FROM migrations_done WHERE name = 'book-meta-hexa'").get()) {
+    db.transaction(() => {
+      db.prepare("UPDATE book_meta SET etag = '' WHERE series LIKE '%&#x%' OR creators LIKE '%&#x%' OR subjects LIKE '%&#x%'").run();
+      db.prepare("INSERT OR IGNORE INTO migrations_done (name, done_at) VALUES ('book-meta-hexa', ?)").run(Date.now());
+    })();
+  }
   // Les réglages du lecteur de livres, par compte et par type d'appareil (§129, `readerPrefsStore.ts`) :
   // un objet JSON validé par ligne. Un type sans ligne prend la dernière écrite du compte.
   db.exec(`
@@ -1039,6 +1048,8 @@ function migrate(db: Database.Database): void {
   seedNewsPage(db, NEWS_1060_SEED, NEWS_1060_VERSION, NEWS_1060_CONTENT, Date.now(), "draft");
   // Relue et validée : publiée partout, une fois (18/11/2026) — la fenêtre s'ouvre pour chaque compte.
   publishNewsDraft(db, NEWS_1060_PUBLISH, NEWS_1060_VERSION, NEWS_1060_CONTENT);
+  // Les corrections de la chasse aux bugs (24/12/2026) : discrète, pour tous.
+  seedQuietNewsPage(db, NEWS_1072_SEED, NEWS_1072_VERSION, NEWS_1072_CONTENT);
   // Les corrections livrées, ajoutées à l'historique des pages publiées (`fixesLedger.ts`).
   applyFixesLedger(db);
   retireLedgerItems(db);
@@ -1131,6 +1142,18 @@ export function retireLedgerItems(db: Database.Database, retired = RETIRED_LEDGE
 }
 
 /**
+ * Le numéro d'une page qu'on publie, le même partout (`newsDb.publish` et les pages semées ici) : au-delà
+ * de toute page, et de tout ce qu'un compte a déjà vu (24/12/2026). La dernière page supprimée, la
+ * suivante reprenait son numéro : les comptes qui avaient vu la première passaient pour à jour, et la
+ * fenêtre ne s'ouvrait chez personne (DECISIONS.md §73 : « chaque numéro vu est forcément plus bas »).
+ */
+export function nextNewsSeq(db: Database.Database): number {
+  return (
+    db.prepare("SELECT MAX((SELECT COALESCE(MAX(seq), 0) FROM news_pages), (SELECT COALESCE(MAX(seen_seq), 0) FROM news_state)) AS m").get() as { m: number }
+  ).m + 1;
+}
+
+/**
  * Une page de Nouveautés écrite dans le code, publiée une seule fois par son marqueur — la même règle
  * que la page initiale ci-dessus, pour chaque version annoncée ensuite (8.48 : connexion lente §78).
  * Les pages se publient dans l'ordre des appels ; un compte en retard de plusieurs pages les voit
@@ -1157,10 +1180,10 @@ export function seedNewsPage(
       db.prepare("INSERT OR IGNORE INTO migrations_done (name, done_at) VALUES (?, ?)").run(seed, now);
       return;
     }
-    const max = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM news_pages").get() as { m: number }).m;
+    const seq = nextNewsSeq(db);
     db.prepare(
       "INSERT INTO news_pages (version, content, status, seq, created_at, updated_at, published_at) VALUES (?, ?, 'published', ?, ?, ?, ?)"
-    ).run(version, JSON.stringify(content), max + 1, now, now, now);
+    ).run(version, JSON.stringify(content), seq, now, now, now);
     db.prepare("INSERT OR IGNORE INTO migrations_done (name, done_at) VALUES (?, ?)").run(seed, now);
   })();
 }
@@ -1175,13 +1198,13 @@ export function seedNewsPage(
 export function seedQuietNewsPage(db: Database.Database, seed: string, version: string, content: NewsContentByLang, now = Date.now()): void {
   if (db.prepare("SELECT 1 FROM migrations_done WHERE name = ?").get(seed)) return;
   db.transaction(() => {
-    const max = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM news_pages").get() as { m: number }).m;
+    const seq = nextNewsSeq(db);
     db.prepare(
       "INSERT INTO news_pages (version, content, status, seq, created_at, updated_at, published_at) VALUES (?, ?, 'published', ?, ?, ?, ?)"
-    ).run(version, JSON.stringify(content), max + 1, now, now, now);
+    ).run(version, JSON.stringify(content), seq, now, now, now);
     // « Tout vu », c'est avoir vu la dernière page *publiée* : une page dépubliée garde son rang, et ne compte pas.
-    const published = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM news_pages WHERE status = 'published' AND seq <= ?").get(max) as { m: number }).m;
-    db.prepare("UPDATE news_state SET seen_seq = ? WHERE seen_seq >= ?").run(max + 1, published);
+    const published = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM news_pages WHERE status = 'published' AND seq < ?").get(seq) as { m: number }).m;
+    db.prepare("UPDATE news_state SET seen_seq = ? WHERE seen_seq >= ?").run(seq, published);
     db.prepare("INSERT OR IGNORE INTO migrations_done (name, done_at) VALUES (?, ?)").run(seed, now);
   })();
 }
@@ -1207,11 +1230,11 @@ export function republishNewsPage(
       .prepare("SELECT id FROM news_pages WHERE version = ? AND status = 'published' ORDER BY id DESC LIMIT 1")
       .get(fromVersion) as { id: number } | undefined;
     if (page) {
-      const max = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM news_pages").get() as { m: number }).m;
+      const seq = nextNewsSeq(db);
       db.prepare("UPDATE news_pages SET version = ?, content = ?, seq = ?, published_at = ?, updated_at = ? WHERE id = ?").run(
         version,
         JSON.stringify(content),
-        max + 1,
+        seq,
         now,
         now,
         page.id
@@ -1262,10 +1285,10 @@ export function publishNewsDraft(db: Database.Database, marker: string, version:
       .prepare("SELECT id FROM news_pages WHERE version = ? AND status = 'draft' ORDER BY id DESC LIMIT 1")
       .get(version) as { id: number } | undefined;
     if (draft) {
-      const max = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM news_pages").get() as { m: number }).m;
+      const seq = nextNewsSeq(db);
       db.prepare("UPDATE news_pages SET content = ?, status = 'published', seq = ?, published_at = ?, updated_at = ? WHERE id = ?").run(
         JSON.stringify(content),
-        max + 1,
+        seq,
         now,
         now,
         draft.id
@@ -1647,14 +1670,23 @@ export const pushDb = {
 // ─── Availability notifications ──────────────────────────────────────────────
 
 export const availabilityNotifDb = {
-  hasBeenNotified(mediaType: string, tmdbId: number): boolean {
-    return !!getDb().prepare("SELECT 1 FROM availability_notifications WHERE media_type = ? AND tmdb_id = ?").get(mediaType, tmdbId);
+  /** `since` : une marque plus ancienne ne compte pas (un titre retiré de « À voir » puis rangé de nouveau). */
+  hasBeenNotified(mediaType: string, tmdbId: number, since = 0): boolean {
+    return !!getDb()
+      .prepare("SELECT 1 FROM availability_notifications WHERE media_type = ? AND tmdb_id = ? AND notified_at >= ?")
+      .get(mediaType, tmdbId, since);
   },
   markNotified(mediaType: string, tmdbId: number): void {
     getDb().prepare("INSERT OR REPLACE INTO availability_notifications (media_type, tmdb_id, notified_at) VALUES (?, ?, ?)").run(mediaType, tmdbId, Date.now());
   },
-  cleanup(olderThanMs: number): void {
-    getDb().prepare("DELETE FROM availability_notifications WHERE notified_at < ?").run(Date.now() - olderThanMs);
+  /**
+   * Les marques d'épisodes seulement (`episode:<compte>`, `episode-id:<compte>`). Celles d'« À voir »
+   * restent : le titre reste dans la liste et la question se repose à chaque passage — la marque
+   * effacée, « Disponible maintenant » repartait tous les trente jours pour chaque titre pas encore vu
+   * (24/12/2026). Au plus une ligne par titre et par compte.
+   */
+  cleanupEpisodes(olderThanMs: number): void {
+    getDb().prepare("DELETE FROM availability_notifications WHERE media_type GLOB 'episode*' AND notified_at < ?").run(Date.now() - olderThanMs);
   },
 };
 
@@ -1804,8 +1836,9 @@ export const kvCacheDb = {
   },
 
   // Opportunistic cleanup — avoids unbounded growth from stale entries (removed movies, etc.)
-  cleanup(maxAgeMs: number): void {
-    deleteKvInBatches("fetched_at < ?", [Date.now() - maxAgeMs]);
+  // `except` : un motif `GLOB` de clés qui se gardent plus longtemps (voir `cleanupDiskCache`).
+  cleanup(maxAgeMs: number, except = ""): void {
+    deleteKvInBatches("fetched_at < ? AND key NOT GLOB ?", [Date.now() - maxAgeMs, except]);
   },
 
   /**
@@ -1960,6 +1993,15 @@ export const statusHistoryDb = {
 
 const SESSION_MAX_AGE_MS = 7 * 24 * 3600_000;
 
+/**
+ * Une session trop ancienne, à deux paramètres : le bord des sept jours, et maintenant. **Sauf celle d'un lien
+ * de partage encore ouvert** (24/12/2026) : sa fin est celle du lien, pas sept jours sans venir (DECISIONS.md
+ * §112) — un invité revenu au bout de dix jours devait retaper le mot de passe, son cookie encore valable.
+ * Lue par le ménage des sessions et par celui des appareils Jellyfin : la même réponse aux deux.
+ */
+const SESSION_EXPIRED = `last_seen_at < ? AND NOT EXISTS (
+  SELECT 1 FROM shares WHERE shares.jf_user_id = sessions.user_id AND shares.revoked_at IS NULL AND shares.expires_at > ?)`;
+
 export interface StoredSession {
   jti: string;
   createdAt: number;
@@ -2023,8 +2065,8 @@ export const sessionDb = {
     db.prepare("INSERT OR REPLACE INTO sessions (jti, user_id, created_at, last_seen_at, device, jf_device) VALUES (?, ?, ?, ?, ?, ?)")
       .run(jti, userId, now, now, device, jfDevice);
     // Opportunistic cleanup of expired sessions
-    const expired = db.prepare("SELECT jf_device FROM sessions WHERE last_seen_at < ? AND jf_device IS NOT NULL").all(now - SESSION_MAX_AGE_MS) as { jf_device: string }[];
-    db.prepare("DELETE FROM sessions WHERE last_seen_at < ?").run(now - SESSION_MAX_AGE_MS);
+    const expired = db.prepare(`SELECT jf_device FROM sessions WHERE jf_device IS NOT NULL AND ${SESSION_EXPIRED}`).all(now - SESSION_MAX_AGE_MS, now) as { jf_device: string }[];
+    db.prepare(`DELETE FROM sessions WHERE ${SESSION_EXPIRED}`).run(now - SESSION_MAX_AGE_MS, now);
     return orphanDevices(expired.map((r) => r.jf_device));
   },
 
@@ -2049,7 +2091,8 @@ export const sessionDb = {
    * applications (la télé) n'a rien à préparer.
    */
   activeUsers(): Set<string> {
-    const rows = getDb().prepare("SELECT DISTINCT user_id FROM sessions").all() as { user_id: string }[];
+    // La borne est écrite, plutôt que laissée au ménage : la session d'un lien ouvert y survit sans qu'il serve.
+    const rows = getDb().prepare("SELECT DISTINCT user_id FROM sessions WHERE last_seen_at >= ?").all(Date.now() - SESSION_MAX_AGE_MS) as { user_id: string }[];
     return new Set(rows.map((r) => r.user_id));
   },
 
@@ -2091,8 +2134,8 @@ export const sessionDb = {
    */
   liveJfDevices(now = Date.now()): string[] {
     const rows = getDb()
-      .prepare("SELECT jf_device FROM sessions WHERE jf_device IS NOT NULL AND last_seen_at >= ?")
-      .all(now - SESSION_MAX_AGE_MS) as { jf_device: string }[];
+      .prepare(`SELECT jf_device FROM sessions WHERE jf_device IS NOT NULL AND NOT (${SESSION_EXPIRED})`)
+      .all(now - SESSION_MAX_AGE_MS, now) as { jf_device: string }[];
     return rows.map((r) => r.jf_device);
   },
 

@@ -7,7 +7,9 @@ import { LineSplitter, fitLines, maxLinesFor, parseReply, parseReplyLine, sameSh
 import { matchSourceCase } from "./textCase";
 import { nextBatch, activeViewers, anchorIndex, seekBatch, type Plan, type Viewer } from "./scheduler";
 import { cuesDb, jobsDb, sameFile, spendDb, type JobRow } from "./store";
-import { fetchSourceCues, isFullTrack, sourceHash, type SourceCandidate } from "./source";
+import { fetchSourceCues, isFullTrack, isPassingReadFailure, sourceHash, type SourceCandidate } from "./source";
+import { subtitleTrackKey } from "@/lib/subtitleSync";
+import { appliedFor } from "@/lib/subtitleSync/store";
 import { readFinal, writeFinal } from "./files";
 import { logGen } from "./log";
 import { externalSubtitlePaths, fetchItemSource, isOurStream, nameTaken, refreshItem, uploadSubtitle, streamTextHash, deleteSubtitle } from "./present";
@@ -110,6 +112,8 @@ interface EngineState {
   started: boolean;
   timers: Set<ReturnType<typeof setTimeout>>;
   presentTimer: ReturnType<typeof setInterval> | null;
+  /** Tâches dont la présentation à Jellyfin avance en ce moment — voir `presentTick`. */
+  presenting: Set<string>;
   /** Le travail en cours, pour que les tests sachent quand tout s'est tu. */
   pending: Set<Promise<unknown>>;
 }
@@ -137,6 +141,7 @@ function freshState(): EngineState {
     started: false,
     timers: new Set(),
     presentTimer: null,
+    presenting: new Set(),
     pending: new Set(),
   };
 }
@@ -505,16 +510,7 @@ async function runBatch(job: JobRow, plan: Plan, seekLane = false): Promise<void
     s.transient.delete(job.id);
   } catch (error) {
     if (error instanceof Transient) {
-      const t = s.transient.get(job.id) ?? { attempt: 0, until: 0 };
-      if (t.attempt >= TRANSIENT_DELAYS.length) {
-        s.transient.delete(job.id);
-        pause(jobsDb.get(job.id) ?? job, "unavailable");
-      } else {
-        const delay = TRANSIENT_DELAYS[t.attempt];
-        s.transient.set(job.id, { attempt: t.attempt + 1, until: Date.now() + delay });
-        logGen("retry", { job: job.id, cause: error.kind, attempt: t.attempt + 1, delayMs: delay });
-        later(delay + 10, kick);
-      }
+      backOff(job, error.kind, kick);
     } else if (!(error instanceof Stop)) {
       logError("subtitle-gen: lot", error);
       pause(jobsDb.get(job.id) ?? job, "error");
@@ -525,10 +521,24 @@ async function runBatch(job: JobRow, plan: Plan, seekLane = false): Promise<void
     else batchCounts.set(job.id, Math.max(0, countBatches(job.id) - 1));
     s.running--;
     flushStats(job.id);
-    const fresh = jobsDb.get(job.id);
-    if (fresh && fresh.status === "running" && fresh.done >= fresh.total && fresh.total > 0) await finish(fresh);
+    await finishIfComplete(job.id);
     kick();
   }
+}
+
+/** Une panne passagère : un nouvel essai (`again`) à attente croissante, puis la pause `unavailable`. */
+function backOff(job: JobRow, cause: string, again: () => void): void {
+  const s = S();
+  const attempt = s.transient.get(job.id)?.attempt ?? 0;
+  if (attempt >= TRANSIENT_DELAYS.length) {
+    s.transient.delete(job.id);
+    pause(jobsDb.get(job.id) ?? job, "unavailable");
+    return;
+  }
+  const delay = TRANSIENT_DELAYS[attempt];
+  s.transient.set(job.id, { attempt: attempt + 1, until: Date.now() + delay });
+  logGen("retry", { job: job.id, cause, attempt: attempt + 1, delayMs: delay });
+  later(delay + 10, again);
 }
 
 /**
@@ -706,8 +716,12 @@ export function prepare(jobId: string): Promise<void> {
       try {
         await prepareNow(jobId);
       } catch (error) {
-        logError("subtitle-gen: préparation", error);
         const job = jobsDb.get(jobId);
+        if (error instanceof Transient) {
+          if (job) backOff(job, error.kind, () => void prepare(jobId));
+          return;
+        }
+        logError("subtitle-gen: préparation", error);
         if (job) pause(job, "unavailable");
       } finally {
         s.busy.delete(jobId);
@@ -720,16 +734,22 @@ export function prepare(jobId: string): Promise<void> {
 async function prepareNow(jobId: string): Promise<void> {
   const job = jobsDb.get(jobId);
   if (!job || job.status !== "preparing") return;
+  let unreachable = false;
   const candidates = JSON.parse(job.candidates) as SourceCandidate[];
   let chosen: { c: SourceCandidate; cues: { start: number; end: number; text: string }[] } | null = null;
   for (const c of candidates) {
-    let cues: { start: number; end: number; text: string }[];
+    let cues: { start: number; end: number; text: string }[] | null = null;
     try {
       cues = await fetchSourceCues(job.item_id, job.media_source_id, c.index);
     } catch (error) {
       logGen("source", { job: jobId, index: c.index, verdict: "illisible", detail: error instanceof Error ? error.message : "?" });
-      continue;
+      unreachable ||= isPassingReadFailure(error);
     }
+    // Lire une piste prend jusqu'à trois minutes, et la tâche a pu être annulée, rendue obsolète ou mise en pause
+    // pendant ce temps : l'état se relit après chaque attente. Lu une seule fois à l'entrée, il était écrasé par
+    // `running`, et une génération annulée repartait, payante, jusqu'au bout (24/12/2026).
+    if (jobsDb.get(jobId)?.status !== "preparing") return;
+    if (!cues) continue;
     const full = isFullTrack(cues.length, job.runtime_seconds, cues.at(-1)?.end ?? 0);
     logGen("source", { job: jobId, index: c.index, external: c.external, language: c.language, forcedFlag: c.forcedFlag, cues: cues.length, verdict: full ? "complète" : "trop courte" });
     if (full) {
@@ -737,12 +757,16 @@ async function prepareNow(jobId: string): Promise<void> {
       break;
     }
   }
+  // Une piste au moins n'a pas pu être lue parce que Jellyfin ne répondait pas : on ne sait pas qu'il n'y a rien à
+  // traduire. Nouveaux essais puis pause, comme un lot (§69), au lieu d'un échec qui comptait dans le quota.
+  if (!chosen && unreachable) throw new Transient("jellyfin");
   if (!chosen) {
     jobsDb.update(jobId, { status: "failed", reason: "no-source" });
     logGen("pause", { job: jobId, reason: "no-source" });
     return;
   }
-  cuesDb.replaceAll(jobId, chosen.cues);
+  S().transient.delete(jobId);
+  cuesDb.replaceAll(jobId, onSpeech(job, chosen.c, chosen.cues));
   S().cues.delete(jobId);
   jobsDb.update(jobId, {
     status: "running",
@@ -770,6 +794,19 @@ async function prepareNow(jobId: string): Promise<void> {
   }
 }
 
+/**
+ * Les répliques de la source, sur la parole : la correction qu'un administrateur a appliquée à cette piste (§141)
+ * est portée dans leurs temps. Copiés bruts jusqu'au 24/12/2026, ils donnaient un sous-titre généré décalé à côté
+ * d'une source affichée juste. L'empreinte (`source_hash`) reste celle des temps bruts, que la reprise relit.
+ */
+function onSpeech(job: JobRow, c: SourceCandidate, cues: { start: number; end: number; text: string }[]): { start: number; end: number; text: string }[] {
+  const key = subtitleTrackKey({ Index: c.index, IsExternal: c.external, Path: c.path });
+  const sync = key ? appliedFor(job.item_id, job.file_etag).get(key) : undefined;
+  if (!sync) return cues;
+  const at = (t: number) => Math.max(0, sync.offset + sync.scale * t);
+  return cues.map((cue) => ({ ...cue, start: at(cue.start), end: at(cue.end) }));
+}
+
 async function requestGlossary(jobId: string, candidate: SourceCandidate, lines: string[]): Promise<void> {
   const settings = canSpend();
   const job = jobsDb.get(jobId);
@@ -795,7 +832,9 @@ async function requestGlossary(jobId: string, candidate: SourceCandidate, lines:
     jobsDb.update(jobId, { glossary: JSON.stringify(glossary), ...(detected && !candidate.language ? { source_lang: detected } : {}) });
     // La langue vérifiée : une piste sans étiquette qui est déjà dans la langue voulue ne se
     // « traduit » pas — la tâche s'arrête et le dit.
-    if (detected && detected === job.target) {
+    // Relu : une tâche annulée pendant l'appel reste annulée, « déjà là » retirerait la langue du menu.
+    const status = jobsDb.get(jobId)?.status;
+    if (detected && detected === job.target && (status === "running" || status === "paused")) {
       jobsDb.update(jobId, { status: "failed", reason: "exists" });
       logGen("pause", { job: jobId, reason: "exists", detected });
     }
@@ -814,10 +853,30 @@ async function requestGlossary(jobId: string, candidate: SourceCandidate, lines:
 
 // ─── Fin ──────────────────────────────────────────────────────────────────────
 
+/** Toutes les lignes sont faites : il ne reste rien à traduire, donc rien à payer. */
+const isComplete = (job: JobRow) => job.total > 0 && job.done >= job.total;
+
+/**
+ * Terminer la tâche si toutes ses lignes sont faites — après un lot, à la reprise, au redémarrage. Même **en
+ * pause** : le budget ou la clé d'une autre tâche met tout en pause, et celle dont le dernier lot était en vol
+ * restait à 100 %, jamais écrite ; reprise, elle n'avait plus aucun lot pour la terminer (24/12/2026). Une
+ * écriture qui échoue (disque plein) la met en pause : « Reprendre » réessaie.
+ */
+async function finishIfComplete(jobId: string): Promise<void> {
+  const job = jobsDb.get(jobId);
+  if (!job || !isComplete(job)) return;
+  try {
+    await finish(job);
+  } catch (error) {
+    logError("subtitle-gen: fin", error);
+    pause(jobsDb.get(jobId) ?? job, "error");
+  }
+}
+
 async function finish(job: JobRow): Promise<void> {
   // Deux lots qui finissent ensemble verraient tous deux la tâche complète : un seul la termine.
   const current = jobsDb.get(job.id);
-  if (!current || current.status !== "running") return;
+  if (!current || (current.status !== "running" && current.status !== "paused")) return;
   const rows = cuesDb.all(job.id);
   if (rows.some((r) => r.text === null || r.provisional)) return;
   const final = rows.map((r) => ({ start: r.start_s, end: r.end_s, text: r.text as string }));
@@ -857,14 +916,23 @@ async function finish(job: JobRow): Promise<void> {
  * Faire avancer chaque tâche terminée vers « présentée ». Appelé toutes les 30 s et à chaque fin
  * de tâche. Un envoi qui échoue réessaie (1 min, 5 min, 15 min, 1 h), puis abandonne : la route
  * `direct` sert alors la copie de `data/`.
+ *
+ * Une tâche n'avance que dans un passage à la fois, sur sa ligne relue : la minuterie et une fin de tâche au même
+ * moment envoyaient le fichier deux fois (24/12/2026).
  */
 export async function presentTick(now = Date.now()): Promise<void> {
-  for (const job of jobsDb.presenting()) {
+  const { presenting } = S();
+  for (const { id } of jobsDb.presenting()) {
+    const job = jobsDb.get(id);
+    if (!job || presenting.has(id)) continue;
+    presenting.add(id);
     try {
       if (job.present_state === "pending" && (job.present_next_at ?? 0) <= now) await presentUpload(job, now);
       else if (job.present_state === "uploaded") await presentCheck(job, now);
     } catch (error) {
       logError("subtitle-gen: présentation", error);
+    } finally {
+      presenting.delete(id);
     }
   }
 }
@@ -888,6 +956,22 @@ async function presentUpload(job: JobRow, now: number): Promise<void> {
   }
   const videoPath = source.videoPath ?? job.video_path;
   if (!videoPath) return presentFail(job, "no-path");
+  // Un envoi précédent a pu aboutir sans que nous le sachions (délai de 30 s dépassé, redémarrage) : un fichier
+  // absent avant lui, à notre nom et au même texte, est le nôtre. Pris pour celui d'un autre, il finissait en
+  // `name-taken`, et la langue apparaissait deux fois au menu (24/12/2026).
+  if (job.present_pre_paths) {
+    const facts = { videoPath, target: job.target, prePaths: JSON.parse(job.present_pre_paths) as string[], knownPath: null };
+    const listed = source.streams.find((s) => isOurStream(s, facts));
+    if (listed) {
+      const hash = await streamTextHash(job.item_id, source.mediaSourceId, listed.Index).catch(() => null);
+      if (hash === null) return retryUpload(job, now, "jellyfin");
+      if (hash === job.out_hash) {
+        jobsDb.update(job.id, { present_state: "uploaded", present_uploaded_at: now, present_reason: null });
+        logGen("present", { job: job.id, state: "uploaded", found: true });
+        return;
+      }
+    }
+  }
   const existing = externalSubtitlePaths(source.streams);
   if (nameTaken(videoPath, job.target, job.source_hi === 1, existing)) return presentFail(job, "name-taken");
   const srt = readFinal(job.item_id, job.id, job.target, "srt");
@@ -1002,6 +1086,8 @@ function verifyThenResume(jobId: string): Promise<void> {
           if (cues && sourceHash(cues) !== job.source_hash) return markStale(job, "source-changed");
         }
         logGen("start", { job: jobId, resumed: true, done: job.done, total: job.total });
+        // Le processus a pu s'arrêter entre la dernière ligne et le fichier.
+        await finishIfComplete(jobId);
       } finally {
         s.busy.delete(jobId);
         kick();
@@ -1032,6 +1118,11 @@ export function resumeJob(jobId: string, by?: ResumeBy): JobRow | null {
   if (!job) return null;
   if (by && !by.admin && job.created_by !== by.user) return null;
   if (job.status !== "paused") return job;
+  if (isComplete(job)) {
+    // Plus rien à payer : ni le budget ni la clé ne retiennent l'écriture du fichier.
+    void track(finishIfComplete(jobId));
+    return jobsDb.get(jobId);
+  }
   if (job.reason === "budget" && overBudget()) return job;
   if (!genAvailable()) return jobsDb.get(jobId);
   const status = job.total > 0 ? "running" : "preparing";

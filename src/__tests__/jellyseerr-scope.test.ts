@@ -14,11 +14,11 @@ const adminSession = { role: "admin", jsCookie: "s%3Aadmin" } as SessionPayload;
 const userSession = { role: "user", jsCookie: "s%3Auser" } as SessionPayload;
 
 describe("getJellyseerrPendingCount", () => {
-  it("admin: the instance-wide pending count via the admin's own cookie", async () => {
+  it("admin: the instance-wide pending count via the API key, never the admin's own cookie (24/12/2026)", async () => {
     mockJellyseerr.getRequests.mockResolvedValue({ results: [{}, {}], pageInfo: { results: 2 } });
     const { getJellyseerrPendingCount } = await import("@/lib/jellyseerr-scope");
     const count = await getJellyseerrPendingCount(adminSession);
-    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("pending", "s%3Aadmin");
+    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("pending");
     expect(mockJellyseerr.getMe).not.toHaveBeenCalled();
     expect(count).toBe(2);
   });
@@ -56,7 +56,7 @@ describe("getJellyseerrActivityItems", () => {
     mockJellyseerr.getRequests.mockResolvedValue({ results: [{ id: 1 }, { id: 2 }] });
     const { getJellyseerrActivityItems } = await import("@/lib/jellyseerr-scope");
     const items = await getJellyseerrActivityItems(adminSession, 15);
-    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("all", "s%3Aadmin");
+    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("all");
     expect(items).toEqual([{ id: 1 }, { id: 2 }]);
   });
 

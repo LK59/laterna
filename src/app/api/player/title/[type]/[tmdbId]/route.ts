@@ -10,7 +10,7 @@ import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { watchlistDb, type WatchlistStatus } from "@/lib/db";
 import { withErrorHandling } from "@/lib/api-helpers";
-import { resolveRequestState, isReleased, type PlayerRequestState } from "@/lib/playerRequestState";
+import { requestableAgain, resolveRequestState, isReleased, type PlayerRequestState } from "@/lib/playerRequestState";
 import { config } from "@/lib/config";
 import { titleDownloadProgress } from "@/lib/downloadProgress";
 import { tvEpisodeRuntime } from "@/lib/tvRuntime";
@@ -307,7 +307,7 @@ function build(input: {
     // Pas de demande connue et pas encore dans la bibliothèque : il n'y a rien à dire, l'action
     // reste « Demander ». Une demande existante, elle, a toujours un état.
     requestState:
-      input.mediaStatus == null
+      input.mediaStatus == null || requestableAgain(input.mediaStatus, input.downloading)
         ? null
         : resolveRequestState({ mediaStatus: input.mediaStatus, released: isReleased(input.releaseDate) }),
     watchlistStatus: input.watchlistStatus,

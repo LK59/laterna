@@ -79,6 +79,17 @@ describe("l'OPF", () => {
     expect(parseOpf(`<package><metadata><meta name='calibre:series' content='Le "Cycle"'/></metadata></package>`).series).toBe('Le "Cycle"');
   });
 
+  it("les références hexadécimales sont lues comme les décimales, sans décoder deux fois (24/12/2026)", () => {
+    const opf = `<package><metadata><dc:creator>Conan O&#x27;Brien</dc:creator><dc:subject>&#xC9;pouvante</dc:subject>
+      <meta name="calibre:series" content="L&#X27;Assassin royal &amp;#x27; &#99999999;"/></metadata></package>`;
+    expect(parseOpf(opf)).toMatchObject({ series: "L'Assassin royal &#x27; \ufffd", creators: ["Conan O'Brien"], subjects: ["Épouvante"] });
+  });
+  it("un « % » littéral dans l'adresse de la couverture n'emporte plus le reste du livre (24/12/2026)", () => {
+    const opf = `<package><metadata><dc:creator>Fred Vargas</dc:creator><meta name="calibre:series" content="Adamsberg"/></metadata>
+      <manifest><item id="c" href="../images/100%.jpg" media-type="image/jpeg" properties="cover-image"/></manifest></package>`;
+    expect(parseOpf(opf, "OEBPS/Text/content.opf")).toMatchObject({ series: "Adamsberg", creators: ["Fred Vargas"], coverPath: "OEBPS/images/100%.jpg" });
+  });
+
   it("sans série : rien, pas même un rang", () => {
     expect(parseOpf(`<package><metadata><meta name="calibre:series_index" content="8.5"/></metadata></package>`)).toEqual({ series: null, seriesIndex: null, subjects: [], creators: [], coverPath: null });
   });
@@ -294,6 +305,9 @@ describe("les rangées d'une bibliothèque rangée par auteur", () => {
     expect(sortBooks(books, "year")[0].year).toBe(2018);
     expect(sortBooks(books, "title")[0].name).toBe("100 jours en enfer");
     expect(sortBooks(books, "author")[0].authors[0]).toBe("Robert Muchamore");
+    // Sans auteur, à la fin (24/12/2026 : ils ouvraient la grille).
+    const by = (name: string, ...authors: string[]) => ({ ...books[0], name, authors });
+    expect(sortBooks([by("Z"), by("B", "Émile Zola"), by("A"), by("C", "Douglas Adams")], "author").map((b) => b.name)).toEqual(["C", "B", "A", "Z"]);
   });
 });
 

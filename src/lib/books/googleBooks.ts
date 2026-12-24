@@ -342,29 +342,36 @@ interface Row {
 /** Les genres que l'application connaît : une ligne d'avant la table des genres (v1) n'en montre pas d'autres. */
 const KNOWN_GENRES = new Set(GENRE_MAP.map(([, label]) => label));
 
-export function knownEnrich(): Map<string, EnrichRecord & { sig: string; rules: number }> {
-  let rows: Row[] = [];
+const ENRICH_COLUMNS = "item_id, sig, rules, status, overview, genres, year, cover_url";
+
+function recordOfRow(r: Row): EnrichRecord & { sig: string; rules: number } {
+  let genres: string[] = [];
   try {
-    rows = getDb().prepare("SELECT item_id, sig, rules, status, overview, genres, year, cover_url FROM book_enrich").all() as Row[];
+    const g = JSON.parse(r.genres) as unknown;
+    genres = Array.isArray(g) ? g.filter((x): x is string => typeof x === "string" && KNOWN_GENRES.has(x)) : [];
+  } catch {
+    /* rien */
+  }
+  return { sig: r.sig, rules: r.rules ?? 1, status: r.status, overview: r.overview, genres, year: r.year, coverUrl: r.cover_url };
+}
+
+export function knownEnrich(): Map<string, EnrichRecord & { sig: string; rules: number }> {
+  try {
+    const rows = getDb().prepare(`SELECT ${ENRICH_COLUMNS} FROM book_enrich`).all() as Row[];
+    return new Map(rows.map((r) => [r.item_id, recordOfRow(r)]));
   } catch {
     return new Map();
   }
-  return new Map(
-    rows.map((r) => {
-      let genres: string[] = [];
-      try {
-        const g = JSON.parse(r.genres) as unknown;
-        genres = Array.isArray(g) ? g.filter((x): x is string => typeof x === "string" && KNOWN_GENRES.has(x)) : [];
-      } catch {
-        /* rien */
-      }
-      return [r.item_id, { sig: r.sig, rules: r.rules ?? 1, status: r.status, overview: r.overview, genres, year: r.year, coverUrl: r.cover_url }];
-    })
-  );
 }
 
+/** Un seul livre, une seule ligne : `bookFor` y passe à chaque position enregistrée (24/12/2026). */
 export function enrichOf(id: string): EnrichRecord | null {
-  return knownEnrich().get(id) ?? null;
+  try {
+    const row = getDb().prepare(`SELECT ${ENRICH_COLUMNS} FROM book_enrich WHERE item_id = ?`).get(id) as Row | undefined;
+    return row ? recordOfRow(row) : null;
+  } catch {
+    return null;
+  }
 }
 
 function save(id: string, sig: string, rec: EnrichRecord, googleId: string | null): void {
@@ -407,6 +414,12 @@ function blockToday(now = new Date()): void {
 
 class QuotaError extends Error {}
 class RetryLaterError extends Error {}
+/**
+ * Google refuse la clé elle-même. Il répond 400, pas 403, à une clé mal copiée ou expirée : chaque livre passait
+ * alors pour « sans correspondance », était noté essayé, et n'était plus jamais redemandé une fois la clé corrigée
+ * (24/12/2026). Rien n'est noté, et le jour n'est pas bloqué : la clé réenregistrée, la file repart aussitôt.
+ */
+class KeyRefusedError extends Error {}
 
 /** Les tentatives d'une même requête quand Google répond 503 (« Service temporarily unavailable ») : une sur deux, mesuré. */
 const ATTEMPTS = 3;
@@ -438,11 +451,17 @@ function logRefusal({ message, q, ...fields }: { attempt: number; ms: number; st
   }
 }
 
+const KEY_INVALID = "API_KEY_INVALID";
+
 /** Le motif et le message d'un corps d'erreur de Google, s'il en a un. */
 async function refusalOf(res: Response): Promise<{ reason: string | null; message: string | null }> {
   try {
-    const body = JSON.parse((await res.text()).slice(0, 4000)) as { error?: { message?: unknown; status?: unknown; errors?: { reason?: unknown }[] } };
-    const reason = body.error?.errors?.[0]?.reason ?? body.error?.status;
+    const body = JSON.parse((await res.text()).slice(0, 4000)) as {
+      error?: { message?: unknown; status?: unknown; errors?: { reason?: unknown }[]; details?: { reason?: unknown }[] };
+    };
+    // La clé refusée n'est nommée que dans `details` ; `errors` n'en dit que « badRequest ».
+    const keyInvalid = Array.isArray(body.error?.details) && body.error.details.some((d) => d?.reason === KEY_INVALID);
+    const reason = keyInvalid ? KEY_INVALID : (body.error?.errors?.[0]?.reason ?? body.error?.status);
     return { reason: typeof reason === "string" ? reason : null, message: typeof body.error?.message === "string" ? body.error.message : null };
   } catch {
     return { reason: null, message: null };
@@ -487,11 +506,22 @@ async function search(q: string, lang: string | null): Promise<GoogleVolume[]> {
       continue;
     }
     if (!res.ok) {
-      await res.body?.cancel().catch(() => {});
+      const why = await refusalOf(res);
+      logRefusal({ attempt: attempt + 1, ms: Date.now() - started, status: res.status, ...why, q, lang });
+      if (res.status === 401 || why.reason === KEY_INVALID || /\bapi key\b/i.test(why.message ?? "")) throw new KeyRefusedError(`Google Books a répondu ${res.status}`);
+      // Un autre refus vise cette recherche-là : la file ne s'arrête pas pour un livre.
       return [];
     }
-    const body = (await res.json().catch(() => ({}))) as { items?: GoogleVolume[] };
-    return Array.isArray(body.items) ? body.items : [];
+    let body: { items?: GoogleVolume[] };
+    try {
+      body = (await res.json()) as { items?: GoogleVolume[] };
+    } catch (error) {
+      // Une réponse coupée en route n'est pas « aucun résultat » : le livre serait noté essayé pour toujours.
+      last = redact(error instanceof Error ? error.message : String(error));
+      logRefusal({ attempt: attempt + 1, ms: Date.now() - started, status: res.status, reason: "réponse illisible", message: last, q, lang });
+      continue;
+    }
+    return Array.isArray(body?.items) ? body.items : [];
   }
   throw new RetryLaterError(last);
 }
@@ -565,6 +595,12 @@ export function startGoogleEnrich(why = "démarrage"): void {
   });
 }
 
+/** Rien en cours et aucune reprise programmée : la file peut être relancée pour des livres nouveaux (`prewarm.ts`). */
+export function googleEnrichIdle(): boolean {
+  const s = state();
+  return !s.running && !s.wake;
+}
+
 async function run(why: string): Promise<void> {
   const s = state();
   const stats = { asked: 0, filled: 0, nomatch: 0, errors: 0 };
@@ -581,7 +617,16 @@ async function run(why: string): Promise<void> {
       const k = known.get(t.id);
       return k && k.rules < RULES_VERSION && k.status === "filled" ? 0 : 1;
     };
-    const all = await s.targets();
+    let all: EnrichTarget[];
+    try {
+      all = await s.targets();
+    } catch (error) {
+      // Jellyfin absent au moment de demander les livres : sans reprise, plus rien n'était complété avant un
+      // redémarrage (24/12/2026).
+      stop = "bibliothèque injoignable, reprise plus tard";
+      scheduleRetry(10 * BACKOFF_MS);
+      throw error;
+    }
     const recheck = all.filter((t) => stale(t) === 0 && due(t));
     const queue = [...recheck, ...ordered(all).filter((t) => due(t) && stale(t) === 1)];
     for (const target of queue) {
@@ -612,6 +657,10 @@ async function run(why: string): Promise<void> {
           break;
         }
         stats.errors += 1;
+        if (error instanceof KeyRefusedError) {
+          stop = "clé refusée par Google";
+          break;
+        }
         if (error instanceof RetryLaterError) {
           // Une panne passagère : le livre n'est pas noté essayé ; la file reprend dans quelques minutes.
           stop = "Google injoignable, reprise plus tard";

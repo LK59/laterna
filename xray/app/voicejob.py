@@ -175,6 +175,8 @@ class VoiceStage:
         self.faces: dict[str, tuple[list, list]] = {}
         self.cancel = threading.Event()
         self.errors: dict[str, str] = {}
+        # Éléments quittés par leur voie alors que du son attendait encore : oubliés une fois la file vidée.
+        self._leaving: set[str] = set()
         # Tronçons déposés et pas encore écoutés, par élément : avec deux voies d'analyse (`lanes.py`), le
         # fil est partagé, et `finish` d'un élément n'attend que *ses* tronçons, pas ceux de l'autre voie.
         self._pending: dict[str, int] = {}
@@ -184,7 +186,24 @@ class VoiceStage:
 
     def note_faces(self, item_id: str, built) -> None:
         if built is not None:
-            self.faces[item_id] = (list(built.presence), list(built.scenes))
+            with self._cv:
+                self._leaving.discard(item_id)  # rendu à la file puis repris
+                self.faces[item_id] = (list(built.presence), list(built.scenes))
+
+    def forget(self, item_id: str) -> None:
+        """La voie quitte l'élément (fini, en échec, rendu à la file) : ses visages et son erreur ne servent plus.
+        Gardés, ils s'accumulaient jusqu'au redémarrage, quelques centaines de Ko par titre (24/12/2026). Tant que
+        du son de l'élément attend, son résultat partiel a besoin des visages : le fil les oublie après lui."""
+        with self._cv:
+            if self._pending.get(item_id, 0) > 0:
+                self._leaving.add(item_id)
+            else:
+                self._drop(item_id)
+
+    def _drop(self, item_id: str) -> None:
+        self._leaving.discard(item_id)
+        self.faces.pop(item_id, None)
+        self.errors.pop(item_id, None)
 
     def submit(self, item_id: str, etag: str, idx: int, parts: list[tuple[float, np.ndarray]], series_id: str | None,
                track: dict | None, lane: str | None = None) -> None:
@@ -232,6 +251,8 @@ class VoiceStage:
                     n = self._pending.get(item_id, 1) - 1
                     if n <= 0:
                         self._pending.pop(item_id, None)
+                        if item_id in self._leaving:
+                            self._drop(item_id)
                     else:
                         self._pending[item_id] = n
                     self._cv.notify_all()
@@ -267,6 +288,10 @@ def run_voice_only(db: Database, row, engine, model: str, presence_of, skips_of,
             return "done"
         skips = skips_of(item_id, row)
         todo = db.q("SELECT idx, start, end FROM chunks WHERE item_id=? AND voice=0 ORDER BY idx", (item_id,))
+        if not todo and db.one("SELECT 1 FROM chunks WHERE item_id=? LIMIT 1", (item_id,)) is None:
+            # Un ordre `done` sans aucun tronçon (fichier remplacé en fin d'analyse, avant le 24/12/2026) : rien n'était
+            # écrit, et il était repris sans fin, devant tout ordre `low`. Noté en échec, il attend une semaine.
+            raise RuntimeError("aucun tronçon pour cet élément")
         t0 = time.monotonic()
         event(log, "[xray] %s : voix par le son seul — %d tronçons à lire", item_id, len(todo), item=item_id,
               action="voice_only_start", chunks=len(todo), model=model)

@@ -8,7 +8,7 @@ import { ActionSheet } from "@/components/ActionSheet";
 import { FadeInImg } from "@/components/FadeInImg";
 import { PosterImage } from "@/components/PosterImage";
 import { useLocale, useT } from "@/components/TranslationProvider";
-import { usePlayback } from "@/components/PlaybackProvider";
+import { usePlayback, usePlaybackMode } from "@/components/PlaybackProvider";
 import { CinemaDetailPages, CinemaDetailTitle, PhoneSheetTitle } from "@/components/cinema/CinemaDetailPages";
 import { CinemaOverview, COLUMN_GAP, COLUMN_STYLE, HORIZONTAL_VEIL, MENU_STYLE, VERTICAL_VEIL } from "@/components/cinema/CinemaDetailLayout";
 import { CinemaEpisodeProgress } from "@/components/cinema/CinemaEpisodeProgress";
@@ -20,12 +20,13 @@ import { useLiquidDelegation } from "@/lib/liquidGlass/useLiquidDelegation";
 import { useIsMobile, useIsShortViewport } from "@/lib/useIsMobile";
 import { useSwipeToDismiss, NOT_THE_HANDLE } from "@/lib/useSwipeToDismiss";
 import { useSheetExit } from "@/lib/useSheetExit";
+import { playerHoldsKeyboard } from "@/lib/playerKeyboard";
 import { useSheetTransition } from "@/lib/sheetMorph/desktopContinuity";
 import { detailColumnMotion, phoneSheetCorner, phoneSheetFollow, phoneSheetShadow, sheetMotionClass } from "@/lib/sheetMotion";
-import { pauseOfflineDownload, removeOfflineDownload, resumeOfflineDownload, retryOfflineDownload, type OfflineDownload } from "@/lib/offline/downloads";
+import { pauseOfflineDownload, removeOfflineDownload, resumeOfflineDownload, type OfflineDownload } from "@/lib/offline/downloads";
 import { offlineRemainingSeconds, offlineSeriesNext, type OfflineSeriesGroup } from "@/lib/offline/downloadGroups";
 import { BACKDROP_FILE, LOGO_FILE, POSTER_FILE } from "@/lib/offline/artwork";
-import { OfflinePlayButton, offlinePlayable, offlineProgress, offlineStatusLabel } from "./OfflineDownloadControl";
+import { OfflinePlayButton, offlinePlayable, offlineProgress, offlineStatusLabel, useRetryOfflineDownload } from "./OfflineDownloadControl";
 import { DownloadStateButton } from "./OfflineEpisodeDownload";
 import { useOfflineImage } from "./useOfflineImage";
 import { setOfflineSheetOpen } from "@/lib/offline/offlineSheetOpen";
@@ -67,6 +68,10 @@ export function OfflineTitleSheet({
   const { locale } = useLocale();
   const isMobile = useIsMobile();
   const short = useIsShortViewport();
+  const retry = useRetryOfflineDownload();
+  // « Lire » ouvre le film par-dessus la fiche, qui reste montée : ses flèches se taisent dessous
+  // (§7.3 ; Échap et Retour arrière, eux, dans `useSheetExit`).
+  const playerOwnsKeyboard = playerHoldsKeyboard({ mode: usePlaybackMode() });
   const rootRef = useRef<HTMLDivElement>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
   const [overviewOpen, setOverviewOpen] = useState(false);
@@ -126,11 +131,11 @@ export function OfflineTitleSheet({
     if (!isMobile) focusFirstAction(rootRef.current);
   }, [isMobile]);
   useEffect(() => {
-    if (isMobile || leaving || overviewOpen || confirming) return;
+    if (isMobile || leaving || overviewOpen || confirming || playerOwnsKeyboard) return;
     const onKey = (e: KeyboardEvent) => void detailMenuArrowNav(e, rootRef.current);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isMobile, leaving, overviewOpen, confirming]);
+  }, [isMobile, leaving, overviewOpen, confirming, playerOwnsKeyboard]);
 
   if (typeof document === "undefined") return null;
 
@@ -244,7 +249,7 @@ export function OfflineTitleSheet({
                 <button
                   type="button"
                   data-liquid-pan="wide"
-                  onClick={() => void retryOfflineDownload(film.id)}
+                  onClick={() => retry(film.id)}
                   className="mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-base font-semibold text-ink"
                 >
                   <RotateCcw size={18} />
@@ -363,7 +368,7 @@ export function OfflineTitleSheet({
                   <OfflinePlayButton download={next} variant="row" episodeCode={nextCode} rowClassName={`${MENU_ROW} ${MENU_ROW_INACTIVE}`} badgeClassName={MENU_BADGE} />
                 )}
                 {film?.state === "failed" && (
-                  <button type="button" data-detail-menu onClick={() => void retryOfflineDownload(film.id)} className={`${MENU_ROW} ${MENU_ROW_INACTIVE}`}>
+                  <button type="button" data-detail-menu onClick={() => retry(film.id)} className={`${MENU_ROW} ${MENU_ROW_INACTIVE}`}>
                     <span className={MENU_BADGE}>
                       <RotateCcw size={14} />
                     </span>

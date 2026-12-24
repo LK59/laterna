@@ -9,7 +9,11 @@
 //
 // Ce bilan ne fait qu'avancer une position, jamais la reculer, et seulement si rien n'a été lu
 // depuis : une séance plus récente — le même titre repris ailleurs, recommencé exprès — a toujours
-// le dernier mot. Les seuils sont ceux de Jellyfin, comme pour tout arrêt (voir `playbackReport`).
+// le dernier mot. Les seuils sont ceux de Jellyfin, comme pour tout arrêt (voir `playbackReport`) :
+// lus chez lui, et au-delà du maximum le titre est marqué vu. Ils étaient recopiés ici à 5 % et 90 %
+// quand le serveur est à 2 % et 95 %, et une position au-delà du maximum était jetée — l'appareil
+// effaçant alors sa seule copie : un film fini en mode avion restait « à reprendre » pour toujours, et
+// « À suivre » ne passait jamais à l'épisode d'après (24/12/2026).
 //
 // « Lu depuis » demande de la prudence, car Jellyfin n'écrit la position et la date de lecture
 // qu'à l'arrêt — jamais pendant — et une séance dont l'appareil se tait est arrêtée par Jellyfin
@@ -20,10 +24,10 @@
 
 import { jellyfin } from "@/lib/clients/jellyfin";
 import { isJellyfinId } from "@/lib/jellyfinPath";
+import { resumeThresholds } from "@/lib/playbackReport";
+import { invalidateKey } from "@/lib/server-cache";
 
 const TICKS_PER_SECOND = 10_000_000;
-const MIN_RESUME_PCT = 5;
-const MAX_RESUME_PCT = 90;
 /**
  * Jusqu'où l'arrêt que Jellyfin prononce seul peut suivre la dernière écriture du bilan : environ
  * cinq minutes de silence (mesuré), plus les 30 s entre deux écritures, avec de la marge.
@@ -73,10 +77,23 @@ export async function recoverLostPosition(jfId: string | undefined, fields: Reco
   });
   if (live) return "en cours de lecture";
   if (data?.Played && known === 0) return "déjà vu";
-  if (at - known < MIN_GAIN_SECONDS) return "déjà à jour";
   const pct = runtime ? ((at * TICKS_PER_SECOND) / runtime) * 100 : null;
-  if (pct !== null && (pct < MIN_RESUME_PCT || pct >= MAX_RESUME_PCT)) return "hors des seuils";
+  const { min, max } = await resumeThresholds();
+  if (pct !== null && pct >= max) {
+    // La même écriture qu'un arrêt ordinaire (`saveAsAdmin`) : par élément, un épisode n'ayant pas de
+    // ligne à lui dans « Vus » ; la copie locale d'un film suit par `syncWatched`.
+    await jellyfin.markPlayed(jfId, itemId);
+    invalidateKey(`jf:played:${jfId}`);
+    return "vu";
+  }
+  if (at - known < MIN_GAIN_SECONDS) return "déjà à jour";
+  if (pct !== null && pct < min) return "hors des seuils";
 
-  await jellyfin.savePositionAsAdmin(jfId, itemId, Math.round(at * TICKS_PER_SECOND));
+  // Datée du moment où elle a été vue (24/12/2026) : datée d'aujourd'hui, elle passait en tête de
+  // « Reprendre », et la position plus avancée d'un second appareil hors ligne était refusée « lu depuis ».
+  // Ni avant la date que Jellyfin connaît, ni dans l'avenir : ce retard vient du navigateur (un retard
+  // démesuré, lui, est déjà « lu depuis »).
+  const playedAt = Math.min(now, Math.max(savedAt, lastPlayed || 0));
+  await jellyfin.savePositionAsAdmin(jfId, itemId, Math.round(at * TICKS_PER_SECOND), new Date(playedAt));
   return `avancée de ${Math.round(at - known)} s`;
 }

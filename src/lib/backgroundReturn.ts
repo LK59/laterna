@@ -101,12 +101,25 @@ export class BackgroundWatch {
    * où reprendre. Une reconstruction au retour (source fermée par iOS) le lit aussi.
    */
   private hold: ReturnHold | null = null;
+  /**
+   * La vidéo attend en pause sans que personne l'y ait mise : une retenue de retour, ou un lecteur
+   * reconstruit en pause (24/12/2026). Ni l'une ni l'autre ne passe par `notePaused` — la première exprès,
+   * la seconde parce qu'un élément neuf n'émet pas `pause` —, et la reconstruction suivante (le second
+   * déverrouillage, une coupure) ne voyait aucune pause : le film repartait seul, avec le son.
+   */
+  private waitingPaused = false;
   /** Le dernier geste du spectateur : une lecture qu'il demande lui-même n'est jamais refusée. */
   private lastGestureAt = 0;
 
-  /** La vidéo rejoue. */
+  /** La vidéo rejoue — sauf la relance de WebKit que `refusePlay` vient de refuser : la retenue tient encore. */
   notePlaying(): void {
     this.viewerPausedAt = null;
+    if (!this.hold) this.waitingPaused = false;
+  }
+
+  /** Le lecteur reconstruit s'ouvre en pause : elle vaut pour la reconstruction suivante aussi. */
+  noteOpenedPaused(): void {
+    this.waitingPaused = true;
   }
 
   /**
@@ -127,8 +140,8 @@ export class BackgroundWatch {
   }
 
   /** Ce que la reconstruction a besoin de savoir pour garder la pause — voir `PlayerLifecycle.restart`. */
-  pauseFacts(): { viewerPausedAt: number | null; hiddenAt: number | null } {
-    return { viewerPausedAt: this.viewerPausedAt, hiddenAt: this.hiddenAt };
+  pauseFacts(): { viewerPausedAt: number | null; hiddenAt: number | null; waitingPaused: boolean } {
+    return { viewerPausedAt: this.viewerPausedAt, hiddenAt: this.hiddenAt, waitingPaused: this.waitingPaused };
   }
 
   /** La retenue en cours, s'il y en a une — une reconstruction au retour reprend à sa position, en pause. */
@@ -173,6 +186,7 @@ export class BackgroundWatch {
     }
     const at = rewoundPosition(video.currentTime > 0 ? video.currentTime : before.at);
     this.hold = { until: now + REFUSE_RELAUNCH_MS, at, since: now };
+    this.waitingPaused = true;
     return this.hold;
   }
 

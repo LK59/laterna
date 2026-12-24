@@ -42,6 +42,10 @@ export function AdminPasswordCard() {
       setNext("");
       setConfirm("");
       toast.success(t("setup.adminPassword.done"));
+    } catch {
+      // Réseau coupé : rien ne s'affichait. La réponse seule a pu se perdre, le message n'affirme donc rien
+      // de ce qui est enregistré (24/12/2026).
+      setError(t("errors.codes.network"));
     } finally {
       setBusy(false);
     }

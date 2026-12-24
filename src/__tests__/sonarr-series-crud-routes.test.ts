@@ -92,8 +92,8 @@ describe("/api/sonarr/series/[id]", () => {
     mockJellyseerr.getTvMedia.mockResolvedValue({ mediaInfo: { id: 654, status: 5 } });
     const { DELETE } = await import("@/app/api/sonarr/series/[id]/route");
     const res = await DELETE(fakeReq(), params("7"));
-    expect(mockJellyseerr.getTvMedia).toHaveBeenCalledWith(99, undefined);
-    expect(mockJellyseerr.deleteMedia).toHaveBeenCalledWith(654, undefined);
+    expect(mockJellyseerr.getTvMedia).toHaveBeenCalledWith(99);
+    expect(mockJellyseerr.deleteMedia).toHaveBeenCalledWith(654);
     expect((await res.json()).ok).toBe(true);
   });
 
@@ -144,5 +144,25 @@ describe("PUT /api/sonarr/episodes/[id]", () => {
     const { PUT } = await import("@/app/api/sonarr/episodes/[id]/route");
     await PUT(fakeReq({ body: { monitored: true } }), params("3"));
     expect(mockSonarr.updateEpisode).toHaveBeenCalledWith(3, { monitored: true });
+  });
+});
+
+// 24/12/2026 : la page relit la liste juste après l'ajout, et recevait l'ancienne — le titre ajouté n'y était pas.
+describe("une écriture périme la liste gardée", () => {
+  it("après un ajout réussi, et pas après un refus", async () => {
+    const { POST } = await import("@/app/api/sonarr/series/route");
+    mockSonarr.addSeries.mockRejectedValueOnce(new Error("refus"));
+    await POST(fakeReq({ body: { tmdbId: 42 } }));
+    expect(mockInvalidateLibrary).not.toHaveBeenCalled();
+    mockSonarr.addSeries.mockResolvedValueOnce({ id: 5 });
+    await POST(fakeReq({ body: { tmdbId: 42 } }));
+    expect(mockInvalidateLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it("après une modification", async () => {
+    mockSonarr.updateSeries.mockResolvedValueOnce({ id: 7 });
+    const { PUT } = await import("@/app/api/sonarr/series/[id]/route");
+    await PUT(fakeReq({ body: { monitored: false } }), params("7"));
+    expect(mockInvalidateLibrary).toHaveBeenCalledTimes(1);
   });
 });

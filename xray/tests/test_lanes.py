@@ -45,6 +45,18 @@ def test_jamais_deux_voies_sur_le_meme_element(db):
     assert s.claim("B", cpu_lane=True) is None or s.lanes["B"] != s.lanes["A"]
 
 
+def test_une_autre_voie_analyse(db):
+    s = JobStore(db)
+    submit(s, ITEM, "normal")
+    submit(s, ITEM2, "normal")
+    s.claim("A")
+    s.claim("B", cpu_lane=True)
+    s.release("A")  # la voie A passe à la lecture des lèvres, la voie B poursuit son élément
+    assert s.others_analysing("A") and not s.others_analysing("B")
+    s.release("B")
+    assert not s.others_analysing("A")
+
+
 def test_ordre_de_la_file_respecte(db):
     s = JobStore(db)
     for it in (ITEM, ITEM2, ITEM3):

@@ -5,8 +5,8 @@ import { setupDone } from "@/lib/settings/setup";
 // `appConfig` et non `config` : le bas de ce fichier exporte déjà une constante nommée
 // `config`, qui est la configuration du proxy lui-même.
 import { config as appConfig } from "@/lib/config";
-import { SESSION_COOKIE, SESSION_MAX_AGE, refreshSessionToken, reissueShareSessionToken, shouldRefresh } from "@/lib/auth";
-import { shareGate } from "@/lib/share/gate";
+import { SESSION_COOKIE, SESSION_MAX_AGE, refreshSessionToken, reissueShareSessionToken, shouldRefresh, type SessionPayload } from "@/lib/auth";
+import { shareGate, sharePagePath } from "@/lib/share/gate";
 import { sharesDb } from "@/lib/share/store";
 import { SESSION_EXPIRED_HEADER } from "@/lib/sessionExpired";
 import { isPublicPath } from "@/lib/publicPaths";
@@ -14,7 +14,9 @@ import { verifySessionFull } from "@/lib/session";
 import { castPassFor, castPreflightFor } from "@/lib/castToken";
 import { localWarmPassFor, selfWarmPassFor } from "@/lib/selfWarm";
 import { fromLoopback } from "@/lib/trustedProxy";
-import { sessionDb } from "@/lib/db";
+import { sessionDb, userPrefsDb } from "@/lib/db";
+import { LOCALE_COOKIE, LOCALES, type Locale } from "@/lib/i18n";
+import { setLocaleCookie } from "@/lib/sessionCookies";
 import { apiSessionVerdict, closeRevokedSession, tokenStillAccepted } from "@/lib/sessionRevocation";
 import { crossSiteWrite, sentFromAnotherPage } from "@/lib/crossSite";
 import { imageOptimizerReadAllowed, readLimitKey } from "@/lib/readLimits";
@@ -385,6 +387,26 @@ const MOVED_PATHS: Record<string, string> = {
 };
 
 /**
+ * Le cookie de langue suit la session (24/12/2026) : prolongé avec elle, et reposé d'après la préférence du
+ * compte quand une page arrive sans lui. Tout ce que le serveur traduit le lit, et son absence veut dire
+ * « français » : perdu une semaine après la connexion, il rendait en français le catalogue d'un compte
+ * anglais, sans retour avant la connexion suivante. Prolongé d'ici, et non du navigateur : Safari borne à
+ * sept jours un cookie écrit par la page. La langue est un confort : son échec ne refuse jamais une page.
+ */
+function keepLocaleCookie(req: NextRequest, res: NextResponse, session: SessionPayload, pathname: string, renewed: boolean): void {
+  try {
+    const own = req.cookies.get(LOCALE_COOKIE)?.value;
+    if (own && LOCALES.includes(own as Locale)) {
+      if (renewed) setLocaleCookie(res, own);
+    } else if (renewed || !pathname.startsWith("/api/")) {
+      setLocaleCookie(res, userPrefsDb.getLang(session.jfId ?? session.u, appConfig.app.language));
+    }
+  } catch {
+    // Base illisible : la page part dans la langue par défaut, comme avant.
+  }
+}
+
+/**
  * L'écran de connexion, quand on est déjà connecté.
  *
  * `/login` est publique — elle doit l'être — et repartait donc sans que rien ne regarde la
@@ -399,11 +421,29 @@ const MOVED_PATHS: Record<string, string> = {
  * La vérification est gardée : la page de connexion est la porte d'entrée, et le jour où la base
  * ne répond plus, une garde qui lève à sa place la remplacerait par une erreur. On laisse alors
  * passer — le formulaire est toujours la bonne réponse à qui n'a pas de session utilisable.
+ *
+ * Deux demandes expresses gardent le formulaire malgré la session (24/12/2026) :
+ *  - `reason=playback`, le « Se reconnecter » du lecteur. Jellyfin vient de refuser le jeton, mais cette
+ *    session passe encore pour bonne ici jusqu'à une heure (`jellyfinToken.ts`) : le bouton ramenait à
+ *    l'accueil, et le titre relancé au même écran, en boucle. Une session locale y tournait toujours.
+ *  - `jellyfin`, le « Se connecter avec Jellyfin » de la fin de l'assistant, sous le compte local qu'il
+ *    vient de créer : il ouvrait la gestion, comme le bouton voisin.
+ * La session en place reste ouverte jusqu'à ce que la connexion la remplace et la ferme
+ * (`closeReplacedSession`).
+ *
+ * L'invité d'un lien de partage n'a pas de compte à taper ici : « Se reconnecter » le mène au mot de
+ * passe de son lien, dont l'entrée lui donne un jeton neuf (`/partage/<code>?reason=playback`).
  */
 async function signedInElsewhere(req: NextRequest): Promise<NextResponse | null> {
   try {
     const session = await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value);
     if (!session) return null;
+    const asked = req.nextUrl.searchParams;
+    const share = session.role === "share" ? sharesDb.get(session.sh ?? "") : null;
+    if (share && asked.get("reason") === "playback") {
+      return NextResponse.redirect(new URL(`${sharePagePath(share.code)}?reason=playback`, req.url));
+    }
+    if (asked.get("reason") === "playback" || (!session.jfId && asked.has("jellyfin"))) return null;
     return NextResponse.redirect(new URL(session.jfId ? "/" : "/gestion", req.url));
   } catch {
     return null;
@@ -701,7 +741,8 @@ async function gate(req: NextRequest): Promise<NextResponse> {
    * `touch` n'écrit qu'au-delà d'une heure : `last_seen_at` était posé à la création et jamais
    * ensuite, et c'est pourtant lui qui décide du ménage.
    */
-  if (shouldRefresh(session) && !jellyfinDead) {
+  const renewed = shouldRefresh(session) && !jellyfinDead;
+  if (renewed) {
     res.cookies.set(SESSION_COOKIE, await refreshSessionToken(session), {
       httpOnly: true,
       sameSite: "lax",
@@ -710,6 +751,7 @@ async function gate(req: NextRequest): Promise<NextResponse> {
       path: "/",
     });
   }
+  keepLocaleCookie(req, res, session, pathname, renewed);
   sessionDb.touch(session.jti);
 
   return res;

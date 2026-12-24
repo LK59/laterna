@@ -18,9 +18,17 @@ export function normalize(s: string): string {
   return out;
 }
 
+/**
+ * Les ligatures que NFD ne décompose pas (24/12/2026) : « Le Cœur des hommes » devenait « le c ur des
+ * hommes », et la saisie normale au clavier — « coeur », « soeurs » — ne trouvait rien. « ß » en « ss »
+ * est aussi ce que la table des décennies attend (« dreissiger »).
+ */
+const LIGATURES: Record<string, string> = { œ: "oe", æ: "ae", ß: "ss", ø: "o" };
+
 function normalizeUncached(s: string): string {
   return s
     .toLowerCase()
+    .replace(/[œæßø]/g, (c) => LIGATURES[c])
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/['’]/g, " ")
@@ -162,6 +170,25 @@ export function bestTitleMatchScore(titles: (string | undefined)[], query: strin
     best = Math.max(best, titleMatchScore(title, query));
   }
   return best;
+}
+
+/**
+ * L'un de ces titres porte-t-il la requête **entière**, mots de genre et de type compris (24/12/2026) ?
+ *
+ * « The Truman Show » se lisait « une série, titre truman » et « La Famille Bélier » « le genre famille,
+ * titre bélier » : le film disparaissait à la dernière lettre tapée, écarté par un filtre que son propre
+ * titre avait allumé. L'année et la décennie avaient déjà leur exception (13 et 15/10/2026) ; celle-ci
+ * vaut pour le type et le genre, et se partage entre la bibliothèque (`searchCinemaLibrary`),
+ * `/api/search` et la recherche de la gestion.
+ *
+ * Sur des mots entiers — « war » ne garde pas « Edward » —, le dernier pouvant être en cours de frappe
+ * (« la guerre des et ») dès qu'il y en a plusieurs.
+ */
+export function titleHoldsQuery(titles: (string | null | undefined)[], query: string): boolean {
+  const q = normalize(query);
+  if (!q) return false;
+  const wanted = q.includes(" ") ? ` ${q}` : ` ${q} `;
+  return titles.some((title) => Boolean(title) && ` ${normalize(title as string)} `.includes(wanted));
 }
 
 function splitPeople(value: string, locale: Locale = "fr"): string[] {

@@ -79,6 +79,7 @@ describe("la page Nouveautés de Laterna", () => {
     const { seedNewsPage } = await import("@/lib/db");
     const db = new Database(":memory:");
     db.exec(`CREATE TABLE news_pages (id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT, content TEXT, status TEXT, seq INTEGER, created_at INTEGER, updated_at INTEGER, published_at INTEGER);
+             CREATE TABLE news_state (user_name TEXT PRIMARY KEY, seen_seq INTEGER NOT NULL, created_at INTEGER NOT NULL);
              CREATE TABLE migrations_done (name TEXT PRIMARY KEY, done_at INTEGER);`);
     // Ce que fera la ligne de `db.ts` : rien sans adresse…
     for (const raw of ["", ADDRESS, ADDRESS]) {

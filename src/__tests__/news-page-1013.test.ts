@@ -33,6 +33,7 @@ describe("la page Nouveautés 10.13", () => {
       CREATE TABLE migrations_done (name TEXT PRIMARY KEY, done_at INTEGER NOT NULL);
       CREATE TABLE news_pages (id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT NOT NULL, content TEXT NOT NULL,
         status TEXT NOT NULL, seq INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, published_at INTEGER);
+      CREATE TABLE news_state (user_name TEXT PRIMARY KEY, seen_seq INTEGER NOT NULL, created_at INTEGER NOT NULL);
     `);
     seedNewsPage(db, NEWS_1013_SEED, NEWS_1013_VERSION, NEWS_1013_CONTENT, 1, "draft");
     seedNewsPage(db, NEWS_1013_SEED, NEWS_1013_VERSION, NEWS_1013_CONTENT, 2, "draft");

@@ -194,6 +194,28 @@ describe("F16 — la politique Jellyfin du compte, au-delà des tags bloqués", 
     expect([...(await hiddenTmdbKeysFor(FOLDERS, now + 10 * 60_000))].sort()).toEqual(["movie:100", "movie:200"]);
   });
 
+  // 24/12/2026 : la copie d'une bibliothèque interdite emportait la clé du film, et sa fiche répondait
+  // « introuvable » à un compte qui l'a dans son catalogue.
+  it("le même film en deux copies, l'une interdite : ses clés restent, sauf si la visible n'est pas celle du catalogue", async () => {
+    const COPY = "e3".repeat(16);
+    lists.movies = async () => [...movies, { Id: COPY, Tags: [], ProviderIds: { Tmdb: "200" } }];
+    lists.links = new Map([[M2, { type: "movie", catalogueId: 2, tmdbId: 200 }]]);
+    const parental = await hiddenTmdbKeysFor(PARENTAL, now); // voit M2, pas la copie
+    expect(parental.has("movie:200")).toBe(false);
+    expect(parental.has("movie:100")).toBe(true);
+
+    // La copie visible n'est pas celle du catalogue : la carte est cachée, la clé aussi.
+    lists.links = new Map([[COPY, { type: "movie", catalogueId: 2, tmdbId: 200 }]]);
+    expect((await hiddenTmdbKeysFor(PARENTAL, now)).has("movie:200")).toBe(true);
+  });
+
+  it("une copie visible que Jellyfin prend pour un autre titre ne rend pas cet autre titre", async () => {
+    // M2 est « 200 » au catalogue, mais Jellyfin le croit « 100 », qui est caché.
+    lists.movies = async () => [movies[0], { ...movies[1], ProviderIds: { Tmdb: "100" } }];
+    lists.links = new Map([[M2, { type: "movie", catalogueId: 2, tmdbId: 200 }]]);
+    expect((await hiddenTmdbKeysFor(PARENTAL, now)).has("movie:100")).toBe(true);
+  });
+
   it("restreint, listes là mais vue inconnue : tout le catalogue caché", async () => {
     userItemsUp = false;
     expect([...(await hiddenTmdbKeysFor(FOLDERS, now))].sort()).toEqual(["movie:100", "movie:200", "series:300"]);

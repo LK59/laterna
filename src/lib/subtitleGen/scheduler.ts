@@ -57,10 +57,17 @@ export interface Plan {
   viewer?: string;
 }
 
+/**
+ * Au-delà, une réplique ne compte plus comme « à l'écran » pour l'ancre : un panneau ASS qui couvre tout le film,
+ * ou une heure de fin fausse, tenait l'ancre au début du film — la traduction repartait de là au lieu de suivre le
+ * spectateur, et ses sauts ne déclenchaient plus rien (24/12/2026). Elle est traduite plus tard, avec les trous.
+ */
+const MAX_ON_SCREEN_S = 30;
+
 /** La première réplique encore à l'écran (ou à venir) à cette position, moins la marge arrière. */
 export function anchorIndex(starts: readonly number[], ends: readonly number[], position: number): number {
   const from = position - BEHIND_S;
-  for (let i = 0; i < starts.length; i++) if (ends[i] >= from) return i;
+  for (let i = 0; i < starts.length; i++) if (Math.min(ends[i], starts[i] + MAX_ON_SCREEN_S) >= from) return i;
   return starts.length;
 }
 

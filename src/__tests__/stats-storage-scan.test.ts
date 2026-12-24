@@ -16,7 +16,8 @@ vi.mock("@/lib/server-cache", () => ({
   cachedMovies: (...a: unknown[]) => mockCachedMovies(...a),
   cachedSeries: (...a: unknown[]) => mockCachedSeries(...a),
 }));
-vi.mock("@/lib/clients/qbittorrent", () => ({ qbittorrent: { getTorrents: async () => [] } }));
+const mockTorrents = vi.fn(async () => [] as unknown[]);
+vi.mock("@/lib/clients/qbittorrent", () => ({ qbittorrent: { getTorrents: () => mockTorrents() } }));
 // Les fichiers d'épisode de Sonarr, pour leur date d'import (prévision de saturation).
 const mockEpisodeFiles = vi.fn();
 vi.mock("@/lib/clients/sonarr", () => ({ sonarr: { getEpisodeFiles: (id: number) => mockEpisodeFiles(id) } }));
@@ -208,7 +209,7 @@ describe("fsSlots — le parcours du disque borne ce qu'il a en vol", () => {
   // 13/11/2026 : ~35 000 `stat`/`readdir` lancés d'un coup, relus par la boucle en une passe — des
   // blocages de 250 à 770 ms mesurés sur la production (`stats-scan-bench.spec.ts`).
   it("n'a jamais plus de `max` opérations en vol, et les finit toutes", async () => {
-    const { fsSlots } = await import("@/lib/storage-scan");
+    const { fsSlots } = await import("@/lib/fsSlots");
     const slot = fsSlots(3);
     let active = 0;
     let peak = 0;
@@ -224,21 +225,21 @@ describe("fsSlots — le parcours du disque borne ce qu'il a en vol", () => {
   });
 
   it("libère sa place quand une opération échoue", async () => {
-    const { fsSlots } = await import("@/lib/storage-scan");
+    const { fsSlots } = await import("@/lib/fsSlots");
     const slot = fsSlots(1);
     await expect(slot(async () => { throw new Error("EACCES"); })).rejects.toThrow("EACCES");
     expect(await slot(async () => "suite")).toBe("suite");
   });
 });
 
-describe("un service en panne pendant l'analyse (13/11/2026)", () => {
-  async function scanOnce() {
-    delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("laterna.storageScan")];
-    const { warmStorageStats, getStorageStats } = await import("@/lib/storage-scan");
-    await warmStorageStats();
-    return getStorageStats();
-  }
+async function scanOnce() {
+  delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("laterna.storageScan")];
+  const { warmStorageStats, getStorageStats } = await import("@/lib/storage-scan");
+  await warmStorageStats();
+  return getStorageStats();
+}
 
+describe("un service en panne pendant l'analyse (13/11/2026)", () => {
   it("Radarr ne répond pas : l'analyse s'arrête avec une erreur, aucun seed classé orphelin à tort", async () => {
     mockCachedMovies.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
     const s = await scanOnce();
@@ -252,5 +253,80 @@ describe("un service en panne pendant l'analyse (13/11/2026)", () => {
     const s = await scanOnce();
     expect(s.error).toBeNull();
     expect(s.computedAt).toBeGreaterThan(0);
+  });
+});
+
+// 24/12/2026 : qBittorrent arrêté et un résultat périmé, chaque passage de la page (toutes les 4 s) relançait
+// le parcours complet du disque.
+describe("après une analyse ratée", () => {
+  it("attend cinq minutes avant de recommencer, sauf « Actualiser »", async () => {
+    await scanOnce();
+    const { getStorageStats, warmStorageStats } = await import("@/lib/storage-scan");
+    const idle = async () => {
+      for (let i = 0; i < 500 && getStorageStats().computing; i++) await new Promise((r) => setTimeout(r, 5));
+    };
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start + 31 * 60_000);
+    mockTorrents.mockRejectedValue(new Error("connect ECONNREFUSED"));
+    mockTorrents.mockClear();
+    try {
+      expect(getStorageStats().computing).toBe(true);
+      await idle();
+      for (let i = 0; i < 5; i++) {
+        const s = getStorageStats();
+        expect(s).toMatchObject({ computing: false, error: expect.stringMatching(/qBittorrent/) });
+        // La date affichée reste celle de la dernière analyse réussie.
+        expect(s.computedAt).toBeLessThan(start + 60_000);
+        await warmStorageStats();
+      }
+      expect(mockTorrents).toHaveBeenCalledTimes(1);
+      expect(getStorageStats(true).computing).toBe(true);
+      await idle();
+      expect(mockTorrents).toHaveBeenCalledTimes(2);
+      mockTorrents.mockResolvedValue([]);
+      clock.mockReturnValue(start + 37 * 60_000);
+      expect(getStorageStats().computing).toBe(true);
+      await idle();
+      expect(getStorageStats().error).toBeNull();
+    } finally {
+      clock.mockRestore();
+      mockTorrents.mockResolvedValue([]);
+    }
+  });
+
+  it("charger une autre copie du module ne refait pas une analyse encore fraîche", async () => {
+    await scanOnce();
+    mockTorrents.mockClear();
+    vi.resetModules();
+    const { getStorageStats } = await import("@/lib/storage-scan");
+    expect(getStorageStats().computing).toBe(false);
+    expect(mockTorrents).not.toHaveBeenCalled();
+  });
+});
+
+// 24/12/2026 : ces épisodes tombaient tous dans un même « film », donc parmi les doublons à supprimer.
+describe("épisodes doubles et émissions quotidiennes", () => {
+  it("ne sont des copies que d'eux-mêmes", async () => {
+    file("tv/Friends/Friends (1994) - S01E01E02 - Pilot.mkv", 10);
+    file("tv/Friends/Friends (1994) - S01E03E04 - x.mkv", 11);
+    file("tv/Friends/Friends (1994) - S01E01 - y.mkv", 12);
+    file("tv/The Daily Show/The Daily Show (1996) - 2024-03-15 - x.mkv", 13);
+    file("tv/The Daily Show/The Daily Show (1996) - 2024-03-18 - x.mkv", 14);
+    file("tv/The Daily Show/The Daily Show (1996) - Spécial - x.mkv", 15);
+    file("tv/The Daily Show/The Daily Show (1996) - Autre - x.mkv", 16);
+    // De vraies copies, elles : la même soirée et le même épisode double, d'une autre source.
+    file("downloads/seeds/tv/The.Daily.Show.2024.03.15.1080p.WEB.x264.mkv", 17);
+    file("downloads/seeds/tv/Friends.S01E01E02.1080p.BluRay.x264.mkv", 18);
+    const known = await mockCachedSeries();
+    mockCachedSeries.mockResolvedValue([
+      ...known,
+      { id: 30, title: "Friends", year: 1994, path: "/media/tv/Friends" },
+      { id: 31, title: "The Daily Show", year: 1996, path: "/media/tv/The Daily Show" },
+    ]);
+    const added = (await scanOnce()).duplicates.filter((d) => /Friends|Daily/.test(d.title));
+    expect(added.map((d) => [d.type, d.title, d.releases.map((r) => r.sizeBytes)]).sort()).toEqual([
+      ["series", "Friends · S01E001E002", [18, 10]],
+      ["series", "The Daily Show · 2024-03-15", [17, 13]],
+    ]);
   });
 });

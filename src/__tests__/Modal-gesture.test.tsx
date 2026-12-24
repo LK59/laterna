@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, cleanup, act } from "@testing-library/react";
+import { render, cleanup, act, screen } from "@testing-library/react";
 import { Modal } from "@/components/Modal";
 
 /**
@@ -19,10 +19,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function touch(target: Element, type: string, y: number) {
+/** `others` : les autres doigts déjà posés, qu'un vrai événement porte aussi dans `touches`. */
+function touch(target: Element, type: string, y: number, identifier = 0, others: { identifier: number; clientY: number }[] = []) {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  const point = [{ clientY: y }];
-  Object.defineProperty(event, type === "touchend" ? "changedTouches" : "touches", { value: point });
+  const point = { identifier, clientY: y };
+  const lifted = type === "touchend" || type === "touchcancel";
+  Object.defineProperty(event, "changedTouches", { value: [point] });
+  Object.defineProperty(event, "touches", { value: lifted ? others : [...others, point] });
   act(() => void target.dispatchEvent(event));
 }
 
@@ -64,5 +67,30 @@ describe("Modal — geste de fermeture", () => {
     // La plus récente, celle que le parent a donnée en dernier.
     expect(second).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
+  });
+
+  // 24/12/2026 : le système reprend le toucher (geste de l'accueil, appel) — la carte restait à mi-hauteur.
+  it("un toucher repris par le système ramène la carte, sans jamais la fermer", () => {
+    const onClose = vi.fn();
+    render(<Modal title="Titre" onClose={onClose}>contenu</Modal>);
+    const card = screen.getByRole("dialog");
+    touch(handleOf(), "touchstart", 100);
+    touch(handleOf(), "touchmove", 300);
+    expect(card.style.transform).toBe("translateY(200px)");
+    touch(handleOf(), "touchcancel", 300);
+    expect(card.style.transform).toBe("translateY(0px)");
+    expect(card.parentElement!.style.opacity).toBe("1");
+    act(() => void vi.advanceTimersByTime(500));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("un second doigt ne fait pas sauter la carte", () => {
+    render(<Modal title="Titre" onClose={() => {}}>contenu</Modal>);
+    const card = screen.getByRole("dialog");
+    touch(handleOf(), "touchstart", 100, 1);
+    touch(handleOf(), "touchmove", 180, 1);
+    touch(handleOf(), "touchstart", 400, 2, [{ identifier: 1, clientY: 180 }]);
+    touch(handleOf(), "touchmove", 190, 1, [{ identifier: 2, clientY: 400 }]);
+    expect(card.style.transform).toBe("translateY(90px)");
   });
 });

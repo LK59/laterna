@@ -10,13 +10,20 @@ import type { RadarrMovie } from "@/lib/clients/radarr";
 import type { SonarrSeries } from "@/lib/clients/sonarr";
 import { MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEED_MOVIES_PATH, SEED_TV_PATH, CROSS_SEED_PATH } from "@/lib/media-paths";
 import { yieldToLoop } from "@/lib/inBatches";
+import { fsSlots } from "@/lib/fsSlots";
 
 const VIDEO_EXT = new Set([".mkv", ".mp4", ".avi", ".m4v", ".ts", ".wmv", ".mov"]);
-const EPISODE_TAG_RE = /^(.*?)[.\s_-]*S(\d{1,2})E(\d{1,3})\b/i;
+// La suite d'un épisode double (« S01E01E02 ») fait partie de l'épisode (24/12/2026) : sans elle, la limite de
+// mot manquait, le nom passait à la règle des films, et tous les épisodes doubles d'une série datée
+// (« Friends (1994) - S01E01E02 ») sortaient comme les copies d'un même film.
+const EPISODE_TAG_RE = /^(.*?)[.\s_-]*S(\d{1,2})E(\d{1,3})((?:E\d{1,3})*)\b/i;
 // Some scene releases (esp. Spanish/French) drop the "E" and separate season/episode with a dot,
 // e.g. "LA.CASA.DE.PAPEL.S05.10.MULTI...mkv" — without this, those files never match the episode
 // grouping key at all and can't be reconciled against the library or other seed copies.
 const EPISODE_TAG_NO_E_RE = /^(.*?)[.\s_-]*S(\d{1,2})\.(\d{1,3})\b/i;
+// Une émission quotidienne se nomme par sa date (« The Daily Show (1996) - 2024-03-15 ») : la date est son
+// épisode, pas l'année d'un film — chaque soir passait pour une copie du précédent (24/12/2026).
+const AIR_DATE_RE = /^(.*?)[.\s_-]*(?<!\d)((?:19|20)\d{2})([-. ])(0[1-9]|1[0-2])\3(0[1-9]|[12]\d|3[01])(?!\d)/;
 const YEAR_RE = /^(.*?)[[(.\s](\d{4})[\])]?/;
 // Codec is read from the release filename, not mediainfo/ffprobe — probing every
 // file would mean spawning a process per video and made the scan too slow to be usable.
@@ -100,13 +107,21 @@ function parseReleaseKey(name: string): { key: string; kind: "movie" | "series";
   if (epMatch) {
     const show = normalizeReleaseTitle(epMatch[1]);
     if (!show) return null;
-    const tag = `S${epMatch[2].padStart(2, "0")}E${epMatch[3].padStart(3, "0")}`;
+    const more = [...(epMatch[4] ?? "").matchAll(/\d+/g)].map((m) => `E${m[0].padStart(3, "0")}`).join("");
+    const tag = `S${epMatch[2].padStart(2, "0")}E${epMatch[3].padStart(3, "0")}${more}`;
     return {
       key: `ep:${show}:${tag}`,
       kind: "series",
       rawTitle: epMatch[1].replace(/[._]/g, " ").trim(),
       episodeTag: tag,
     };
+  }
+  const dated = name.match(AIR_DATE_RE);
+  if (dated) {
+    const show = normalizeReleaseTitle(dated[1]);
+    if (!show) return null;
+    const tag = `${dated[2]}-${dated[4]}-${dated[5]}`;
+    return { key: `ep:${show}:${tag}`, kind: "series", rawTitle: dated[1].replace(/[._]/g, " ").trim(), episodeTag: tag };
   }
   const movieMatch = name.match(YEAR_RE);
   if (movieMatch) {
@@ -117,30 +132,6 @@ function parseReleaseKey(name: string): { key: string; kind: "movie" | "series";
     return { key: `mv:${title}:${year}`, kind: "movie", rawTitle: movieMatch[1].replace(/[._]/g, " ").trim(), year };
   }
   return null;
-}
-
-/**
- * Au plus `max` opérations de fichier en vol à la fois (13/11/2026).
- *
- * Le parcours lançait d'un coup un `stat` par fichier et un `readdir` par dossier — ~35 000 sur la vraie
- * bibliothèque. Les fils de libuv les finissent plus vite que la boucle ne les relit, et la boucle relit
- * en une passe tout ce qui est fini : mesuré sur la production (`stats-scan-bench.spec.ts`), des blocages
- * de 250 à 770 ms d'un trait pendant le parcours, alors que le reste de l'analyse rendait déjà la main
- * toutes les ~20 ms. Trente-deux en vol bornent ce qu'une passe peut avoir à relire.
- */
-export function fsSlots(max: number): <T>(fn: () => Promise<T>) => Promise<T> {
-  let active = 0;
-  const waiting: (() => void)[] = [];
-  return async <T>(fn: () => Promise<T>): Promise<T> => {
-    if (active >= max) await new Promise<void>((resolve) => waiting.push(resolve));
-    active++;
-    try {
-      return await fn();
-    } finally {
-      active--;
-      waiting.shift()?.();
-    }
-  };
 }
 
 const FS_SLOTS = 32;
@@ -218,12 +209,7 @@ async function walkSeeds(): Promise<SeedFile[]> {
 function displayTitle(name: string): string {
   const parsed = parseReleaseKey(name);
   if (!parsed) return name;
-  if (parsed.kind === "movie") {
-    const m = name.match(YEAR_RE);
-    return m ? `${m[1].replace(/[._]/g, " ").trim()} (${m[2]})` : name;
-  }
-  const m = name.match(EPISODE_TAG_RE) ?? name.match(EPISODE_TAG_NO_E_RE);
-  return m ? `${m[1].replace(/[._]/g, " ").trim()} · S${m[2].padStart(2, "0")}E${m[3].padStart(3, "0")}` : name;
+  return parsed.kind === "movie" ? `${parsed.rawTitle} (${parsed.year})` : `${parsed.rawTitle} · ${parsed.episodeTag}`;
 }
 
 /**
@@ -429,7 +415,8 @@ async function computeStorageStats(): Promise<Omit<StorageStats, "computing">> {
     if (releaseSeen.has(invKey)) return;
     releaseSeen.add(invKey);
     const parsed = parseReleaseKey(name) ?? (fallbackKey ? parseReleaseKey(fallbackKey) : null);
-    if (!parsed) return;
+    // Sous un dossier de série, rien n'est un film : un nom sans épisode lisible ne se compare à rien.
+    if (!parsed || (seriesFolder && parsed.kind === "movie")) return;
     let key = parsed.key;
     if (parsed.kind === "movie" && parsed.rawTitle && parsed.year) {
       const hint = resolveMovieHint(parsed.rawTitle, parsed.year);
@@ -748,19 +735,39 @@ const EMPTY: Omit<StorageStats, "computing" | "computedAt" | "error"> = {
  * démarrage (`statsPrewarm.ts`, depuis `instrumentation.ts`) l'est dans une autre copie de ce module
  * que celle de la route — sans cela, la route ne l'aurait jamais lue et l'aurait refaite.
  */
-interface ScanState { cached: Omit<StorageStats, "computing"> | null; running: Promise<void> | null }
+interface ScanState {
+  cached: Omit<StorageStats, "computing"> | null;
+  running: Promise<void> | null;
+  /** La dernière analyse ratée, depuis la dernière réussie. */
+  failedAt?: number;
+}
 function state(): ScanState {
   const g = globalThis as unknown as Record<symbol, ScanState | undefined>;
   return (g[Symbol.for("laterna.storageScan")] ??= { cached: null, running: null });
 }
 const CACHE_TTL_MS = 30 * 60_000;
+/**
+ * Après un échec, pas de nouvelle analyse avant cinq minutes, sauf « Actualiser » (24/12/2026). Le résultat
+ * gardé conserve sa date, donc reste périmé : qBittorrent arrêté, la page revenait toutes les 4 s et chaque
+ * passage relançait le parcours complet du disque qui sert les films, tant que durait la panne.
+ */
+const RETRY_AFTER_FAILURE_MS = 5 * 60_000;
+
+/** Une analyse est-elle à faire sans qu'on la demande ? */
+function due(st: ScanState): boolean {
+  if (!st.cached) return true;
+  const now = Date.now();
+  return now - st.cached.computedAt > CACHE_TTL_MS && now - (st.failedAt ?? 0) > RETRY_AFTER_FAILURE_MS;
+}
 
 async function computeAsync(): Promise<void> {
   const st = state();
   try {
     st.cached = await computeStorageStats();
+    st.failedAt = undefined;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    st.failedAt = Date.now();
     st.cached = st.cached ? { ...st.cached, error: msg } : { computedAt: Date.now(), error: msg, ...EMPTY };
   } finally {
     st.running = null;
@@ -775,8 +782,7 @@ function triggerCompute(): Promise<void> {
 
 export function getStorageStats(forceRefresh = false): StorageStats {
   const st = state();
-  const expired = !st.cached || Date.now() - st.cached.computedAt > CACHE_TTL_MS;
-  if (forceRefresh || expired) void triggerCompute();
+  if (forceRefresh || due(st)) void triggerCompute();
   if (st.cached) return { ...st.cached, computing: st.running !== null };
   return { computedAt: 0, computing: true, error: null, ...EMPTY };
 }
@@ -787,9 +793,9 @@ export function getStorageStats(forceRefresh = false): StorageStats {
  */
 export function warmStorageStats(): Promise<void> {
   const st = state();
-  if (st.cached && Date.now() - st.cached.computedAt <= CACHE_TTL_MS) return st.running ?? Promise.resolve();
-  return triggerCompute();
+  return due(st) ? triggerCompute() : (st.running ?? Promise.resolve());
 }
 
-// Warm up on module load
-void triggerCompute();
+// Au chargement, mais seulement s'il n'y a rien de frais (24/12/2026) : la route a sa propre copie du module, et
+// son premier appel refaisait l'analyse que la préparation au démarrage venait de finir.
+void warmStorageStats();

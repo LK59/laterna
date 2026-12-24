@@ -35,6 +35,13 @@ describe("l'accroche et la bande-annonce du catalogue", () => {
     expect(taglines.de).toBe("");
   });
 
+  it("en allemand : la bande-annonce allemande, jamais la française (24/12/2026)", () => {
+    const german = { key: "de-off", site: "YouTube", type: "Trailer", official: true, iso_639_1: "de" };
+    const french = data.videos.results.filter((v) => v.iso_639_1 === "fr");
+    expect(extrasFromTranslations({ ...data, videos: { results: [...french, german] } }).trailers).toMatchObject({ de: "de-off", fr: "fr-off" });
+    expect(extrasFromTranslations({ ...data, videos: { results: french } }).trailers.de).toBeNull();
+  });
+
   it("choisit la bande-annonce comme la fiche, dans les langues de vidéo de chaque interface", () => {
     const { trailers } = extrasFromTranslations(data);
     // La première officielle dans l'ordre de TMDB, parmi les langues acceptées — exactement ce que

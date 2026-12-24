@@ -1,6 +1,7 @@
 import {
   normalize,
   bestTitleMatchScore,
+  titleHoldsQuery,
   GENRE_ALIASES,
   extractDecade,
   parseNaturalQuery,
@@ -48,7 +49,7 @@ const MEDIA_WORDS =
 // Strips the parts of the query the parser consumed (media type, genre, a year, a decade), leaving whatever
 // the user meant as an actual title. "films d'action de 2019" leaves nothing — which is the
 // signal to list the whole genre instead of scoring titles against noise.
-function residualTitle(raw: string, genreName: string | null, year: number | null, decade = false): string {
+export function residualTitle(raw: string, genreName: string | null, year: number | null, decade = false): string {
   let q = normalize(raw);
   // La décennie d'abord, avant que « show » ne parte avec les mots de média (« That '70s Show »).
   if (decade) q = extractDecade(q).rest;
@@ -97,23 +98,28 @@ export function searchCinemaLibrary(
   // De même pour une décennie : « That '70s Show » (1998) se cherche avec ses « 70s ».
   const titleWithDecade = decade !== null ? residualTitle(query, natural.genreName, year, false) : title;
   const yearWord = year ? new RegExp(`(^|\\D)${year}(\\D|$)`) : null;
+  // La requête entière moins son année, mots de type et de genre gardés : « truman show 1998 ».
+  const queryWithoutYear = year ? normalize(query).replace(new RegExp(`\\b${year}\\b`, "g"), " ").replace(/\s+/g, " ").trim() : "";
   // Nothing left to match on and nothing to filter by: an unusable query (e.g. just "de").
-  if (!title && !natural.genreName && !year && decade === null) return [];
+  // Un mot de type seul (« show ») ne filtre rien, mais peut être un mot de titre — voir `consider`.
+  const nothingToFilter = !title && !natural.genreName && !year && decade === null;
+  if (nothingToFilter && natural.mediaType === "all") return [];
 
   const results: CinemaSearchResult[] = [];
 
-  function consider(kind: "movie" | "series", item: CinemaMovie | CinemaSeries) {
-    if (natural.mediaType === "movie" && kind !== "movie") return;
-    if (natural.mediaType === "series" && kind !== "series") return;
-    if (natural.genreName && !matchesGenre(item.genres, natural.genreName)) return;
-    const titles = ["originalTitle" in item ? item.originalTitle : undefined, item.aka, item.title];
+  /** Le score de ce titre pour la requête telle qu'elle a été comprise ; 0 : écarté. */
+  function understoodScore(kind: "movie" | "series", item: CinemaMovie | CinemaSeries, titles: (string | undefined)[]): number {
+    if (nothingToFilter) return 0;
+    if (natural.mediaType === "movie" && kind !== "movie") return 0;
+    if (natural.mediaType === "series" && kind !== "series") return 0;
+    if (natural.genreName && !matchesGenre(item.genres, natural.genreName)) return 0;
     // Une année qui ne correspond pas à la sortie n'écarte pas un titre qui porte ce nombre : il
     // se cherche alors sur le texte entier, nombre compris.
     const yearIsTitle = year !== null && item.year !== year;
-    if (yearIsTitle && !titles.some((t) => t && yearWord?.test(t))) return;
+    if (yearIsTitle && !titles.some((t) => t && yearWord?.test(t))) return 0;
     // Hors de la décennie demandée : seulement si le titre porte ces mots-là (« That '70s Show »).
     const decadeIsTitle = decade !== null && !(item.year !== null && item.year !== undefined && item.year >= decade && item.year <= decade + 9);
-    if (decadeIsTitle && !titleWithDecade) return;
+    if (decadeIsTitle && !titleWithDecade) return 0;
     const wanted = decadeIsTitle ? titleWithDecade : yearIsTitle ? titleWithYear : title;
 
     // With no title left, the genre/year/decade filters *are* the query — everything surviving them is a
@@ -123,7 +129,18 @@ export function searchCinemaLibrary(
     // moitié des films se cherchent sous leur nom anglais — « Die Hard » pour *Piège de cristal*.
     // `bestTitleMatchScore` prend déjà le meilleur des deux, et la carte, elle, continue
     // d'afficher le titre traduit : on cherche par ce dont on se souvient, on lit ce qu'on connaît.
-    const score = wanted ? bestTitleMatchScore(titles, wanted) : 50;
+    return wanted ? bestTitleMatchScore(titles, wanted) : 50;
+  }
+
+  function consider(kind: "movie" | "series", item: CinemaMovie | CinemaSeries) {
+    const titles = ["originalTitle" in item ? item.originalTitle : undefined, item.aka, item.title];
+    // Un titre qui porte toute la requête est un résultat, quoi que l'analyse en ait compris : « The
+    // Truman Show » n'est pas une série, « La Famille Bélier » n'est pas du genre familial, et les deux
+    // disparaissaient une fois leur titre tapé en entier (24/12/2026) — voir `titleHoldsQuery`.
+    // L'année de sortie tapée après le titre ne lui retire pas ce droit (« guerre des mondes 2005 »).
+    const asked = [query, ...(queryWithoutYear && item.year === year ? [queryWithoutYear] : [])];
+    const whole = asked.map((q) => (titleHoldsQuery(titles, q) ? bestTitleMatchScore(titles, q) : 0));
+    const score = Math.max(...whole, understoodScore(kind, item, titles));
     if (score <= 0) return;
     results.push({ kind, item, score } as CinemaSearchResult);
   }

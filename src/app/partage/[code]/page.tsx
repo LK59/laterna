@@ -17,14 +17,21 @@ import { APP_NAME } from "@/lib/appBuild";
  *
  * Une session de partage d'un autre lien, ou un compte du foyer, reçoit le formulaire : entrer ce code
  * remplacera sa session sur cet appareil, et le formulaire prévient un compte du foyer avant.
+ *
+ * `?reason=playback` : Jellyfin refuse le jeton de cette session et le lecteur a proposé « Se
+ * reconnecter » (`signedInElsewhere`, `src/proxy.ts`). La fiche ramènerait au même refus : le mot de
+ * passe est redemandé, et l'entrée ouvre une session neuve (24/12/2026).
  */
 export const metadata: Metadata = { title: APP_NAME, robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-export default async function SharePage({ params }: { params: Promise<{ code: string }> }) {
+type Props = { params: Promise<{ code: string }>; searchParams: Promise<{ reason?: string | string[] }> };
+
+export default async function SharePage({ params, searchParams }: Props) {
   const code = (await params).code.toLowerCase();
   const session = await verifySessionFull((await cookies()).get(SESSION_COOKIE)?.value).catch(() => null);
   const share = session?.role === "share" ? sharesDb.get(session.sh ?? "") : null;
-  if (share && share.code === code) return <ShareTitleView />;
+  const reconnect = (await searchParams).reason === "playback";
+  if (share && share.code === code && !reconnect) return <ShareTitleView />;
   return <ShareRedeemForm code={isShareCode(code) ? code : null} household={!!session && session.role !== "share"} />;
 }

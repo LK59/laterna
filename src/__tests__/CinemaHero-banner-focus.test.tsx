@@ -60,4 +60,12 @@ describe("les commandes de la bannière", () => {
     fireEvent.keyDown(play, { key: "ArrowLeft" });
     expect(onPick).toHaveBeenLastCalledWith(2);
   });
+
+  it("Alt+← reste au navigateur (24/12/2026)", () => {
+    const onPick = vi.fn();
+    render(<Banner id={1} onPick={onPick} />);
+    // `true` : la touche n'est pas annulée.
+    expect(fireEvent.keyDown(screen.getByRole("button", { name: /common.play/ }), { key: "ArrowLeft", altKey: true })).toBe(true);
+    expect(onPick).not.toHaveBeenCalled();
+  });
 });

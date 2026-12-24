@@ -1,5 +1,6 @@
 import { normaliseLanguage } from "@/lib/trackPreferences";
 import type { ExternalSubtitleSource } from "@/lib/webcodecs/externalSubtitles";
+import type { SubtitleSync } from "@/lib/subtitleSync";
 import {
   createJob,
   fetchExternalSubtitles,
@@ -95,7 +96,7 @@ export interface GenerationHooks {
   /** Un échec à dire au spectateur. */
   onError: (code: SubtitleGenErrorCode | "job-failed", facts: { target: string | null; quotaLimit: number | null }) => void;
   /** Jellyfin présente le fichier : la liste des externes relue, et l'entrée générée de la langue. */
-  onFinal: (target: string, source: ExternalSubtitleSource, externals: ExternalSubtitleSource[]) => void;
+  onFinal: (target: string, source: ExternalSubtitleSource, externals: ExternalSubtitleSource[], subtitleSync: Record<string, SubtitleSync> | null) => void;
   /** La génération active a échoué : l'hôte retire la piste. */
   onFailed?: (target: string) => void;
 }
@@ -291,7 +292,17 @@ export class SubtitleGeneration {
       if (this.destroyed) return null;
       const job = this.remember({ jobId: created.jobId, target, status: created.status });
       this.snap = { ...this.snap, requesting: null };
+      // Redemandée alors qu'elle est déjà affichée (la précédente était obsolète) : `activate` n'a rien
+      // à faire, et la nouvelle tâche attendait le sondage lent de l'ancienne, ou n'était jamais sondée.
+      const shown = this.active !== null && sameLanguage(this.active, target);
       this.activate(job.view.id, clickedAt);
+      if (shown) {
+        this.inflight?.abort();
+        this.inflight = null;
+        this.firstLineFrom = clickedAt;
+        this.pollSoon(0);
+        this.emit();
+      }
       return job.view.id;
     } catch (error) {
       if (this.destroyed) return null;
@@ -537,18 +548,19 @@ export class SubtitleGeneration {
     // La première relecture tout de suite, les suivantes espacées.
     if (job.externalsAt && now - job.externalsAt < EXTERNALS_EVERY_MS) return;
     job.externalsAt = now;
-    let externals: ExternalSubtitleSource[];
+    let read: Awaited<ReturnType<typeof fetchExternalSubtitles>>;
     try {
-      externals = await fetchExternalSubtitles(this.deps.itemId, this.aborter.signal);
+      read = await fetchExternalSubtitles(this.deps.itemId, this.aborter.signal);
     } catch {
       return;
     }
     if (this.destroyed) return;
+    const { externals, subtitleSync } = read;
     const source = externals.find((s) => s.generated === true && sameLanguage(s.language, job.view.target));
     if (!source) return;
     this.hooks.log({ event: "bascule", target: job.view.target, via: job.view.presented ? "jellyfin" : "repli", afterDoneMs: job.doneAt !== null ? now - job.doneAt : null });
     try {
-      this.hooks.onFinal(job.view.target, source, externals);
+      this.hooks.onFinal(job.view.target, source, externals, subtitleSync);
     } finally {
       this.finalize(job.view.target);
     }

@@ -59,6 +59,11 @@ interface ToggleProps {
   face: ToggleFace;
   on: boolean;
   onClick: () => void;
+  /**
+   * Un appui ne ferait rien : l'état n'est pas lu, ou s'écrit. Dans le menu du bureau, `aria-disabled` et non `disabled`
+   * (24/12/2026) : les flèches traversent ce bouton, et un bouton désactivé sous le focus le perdait pendant l'écriture
+   * — la flèche suivante repartait en haut de la fiche.
+   */
   disabled?: boolean;
   /**
    * L'état n'est pas encore lu : estompé. Ce bouton écrit, et proposer d'écrire une valeur qu'on n'a
@@ -75,8 +80,8 @@ export function TitleToggleRow({ face, on, onClick, disabled, unknown }: ToggleP
   return (
     <button
       data-detail-menu
-      onClick={onClick}
-      disabled={disabled}
+      onClick={disabled ? undefined : onClick}
+      aria-disabled={disabled || undefined}
       aria-pressed={on}
       className={unknown === undefined ? `${MENU_ROW} ${MENU_ROW_INACTIVE}` : `${MENU_ROW} ${MENU_ROW_INACTIVE} ${unknown ? "opacity-50" : ""}`}
     >
@@ -109,8 +114,8 @@ export function TitleToggleRound({ face, on, onClick, disabled, unknown }: Toggl
         type="button"
         data-detail-menu
         data-round-action={face === WATCHED_FACE ? "watched" : "list"}
-        onClick={onClick}
-        disabled={disabled}
+        onClick={disabled ? undefined : onClick}
+        aria-disabled={disabled || undefined}
         aria-pressed={on}
         aria-label={label}
         title={label}

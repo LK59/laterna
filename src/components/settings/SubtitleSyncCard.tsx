@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { Check, ChevronDown, ChevronRight, Loader2, RotateCcw, ScanSearch, X } from "lucide-react";
 import { fetcher } from "@/lib/swr";
@@ -84,6 +84,21 @@ function CountsLine({ c, t }: { c: SyncCounts; t: T }) {
       {c.pending > 0 && <> · {t("subSync.pendingShort", { n: c.pending })}</>}
     </span>
   );
+}
+
+/** Films par requête : la route en refuse davantage (`parseScope`, `scope.ts`). */
+const MOVIES_PER_REQUEST = 500;
+
+/**
+ * Les requêtes d'un geste : une seule, sauf une liste de films trop longue, coupée en tranches. Avant le
+ * 24/12/2026 la liste était coupée à 500 sans le dire : les films suivants n'étaient jamais mesurés en groupe.
+ */
+function requestsOf(body: Record<string, unknown>): Record<string, unknown>[] {
+  const ids = body.itemIds;
+  if (!Array.isArray(ids) || ids.length <= MOVIES_PER_REQUEST) return [body];
+  const out: Record<string, unknown>[] = [];
+  for (let i = 0; i < ids.length; i += MOVIES_PER_REQUEST) out.push({ ...body, itemIds: ids.slice(i, i + MOVIES_PER_REQUEST) });
+  return out;
 }
 
 interface Gestures {
@@ -210,7 +225,14 @@ function SeasonBlock({ seriesId, season, g, t }: { seriesId: string; season: Syn
 
 function SeriesBlock({ series, filter, g, t }: { series: SyncSeriesView; filter: SyncFilter; g: Gestures; t: T }) {
   const [open, setOpen] = useState(false);
-  const { data } = useSWR<SyncSeriesPayload>(open ? SERIES(filter, series.seriesId) : null, fetcher);
+  const { data, mutate } = useSWR<SyncSeriesPayload>(open ? SERIES(filter, series.seriesId) : null, fetcher);
+  // L'arbre seul se relit toutes les cinq secondes : les épisodes ouverts restaient « en attente » une fois mesurés
+  // (24/12/2026). Ils se relisent quand le compteur de leur série bouge, le dernier passage à zéro compris — pas à
+  // intervalle fixe, chaque relecture interroge Jellyfin. Série fermée : pas de clé, rien n'est demandé.
+  const { pending } = series.counts;
+  useEffect(() => {
+    void mutate();
+  }, [pending, mutate]);
   const scope = { scope: "series", seriesId: series.seriesId };
   return (
     <li className="py-2" data-testid="subsync-series">
@@ -264,30 +286,40 @@ export function SubtitleSyncCard() {
 
   const post = async (url: string, body: Record<string, unknown>, id: string) => {
     setBusy(id);
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    let count = 0;
+    let ok = true;
+    for (const part of requestsOf(body)) {
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(part) }).catch(() => null);
+      const answer = res?.ok ? ((await res.json().catch(() => null)) as { queued?: number; failed?: number; changed?: number } | null) : null;
+      const n = answer?.queued ?? answer?.changed;
+      if (typeof n !== "number") {
+        ok = false;
+        break;
+      }
+      count += n;
+    }
     setBusy(null);
-    const answer = res?.ok ? ((await res.json().catch(() => null)) as { queued?: number; failed?: number; changed?: number } | null) : null;
     await refresh();
-    return answer;
+    return { ok, count };
+  };
+
+  // Une tranche refusée après d'autres acceptées : ce qui est parti est dit, et l'échec aussi.
+  const report = ({ ok, count }: { ok: boolean; count: number }, key: string) => {
+    if (ok || count > 0) toast.success(t(key, { n: count }));
+    if (!ok) toast.error(t("subSync.actionFailed"));
   };
 
   const g: Gestures = {
     busy,
     scan: (body) => {
-      void post("/api/admin/subsync/scan", body, String(body.itemId ?? body.seriesId ?? "movies")).then((a) => {
-        if (a && typeof a.queued === "number") toast.success(t("subSync.scanned", { n: a.queued }));
-        else toast.error(t("subSync.actionFailed"));
-      });
+      void post("/api/admin/subsync/scan", body, String(body.itemId ?? body.seriesId ?? "movies")).then((a) => report(a, "subSync.scanned"));
     },
     decide: (body, action) => {
-      void post("/api/admin/subsync/decide", { ...body, action }, String(body.trackKey ?? body.itemId ?? body.seriesId ?? "movies")).then((a) => {
-        if (a && typeof a.changed === "number") toast.success(t("subSync.changed", { n: a.changed }));
-        else toast.error(t("subSync.actionFailed"));
-      });
+      void post("/api/admin/subsync/decide", { ...body, action }, String(body.trackKey ?? body.itemId ?? body.seriesId ?? "movies")).then((a) => report(a, "subSync.changed"));
     },
   };
 
-  const movieIds = data.movies.map((m) => m.itemId).slice(0, 500);
+  const movieIds = data.movies.map((m) => m.itemId);
   const empty = data.movies.length === 0 && data.series.length === 0;
 
   return (

@@ -118,6 +118,12 @@ export function useCarouselDrag({
 }): CarouselDrag {
   const from = useRef<{ x: number; y: number; at: number } | null>(null);
   const axis = useRef<Axis>("undecided");
+  /**
+   * Le doigt qui mène le geste (24/12/2026). Un second doigt posé pendant le balayage remettait l'axe à
+   * « indécis » : la levée ne rendait alors ni la piste ni `onDragStateChange(false)`, et la bannière restait
+   * entre deux affiches, rotation arrêtée.
+   */
+  const pointer = useRef<number | null>(null);
   const width = useRef(1);
   const frame = useRef<number | null>(null);
   const pending = useRef(0);
@@ -143,6 +149,10 @@ export function useCarouselDrag({
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    // Seulement une fois le balayage engagé, donc capturé : avant, un appui dont la fin s'est perdue hors de la
+    // bannière bloquerait tous les suivants. `isPrimary` ouvre de toute façon un geste neuf.
+    if (from.current && axis.current === "horizontal" && e.pointerId !== pointer.current && !e.isPrimary) return;
+    pointer.current = e.pointerId;
     from.current = { x: e.clientX, y: e.clientY, at: performance.now() };
     axis.current = "undecided";
     pending.current = 0;
@@ -152,7 +162,7 @@ export function useCarouselDrag({
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
       const start = from.current;
-      if (!start || axis.current === "vertical") return;
+      if (!start || axis.current === "vertical" || e.pointerId !== pointer.current) return;
       const moveX = e.clientX - start.x;
       const moveY = e.clientY - start.y;
 
@@ -183,6 +193,8 @@ export function useCarouselDrag({
 
   const finish = useCallback(
     (e: React.PointerEvent) => {
+      // Un autre doigt qui se lève ne termine rien, et surtout ne rend pas la capture du premier.
+      if (e.pointerId !== pointer.current) return;
       // Rendue d'abord, quoi qu'il arrive ensuite — sans effet s'il n'y a rien à rendre.
       releaseCapture();
       const start = from.current;

@@ -36,6 +36,7 @@ import { NEWS_1043_VERSION } from "@/lib/news/page1043";
 import { NEWS_1058_VERSION } from "@/lib/news/page1058";
 import { NEWS_1059_VERSION } from "@/lib/news/page1059";
 import { NEWS_1060_VERSION } from "@/lib/news/page1060";
+import { NEWS_1072_VERSION } from "@/lib/news/page1072";
 import { NEWS_864_VERSION } from "@/lib/news/page864";
 import { NEWS_8672_VERSION } from "@/lib/news/page8672";
 import { STARTUP_LOG } from "@/lib/eventLogs";
@@ -76,17 +77,19 @@ describe("la page initiale, publiée par la migration", () => {
     // La 9.0 (téléchargements hors ligne) aussi, publiée pour tous le 20/10/2026 (`publishNewsDraft`).
     // La 10.5 aussi, mais sans fenêtre (`seedQuietNewsPage`, 27/10/2026) : aucun compte n'existe encore ici.
     // La 10.37 de même (11/11/2026), puis la 10.40 et la 10.43 (13/11/2026), puis la 10.58 et la 10.59 (18/11/2026), et la 10.60 publiée pour tous le même jour.
-    expect(pages.map((p) => p.version)).toEqual([NEWS_1060_VERSION, NEWS_1059_VERSION, NEWS_1058_VERSION, NEWS_1043_VERSION, NEWS_1040_VERSION, NEWS_1037_VERSION, NEWS_105_VERSION, NEWS_90_VERSION, NEWS_8672_VERSION, NEWS_864_VERSION, INITIAL_NEWS_VERSION]);
-    const initial = pages[10];
-    const p864 = pages[9];
-    const p8672 = pages[8];
-    const p90 = pages[7];
-    const p1040 = pages[4];
-    const p1037 = pages[5];
-    const p1043 = pages[3];
-    const p1058 = pages[2];
-    const p1059 = pages[1];
-    const p1060 = pages[0];
+    // La 10.72, discrète, le 24/12/2026.
+    expect(pages.map((p) => p.version)).toEqual([NEWS_1072_VERSION, NEWS_1060_VERSION, NEWS_1059_VERSION, NEWS_1058_VERSION, NEWS_1043_VERSION, NEWS_1040_VERSION, NEWS_1037_VERSION, NEWS_105_VERSION, NEWS_90_VERSION, NEWS_8672_VERSION, NEWS_864_VERSION, INITIAL_NEWS_VERSION]);
+    const initial = pages[11];
+    const p864 = pages[10];
+    const p8672 = pages[9];
+    const p90 = pages[8];
+    const p1040 = pages[5];
+    const p1037 = pages[6];
+    const p1043 = pages[4];
+    const p1058 = pages[3];
+    const p1059 = pages[2];
+    const p1060 = pages[1];
+    const p1072 = pages[0];
     // Complétée le 19/10 : la rotation en paysage d'abord, puis « Plus d'épisodes ».
     expect(p8672.content.fr.sections[0].entries.map((e) => e.title)).toEqual(["Écran en paysage", "Plus d'épisodes"]);
     // Ses corrections viennent du registre (`fixesLedger.ts`), versé dans les pages publiées.
@@ -99,11 +102,11 @@ describe("la page initiale, publiée par la migration", () => {
     expect(draft.content.fr.sections[0].entries[0].title).toBe("Connexion lente");
     for (const lang of ["en", "es", "de"] as const) expect(draft.content[lang]?.sections.length).toBe(1);
     // En brouillon, elle ne s'annonce à personne.
-    expect(newsFor("un-compte-quelconque").unseen).toEqual([p1060.id, p1059.id, p1058.id]);
+    expect(newsFor("un-compte-quelconque").unseen).toEqual([p1072.id, p1060.id, p1059.id]);
     // Publiée depuis Activité : un compte qui n'a rien vu reçoit les trois, la plus récente d'abord.
     newsDb.publish(draft.id);
     // Trois au plus (FIRST_VIEW_PAGES) : les plus anciennes restent dans Compte → Nouveautés.
-    expect(newsFor("un-autre").unseen).toEqual([draft.id, p1060.id, p1059.id]);
+    expect(newsFor("un-autre").unseen).toEqual([draft.id, p1072.id, p1060.id]);
   });
 
   it("second démarrage : rien ne change — ni nouvelle page, ni republication, ni réarmement", () => {
@@ -125,6 +128,7 @@ describe("la page initiale, publiée par la migration", () => {
       CREATE TABLE migrations_done (name TEXT PRIMARY KEY, done_at INTEGER NOT NULL);
       CREATE TABLE news_pages (id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT NOT NULL, content TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'draft', seq INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, published_at INTEGER);
+      CREATE TABLE news_state (user_name TEXT PRIMARY KEY, seen_seq INTEGER NOT NULL, created_at INTEGER NOT NULL);
     `);
     seedInitialNews(db, 1000);
     expect(db.prepare("SELECT COUNT(*) AS n FROM news_pages").get()).toEqual({ n: 1 });
@@ -322,6 +326,59 @@ describe("l'éditeur de l'administrateur", () => {
     expect(listed.pages[0].id).toBe(id);
     expect(listed.accounts.map((a) => a.name)).toEqual(expect.arrayContaining(["victor", "simon", "odile"]));
     expect(listed.translateAvailable).toBe(true);
+  });
+
+  // 24/12/2026 : l'adresse citée par une entrée n'était plus un lien qu'en français.
+  it("reprend le lien du français dans chaque langue, et n'en invente pas", () => {
+    const [section] = fr.sections;
+    const linked = { ...fr, sections: [{ ...section, entries: section.entries.map((e) => ({ ...e, link: "https://films.example.org/" })) }] };
+    expect(rebuild(linked, translated("EN"))?.sections[0].entries[0].link).toBe("https://films.example.org/");
+    expect(rebuild(fr, translated("EN"))?.sections[0].entries[0]).not.toHaveProperty("link");
+  });
+
+  // 24/12/2026 : la traduction partait malgré le plafond commun (§140), et sans prix elle n'était pas comptée.
+  it("plafond atteint ou prix inconnu : rien ne part, et la réponse le dit", async () => {
+    const complete = vi.fn();
+    setProviderFactoryForTests(() => ({ name: "anthropic", model: "m", complete }));
+    asAdmin();
+    const translate = await import("@/app/api/admin/release-notes/translate/route");
+    const { spendDb } = await import("@/lib/subtitleGen/store");
+    const month = vi.spyOn(spendDb, "month").mockReturnValue({ ...spendDb.month(), cost: 1e6 });
+    expect((await translate.POST(req({ fr }))).status).toBe(402);
+    month.mockRestore();
+    process.env.SUBTITLE_GEN_MODEL = "un-modele-inconnu";
+    try {
+      expect((await translate.POST(req({ fr }))).status).toBe(409);
+    } finally {
+      delete process.env.SUBTITLE_GEN_MODEL;
+    }
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  // 24/12/2026 : la page suivante reprenait le numéro de la page supprimée — déjà vu, donc rien à voir.
+  it("la page qui suit une page supprimée est à voir par ceux qui avaient vu la supprimée", () => {
+    const gone = newsDb.create("90.1", { fr });
+    newsDb.publish(gone);
+    newsDb.markSeen("odile", [gone]);
+    newsDb.remove(gone);
+    const next = newsDb.create("90.2", { fr });
+    newsDb.publish(next);
+    expect(newsFor("odile").unseen).toEqual([next]);
+    // Semée par le code, la même règle.
+    newsDb.markSeen("odile", [next]);
+    newsDb.remove(next);
+    seedNewsPage(getDb(), "test-seed-90.3", "90.3", { fr });
+    expect(newsFor("odile").unseen).toHaveLength(1);
+    newsDb.remove(newsDb.published()[0].id);
+  });
+
+  // 24/12/2026 : un « admin » fantôme, venu du défaut de `.env`, comptait parmi les comptes.
+  it("liste le compte local réel, et aucun « admin » quand il n'y en a pas", async () => {
+    const { newsAccountNames } = await import("@/lib/news/admin");
+    expect(await newsAccountNames()).toEqual(["victor", "simon", "odile"]);
+    const { createSetupAdmin } = await import("@/lib/settings/setup");
+    createSetupAdmin("gardien", "un-mot-de-passe-de-test");
+    expect(await newsAccountNames()).toEqual(["victor", "simon", "odile", "gardien"]);
   });
 
   it("refuse une traduction qui ne garde pas la forme du français", async () => {

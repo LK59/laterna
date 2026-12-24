@@ -229,8 +229,8 @@ export function feedResumeAt(ticks: number | null | undefined, feedKey: string):
 /**
  * La position du « Lire » d'une bannière, pour un titre qui n'est peut-être pas dans « Reprendre ».
  *
- * La liste de reprise ne fait foi que pour ce qu'elle contient : elle s'arrête à dix titres, films
- * et épisodes mêlés. Un onzième film commencé, absent de la liste, recevait `0` — « du début » —
+ * La liste de reprise ne fait foi que pour ce qu'elle contient : elle s'arrête à dix films
+ * et dix épisodes. Un onzième film commencé, absent de la liste, recevait `0` — « du début » —
  * et sa position chez le serveur était écrasée (audit du 08/10/2026). Absent de la liste, le
  * champ reste absent : le serveur sait. Une seule règle pour la bannière du bureau et celle du
  * téléphone.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
@@ -45,6 +45,8 @@ import { prettyCodec } from "@/lib/fileTracks";
 import type { FileStreamsResponse } from "@/app/api/jellyfin/streams/[itemId]/route";
 import { posterUrl } from "@/lib/images";
 import { useRole } from "@/lib/useRole";
+import { usePageShortcuts } from "@/lib/usePageShortcuts";
+import { useRecordSave } from "@/lib/useRecordSave";
 import { canAutoSearchMovie } from "@/lib/mediaPermissions";
 import { useT, useLocale } from "@/components/TranslationProvider";
 import { characterLabel } from "@/lib/characterLabel";
@@ -130,7 +132,6 @@ export default function RadarrMovieDetailPage() {
   );
 
   const [qualityProfileId, setQualityProfileId] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showNfo, setShowNfo] = useState(false);
   const [deletingFile, setDeletingFile] = useState(false);
@@ -150,36 +151,16 @@ export default function RadarrMovieDetailPage() {
     if (movie) setQualityProfileId(movie.qualityProfileId);
   }
 
-  useEffect(() => {
-    function handler(e: KeyboardEvent) {
-      const tag = (document.activeElement as HTMLElement)?.tagName ?? "";
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
-      if (e.key === "f") {
-        document.querySelector<HTMLButtonElement>("button[data-watchlist-toggle]")?.click();
-      }
-      if (e.key === "1") setActiveTab("infos");
-      if (e.key === "2") setActiveTab("casting");
-      if (e.key === "3") setActiveTab("fichier");
+  usePageShortcuts((e) => {
+    if (e.key === "f") {
+      document.querySelector<HTMLButtonElement>("button[data-watchlist-toggle]")?.click();
     }
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, []);
+    if (e.key === "1") setActiveTab("infos");
+    if (e.key === "2") setActiveTab("casting");
+    if (e.key === "3") setActiveTab("fichier");
+  });
 
-  async function save(payload: Partial<RadarrMovie>) {
-    if (!movie) return;
-    setSaving(true);
-    try {
-      // Voir la page série : `fetch` ne lève pas sur un 4xx, donc le `catch` de cet écran
-      // n'attrapait rien et « enregistré » s'affichait quoi qu'il arrive.
-      await apiAction(movieKey, { method: "PUT", body: JSON.stringify({ ...movie, ...payload }) });
-      mutate(movieKey);
-      toast.success(t('radarr.saveSuccess'));
-    } catch {
-      toast.error(t('radarr.saveError'));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const { saving, save } = useRecordSave<RadarrMovie>(movieKey, { success: t('radarr.saveSuccess'), error: t('radarr.saveError') });
 
   async function deleteFile() {
     setDeletingFile(true);
@@ -281,7 +262,9 @@ export default function RadarrMovieDetailPage() {
 
   const overview = info?.tmdb?.overview || movie.overview;
   const backdrop = info?.tmdb?.backdropUrl;
-  const downloadProgress = info?.activeDownload
+  // Taille encore inconnue (un lien magnet qui démarre) : 0/0 donnait « NaN% », une largeur que le
+  // navigateur ignore — la barre paraissait pleine (24/12/2026).
+  const downloadProgress = info?.activeDownload && info.activeDownload.size > 0
     ? Math.round(
         ((info.activeDownload.size - info.activeDownload.sizeleft) / info.activeDownload.size) * 100
       )
@@ -525,7 +508,7 @@ export default function RadarrMovieDetailPage() {
         <div className="card mb-4 flex flex-wrap items-center gap-4 p-4">
           <Toggle
             checked={movie.monitored}
-            onChange={(value) => save({ monitored: value })}
+            onChange={(value) => save(() => ({ monitored: value }))}
             label={t('common.monitored')}
           />
           <label className="flex items-center gap-2 text-sm text-muted">
@@ -537,7 +520,7 @@ export default function RadarrMovieDetailPage() {
               onChange={(e) => {
                 const value = Number(e.target.value);
                 setQualityProfileId(value);
-                save({ qualityProfileId: value });
+                save(() => ({ qualityProfileId: value }));
               }}
             >
               {meta?.qualityProfiles?.map((p) => (
@@ -716,7 +699,7 @@ export default function RadarrMovieDetailPage() {
       {showNfo && movie && <MediaInfoModal movie={movie} onClose={() => setShowNfo(false)} />}
 
       {confirmModal && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs" onClick={() => setConfirmModal(null)}>
+        <div data-page-overlay className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs" onClick={() => setConfirmModal(null)}>
           <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-surface p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <p className="text-sm font-semibold text-white">
               {confirmModal === "file" ? t('radarr.confirmDeleteFile') : t('radarr.confirmDeleteRadarr')}

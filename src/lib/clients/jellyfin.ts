@@ -402,13 +402,14 @@ export const jellyfin = {
    * Le filet des rapports de lecture quand Jellyfin a révoqué son jeton (un mot de passe changé ou
    * réinitialisé révoque tous ceux du compte) : sans lui, six jours de visionnage d'un compte se
    * sont perdus en silence (24/09/2026). La date est écrite aussi, pour que « Reprendre » range le
-   * titre à sa place.
+   * titre à sa place : maintenant, ou `playedAt` pour une position rendue en retard — un film laissé en
+   * avion il y a cinq jours passait devant celui de la veille (24/12/2026).
    */
-  savePositionAsAdmin: async (userId: string, itemId: string, positionTicks: number) =>
+  savePositionAsAdmin: async (userId: string, itemId: string, positionTicks: number, playedAt: Date = new Date()) =>
     fetchJson<void>(`${cfg.url}/UserItems/${idSegment(itemId)}/UserData?userId=${idSegment(userId)}`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ PlaybackPositionTicks: positionTicks, LastPlayedDate: new Date().toISOString() }),
+      body: JSON.stringify({ PlaybackPositionTicks: positionTicks, LastPlayedDate: playedAt.toISOString() }),
     }),
 
   /** La durée d'un titre, en ticks — pour décider comme Jellyfin si un arrêt vaut « vu ». */
@@ -742,10 +743,14 @@ export const jellyfin = {
    * contre 674 vus par le serveur, pour un compte administrateur — alors que ces deux-ci
    * répondent juste. Elles sont aussi bien plus légères : quelques dizaines d'éléments au lieu de
    * plusieurs centaines.
+   *
+   * Entières (24/12/2026) : arrêtée à 500, la liste d'un grand spectateur laissait des films vus dehors, et
+   * `syncWatched` — pour qui un film absent d'ici a été démarqué chez Jellyfin — les retirait de « Vus ».
+   * Même borne que `getWatchedOrStarted`.
    */
   getPlayedItems: async (userId: string) =>
     fetchJson<{ Items: JellyfinItem[] }>(
-      `${cfg.url}/Users/${idSegment(userId)}/Items?Filters=IsPlayed&IncludeItemTypes=Movie,Series&Recursive=true&Fields=ProviderIds,UserData,ImageTags,ProductionYear,RunTimeTicks,RecursiveItemCount,ChildCount&Limit=500`,
+      `${cfg.url}/Users/${idSegment(userId)}/Items?Filters=IsPlayed&IncludeItemTypes=Movie,Series&Recursive=true&Fields=ProviderIds,UserData,ImageTags,ProductionYear,RunTimeTicks,RecursiveItemCount,ChildCount&Limit=20000`,
       { headers }
     ).then((res) => res.Items.filter(hasSomethingWatched)),
 
@@ -765,13 +770,13 @@ export const jellyfin = {
 
   getFavorites: async (userId: string) =>
     fetchJson<{ Items: JellyfinItem[] }>(
-      `${cfg.url}/Users/${idSegment(userId)}/Items?Filters=IsFavorite&IncludeItemTypes=Movie,Series&Recursive=true&Fields=ProviderIds,UserData,ImageTags,ProductionYear,RunTimeTicks&Limit=500`,
+      `${cfg.url}/Users/${idSegment(userId)}/Items?Filters=IsFavorite&IncludeItemTypes=Movie,Series&Recursive=true&Fields=ProviderIds,UserData,ImageTags,ProductionYear,RunTimeTicks&Limit=20000`,
       { headers }
     ).then((res) => res.Items),
 
-  getResumeItems: async (userId: string) =>
+  getResumeItems: async (userId: string, limit = 10) =>
     fetchJson<{ Items: JellyfinItem[] }>(
-      `${cfg.url}/Users/${idSegment(userId)}/Items/Resume?Limit=10&MediaTypes=Video&Fields=ProviderIds,UserData,ImageTags,RunTimeTicks,SeriesName,SeriesId,IndexNumber,ParentIndexNumber,DateCreated&Recursive=true`,
+      `${cfg.url}/Users/${idSegment(userId)}/Items/Resume?Limit=${limit}&MediaTypes=Video&Fields=ProviderIds,UserData,ImageTags,RunTimeTicks,SeriesName,SeriesId,IndexNumber,ParentIndexNumber,DateCreated&Recursive=true`,
       { headers }
     ),
 

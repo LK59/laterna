@@ -278,10 +278,12 @@ const SLOW_LINK_STALL_AFTER_MS = 60_000;
 function noteSlowLink(s: Seance, r: LogRecord): void {
   s.slowLinks = (s.slowLinks ?? 0) + 1;
   // Le motif tel que la ligne l'écrit : les chiffres restent sur la ligne (frise, détail).
-  s.incidents.push({ kind: "slowLink", t: r._t, reason: str(r.reason) ?? SLOW_LINK_REASON });
+  s.incidents.push({ kind: "slowLink", t: lineTime(r), reason: str(r.reason) ?? SLOW_LINK_REASON });
 }
 
 function absorb(s: Seance, r: LogRecord): void {
+  // Les incidents aussi (24/12/2026) : datés de leur arrivée, un blocage renvoyé à la reconnexion n'était plus
+  // rattaché à la connexion lente qui l'avait causé, et comptait contre le fichier.
   const t = lineTime(r);
   s.end = Math.max(s.end, t);
   s.start = Math.min(s.start, t);
@@ -310,10 +312,10 @@ function absorb(s: Seance, r: LogRecord): void {
       if (r.player === "serveur" || r.player === "lumen-serveur") {
         if (isServerRestart(r.why)) {
           const why = r.why as string;
-          s.restarts.push({ why, label: serverStartWhyLabel(why, r.rung) ?? why, t: r._t, failure: isServerFailureRestart(why) });
+          s.restarts.push({ why, label: serverStartWhyLabel(why, r.rung) ?? why, t, failure: isServerFailureRestart(why) });
         } else if (r.why === undefined && (num(r.retry) ?? 0) > 0) {
           // Ligne d'avant le 10/10/2026 : seul l'échelon était dit.
-          s.restarts.push({ why: "ladder", label: serverStartWhyLabel("ladder", num(r.retry)) ?? "ladder", t: r._t, failure: true });
+          s.restarts.push({ why: "ladder", label: serverStartWhyLabel("ladder", num(r.retry)) ?? "ladder", t, failure: true });
         }
       }
       break;
@@ -334,16 +336,16 @@ function absorb(s: Seance, r: LogRecord): void {
         break;
       }
       s.rebuilds += 1;
-      s.incidents.push({ kind: "rebuild", t: r._t, reason });
+      s.incidents.push({ kind: "rebuild", t, reason });
       break;
     case "stall":
       if (r["diag.verdict"] === "réseau" || r["diag.linkVerdict"] === "trop lente" || r.onLine === false || r.netTrouble === true) {
         s.netStalls = (s.netStalls ?? 0) + 1;
-        s.incidents.push({ kind: "netStall", t: r._t, reason: `${num(r.position)?.toFixed(0) ?? "?"} s` });
+        s.incidents.push({ kind: "netStall", t, reason: `${num(r.position)?.toFixed(0) ?? "?"} s` });
         break;
       }
       s.stalls += 1;
-      s.incidents.push({ kind: "stall", t: r._t, reason: `${num(r.position)?.toFixed(0) ?? "?"} s` });
+      s.incidents.push({ kind: "stall", t, reason: `${num(r.position)?.toFixed(0) ?? "?"} s` });
       break;
     case "fallback":
       // La part du lecteur qui passe la main — voir `watched`.
@@ -360,12 +362,12 @@ function absorb(s: Seance, r: LogRecord): void {
       // chemin prévu, comme un refus d'emblée du natif : `planned` sur la ligne, pas une phrase (§180).
       if (isPlannedHandoff(reason) || (r.player === "lumen-serveur" && r.planned === true)) {
         s.planned = (s.planned ?? 0) + 1;
-        s.incidents.push({ kind: "planned", t: r._t, reason });
+        s.incidents.push({ kind: "planned", t, reason });
         break;
       }
       if (isUnreadableZoneReason(reason)) s.fileDefects = (s.fileDefects ?? 0) + 1;
       s.fallbacks += 1;
-      s.incidents.push({ kind: "fallback", t: r._t, reason });
+      s.incidents.push({ kind: "fallback", t, reason });
       break;
     case "cast":
       s.onTv = true;
@@ -378,7 +380,7 @@ function absorb(s: Seance, r: LogRecord): void {
       }
       if (isUnreadableZoneReason(reason)) s.fileDefects = (s.fileDefects ?? 0) + 1;
       s.errors += 1;
-      s.incidents.push({ kind: "error", t: r._t, reason });
+      s.incidents.push({ kind: "error", t, reason });
       break;
     case "stop":
       // La dernière ligne de bilan l'emporte : une séance perdue par iOS est renvoyée au lancement

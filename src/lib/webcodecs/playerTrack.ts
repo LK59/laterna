@@ -37,6 +37,12 @@ export interface PlayerTrack {
    * départage de `rank` depuis le 29/09/2026 : les canaux *reçus*, puis la copie (audit P5).
    */
   delivered?: { channels: number; copied: boolean };
+  /**
+   * Le rang d'une piste de sous-titres parmi **toutes** celles du conteneur — images et pistes
+   * désactivées comprises, que `subtitleTracks` ne montre pas — et leur nombre. Jellyfin, lui, les
+   * liste toutes : c'est ce qui permet de retrouver son index (`jellyfinSubtitleIndex`).
+   */
+  containerRank?: { rank: number; of: number };
 }
 
 /**

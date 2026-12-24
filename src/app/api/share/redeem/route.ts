@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
-import { sessionDb } from "@/lib/db";
-import { forgetBeat } from "@/lib/activity/presence";
-import { revokeJellyfinDevices } from "@/lib/jellyfinRevoke";
+import { SESSION_COOKIE } from "@/lib/auth";
+import { closeReplacedSession } from "@/lib/sessionRevocation";
 import { config } from "@/lib/config";
+import { setLocaleCookie } from "@/lib/sessionCookies";
 import { getClientIp } from "@/lib/api-helpers";
 import { forwardedFor } from "@/lib/clientAddress";
 import { requestDeviceLabel } from "@/lib/deviceLabel";
@@ -57,11 +56,7 @@ export async function POST(req: NextRequest) {
     perCode.refund(code);
     // La session que ce navigateur avait — un compte du foyer, un autre lien — est fermée, pas
     // seulement remplacée dans le cookie : comme une déconnexion, son jeton Jellyfin est retiré.
-    const previous = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value).catch(() => null);
-    if (previous?.jti) {
-      forgetBeat(previous.jti);
-      void revokeJellyfinDevices([sessionDb.delete(previous.jti)], "remplacée par un lien de partage");
-    }
+    await closeReplacedSession(req, "remplacée par un lien de partage");
     const res = NextResponse.json({ ok: true });
     res.cookies.set(SESSION_COOKIE, result.token, {
       httpOnly: true,
@@ -70,6 +65,9 @@ export async function POST(req: NextRequest) {
       maxAge: Math.max(1, Math.floor((result.share.expiresAt - Date.now()) / 1000)),
       path: "/",
     });
+    // La langue de l'installation, celle que l'écran d'un invité prend : sans ce cookie, le titre et le
+    // synopsis que le serveur traduit lui arrivaient en français sous une interface anglaise (24/12/2026).
+    setLocaleCookie(res, config.app.language);
     return res;
   } catch (err) {
     // `redeemShare` ne lève qu'après un mot de passe juste (compte du lien illisible, Jellyfin

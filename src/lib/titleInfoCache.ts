@@ -9,10 +9,8 @@
 
 import type { NextRequest } from "next/server";
 import { omdb } from "@/lib/clients/omdb";
-import { radarr } from "@/lib/clients/radarr";
-import { sonarr } from "@/lib/clients/sonarr";
 import type { createTmdbClient } from "@/lib/clients/tmdb";
-import { withCache, withPersistentCache, TTL } from "@/lib/server-cache";
+import { withCache, withPersistentCache } from "@/lib/server-cache";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
@@ -41,9 +39,26 @@ export function cachedTmdbTvInfo(tmdb: Tmdb, lang: string, tmdbTvId: number) {
   });
 }
 
-/** L'identifiant TMDB d'une série d'après son identifiant TVDB : une correspondance qui ne change pas. */
+class NoTmdbMatch extends Error {}
+
+/**
+ * L'identifiant TMDB d'une série d'après son identifiant TVDB. Trouvée, la correspondance ne change
+ * pas : quatre semaines, sur disque. Absente, elle peut arriver demain — TMDB relie une série récente
+ * quelques jours après sa sortie — et ce « rien » était gardé aussi longtemps : fiche sans détails, sans
+ * bande-annonce et sans logo près d'un mois (24/12/2026). Six heures en mémoire, pas plus. Clé `v2` :
+ * les absences déjà rangées ne sont plus lues.
+ */
 export function cachedTmdbIdForTvdb(tmdb: Tmdb, tvdbId: number): Promise<number | null> {
-  return withPersistentCache(`tmdb:tvdb-id:${tvdbId}`, 4 * WEEK_MS, async () => (await tmdb.findTvByTvdbId(tvdbId)).tv_results[0]?.id ?? null);
+  return withCache<number | null>(`info:tvdb-id:${tvdbId}`, 6 * 3600_000, () =>
+    withPersistentCache<number | null>(`tmdb:tvdb-id:v2:${tvdbId}`, 4 * WEEK_MS, async () => {
+      const id = (await tmdb.findTvByTvdbId(tvdbId)).tv_results[0]?.id;
+      if (!id) throw new NoTmdbMatch();
+      return id;
+    }).catch((err) => {
+      if (err instanceof NoTmdbMatch) return null;
+      throw err;
+    })
+  );
 }
 
 /**
@@ -58,9 +73,12 @@ export function cachedOmdbRating(imdbId: string): Promise<{ Response: string; im
   });
 }
 
-/** Les files de Radarr et Sonarr, sous les clés que `downloadProgress.ts` partage déjà. */
-export const cachedRadarrQueue = () => withCache("radarr:queue", TTL.VERY_SHORT, () => radarr.getQueue());
-export const cachedSonarrQueue = () => withCache("sonarr:queue", TTL.VERY_SHORT, () => sonarr.getQueue());
+/**
+ * Les téléchargements en cours **du titre**, lus par `downloadProgress.ts` pour tout le monde. La file du
+ * service n'en rend que les cinquante premières lignes (`getQueueForSeries`) : une grosse série les occupait
+ * toutes, et la fiche d'un autre titre perdait son téléchargement (24/12/2026).
+ */
+export { radarrQueue as cachedRadarrQueue, sonarrQueue as cachedSonarrQueue } from "@/lib/downloadProgress";
 
 /**
  * Le titre est-il caché à la personne qui demande, par les tags bloqués de son compte

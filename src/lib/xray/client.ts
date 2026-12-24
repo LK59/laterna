@@ -122,7 +122,12 @@ export function useXrayScenes(itemId: string | null | undefined, enabled: boolea
         payload = null;
       }
       if (stopped) return;
-      if (payload && Array.isArray(payload.scenes)) setHeld({ itemId, payload });
+      if (payload && Array.isArray(payload.scenes)) {
+        const read = { itemId, payload };
+        // `unavailable` ne dit rien des scènes déjà lues : le service qui redémarre pendant l'analyse vidait la
+        // rangée en pleine lecture, alors qu'une panne du réseau la gardait (24/12/2026). La relecture suit son cours.
+        setHeld((prev) => (payload.status === "unavailable" && prev?.itemId === itemId && prev.payload.scenes.length > 0 ? prev : read));
+      }
       const next = xrayNextPoll(payload?.status ?? "unavailable", Date.now() - openedAt);
       if (next !== null) timer = window.setTimeout(() => void run(), next);
     };

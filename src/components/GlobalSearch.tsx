@@ -12,6 +12,9 @@ import {
 import type { RadarrMovie } from "@/lib/clients/radarr";
 import type { SonarrSeries } from "@/lib/clients/sonarr";
 import type { UnifiedSearchResult, PersonResult } from "@/app/api/search/route";
+import { normalize, titleHoldsQuery } from "@/lib/search-natural-query";
+import { isJellyfinOnlyId } from "@/lib/jellyfinOnlyId";
+import { libraryTitleHref } from "@/lib/cinemaRoute";
 import { useSearchResults } from "@/lib/useSearchResults";
 import { posterUrl } from "@/lib/images";
 import { useRole } from "@/lib/useRole";
@@ -24,9 +27,8 @@ import { useWatchlistStatusMap } from "@/lib/useWatchlistStatusMap";
 
 // ─── Fuzzy matching ───────────────────────────────────────────────────────────
 
-function norm(s: string) {
-  return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").trim();
-}
+// La même mise à plat que les deux autres recherches : « coeur » trouve « Cœur » ici aussi.
+const norm = normalize;
 
 const STOPWORDS = new Set(["de", "du", "des", "le", "la", "les", "un", "une", "et", "avec", "par", "film", "films", "serie", "series"]);
 
@@ -112,6 +114,18 @@ function fuzzyScore(title: string, query: string): number {
   return tokenFuzzyScore(title, query);
 }
 
+/**
+ * Où mène un titre de la bibliothèque rendu par le serveur. Un titre que Jellyfin a seul (DECISIONS.md
+ * §89) n'a de fiche ni chez Radarr ni chez Sonarr : sa page de gestion s'ouvrait en erreur
+ * (24/12/2026). Il mène à sa fiche du cinéma, la seule qui le connaisse.
+ */
+function libraryHref(r: UnifiedSearchResult): string {
+  const id = r.type === "movie" ? r.radarrId : r.sonarrId;
+  if (id === null) return `/person/${r.tmdbId}`;
+  if (isJellyfinOnlyId(id)) return libraryTitleHref(r.type, id);
+  return r.type === "movie" ? `/radarr/${id}` : `/sonarr/${id}`;
+}
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface LocalResult {
@@ -170,7 +184,7 @@ export function GlobalSearch() {
   const [cursor, setCursor] = useState(0);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [requesting, setRequesting] = useState<number | null>(null);
-  const [seasonPick, setSeasonPick] = useState<{ tmdbId: number; title: string } | null>(null);
+  const [requestFlow, setRequestFlow] = useState<{ mediaType: "movie" | "series"; tmdbId: number; title: string } | null>(null);
   const [watchlisted, setWatchlisted] = useState<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -217,7 +231,8 @@ export function GlobalSearch() {
   useEffect(() => {
     function keyHandler(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); setOpen((p) => !p); }
-      if (e.key === "Escape") setOpen(false);
+      // Une fenêtre ouverte par-dessus (la demande) prend Échap pour elle : la recherche se fermait avec.
+      if (e.key === "Escape" && !document.querySelector('[aria-modal="true"]')) setOpen(false);
     }
     function openHandler() { setOpen(true); }
     document.addEventListener("keydown", keyHandler);
@@ -242,12 +257,16 @@ export function GlobalSearch() {
     if (term.length < 1) return [];
     if (hasStructuredPersonQuery(term)) return [];
     const mediaType = requestedMediaType(term);
-    const movieResults: LocalResult[] = mediaType === "series" ? [] : (movies ?? [])
+    // « truman show » demande une série, sauf au film qui s'appelle ainsi — voir `titleHoldsQuery`.
+    const asked = (kind: "movie" | "series", title: string) => mediaType === "all" || mediaType === kind || titleHoldsQuery([title], term);
+    const movieResults: LocalResult[] = (movies ?? [])
+      .filter((m) => asked("movie", m.title))
       .map((m) => ({ ...m, score: fuzzyScore(m.title, term), poster: posterUrl(m.images), href: `/radarr/${m.id}`, type: "movie" as const, tmdbId: m.tmdbId, debugOrigin: "local" as const }))
       .filter((m) => m.score >= 45)
       .sort((a, b) => b.score - a.score)
       .slice(0, 5);
-    const seriesResults: LocalResult[] = mediaType === "movie" ? [] : (series ?? [])
+    const seriesResults: LocalResult[] = (series ?? [])
+      .filter((s) => asked("series", s.title))
       .map((s) => ({ ...s, score: fuzzyScore(s.title, term), poster: posterUrl(s.images), href: `/sonarr/${s.id}`, type: "series" as const, tmdbId: s.tmdbId ?? 0, debugOrigin: "local" as const }))
       .filter((s) => s.score >= 45)
       .sort((a, b) => b.score - a.score)
@@ -264,7 +283,7 @@ export function GlobalSearch() {
         title: r.title,
         year: r.year ?? 0,
         poster: r.posterPath,
-        href: r.type === "movie" && r.radarrId ? `/radarr/${r.radarrId}` : r.type === "series" && r.sonarrId ? `/sonarr/${r.sonarrId}` : `/person/${r.tmdbId}`,
+        href: libraryHref(r),
         type: r.type,
         score: 80,
         tmdbId: r.tmdbId,
@@ -275,7 +294,7 @@ export function GlobalSearch() {
   const libraryResults = [...localResults, ...remoteLibraryResults].slice(0, 10);
 
   // ── TMDb results not in library ──
-  const tmdbResults: UnifiedSearchResult[] = remoteData?.tmdb ?? [];
+  const tmdbResults: UnifiedSearchResult[] = (remoteData?.tmdb ?? []).slice(0, 6);
   const persons: PersonResult[] = remoteData?.persons ?? [];
 
   // Bulk-resolve which of the currently visible results are already on the watchlist —
@@ -298,18 +317,22 @@ export function GlobalSearch() {
     });
   }, [statusMap]);
 
-  // Total navigable results
-  const allResults = [...libraryResults, ...tmdbResults, ...persons];
+  // Ce que fait Entrée sur chaque ligne, dans l'ordre où l'écran les montre : bibliothèque, personnes,
+  // puis TMDB. L'ordre était un autre, et Entrée ne connaissait que la bibliothèque (24/12/2026). Sur un
+  // titre qu'on n'a pas, la fenêtre de demande s'ouvre : une demande ne part jamais d'une seule touche.
+  const lineActions: (() => void)[] = [
+    ...libraryResults.map((r) => () => navigate(r.href)),
+    ...persons.map((p) => () => navigate(`/person/${p.id}`)),
+    ...tmdbResults.map((r) => () => setRequestFlow({ mediaType: r.type, tmdbId: r.tmdbId, title: r.title })),
+  ];
 
   function navigate(href: string) { setOpen(false); router.push(href); }
 
   function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => Math.min(c + 1, allResults.length - 1)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => Math.min(c + 1, Math.max(lineActions.length - 1, 0))); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setCursor((c) => Math.max(c - 1, 0)); }
     else if (e.key === "Enter") {
-      const r = allResults[cursor];
-      if (!r) return;
-      if ("href" in r) navigate((r as LocalResult).href);
+      lineActions[cursor]?.();
     }
   }
 
@@ -318,7 +341,7 @@ export function GlobalSearch() {
     // Une série demande ses saisons : la route refuse une demande sans elles, et ce bouton échouait
     // à chaque fois sur une série (08/10/2026). Le choix des saisons, comme partout ailleurs.
     if (result.type === "series") {
-      setSeasonPick({ tmdbId: result.tmdbId, title: result.title });
+      setRequestFlow({ mediaType: "series", tmdbId: result.tmdbId, title: result.title });
       return;
     }
     setRequesting(result.tmdbId);
@@ -376,7 +399,8 @@ export function GlobalSearch() {
   const showEmpty = query.length >= 2 && !remoteLoading && !remoteFailed && libraryResults.length === 0 && tmdbResults.length === 0 && persons.length === 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh]" onClick={() => setOpen(false)}>
+    // `data-page-overlay` : les raccourcis de la page dessous se taisent (`usePageShortcuts`).
+    <div data-page-overlay className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh]" onClick={() => setOpen(false)}>
       <div className="absolute inset-0 bg-ink/80 backdrop-blur-xs" />
 
       <div
@@ -497,7 +521,7 @@ export function GlobalSearch() {
               <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">
                 {t('search.notInLibrary')}
               </p>
-              {tmdbResults.slice(0, 6).map((r, i) => {
+              {tmdbResults.map((r, i) => {
                 const idx = libraryResults.length + persons.length + i;
                 const isActive = idx === cursor;
                 const wKey = `${r.type}:${r.tmdbId}`;
@@ -584,13 +608,13 @@ export function GlobalSearch() {
           )}
         </div>
       </div>
-      {seasonPick && (
+      {requestFlow && (
         <div onClick={(e) => e.stopPropagation()}>
           <RequestFlowModal
-            mediaType="series"
-            tmdbId={seasonPick.tmdbId}
-            title={seasonPick.title}
-            onClose={() => setSeasonPick(null)}
+            mediaType={requestFlow.mediaType}
+            tmdbId={requestFlow.tmdbId}
+            title={requestFlow.title}
+            onClose={() => setRequestFlow(null)}
           />
         </div>
       )}

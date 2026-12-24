@@ -36,11 +36,15 @@ const seriesPayload: SyncSeriesPayload = {
   seasons: [{ season: 1, counts, episodes: [{ itemId: EP, kind: "Episode", title: "S01E01 · Pilote", season: 1, episode: 1, job: { state: "queued", error: null, launchedAt: 1 }, tracks: [] }] }],
 };
 
-async function mount(payload: unknown) {
+let seriesNow = seriesPayload;
+async function mount(payloadOrRead: unknown | (() => unknown)) {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
-    const body = init?.method === "POST" ? (url.endsWith("/scan") ? { queued: 1, failed: 0 } : { changed: 1 }) : url.includes("&series=") ? seriesPayload : payload;
+    const payload = typeof payloadOrRead === "function" ? (payloadOrRead as () => unknown)() : payloadOrRead;
+    const sent = init?.body ? (JSON.parse(String(init.body)) as { itemIds?: string[] }) : null;
+    const n = sent?.itemIds?.length ?? 1;
+    const body = init?.method === "POST" ? (url.endsWith("/scan") ? { queued: n, failed: 0 } : { changed: n }) : url.includes("&series=") ? seriesNow : payload;
     return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
   }));
   const { SWRConfig } = await import("swr");
@@ -88,5 +92,45 @@ describe("la carte", () => {
     const decide = calls.find((c) => c.url === "/api/admin/subsync/decide");
     expect(JSON.parse(String(decide?.init?.body))).toEqual({ scope: "item", itemId: MOVIE, action: "apply" });
     vi.unstubAllGlobals();
+  });
+});
+
+describe("chasse du 24/12/2026", () => {
+  it("« Scanner » les films : plus de 500, plusieurs demandes, un seul message avec le total", async () => {
+    const id = (i: number) => i.toString(16).padStart(32, "0");
+    const movies = Array.from({ length: 620 }, (_, i) => ({ itemId: id(i), kind: "Movie", title: `Film ${i}`, season: null, episode: null, job: null, tracks: [] }));
+    const calls = await mount({ ...tree, filter: "all", movies, series: [] });
+    await screen.findByText("Film 0");
+    toast.success.mockClear();
+    fireEvent.click(screen.getAllByTestId("subsync-scan")[0]);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('subSync.scanned {"n":620}'));
+    const sent = calls.filter((c) => c.init?.method === "POST").map((c) => (JSON.parse(String(c.init!.body)) as { scope: string; itemIds: string[] }));
+    expect(sent.map((s) => [s.scope, s.itemIds.length])).toEqual([["movies", 500], ["movies", 120]]);
+    expect(new Set(sent.flatMap((s) => s.itemIds)).size).toBe(620);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("les épisodes ouverts se relisent quand la mesure de la série avance, sans un geste", async () => {
+    const withPending = (pending: number) => ({ ...tree, pending, movies: [], series: [{ seriesId: SERIES, title: "Show", counts: { ...counts, pending }, seasons: [{ season: 1, counts }] }] });
+    let now = withPending(1);
+    seriesNow = seriesPayload;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mount(() => now);
+      fireEvent.click(await screen.findByText("Show"));
+      fireEvent.click(await screen.findByText('subSync.season {"n":1}'));
+      await screen.findByText("subSync.job.queued");
+      // La mesure revient : l'arbre l'apprend à sa relecture, cinq secondes plus tard.
+      now = withPending(0);
+      seriesNow = { ...seriesPayload, seasons: [{ season: 1, counts, episodes: [{ ...seriesPayload.seasons[0].episodes![0], job: null }] }] };
+      await vi.advanceTimersByTimeAsync(5100);
+      await waitFor(() => expect(screen.queryByText("subSync.job.queued")).toBeNull());
+      expect(screen.getByText("S01E01 · Pilote")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+      seriesNow = seriesPayload;
+      vi.unstubAllGlobals();
+    }
   });
 });

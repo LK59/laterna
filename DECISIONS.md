@@ -128,8 +128,20 @@ pistes oubliait les canaux : le départage « le plus riche » y était inerte.
 - Sans préférence, `preferredAudio` prend la plus riche des pistes jouables — au même sens :
   canaux livrés, puis copie —, et l'écran ne touche à rien (`chooseAudioTrack` rend `null`) : pas
   de désaccord possible, donc pas de bascule.
+  Depuis le 24/12/2026, un commentaire ou une audiodescription n'y est pris que s'il ne reste aucune
+  autre piste de la même langue ; à égalité, le drapeau « par défaut », puis l'ordre du fichier.
 - Un plan jamais demandé (hors `probeOpened`, dans les tests sans navigateur) laisse compter les
   canaux de la source : c'est le classement d'avant, pas une supposition sur l'encodeur.
+
+**Les drapeaux d'un Matroska (24/12/2026).** Un `FlagDefault` absent vaut 1, la valeur de la norme, pour
+l'image et le son. Pour les sous-titres, seulement si une piste de sous-titres au moins écrit ce drapeau :
+sinon tout fichier sans drapeau allumerait les siens (`settleDefaultFlags`, `matroska.ts`). Test :
+`webcodecs-matroska.test.ts`.
+
+**Les sous-titres choisis d'office (24/12/2026)** (`chooseSubtitleTrack`, `trackPreferences.ts`) : dans la
+langue voulue, la piste ordinaire, puis malentendants, puis commentaire, puis le drapeau du fichier, puis
+son ordre. « Forcés seulement » sans langue de compte : la piste forcée de la langue entendue, sinon
+aucune. Test : `trackPreferences.test.ts`.
 
 ## 4. Quand un fichier va au lecteur serveur
 
@@ -244,7 +256,8 @@ fiche, pas dans un panneau.
 fermeture ne fait plus rien (règle 2 de « The sheet lifecycle »).
 
 **Porteurs.** `useSheetExit(close, { leaving, listening })` (`src/lib/useSheetExit.ts`) pour les
-fiches dont la coquille tient la sortie : `PlayerPersonSheet`, `PlayerDiscoverSheet`.
+fiches dont la coquille tient la sortie : `PlayerPersonSheet`, `PlayerDiscoverSheet`, `BookSheet`,
+`OfflineTitleSheet`. Il demande aussi lui-même si le lecteur tient le clavier (§7.3, 24/12/2026).
 `PlayerPanelFrame` tient la même règle pour les panneaux. Les fiches de bibliothèque passent par
 `useDelayedClose`, qui absorbe déjà une seconde demande.
 
@@ -308,6 +321,17 @@ plein écran.
 et depuis le 15/10/2026 `PlayerPanelFrame` (Échap d'un panneau, par `usePlaybackMode`, qui vaut
 « fermé » hors du fournisseur) : Échap pendant une scène lancée depuis la Recherche refermait la
 Recherche sous le film.
+Depuis le 24/12/2026 : `useSheetExit` (Échap et Retour arrière des fiches personne, découverte, livre et
+hors ligne), `OfflineTitleSheet` (ses flèches) et `usePageShortcuts`.
+
+**Les pages de gestion (24/12/2026).** `usePageShortcuts` (`src/lib/usePageShortcuts.ts`) porte tous les
+silences d'une page de gestion : le lecteur, les combinaisons Ctrl/Cmd/Alt, un champ de saisie, une
+fenêtre ouverte (`aria-modal`) et un voile marqué `data-page-overlay` (la recherche Ctrl+K, la
+confirmation de suppression des deux fiches). Appelants : `useListKeyNav` (listes Films et Séries),
+`radarr/[id]/page.tsx`, `sonarr/[id]/page.tsx`. `Modal` porte `role="dialog"` et `aria-modal`, et Échap ne
+ferme que la fenêtre du dessus (`openModals`). **Voulu** : la recherche ne porte pas `aria-modal` ; elle laisse
+Échap à toute fenêtre qui en porte un, et ne se fermerait plus. Les flèches avec Alt, Ctrl ou Cmd restent
+au navigateur partout (`useTvGridNav`, `useSheetKeys`, `CinemaHero`, `CinemaModeToggle`, `BookReader`).
 
 **Corrigé le 21/09.** Les fiches du bureau le savaient, chacune avec son `playback.mode === "full"` ;
 la fiche du téléphone non — Échap sur une tablette à clavier refermait le lecteur *et* la fiche.
@@ -315,7 +339,8 @@ la fiche du téléphone non — Échap sur une tablette à clavier refermait le 
 Le raccourci « / » de `CinemaClient`, dernier à lire `mode === "full"` en direct, passe depuis le
 21/09 au soir par `gridIsTop`, qui passe par elle.
 
-**Tests.** `cinema-mobile-detail-keys.test.tsx`, `decisions-partagees.test.ts`.
+**Tests.** `cinema-mobile-detail-keys.test.tsx`, `decisions-partagees.test.ts`,
+`offline-downloads-page.test.tsx`, `chasse-1224-gestion-pages.test.tsx`.
 
 ### 7.4 Une prise de pointeur
 
@@ -337,6 +362,8 @@ bannière se démontait en plein glissement.
 **Porteur.** `useSearchResults(url)` (`src/lib/useSearchResults.ts`). Appelants :
 `PlayerSearchPanel`, `PlayerListAdd`, `GlobalSearch` (la recherche de la gestion). Sans clé (champ
 vidé), le crochet ne rend rien : `keepPreviousData` y rendait encore la dernière réponse.
+Côté serveur (24/12/2026), `/api/search` répond 502 quand toutes les recherches de titres chez TMDB ont
+échoué et qu'il n'y a rien à montrer ; un échec partiel reste une réponse (`search-route.test.ts`).
 
 **Corrigé le 21/09.** Les deux posaient leur propre `useSWR` avec `keepPreviousData` : hors ligne,
 on lisait sous « dune » les résultats de « matrix ». Le 29/09, `GlobalSearch` : un `useSWR` sans
@@ -370,6 +397,11 @@ forme de la fiche acteur de la gestion (`ActorModal`), sur la mécanique du cin�
 **Voulu.** La gestion garde `ActorModal` : elle y ajoute un titre à Radarr, ce que le cinéma fait
 autrement (la fiche découverte, puis « Demander »).
 
+**La page Wikipédia (24/12/2026)** est celle que Wikidata désigne. Le nom seul ne sert que sans identifiant
+Wikidata, et la page doit alors porter l'année de naissance. Un échec de Wikidata ou de Wikipédia rend
+photos et liens sans rien garder (`enrichedPerson`, `src/lib/tmdbPerson.ts`, clé `enriched:person:v2`).
+Test : `tmdb-routes.test.ts`.
+
 ## 7 ter. Accroche, durée, arrivée
 
 **Règle.** Des détails légers et discrets : l'accroche en italique sous les métadonnées ; la durée
@@ -400,6 +432,13 @@ notifications) se choisissent avec les mêmes contrôles partout : panneau Compt
 `NotificationChoices`). L'accueil : `PlayerOnboarding` / `PlayerOnboardingGate`, marqueur
 `onboardingDb` — seul le bouton de fin l'éteint ; « Passer » ne le cache que jusqu'au prochain
 lancement ; l'administrateur le rallume depuis Paramètres.
+
+**Écrire une préférence (24/12/2026).** Tout réglage envoyé à `/api/user/preferences` depuis le cinéma passe
+par `writeAccountPreference` (`src/lib/accountPreferenceWrite.ts`), jamais par un `mutate` avec
+`optimisticData` : un seul champ change sur la donnée affichée, et un échec ne rend que ce champ, à sa
+dernière valeur confirmée par le serveur. Deux gestes de suite s'effaçaient l'un l'autre. Appelants :
+`setGuidedScroll`, `setShowRecap`, `setShowBooks`, `setHomeLayoutChoice`. Test :
+`account-preference-write.test.tsx`.
 
 **Voulu.** Le préremplissage garde ce qui est réglé chez Jellyfin et ne met le français que là où
 il n'y a rien ; « quand l'audio n'est pas dans ma langue » seulement pour un compte qui n'avait
@@ -446,6 +485,7 @@ est retenue comme point de retour, jamais un bouton de fiche).
 **Appelants.** `CinemaClient`, six fois : `useTvGridNav`, `useCentredCard`, le raccourci « / »,
 `inert` sur la grille, la pause des deux rotations de bannière, le focus rendu par
 `closeDetail` / `closeSeriesDetail`.
+`BooksHome` (accueil des livres) suit `gridIsTop` et `coversGrid` de même depuis le 24/12/2026.
 
 **Tests.** `CinemaClient-grid-top.test.tsx` (l'écran entier monté, fiches en doublures).
 
@@ -613,6 +653,15 @@ ce compte depuis Jellyfin ; sinon au nom du propriétaire de la clé. Ce dernier
 l'attribution sert au suivi, et une demande mal signée vaut mieux qu'une demande refusée. À la
 connexion, un compte que Jellyseerr ne connaît pas est importé et la connexion réessayée une fois.
 
+**Les gestes et lectures de l'administrateur** (compteur, activité, liste, approuver, refuser, nettoyage après
+une suppression) passent par la clé d'API, jamais par le cookie de sa session, qui peut être périmé ou sans
+droits (24/12/2026). Contrepartie acceptée : Jellyseerr les enregistre au nom du propriétaire de la clé.
+
+**« Aucun compte » n'est pas « Jellyseerr n'a pas répondu »** (24/12/2026) : l'identité porte alors
+`unreachable`, l'erreur d'origine, et une liste de demandes la lève au lieu d'afficher « aucune demande »
+(`/api/jellyseerr/my-requests`, `/api/jellyseerr/requests`, `getPlayerRequests`). Jellyseerr non configuré
+reste une liste vide pour « Mes demandes ».
+
 Le cookie ne s'obtient qu'à la connexion, et la session le garde des semaines : un compte connecté
 avant d'exister dans Jellyseerr restait sans cookie, et ses demandes partaient au nom du
 propriétaire de la clé — même une fois le compte importé. Quatre endroits résolvaient « mon
@@ -656,6 +705,11 @@ commencée »).
 
 **Voulu.** Les annonces de téléchargement arrivent groupées (`torrentWatch.ts` : un lot après deux
 minutes de calme, au plus dix minutes) ; les nouveaux épisodes, une fois par série et par passage.
+
+**« Disponible maintenant »** (24/12/2026) : une fois par personne et par rangement dans « À voir »
+(`notificationJobs.ts`). La marque ne s'efface plus avec l'âge ; elle ne compte que si elle est postérieure au
+rangement. Un film déjà présent au moment du rangement est marqué sans envoi. Un épisode dont Sonarr remplace
+le fichier (« Upgrade ») n'est pas un nouvel épisode. Test : `notificationJobs.test.ts`.
 
 **Les invitations flottantes à les activer (23/10/2026).** Une seule bannière du bas, `PushResumePrompt`
 (`src/components/player/PushResumePrompt.tsx`), pose l'une de deux questions, jamais les deux ensemble :
@@ -858,6 +912,10 @@ de 5 s. Plus court, elle reprend comme avant. Une vidéo qui a continué pendant
 l'image, lecture en arrière-plan) n'est pas touchée. La relance que WebKit fait de lui-même au
 déverrouillage est refusée tant qu'aucun geste du spectateur ne l'a demandée ; une reconstruction au
 retour (source fermée par iOS) repart elle aussi en pause, au même endroit.
+Une lecture retenue au retour, ou un lecteur rouvert en pause, « attend en pause »
+(`BackgroundWatch.waitingPaused`) jusqu'à une vraie lecture : toute reconstruction garde cette pause
+(24/12/2026). La reconstruction au retour compte dans le budget de 3 en 180 s, sans être refusée par lui :
+passer la main aurait perdu la pause. Seule une perte à l'écran (`sourceLost`) passe au lecteur serveur.
 
 **Porteur.** `holdPausedOnReturn`, `rewoundPosition`, et depuis le 27/09/2026 `BackgroundWatch`
 (`src/lib/backgroundReturn.ts`) — le relevé au départ, la retenue au retour, le refus de la relance,
@@ -955,6 +1013,8 @@ coup — lui seul décodait d'avance.
 redemandées au retour de l'application au premier plan et à chaque changement d'onglet Films/Séries
 — pas le catalogue, toujours figé pendant une séance. Rien pendant un film en plein écran (SWR y est
 en pause). Deux demandes rapprochées de moins de 5 s n'en font qu'une.
+Le retour au premier plan relit aussi l'état de la fiche ouverte (`revalidateWatchState`, 24/12/2026) ; un
+changement d'onglet, non.
 
 **Porteur.** `useFreshPersonalLists` (`src/lib/freshLists.ts`).
 
@@ -1324,12 +1384,17 @@ la liste, ce qui la choisissait aussi quand les manquants étaient déjà connus
 fiches) : son instance est clée par type et par genre, et un autre genre la remonte, réglages
 compris.
 
+**Son onglet** (24/12/2026) vient de `useBrowseTab(route)` (`src/lib/useBrowseTab.ts`), pas de `route.tab` :
+sous une fiche (film, série, découverte, personne), la grille garde l'onglet d'avant ; sans fiche, elle suit
+l'adresse. Clé, type, titres et genres le lisent. Elle est montée dès que le catalogue de cet onglet est
+chargé, même vide, sur les deux écrans : l'adresse seule rend déjà l'accueil du bureau inerte.
+
 **Porteur.** `browseSheetKey(mediaType, genre)` (`src/lib/cinemaBrowse.ts`).
 
 **Appelants.** `CinemaClient` et `CinemaMobileClient`, sur leur `<CinemaBrowseSheet>`.
 
-**Tests.** `browse-sheet-key.test.tsx` ; `decisions-partagees.test.ts` (« une seule clé pour la
-grille complète »).
+**Tests.** `browse-sheet-key.test.tsx`, `chasse-1224-cinema.test.tsx`, `CinemaClient-grid-top.test.tsx` ;
+`decisions-partagees.test.ts` (« une seule clé pour la grille complète »).
 
 **Voulu.** Tri, décennie, durée et recherche restent des états locaux de la grille, hors de
 l'adresse : trier ne change pas d'écran. Seul un changement de genre ou d'onglet les remet au
@@ -1395,8 +1460,9 @@ d'envoi (`resent: true`). Un `lateByMs` sur une autre ligne est ignoré.
 **Porteur.** `lineLateByMs` (`src/lib/activity/seances.ts`). Côté écriture, `logPlaybackEvent`
 (`src/lib/playerLog.ts`) garde `resent` et `lateByMs` en tête, hors plafond de champs, bornés.
 
-**Appelants.** `lineTime` (`buildSeances`, et par elle le diagnostic) et `friseModel`, qui trie ses lignes
-par cet instant.
+**Appelants.** `lineTime` (`buildSeances`, et par elle le diagnostic), `friseModel`, qui trie ses lignes
+par cet instant ; depuis le 24/12/2026, les incidents et relances de `buildSeances`, l'ordre des lignes de
+`findSeance` et l'heure affichée par `ActivitySeance`.
 
 **Tests.** `activity-diagnosis.test.ts` (bilan perdu, ligne renvoyée), `playerLog.test.ts`,
 `decisions-partagees.test.ts` (« un seul instant pour une ligne en retard »).
@@ -1439,13 +1505,14 @@ gardée nulle part sur l'appareil.
 
 **Appelants.** `PlayerControls` (l'entrée du menu ⋮, la ligne des trente secondes, la carte de
 l'épisode suivant) ; `ExperimentalPlayerHost` et `PlayerHost` (`useSleepTimer`, la ligne `pause`,
-`sleepTimer` sur la ligne `stop`, `savePaused` de `usePlaybackSession`) ; `PlaybackProvider`
-(`clear` dans `play` et `close`) ; `logPlaybackEvent` (`sleepTimer` hors plafond, valeurs du menu
+`sleepTimer` sur la ligne `stop`, `savePaused` de `usePlaybackSession`) ; depuis le 24/12/2026
+`OfflinePlayerHost` (de même) et `ChromecastPlayer` (sur un adaptateur du récepteur, `SleepTarget`) ;
+`PlaybackProvider` (`clear` dans `play` et `close`) ; `logPlaybackEvent` (`sleepTimer` hors plafond, valeurs du menu
 seulement).
 
 **Tests.** `sleepTimer.test.ts`, `useSleepTimer.test.ts`, `PlayerControls.test.tsx` (« la minuterie
-de veille »), `PlaybackProvider.test.tsx`, `playerLog.test.ts`, `serverPlayerLog.test.ts`,
-`decisions-partagees.test.ts` (« une seule minuterie de veille »).
+de veille »), `PlaybackProvider.test.tsx`, `playerLog.test.ts`, `serverPlayerLog.test.ts`, `ChromecastPlayer.test.tsx`,
+`offline-player-relance.test.tsx`, `decisions-partagees.test.ts` (« une seule minuterie de veille »).
 
 **Voulu.** Le moteur est dans les hôtes, pas dans les commandes : elles ne sont montées ni en
 mini-lecteur ni pendant une reconstruction, et la minuterie doit courir dans les deux. À la fin
@@ -1454,6 +1521,16 @@ serveur, qui n'en a pas, reste sur la dernière image — en mini-lecteur, il se
 d'un film. Sur iPhone et iPad, `volume` est en lecture seule : la pause a lieu, pas la descente. Le
 rechargement de page qu'impose WebKit pour changer de piste sur le lecteur serveur la perd, comme
 le reste de la séance (docs/cycle-de-vie-lecteur.md).
+Hors ligne, l'épisode suivant est une nouvelle ouverture par `play()` : le champ `continues` de la séance y
+garde la minuterie et la vitesse, comme `advance` en ligne. Sur la télécommande du Chromecast : pas de
+descente du son (ce serait le volume du téléviseur), pas de ligne des trente secondes, ni de quoi voir ou
+annuler la minuterie ; « Fin de l'épisode » arrête le téléviseur et ferme, sans battement « en pause » — arrivé
+après l'arrêt, il rouvrirait la séance chez Jellyfin.
+
+**La vitesse de lecture suit la même vie** (24/12/2026, `src/lib/sessionSpeed.ts`) : choisie, elle vaut pour la
+séance. `usePlaybackMirror` la repose sur chaque nouvel élément vidéo ; `PlaybackProvider` l'oublie au même
+endroit que la minuterie. À 1x, rien n'est écrit. Exception connue : le rechargement de page de WebKit repart
+à 1x. Test : `chasse-1224-commandes-lecteur.test.tsx`.
 
 ## 44. La suite d'une saga à la fin d'un film
 
@@ -1633,7 +1710,8 @@ sur `transform` (le verre traînait derrière le doigt). La sortie des écrans p
 
 **Règle.** Un film avec son fichier, une série avec au moins un épisode, **et** son élément
 Jellyfin retrouvé — par le **dossier** d'abord (le nom du dossier, insensible au point de montage
-de chacun ; ignoré si deux éléments le partagent), puis par les identifiants, puis par le titre.
+de chacun ; ignoré si deux éléments le partagent), puis par les identifiants, puis par le titre **et**
+l'année (± 1, ou inconnue) — jamais par le titre seul, qui rattachait un remake à l'original (24/12/2026).
 Tout ce qui dit « dans la bibliothèque » lit cette même règle : les routes du catalogue, la
 recherche (`available`), les rangées TMDB, les personnes, les demandes et les listes
 (`playableLibrary`). Un titre hors de la règle s'ouvre sur sa fiche TMDB. Une fiche demandée que le
@@ -1788,6 +1866,12 @@ quels. Annuler demande confirmation, dans la feuille d'actions de verre (`Action
 (`getQueueForSeries` / `getQueueForMovie`), jamais sur la première page de la file générale : le
 06/10/2026, une série de 263 épisodes remplissait cette page, et l'annulation de *The Kardashians*,
 alors en plein téléchargement, l'a retirée de Sonarr en laissant ses torrents orphelins.
+Depuis le 24/12/2026, la progression affichée au cinéma et les fiches de la gestion lisent la même file :
+une seule définition, `radarrQueue` / `sonarrQueue` (`src/lib/downloadProgress.ts`), que
+`titleInfoCache.ts` réexporte. Test : `downloadProgress.test.ts`.
+
+**Redemander (24/12/2026).** `requestableAgain` (`playerRequestState.ts`) rend « Demander » à un titre au
+statut 1 ou 7 chez Jellyseerr quand rien n'est en téléchargement ; « Mes demandes » garde « Plus disponible ».
 
 **Porteur.** `cancelRequest` (`src/lib/requestCancel.ts`).
 
@@ -1850,6 +1934,10 @@ vu d'un compte quand un titre quitte la bibliothèque. Remplace la part « vu »
   de fin).
 - Jellyfin ou la bibliothèque injoignable : la synchronisation ne décide rien (un index absent ne
   vaut pas une bibliothèque vide).
+  La synchronisation et `setWatched` lisent la liste des « vus » en entier et sans valeur de secours
+  (`noFallback`, 24/12/2026) : une liste resservie faute de réponse ne décide jamais d'un retrait.
+- La fin d'une lecture prend le TMDB du catalogue (§89) et n'écrit rien quand les liens sont incomplets
+  (24/12/2026).
 
 **Porteurs.** `src/lib/watched.ts` : `setWatched` (le seul chemin d'écriture), `syncWatched` (au plus
 une fois par minute et par compte, à la lecture de « Ma liste »), `withoutWatched` (le filtre commun
@@ -1860,6 +1948,9 @@ de « Reprendre » et « À suivre »), `libraryIndex` ; `watchedDb` (`db.ts`).
 `GET /api/jellyfin/resume`, `GET /api/cinema/next-up`, `GET /api/cinema/progress/[itemId]` (série
 marquée ici), `GET /api/player/watched/finished` et `PlayerEndScreen` (`FinishedAsk`),
 `useJellyfinItemState`, `useTitleWatched`.
+
+**Les vues de « Ma liste »** ont un seul filtre, `isWatchlistViewKey` (`swr.ts`) : `refreshWatchlistViews`
+et, depuis le 24/12/2026, `refreshAfterPlayback` relisent toutes celles qu'il désigne.
 
 **Tests.** `watched.test.ts`, `watched-routes.test.ts`, `refreshAfterPlayback.test.ts`.
 
@@ -1990,6 +2081,8 @@ deux —, ils ne doivent pas exister pour les autres.
 recherche, les rangées de découverte, la filmographie d'une personne, les titres similaires, une saga —
 marquaient ce titre « dans la bibliothèque » : ils retirent les mêmes titres (`hiddenTmdbKeysFor`,
 `movie:603` / `series:1399`). Une personne reste trouvable ; ses titres cachés, non.
+Un titre dont la copie reliée au catalogue est visible du compte et sans tag bloqué garde ses clés, même si
+une autre copie est dans une bibliothèque interdite (24/12/2026).
 
 **Porteurs.** `blockedTagsOf`, `carriesBlockedTag`, `withoutHidden`, `hiddenForRequest`,
 `hiddenTmdbKeysFor` (`src/lib/blockedTags.ts`) ; les tags viennent des listes serveur
@@ -2176,11 +2269,14 @@ servie : aucun titre déjà connu ne retombe sur celui de Radarr ou Sonarr.
 
 **Règle.** « Effacer les alertes » pose une date. Ce qui colore le panneau en rouge, orange ou jaune
 ne se compte plus qu'*après* elle :
-- les incidents des séances terminées avant (blocages, reconstructions, replis, erreurs, sauts lents,
-  attentes) ;
+- les incidents des séances terminées avant (blocages, reconstructions, replis, erreurs, sauts lents) — pas
+  les attentes : mesure de confort et non erreur, elles restent sur toutes les périodes, « Tout » compris ;
 - les jetons refusés, les erreurs du navigateur et les erreurs serveur ;
 - les connexions refusées et les notifications en échec ;
 - les titres du diagnostic dont le dernier échec précède la date.
+
+Une ligne effacée de « À gérer » (`dismissIssue`) est masquée jusqu'à la date de son événement, jamais par sa
+seule clé ; l'échec d'un titre est daté de l'échec, pas de l'ouverture de la séance (24/12/2026).
 
 Un nouvel incident se voit aussitôt. *« Réafficher », qui remettait la date à zéro, a été retiré le 07/11/2026 (§136 ;
 texte d'origine : [archive](docs/archives/decisions-retirees.md)).*
@@ -2965,7 +3061,20 @@ le proxy). Une lecture dans la page garde ses en-têtes d'avant.
 
 **Les pistes.** Une piste son relance le flux à la même position (nouvelle négociation, comme
 AirPlay) ; un sous-titre texte s'allume sur le récepteur sans relance (`editTracksInfo`) ; un sous-titre
-en images relance, incrusté.
+en images relance, incrusté. Le sous-titre montré par le lecteur natif part avec le relais (`castTakeover`, le
+même pour AirPlay et le Chromecast ; `castSubtitle`) : incrusté pour AirPlay, allumé sur le récepteur pour le
+Chromecast s'il est en texte dans le flux ; il est gardé jusqu'à la première négociation réussie
+(`carriedSubtitleRef`), pour que « Réessayer » ne le perde pas (24/12/2026).
+
+**L'épisode suivant** (24/12/2026) garde l'instance, mais rien de l'épisode d'avant n'y vaut : position, média
+du récepteur et index de pistes repartent de zéro avant `start`. La barre de position n'envoie qu'un saut, sur
+l'événement natif `change`.
+
+**Un sous-titre incrusté se fait attendre** (24/12/2026) : Jellyfin lit d'abord tout le fichier. La première
+image a 120 s (20 s sinon), les en-têtes 120 s dans le relais de flux (30 s sinon). « Incrusté » se lit par
+`burnsSubtitle` (`streamQuery.ts`) seul : `SubtitleMethod=Encode` **et** un index valable, Jellyfin écrivant
+`Encode` aussi dans des transcodages ordinaires. « Aucun sous-titre » se dit `-1` à Jellyfin, page et
+Chromecast ; AirPlay ne le dit pas, et n'est renégocié à `-1` que si l'adresse rendue en incruste un.
 
 **La reprise.** Rapportée à Jellyfin depuis la page avec le temps du récepteur (`usePlaybackSession`,
 comme les autres lecteurs). Et quand la page se tait — iPhone verrouillé, onglet fermé, ordinateur en
@@ -3050,6 +3159,11 @@ résumé, durée — la liste du menu « Épisodes »), « Lire » porte le déc
 générique » et un appui sur l'image réduite rendent l'image entière. Le moment, le décompte, « Vous êtes
 toujours là ? » et la minuterie de veille ne changent pas (`PlayerControls`). Pendant une diffusion, la
 petite carte reste : l'image est sur le téléviseur. `PlayerNextUp.tsx` ; tests `player-next-up.test.tsx`.
+Un refus donné à la fin du fichier est respecté aussi (24/12/2026) : la carte se ferme, la pastille « Épisode
+suivant » reste. Il est retenu à part de celui donné pendant le générique.
+
+**Le plein écran** se demande sur l'élément racine de la page, jamais sur le conteneur du lecteur : remonté à
+chaque épisode, celui-ci en faisait sortir le navigateur (24/12/2026).
 
 **L'épisode suivant à tout moment.** Un bouton dans la pilule des réglages, pendant un épisode qui a
 une suite, par le même `onAdvance` que la carte du générique (le stop rapporté est `next`, à la
@@ -3441,7 +3555,10 @@ traduction/source > 2,2 ou < 0,35 ; ou (2) sur 5 répliques consécutives, des l
 collent nettement mieux aux sources décalées de ±1 ou ±2 qu'aux leurs (gain moyen ≥ 0,5 en
 |log(rapport / rapport médian du lot)|). Calibré sur les 12 lots réels du banc (fixtures
 `drift-bench-2026-10-12.json`, longueurs seulement) : décalés 6 et 8 répliques hors bornes, gain 0,76
-et 1,04 ; sains 2 au plus et 0,25 au plus. Sinon : un nouvel essai, puis le lot coupé en deux, puis la
+et 1,04 ; sains 2 au plus et 0,25 au plus. Quand la source ou la cible est surtout en écriture
+chinoise, japonaise, coréenne ou thaïe (24/12/2026), les bornes 2,2 et 0,35 s'appliquent au rapport divisé
+par la médiane du lot, à partir de 5 répliques d'au moins 12 caractères : une traduction juste y sort des
+bornes fixes, et chaque lot sain était payé deux fois. Sinon : un nouvel essai, puis le lot coupé en deux, puis la
 ligne garde son texte d'origine (journalisée `kept`) ; chaque lot refusé écrit une ligne `retry` avec
 sa cause (`drift`, `manquant`, `lignes`…). Un refus du modèle suit le même chemin, sans nouvel essai
 (`refusal`) — pas de repli serveur pour Haiku 5.5.
@@ -3462,6 +3579,10 @@ passagères (429, 5xx, réseau) : nouvel essai à 2, 5, 15, 30 s, puis pause `un
 ou modèle inconnu : pause `config` de toutes les tâches. Crédit épuisé (« credit balance is too low »,
 `insufficient_quota`) ou budget mensuel atteint : pause `budget`. Reprise par un nouveau POST
 (`/resume`), qui ne passe pas outre un budget toujours atteint ni une clé absente.
+Depuis le 24/12/2026 : l'état d'une tâche se relit après chaque attente de la préparation (annulée entre-temps,
+elle le reste) ; une panne passagère de Jellyfin à la préparation (réseau, délai, 502, 503, 504) suit les
+mêmes réessais puis la pause `unavailable`, un 404 ou un 500 reste `no-source` ; une tâche dont toutes les
+lignes sont faites se termine même en pause, sans vérifier budget ni clé (`finishIfComplete`).
 
 **Limites.** 50 générations **lancées** par jour et par compte (`DAILY_LIMIT`, 30 au départ, portée à
 50 le 12/10/2026) ; rejoindre, reprendre ou refaire une tâche ne compte pas. Budget mensuel global
@@ -3476,17 +3597,24 @@ cache comptée au prix plein faute de tarif relevé. Un modèle inconnu sans pri
 part pas (`priceFor` rend null) — aucun prix inventé.
 
 **Fin de tâche : présenter le sous-titre à Jellyfin** (`present.ts`, décidé le 12/10/2026). Le
-`.srt` (minutages d'origine) est écrit dans `data/subtitles/<itemId>/` — la source de vérité — puis
+`.srt` (minutages de la source, portés sur la parole si un administrateur a recalé cette piste, §141) est écrit dans `data/subtitles/<itemId>/` — la source de vérité — puis
 envoyé par `POST /Videos/{itemId}/Subtitles` (langue en ISO 639-2 terminologique, `fra`), qui le pose
 à côté du film : la fonction ne dépend ni de Bazarr ni d'un montage de la bibliothèque. Un nom de
 fichier déjà pris n'est jamais réutilisé (l'envoi écraserait un sous-titre qui n'est pas le nôtre).
 Le nôtre se reconnaît : fichier absent avant l'envoi (liste gardée en base), dans le dossier de la
 vidéo, au nom attendu, à la bonne langue (`isOurStream`). Envoi en échec : nouvel essai à 1 min,
 5 min, 15 min, 1 h, puis abandon — la copie de `data/` est alors servie (`/api/subtitle-gen/files/…`).
-Jellyfin qui tarde à lister le fichier : rafraîchissement demandé après 5 min, abandon après 45. Un
+Jellyfin qui tarde à lister le fichier : rafraîchissement demandé après 5 min, abandon après 45. Au nouvel
+essai, un fichier absent avant le premier envoi, au nom attendu et au même texte (`out_hash` relu chez
+Jellyfin) est reconnu comme le nôtre ; une tâche n'avance que dans un passage de `presentTick` à la fois
+(24/12/2026). Un
 fichier vidéo remplacé ensuite : notre sous-titre n'est supprimé (`DELETE /Videos/{id}/Subtitles/{i}`)
 que s'il est le nôtre **avec certitude** — chemin mémorisé et même texte relu chez Jellyfin ; sinon
 rien, et le journal le dit (`cleanup`).
+**Le recalage de la source** (24/12/2026) : à la préparation, la correction appliquée à la piste, pour l'ETag de
+la tâche, est portée dans les temps des répliques (`onSpeech`, `engine.ts`). `source_hash` reste calculé sur
+les temps bruts, que la reprise relit. Une correction changée ensuite ne modifie pas un fichier déjà généré :
+on le mesure par « Scanner ».
 
 **Porteurs.** `src/lib/subtitleGen/` : `engine.ts` (ordonnancement, lots, pauses, fin, présentation,
 reprise), `scheduler.ts`, `validate.ts`, `prompts.ts`, `source.ts`, `pricing.ts`, `present.ts`,
@@ -3576,9 +3704,13 @@ et la sélectionne aussitôt.
   Dès qu'elle contient l'entrée `generated: true` de la langue, la piste choisie devient cette entrée,
   **d'abord sur les lignes déjà en mémoire** (`ExternalSubtitleTrack.fromCues` : aucune seconde sans
   texte), puis sur le fichier de Jellyfin s'il arrive ; l'entrée temporaire disparaît.
+  Les corrections de synchro (§141) ne valent que pour la liste d'externes de la même réponse : les deux
+  sont remplacées ensemble, et les fichiers déjà choisis suivent leur nouveau numéro (`followExternal`,
+  24/12/2026).
 - **Aucun échec ne touche la lecture.** 429 → « Limite de N générations par jour atteinte » (N lu dans
   `quota.limit`), 402 budget, 422 rien à transcrire, réseau, génération `failed` : un message passager
-  (`showWarning`), comme un fichier externe introuvable. 409 reprend la génération existante. Un
+  (`showWarning`), comme un fichier externe introuvable. 409 reprend la génération existante. Une
+  génération obsolète (`stale`) se redemande, elle ne se reprend pas (24/12/2026). Un
   sondage sans réponse est rejoué à la même révision, sans rien dire. `/options` en échec : rien n'est
   proposé, rien n'est dit.
 - **Une seule recherche de ligne** pour tout ce qui est tenu en mémoire : `cueTextAt`
@@ -3730,7 +3862,10 @@ tailles, plafond, repos à 6,5 %, montée au-dessus des commandes, placement en 
 
 **Règle.** Chaque page de Nouveautés publiée reçoit un numéro d'ordre croissant (`seq`, à la
 publication — pas l'identifiant : un brouillon commencé avant un autre peut sortir après lui) ; chaque
-compte retient le dernier qu'il a vu (`news_state.seen_seq`). Il reste à voir les pages publiées au-delà.
+compte retient le dernier qu'il a vu (`news_state.seen_seq`). Ce numéro vient d'une seule fonction,
+`nextNewsSeq` (db.ts, 24/12/2026 ; `newsDb.publish`, `seedNewsPage`, `seedQuietNewsPage`, `republishNewsPage`,
+`publishNewsDraft`) : au-delà de toute page et de tout ce qu'un compte a déjà vu — une page supprimée ne rend
+plus le sien. Il reste à voir les pages publiées au-delà.
 La fenêtre s'ouvre au lancement, sur l'accueil du cinéma seul — jamais pendant un film (plein écran ou
 réduit), jamais par-dessus une fiche (y compris ouverte par lien profond : elle attend le retour à
 l'accueil), un panneau ou la grille complète, jamais avant ni par-dessus l'écran d'accueil d'un compte,
@@ -3839,6 +3974,10 @@ l'historique le 20/10/2026) ; actif ensuite : chaque déploiement qui corrige qu
 ajoute ses entrées, pour la dernière page publiée. Hors du registre : l'administration, les outils,
 les fonctions nouvelles (leur place est la section « Nouveau »), un défaut introduit puis corrigé dans
 la même série de déploiements, et toujours les titres masqués. Tests : `news-fixes-ledger.test.ts`.
+
+**Les limites (24/12/2026).** Une page écrite dans le code, corrections du registre versées, doit tenir dans
+`NEWS_LIMITS` (20 groupes, 40 lignes par groupe, 300 caractères par entrée), qui coupe sans rien dire à la
+lecture : `news-limites.test.ts` le vérifie.
 ## 74. Une fiche est une entrée de la pile : son identité est son cran d'ouverture, pas son titre
 
 **Règle.** Rouvrir une fiche déjà présente dans la pile (la même personne depuis un de ses films, la
@@ -4069,7 +4208,7 @@ coupure), `PlayerHost-connexion-lente.test.tsx`, `activity-connexion-lente.test.
 
 **Décidé le 12/10/2026.**
 
-**Mesure sans toucher à la réception (12/10/2026, choix de Victor).** La première version lisait le corps des réponses au fil de l'eau pendant chaque ouverture (`readCounted`) : même octets, mais un chemin de réception neuf pour toutes les ouvertures, Safari iOS compris, jamais validé sur appareil. `HttpByteSource` lit de nouveau d'un bloc (`arrayBuffer()`, comme avant §77) et compte chaque morceau une fois arrivé ; le morceau encore en vol n'apporte que son temps, ce qui ne peut qu'abaisser la mesure d'au plus un morceau — sans effet sur le verdict d'un lien comme celui du 12/10 (morceaux de 1 Mio en 2, 7, 14, 25 s). `readCounted` reste dans `slowLink.ts`, testée, non branchée.
+**Mesure sans toucher à la réception (12/10/2026, choix de Victor).** La première version lisait le corps des réponses au fil de l'eau pendant chaque ouverture (`readCounted`) : même octets, mais un chemin de réception neuf pour toutes les ouvertures, Safari iOS compris, jamais validé sur appareil. `HttpByteSource` lit de nouveau d'un bloc (`arrayBuffer()`, comme avant §77) et compte chaque morceau une fois arrivé. Une ouverture depuis le début en a plusieurs en route à la fois, qui se partagent le lien et finissent ensemble : comptés pour rien, ils faisaient lire 1,5 Mbit/s sur un lien à 5,5. Depuis le 24/12/2026, la mesure crédite les morceaux en cours (`LinkMeasure.bps`, lu par `linkBps`, le seul calcul du débit) : le débit est pris jusqu'à la dernière arrivée, sans dépasser ce qui a pu arriver. `readCounted` reste dans `slowLink.ts`, testée, non branchée.
 
 **Le coût d'une reprise, au bilan du lecteur serveur (15/10/2026, LECTEUR-2).** `startup.pictureMs` est la
 première image du flux, prise au `loadeddata` — **avant** le saut à la position de reprise posé juste après. Ce
@@ -4222,6 +4361,11 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
 - *Position* — un battement ou un arrêt que Jellyfin ne reçoit pas garde la position sur l'appareil
   (`unsentPosition.ts`) ; un rapport accepté l'efface ; le reste part au retour du réseau, au lancement et
   chaque minute, par la route d'arrêt `late` (`recoverLostPosition`, n'avance jamais qu'une position).
+  Depuis le 24/12/2026, elle applique les seuils lus chez Jellyfin (`resumeThresholds`) : au-delà du
+  maximum, le titre est marqué vu (`markPlayed`) au lieu de perdre la position. Les gardes « lu depuis »,
+  « en cours de lecture » et « déjà vu » passent avant. La position rendue porte la date où elle a été vue :
+  jamais dans l'avenir, jamais avant celle de Jellyfin. Vaut aussi pour le bilan perdu d'une page tuée
+  (`player-log-route.test.ts`).
 
 **Mesuré sur la prod (12/10/2026, i7-8700, UHD 630, QSV).** Réemploi : un seul ffmpeg (même PID, un seul
 journal FFmpeg.Transcode) pour préchauffage et lecture, à 5 s comme à 25 s ; segments rejoués en 6 à 9 ms ;
@@ -4337,6 +4481,15 @@ reprise. La planche de la position d'abord, puis les plus proches, **une requêt
 deux secondes. **Tests** : `PlayerControls.test.tsx` (« les vignettes de la barre, préchargées après la
 première image »).
 
+**La bascule attend qu'on regarde (24/12/2026).** Décidée pour des saccades pendant une pause ou page cachée,
+elle attend la reprise, page visible (`deferSwitch`) : elle relançait le film avec le son. Après 60 s, le
+transcodage préparé est refermé. Elle prend le palier préchauffé si le palier est le même et si la nouvelle
+cible en vaut au moins les deux tiers — recalculée à 0,2 Mbit/s près, elle faisait refaire toute la
+négociation. Un changement de titre (`titleChanged`) et la sortie d'« Automatique » désarment la règle ; une
+nouvelle bascule annule la preuve de lien rétabli. L'abandon d'une ouverture native après 35 s sans image n'a
+jamais lieu page cachée ; le délai entier recommence au retour. Tests : `slowLinkRunner.test.ts`,
+`slowLink.test.ts`.
+
 ## 79. La connexion lente s'exécute à un seul endroit pour les deux lecteurs
 
 **La règle.** Ce que `slowLinkPolicy.ts` décide (§78) est exécuté par **une** classe, `SlowLinkRunner`
@@ -4449,6 +4602,11 @@ Radarr et Sonarr) portait le nom du panneau Activité du cinéma : elle s'appell
 langue ni sessions ni accent dans la gestion, plus de thème), `activity-summary.test.ts`,
 `dashboard-route.test.ts` (plus de bannière ni de Reprendre), `design-tokens.test.ts` (étendu à la
 gestion), `settings-couverture.test.ts`, `settings-config.test.ts`.
+
+**Enregistrer une fiche Radarr ou Sonarr (24/12/2026).** Un réglage de fiche (surveillé, profil, saisons)
+s'enregistre par `useRecordSave` (`src/lib/useRecordSave.ts`) : une seule file par fiche, et chaque envoi part de
+l'objet relu juste avant, jamais de celui de l'écran. Remplace la file propre aux saisons du 08/10/2026.
+Appelants : `radarr/[id]/page.tsx`, `sonarr/[id]/page.tsx`. Test : `chasse-1224-gestion-pages.test.tsx`.
 
 **Différent exprès.** La gestion reste en français pour ses messages techniques (§80) ; son
 vocabulaire peut parler de services et de déploiement, mais pas de « tableau de bord » à l'écran
@@ -4753,6 +4911,16 @@ la liste fraîche part **sans** position — le serveur décide, la règle de `b
 épisode remplacé dans « À suivre » par le suivant de sa série part sur celui-là. Une réponse en
 échec, ou 4 s sans réponse (`FRESH_WAIT_MAX_MS`), libèrent l'appui, toujours sans position. Une carte
 qui a une fiche ouvre la fiche, comme avant : rien n'y attend.
+
+**Une correction optimiste n'est pas une réponse** (24/12/2026) : l'écran qui corrige lui-même une liste gardée
+(« Retirer de Reprendre ») passe par `noteOptimisticWrite` (`persistentCache.ts`) ; la clé attend toujours la
+relecture qui suit le geste. Test : `persistentCache-swr.test.tsx`.
+
+**Ce que la liste contient** (24/12/2026) : 50 éléments demandés à Jellyfin, dix films et dix épisodes gardés
+une fois retiré ce qui est vu (`/api/jellyfin/resume`).
+
+**« Vider le cache »** garde le compte de la page (`clearPersistedCache({ keepAccount: true })`) ; la
+déconnexion l'oublie (24/12/2026).
 
 **Pourquoi la rangée attendait le réseau.** Ce n'était pas voulu : « Reprendre » et « À suivre » sont
 gardés sur l'appareil depuis le 25/09/2026, et `feedResumeAt` / `isAwaitingFresh` (§29) existaient
@@ -5406,6 +5574,12 @@ gardés pour la reprise instantanée du titre (`forgetResumeCache` à `ended`) :
 4. **« Reprendre » / « À suivre » / la progression d'un titre** répondent `502 upstream_unreachable`
    au lieu d'une liste vide (ou de « pas vu ») : SWR garde ce qu'il tenait, et l'appareil ne garde pas
    une liste vide (§86). `persistentCache` ne garde pas non plus un catalogue marqué.
+   Depuis le 24/12/2026, la liste des épisodes suit la même règle : injoignable, `502` ; lue mais
+   « à suivre » illisible, l'épisode est déduit de la liste (`nextEpisodeFromList`, `src/lib/nextEpisode.ts` :
+   après le dernier vu, celui en cours, sinon le premier non vu qui a un fichier) ; si rien ne s'en déduit,
+   `nextUnknown: true`, et la fiche ne devine pas de premier épisode pour une série commencée. **Jellyseerr
+   de même** : `getPlayerRequests` lève sur une panne, et `/api/player/lists` répond `200` avec
+   `requestsUnavailable: true`, que l'appareil ne garde pas (`outageMarked`).
 5. **Les tags bloqués inconnus** (Jellyfin injoignable, rien en mémoire ni sur disque) ne valent plus
    « aucun » : la copie gardée du compte (mémoire, puis disque `blocked-tags:<jfId>`, qui survit aux
    redémarrages), sinon les tags posés d'office aux nouveaux comptes (`unknownBlockedTags()`, réglage
@@ -5416,6 +5590,8 @@ gardés pour la reprise instantanée du titre (`forgetResumeCache` à `ended`) :
    refusée) ouvre le coupe-circuit tout de suite ; un échec *ambigu* (délai dépassé, connexion coupée)
    peut n'être qu'un appel lourd sur un Jellyfin vivant — il en faut deux de suite, sans réponse entre
    les deux, à moins d'une minute (`STRIKE_WINDOW_MS`). `jellyfinBreaker.test.ts`.
+   Un corps de réponse coupé ou figé compte comme échec ambigu (`fetchJson` le nomme
+   `UpstreamUnreachableError`), et un `Retry-After` est plafonné au délai de l'appel (24/12/2026).
 6. **La recherche** n'accorde que 1,5 s aux listes de Jellyfin (`catalogueMembers({ jellyfinWaitMs })`),
    puis rend Radarr/Sonarr/TMDB avec la règle de panne de `catalogueMembers`.
 7. **Le journal** : une panne amont s'écrit au plus une fois par hôte et par minute, la suivante portant
@@ -5475,6 +5651,9 @@ qu'avec le ménage ordinaire de `kv_cache` (30 jours).
   (zéro affirmait « jamais commencé ») ; `fetchPlaybackState` en fait `positionUnknown`, et les deux
   lecteurs n'ouvrent pas au début sans position affirmée par l'appelant — ils le disent
   (`player.libraryUnreachable`). Une autre erreur garde l'ancienne règle (le début).
+  Depuis le 24/12/2026, « Réessayer » du lecteur serveur refait toute l'ouverture, position comprise, et ne
+  négocie jamais sans position ; après une coupure à l'ouverture, le natif redemande `playback-state` tant
+  que rien n'a joué, que la position est inconnue et que l'appelant n'en affirme aucune (`retryAfterNetwork`).
 - *Vu* : `syncWatched` ne décide rien quand les liens du catalogue sont incomplets
   (`CatalogueMembers.complete`, `catalogueLinksState`) — un vu copié se serait rangé sous le TMDB de
   Jellyfin ; il réessaie à l'appel suivant.
@@ -5575,7 +5754,9 @@ vérifiés »), pas relu. Écartés : fichiers cachés (temporaires), `.part`/`.
 modifiés il y a moins de 10 min (en cours d'écriture — relus à la passe suivante). Table
 `file_integrity` (chemin, taille, date, statut, zones) et `file_integrity_meta` (état de la passe) dans
 `cine.db` ; rien n'est écrit ailleurs, les fichiers sont ouverts en lecture. Ne relit que le nouveau, le
-modifié (taille ou date) ou ce qui était en erreur ; oublie ce qui a disparu. Première passe au bouton
+modifié (taille ou date) ou ce qui était en erreur ; oublie ce qui a disparu. Un résultat n'est oublié que
+si son dossier a pu être lu : une racine sans aucune vidéo est tenue pour non montée et n'efface rien
+(24/12/2026). Première passe au bouton
 « Vérifier l'intégrité des fichiers » (progression, pause, reprise ; une pause demandée survit à un
 redémarrage, une passe manuelle interrompue reprend 3 min après le démarrage), puis chaque nuit
 (2 h – 6 h, heure du conteneur) pour les fichiers nouveaux, une fois par nuit, seulement après une
@@ -5645,6 +5826,14 @@ relais de zone, la bascule allégée avant la première image et `runner.attach`
 et seul l'`onError` du moteur peut tomber dans cet intervalle — aucun cas sur 152 `fallback`
 d'octobre. Unifier sur la piste voulue serait le bon choix (le serveur transcode n'importe quelle
 piste) : c'est une décision de comportement, pas un nettoyage.
+
+**Le sous-titre et la position emportés par un relais (24/12/2026).** Tout relais vers le lecteur serveur, et
+plus seulement la version allégée, emporte le sous-titre choisi (`subtitleStreamIndex`) et la position voulue,
+saut en chargement compris ; celui pris dès l'ouverture pour une piste son non portée (`startRemux`) emporte
+aussi le sous-titre. Jamais sur une diffusion, qui a son propre champ (§64). L'index Jellyfin d'un sous-titre du
+conteneur se cherche par son rang parmi **toutes** les pistes de sous-titres du fichier, images et désactivées
+comprises (`PlayerTrack.containerRank`), jamais par son rang au menu. Tests : `castSubtitle.test.ts`,
+`webcodecs-remuxPlayback.test.ts`.
 
 **Décidé le 14/10/2026** (Victor).
 
@@ -5860,6 +6049,10 @@ instance de test : image figée 100 à 196 s, ni roue, ni mot, ni ligne `stall` 
   avant) ; après des lectures en échec, l'essai suivant relit là où la lecture s'était arrêtée.
 - Avant la première image de ce pipeline, l'ouverture garde exactement son chemin d'avant : l'hôte a
   le sien (35 s, §77/§78).
+- Depuis le 24/12/2026 : un 404 ou un 410 reçu aux quatre tentatives d'un morceau n'est pas une coupure ; il
+  est rendu tel quel et l'hôte passe au lecteur serveur. Le silence laissé par une demande ratée ne compte
+  plus après 15 s sans nouvelle demande (`FAILED_DEMAND_LINGERS_MS`). Un fichier sans index reprend où la
+  lecture s'était arrêtée, jamais par un saut ; avec un son ré-encodé, le lecteur serveur prend la suite.
 
 **Mesuré le 15/10/2026** sur une instance de test contre le vrai Jellyfin (*Pulp Fiction*, H.264, lecteur
 natif ; Chrome 155 et WebKit de Playwright ; 8.62.2 avant, la branche après ; coupure à ~30–45 s d'avance) :
@@ -5914,6 +6107,10 @@ nombre de votes** : la moyenne bayésienne d'IMDb, `(v·R + 500·6) / (v + 500)`
 une personne tend vers 6 ; un film noté 7,7 par 12 000 garde ~7,6. Pas la popularité TMDB : elle mesure
 la semaine en cours, et l'ordre changerait d'un jour à l'autre.
 
+**Ce qu'elle contient** (24/12/2026) : les rôles, et ce que la personne a réalisé ou créé (`isDirection`) — pas
+les autres métiers. Un vrai rôle garde son personnage ; une apparition « Self » cède au métier. Libellé commun :
+`creditLabel` (`characterLabel.ts`). La carte de recherche compte pareil (`search:person-credits:v3`).
+
 **Pourquoi.** Nuit du 15/10/2026 (BUREAU-5) : triée par note moyenne seule, la filmographie de Tom
 Hanks commençait, après ses titres de la bibliothèque, par « Nos Bastidores de Hollywood — Self
 (archive footage) », « The Last Mile — Self » et des talk-shows ; *Seul au monde* était 37ᵉ, *Toy
@@ -5921,8 +6118,9 @@ Story 2* 44ᵉ ; 158 entrées sur 270 étaient des apparitions. Décision de Vic
 
 **Porteur.** `sortFilmography`, `isAppearance`, `weightedRating` (`src/lib/filmographyOrder.ts`).
 
-**Appelant.** `/api/tmdb/person/[id]` — la seule route qui ordonne une filmographie ; la fiche personne
-du cinéma, `ActorModal` et la page personne de la gestion la lisent telle quelle. `vote_count` et
+**Appelants.** `personFilmography` (`src/lib/tmdbPerson.ts`), pour `/api/tmdb/person/[id]` — que la fiche
+personne du cinéma, `ActorModal` et la page personne de la gestion lisent telle quelle — et pour le panneau
+d'« À l'écran » (`xray/person.ts`). `vote_count` et
 `genre_ids` étaient déjà dans la réponse de TMDB gardée sur disque : aucune clé de cache ne change. Le
 genre ne part pas au navigateur.
 
@@ -5954,6 +6152,15 @@ Thing* et *La Mouche*. La grille et le Top 10 filtraient déjà par décennie. D
 
 **Appelants.** `searchCinemaLibrary` (recherche du cinéma, assistant de signalement),
 `/api/search` (recherche du cinéma et de la gestion) → `tmdb.discover({ decade })`.
+
+**Un titre qui porte la requête entière est toujours un résultat** (24/12/2026), quoi que l'analyse ait compris
+(type, genre, année, décennie) : sur des mots entiers, le dernier pouvant être en cours de frappe s'il y en a
+plusieurs. Porteur : `titleHoldsQuery` (`search-natural-query.ts`) ; appelants : `searchCinemaLibrary`,
+`/api/search`, `GlobalSearch`. Dans la bibliothèque seulement, l'année tapée est retirée de la requête quand
+c'est celle du titre (« truman show 1998 »). Au serveur, les titres de score ≥ 90 passent avant les
+découvertes, sauf si la requête n'est qu'un genre ou un type ; dans la bibliothèque, ils passent devant le
+genre même alors. Un genre que TMDB n'a pas pour un type ne se découvre pas pour ce type. Tests :
+`cinema-search.test.ts`, `search-route.test.ts`, `search-natural-query.test.ts`.
 
 **Tests.** `search-decade.test.ts` (tournures, titres à nombre, filtre de la bibliothèque, « That '70s
 Show »), `search-route.test.ts` (« décennie »), `tmdb-discover-decade.test.ts` (l'adresse).
@@ -6020,6 +6227,16 @@ seulement quand un cookie a été présenté).
 **Différent exprès.** `reason=jellyfin` (jeton Jellyfin révoqué) et `reason=playback` gardent leurs
 propres mots. La redirection du proxy garde `next` = le chemin seul, comme avant.
 
+**Le formulaire malgré une session valide (24/12/2026)**, dans deux cas (`signedInElsewhere`, `src/proxy.ts`) :
+`reason=playback` (« Se reconnecter » du lecteur) et `?jellyfin` sous une session sans identité Jellyfin (fin de
+l'assistant). Un invité de lien venu avec `reason=playback` est mené au mot de passe de son lien, jamais au
+formulaire du foyer.
+
+**Une entrée réussie ferme la session que le navigateur avait** et révoque son appareil Jellyfin (24/12/2026).
+Porteur : `closeReplacedSession` (`src/lib/sessionRevocation.ts`). Appelants : `/api/auth/jellyfin`,
+`adminSessionResponse`, `/api/share/redeem`. Un échec de ce ménage ne fait jamais échouer l'entrée. Tests :
+`auth-routes.test.ts`, `auth-jellyfin-route.test.ts`.
+
 **Décidé le 15/10/2026** (Victor).
 
 ## 102. « Appareils connectés » : cet appareil est nommé, à part des autres
@@ -6062,6 +6279,8 @@ Le premier Retour depuis un onglet ramène donc à ce qu'il y avait avant le pre
 fiche ouverte dans un onglet, il ferme la fiche. Les fiches, les écrans poussés depuis le Compte
 (activité, signalements, Nouveautés) et le lecteur (§94) continuent d'empiler : `cinemaNavigate` retire
 la marque d'onglet de toute entrée qu'il empile.
+Une fiche de livre et « Tous les livres » sont des écrans posés sur l'onglet : tout onglet les referme
+(`playerNav.ts`, 24/12/2026), sans quitter le mode Livres de l'accueil.
 
 **Porteurs.** `cinemaSwitchTab` et `cinemaTabHome` (`src/lib/cinemaRoute.ts`).
 
@@ -6091,6 +6310,14 @@ l'appareil (`src/lib/resumeCache/`) lit `navigator.connection` avant chaque titr
 - Wi-Fi, filaire, ou rien de dit : inchangé.
 Le budget par titre et total, le repos (`whenIdle`, `whenUiQuiet`), la page visible et l'arrêt pendant
 un film (`mustStop`) ne changent pas : l'attente s'y ajoute et s'interrompt avec le passage.
+
+**L'épisode suivant** suit la même règle (`nextEpisodeWarmup.ts`, 24/12/2026) : en économie de données, son
+ouverture n'est plus gardée d'avance ; seuls l'en-tête et l'index sont préparés.
+
+**L'occupation et l'effacement** (24/12/2026). L'occupation mesurée exclut les téléchargements hors ligne, tous
+comptes de l'appareil : un seul film gardé arrêtait tout ajout ; `deviceBudget` compte toujours l'occupation
+totale. Un titre n'est effacé pour absence que si « Reprendre » et « À suivre » sont arrivés tous les deux.
+Tests : `resumeCache-occupation.test.ts`.
 
 **Où l'API n'existe pas.** `navigator.connection` est propre à Chromium, et `type` n'y est donné que
 sur Android et ChromeOS. **Safari (iPhone, iPad, Mac) et Firefox ne disent rien : le comportement y
@@ -6281,7 +6508,9 @@ y vont (→, ←, ↑/↓ dans sa colonne). Les mêmes composants pour la liste 
 et la fiche du téléphone (`CinemaMobileDetail`). « Télécharger la saison » (en tête de la saison au
 bureau, sous les pastilles au téléphone, même seule) annonce la taille estimée et ne pose qu'une
 question pour toute la saison : la **langue** — les pistes diffèrent d'un épisode à l'autre —, gardée
-dans chaque épisode par `trackForLanguage` (la première dans la langue, sinon la piste par défaut ; la
+dans chaque épisode par `trackForLanguage` (celle que le lecteur en ligne prendrait dans la langue,
+`chooseAudioTrack`, sinon la piste par défaut ; sans départage par les canaux, la version gardée étant en
+stéréo : jamais une audiodescription ni un commentaire, la piste par défaut d'abord, 24/12/2026 ; la
 même règle que la piste préchoisie d'un film), la qualité, l'automatique ; les épisodes absents partent
 un à un, dans l'ordre. La place libre (`navigator.storage.estimate`) avertit sans bloquer : Chrome
 annonce un quota d'environ « utilisé + 10 Gio », l'avertissement peut être pessimiste. **Le
@@ -6434,6 +6663,29 @@ Tests : `offline-fmp4`, `offline-trickplay`, `offline-engine`, `offline-jobs`, `
 `proxy-offline-entry`, `cinemaRoute`, `cinemaRoute-normalize`, `playerNav`.
 
 
+**Pannes et reprises (24/12/2026).**
+- *File du serveur* : Jellyfin injoignable, ou 502/503/504, avant le premier octet : la préparation retourne
+  en file et toute la file attend une minute (`holdQueue`, `jobs.ts`). Dix essais au plus quand Jellyfin
+  répond par ailleurs, sans limite tant qu'il est réputé hors ligne. Après le premier octet, deux minutes de
+  silence restent un échec.
+- *Appareil plein* : une erreur de place, ou six échecs d'enregistrement sans rien écrire, met le
+  téléchargement en pause (`deviceFull`) et le dit — en pause et non en échec, pour garder ce qui est arrivé.
+- *Réessayer* : la demande part d'abord, l'échec n'est remplacé qu'une fois acceptée, et les choix de
+  l'épisode sont ceux de la nouvelle demande, même quand le serveur reprend la même version. Les écrans
+  passent par `useRetryOfflineDownload`, qui dit le refus.
+- *Ménage automatique* : un épisode tenu par le lecteur (`holdOfflinePlayback`) n'est jamais effacé sous lui ;
+  le ménage laissé de côté se fait à la fermeture.
+- *Deux onglets* : sous le verrou, la description gardée est relue à chaque pas (`catchUp`) ; l'onglet en
+  retard adopte ce que l'autre a avancé.
+- *Lecteur* : une reprise au-delà de ce qui est préparé n'ouvre pas et le dit (`OfflineNotReady`), sans écrire
+  de position. Une source ne lit que la préparation (`generation`) de son ouverture ; si elle change, ou si
+  iOS reprend la MediaSource en arrière-plan, l'hôte rouvre un moteur à la même position (`relaunch`, un
+  essai par passage en arrière-plan, page visible seulement). La position est figée dès la perte, page cachée
+  comprise, jusqu'à ce que le moteur neuf soit ouvert. Ce que ManagedMediaSource retire devant la tête est
+  relu, au plus toutes les dix secondes ; plus de ménage derrière la tête une fois la fin déclarée.
+Tests : `offline-jobs`, `offline-telechargement-pannes`, `offline-downloads-page`, `offline-episodes`,
+`offline-episodes-sweep`, `offline-engine-reprises`, `offline-player-relance`.
+
 **Limites et libération (20/10/2026, revue de sécurité, décision de Victor).** Un compte a au plus
 50 demandes en cours sur le serveur (en file, en préparation, ou prêtes et pas encore récupérées
 par lui) — de quoi prendre une saison ou une saga sans se sentir limité ; la 51ᵉ répond
@@ -6460,9 +6712,9 @@ avait été envisagée et écartée : elle aurait déplacé le problème sur l'a
 **Une fonction, une réponse.** La règle est `nextSeriesLanguage` (`seriesLanguage.ts`), l'état dans
 `series_audio_language` (compte, série). Le serveur répond seul : `playback-state` donne la langue de la
 série comme `audioLanguage` (et `playDefaultAudioTrack: false`), et l'ouverture du lecteur natif choisit
-sa piste avec, comme avant. Les deux lecteurs signalent un choix à la main par
-`POST /api/player/series-language` (`noteSeriesLanguage`) : le natif quand la reconstruction arrive sur
-la piste voulue, le lecteur serveur dans `changeAudio`. Ni le banc ni un extrait de test. La série vient
+sa piste avec, comme avant. Les deux lecteurs et la télécommande du Chromecast (24/12/2026)
+signalent un choix à la main par `POST /api/player/series-language` (`noteSeriesLanguage`) : le natif quand la
+reconstruction arrive sur la piste voulue, le lecteur serveur et le Chromecast dans `changeAudio`. Ni le banc ni un extrait de test. La série vient
 de Jellyfin (`SeriesId`), le compte de la session.
 
 **Différence voulue.** Un épisode ouvert directement par le lecteur serveur (titre déjà passé au
@@ -6533,8 +6785,8 @@ compris.
 **Un compte Jellyfin technique par lien.** Tout ce qui joue parle à Jellyfin au nom d'un compte (la
 négociation, les positions, les « vu », la langue) ; un compte par lien garde ces routes telles
 quelles, et c'est Jellyfin qui garde la reprise du lien. Créé par `createShareAccount`
-(`share/jellyfinAccount.ts`), nommé `partage-<8 hex>`, verrouillé au plus serré : caché, la seule
-bibliothèque du genre du titre, sans téléchargement ni gestion des sous-titres, ni télévision en
+(`share/jellyfinAccount.ts`), nommé `partage-<8 hex>`, verrouillé au plus serré : caché, les seules
+bibliothèques du genre du titre et les mixtes (sans genre chez Jellyfin, 24/12/2026), sans téléchargement ni gestion des sous-titres, ni télévision en
 direct, ni contrôle des autres ; transcodage permis comme pour le foyer. Les langues de
 l'administrateur qui partage y sont recopiées. Son mot de passe, aléatoire, est gardé chiffré (même clé
 que les secrets du cookie) pour ouvrir une session Jellyfin par appareil ; celui du lien n'est gardé que
@@ -6544,6 +6796,11 @@ comptes ne les touche pas, Jellyseerr ne les importe jamais. Fin du lien : compt
 fermées au passage suivant (`sweepShares`, chaque minute depuis le 20/10/2026) ; effacé un mois après —
 d'ici là, le lien se prolonge, reprise comprise. Un compte déjà absent de Jellyfin (effacé à la main) est
 noté effacé (`ShareAccountGone`, 04/11/2026) : sinon son 404 s'écrivait au journal chaque minute.
+
+Prolongé pendant que ce passage le ferme, un lien est rouvert (24/12/2026).
+
+**Quand Jellyfin se tait** (24/12/2026), une question de portée (`itemInShare`) est refusée sans que ce refus soit
+gardé ; un « oui » déjà connu survit à la panne, même expiré. Test : `share-scope-outage.test.ts`.
 
 **Trois lectures.** Comptées à l'ouverture (`direct` pour le lecteur natif, `playback/start` pour le
 lecteur serveur) : les autres sessions du lien dont le battement de lecture a moins de deux minutes et
@@ -6555,6 +6812,10 @@ vivantes au plus par lien (`SHARE_MAX_LIVE_SESSIONS`, 11/12/2026, §203.8) : au-
 son appareil Jellyfin est révoqué (`trimShareSessions`), jamais la nouvelle. L'entrée n'est jamais refusée : un refus
 laisserait qui connaît le mot de passe fermer la porte à l'invité. L'entrée est le seul endroit où naissent ces
 sessions (`shareGate` ne liste pas le passage). Tests : `securite-l9b-share-sessions.test.ts`.
+`/partage/<code>?reason=playback` redemande le mot de passe même sous la session de ce lien (§101). Le ménage des
+sessions de plus de sept jours épargne celles d'un lien ni révoqué ni expiré (`SESSION_EXPIRED`, db.ts, la même
+condition pour les sessions et les appareils Jellyfin) ; `activeUsers` porte donc sa propre borne de sept jours
+(24/12/2026).
 
 **Porteurs.** `share/store.ts`, `share/service.ts`, `share/gate.ts`, `share/scope.ts`, `share/guard.ts`,
 `share/jellyfinAccount.ts`, `share/accounts.ts`, `share/overview.ts`.
@@ -6592,7 +6853,8 @@ changée. Puis, approuvées par Victor :
 - la recherche Radarr/Sonarr et la bibliothèque Jellyfin réservées à la gestion ;
 - la relance d'une génération de sous-titres réservée à son auteur et à l'administrateur ;
 - une session finie autrement que par « Se déconnecter » oublie aussi le compte sur l'appareil
-  (`forgetAccountOnDevice`, partagée avec `signOut`) — téléchargements hors ligne exceptés ;
+  (`forgetAccountOnDevice`, partagée avec `signOut` et, depuis le 24/12/2026, avec l'entrée par un lien de
+  partage sous un compte du foyer) — téléchargements hors ligne exceptés ;
 - les jetons retirés des journaux du lecteur et des erreurs du navigateur (`redactLogText`) ;
 - les captures des signalements et les sous-titres générés revalidés au lieu d'être gardés ;
 - les sauvegardes en 0640, le dossier `data/` en 770, le conteneur de développement durci comme la
@@ -6903,6 +7165,18 @@ après la main passée ou pendant le fondu de fermeture. **Voulu.** Le refus du 
 doit connaître. Le message est rendu comme traité (`true`) : la main est déjà passée, rien d'autre à
 faire. **Laissé.** `failOver` (audit F2-4), non tranché.
 
+### Une renégociation du même titre garde tout (24/12/2026)
+
+**Règle.** Au lecteur serveur, chaque renégociation du même titre (« Réessayer », marche de l'échelle, bascule
+allégée) porte le sous-titre affiché et la cible d'un saut en cours, comme le changement de piste. Si la
+négociation échoue, le fichier en lecture directe encore en marche est mis en pause avant l'écran d'erreur.
+Le natif fait de même : à son écran d'erreur, le film est en pause et rien ne le relance dessous. Sans lecteur
+serveur, une piste son non portée donne un message bref et la piste ouverte continue, qu'elle vienne du menu,
+de la langue du compte ou d'un choix fait pendant une reconstruction. **La lecture directe** n'est accordée que
+si la piste choisie est la première du fichier (une balise `<video>` ne joue que celle-là) ; sinon une seconde
+négociation, avec `IsSecondaryAudio`, demande un flux (`onlyFirstAudioDirect`, `deviceProfile.ts`).
+**Tests.** `PlayerHost-correctifs-24-12.test.tsx`, `jellyfin-playback-start-route.test.ts`.
+
 ### Le lecteur hors ligne ne se ferme qu'une fois (§36, §114)
 
 **Règle.** La garde de fermeture d'un hôte est une référence, notée fermée dans l'appel même : un
@@ -6956,6 +7230,9 @@ fenêtre, et Entrée lançait le film. Le téléphone et l'écran des épisodes 
 `[data-action-sheet]`, recopiée ; elle vit ici. La fiche du téléphone ne fermait que sur Échap : sur un
 iPad à clavier en interface tactile, Retour arrière refermait la fiche TMDB posée dessus, puis plus rien ;
 elle ferme aux deux touches depuis le même jour.
+
+**Un bouton du menu qui attend une écriture** porte `aria-disabled` et non `disabled`, pour garder le focus ; les
+flèches ne visent que `DETAIL_MENU_ITEM` (`detailMenu.ts`) (24/12/2026).
 
 **Tests.** `fiche-touches-feuilles.test.tsx`, `fiche-telephone-retour-arriere.test.tsx`,
 `decisions-partagees.test.ts` (« les touches des fiches »).
@@ -7122,7 +7399,7 @@ ligne (§107), hors de ce registre.
 **Règle.** Celles de §1 (d'où part une lecture), §2 (l'épisode suivant), §12 (ce que Lire trouve prêt)
 et §29 (ce qu'une fiche montre avant le réseau), demandées une fois pour toutes les fiches : la réponse
 de Jellyfin traduite en faits (« connu » = Jellyfin a répondu), la place tenue d'une série jamais
-commencée, l'attente d'un S1·É1 supposé (sauf liste en panne), le fichier introuvable, la copie hors
+commencée, l'attente d'un S1·É1 supposé (jamais supposé quand la liste est en panne, 24/12/2026), le fichier introuvable, la copie hors
 ligne en tête, le code « S1:É5 », le libellé (« Lire en ligne » derrière un téléchargement, sinon celui
 de « Continuer à regarder »), le préchargement du seul titre du bouton, et l'épisode suivant relu dans la
 liste à la fin d'un épisode.
@@ -7308,7 +7585,9 @@ l'administrateur (`adminOnly`, et le proxy refuse ses écritures à un compte or
 comprise ; les séances de `player.log` complètent celles de Laterna (chemin, image, incidents). **Le
 lecteur serveur n'est pas un échec** (souhait du propriétaire) : « Serveur » est un chemin, affiché
 comme « Appareil » ou « Télé ». Seuls une attente, une erreur ou une reconstruction des deux dernières
-minutes passent une lecture en orange — ni un relais, ni une connexion lente.
+minutes passent une lecture en orange — ni un relais, prévu (`planned`, §136) ou non, ni une connexion lente
+(`NOT_TROUBLE`). La route de l'affiche répond 502 pour une panne passagère, 404 seulement quand il n'y a pas
+d'affiche ou que le titre ne joue pas (24/12/2026).
 
 **Voulu.** Lecture seule : aucune action (pause, relance de service) — chacune serait une porte
 d'écriture ouverte par un fichier de réglages sur un ordinateur. Le profil « Laterna » (la page des
@@ -7730,6 +8009,12 @@ un titre, un auteur ni une couverture existante (les corrections faites à la ma
   429 ou 403 : arrêt jusqu'au lendemain ; 503 ou réseau : reprise une minute plus tard (cinq avant 10.12.7, §129), le livre non
   compté comme essayé. L'ordre : les livres sans résumé chez Jellyfin d'abord, puis sans couverture, puis
   sans genres ni année.
+  Depuis le 24/12/2026 : une clé refusée (`API_KEY_INVALID`, 401) arrête la file sans noter aucun livre ni
+  bloquer le jour — seul un refus propre à une recherche vaut « sans correspondance » ; une réponse 200
+  illisible est retentée comme une panne ; la file repart quand la bibliothèque change (`keepWarm`,
+  `prewarm.ts`), si rien n'est en cours ni programmé. « Changé » se lit sur `sharedIndexStamp`, qui décrit
+  l'index **servi**, celui que lit `enrichTargets`, jamais l'état du moment : la file partait sinon sur l'index
+  d'avant la lecture d'un EPUB et le notait parcouru. Tests : `books-google.test.ts`, `books-warm.test.ts`.
 - *La clé* part dans l'en-tête `X-Goog-Api-Key`, jamais dans l'adresse ; toute erreur est passée par
   `redact` avant un journal. Une ligne `[livres] Google Books` par passe dans `docker logs`, jamais une par
   requête. L'image de couverture est l'image publique du volume, sans la clé, réduite et gardée avec les
@@ -7766,7 +8051,14 @@ EPUB lisible ».
   savent rien ; la place est demandée au navigateur avant. Le lecteur ouvre la copie de l'appareil quand
   il y en a une. Sans réseau, la position et les signets attendent dans une file de l'appareil
   (`bookSync.ts`, `laterna:books:outbox`) et repartent au retour ; une position renvoyée tard n'écrase
-  pas une plus récente (`at`). Les livres gardés ont leur section dans la page des téléchargements
+  pas une plus récente (`at`). Depuis le 24/12/2026, la file, les positions, les signets et les séances
+  portent le compte qui les a écrits : ceux d'un autre compte ne sont ni montrés ni envoyés, et attendent son
+  retour ; une entrée sans compte, d'avant, sert encore (exception restante : les réglages du lecteur en
+  attente, §129). `positionAfterServer` écarte la copie de l'appareil quand le serveur connaissait la position
+  et ne l'a plus (« Marquer comme non lu », dont `forgetPosition` efface la trace sur l'appareil du geste) ; une
+  position jamais arrivée au serveur, ou en attente, est gardée. Une écriture de signet retire de la file
+  celle qu'elle contredit avant de partir (`dropSuperseded`). Tests : `books-reading.test.tsx`,
+  `books-ecrans.test.tsx`. Les livres gardés ont leur section dans la page des téléchargements
   (rien de chargé quand l'appareil n'en garde pas, `useOfflineBooksPresent`), et s'ouvrent dans
   `/livres/hors-ligne` : une page publique que le service worker garde et sert sans réseau, comme
   `/hors-ligne`, **avec sa politique de sécurité** (celle des livres) — une page gardée sans elle n'est
@@ -7973,6 +8265,8 @@ qu'elles ont fixé comme règles :
   `open` à son `hello` ; la présence, la maintenance, `BuildRefresh` et l'invitation à installer ne sont pas
   montées dans un document servi à un cadre (`Sec-Fetch-Dest: iframe`, `layout.tsx`).
 - **Les tags autorisés de Jellyfin** (`AllowedTags`) filtrent l'index comme les tags bloqués.
+- **La clé d'une série** est `seriesKey` (`grouping.ts`), casse et accents repliés, la même pour réunir les
+  tomes à l'écran et pour les compter (24/12/2026).
 - **foliate-js** : un seul décodage des adresses (`decodeHref`, `epub.js`) — `decodeURI` laissait `%2C`,
   et une table des matières qui échappe « , » ne menait nulle part ; un chapitre sans `body` n'est plus
   mis en page (`setStylesImportant`). Vérifié avant : aucun des 6 505 EPUB de la bibliothèque n'a de `%`
@@ -8668,7 +8962,9 @@ ou la série — par TVDB si Jellyfin n'a que lui — avec saison et épisode). 
 pas l'épisode (404 : une saison que TVDB rattache à la série et que TMDB range ailleurs), la distribution de toute la
 série, `/tv/{id}/aggregate_credits`, sans les invités, 10/11/2026 ; toute autre erreur reste une erreur) ou du film
 (`/movie/{id}/credits`), dans l'ordre du générique, une personne une fois (deux rôles joints), quarante au
-plus. `castWithPhotos` : la photo principale puis les mieux notées de `/person/{id}/images`, huit au plus,
+plus. La correspondance TVDB → TMDB est celle des fiches, `cachedTmdbIdForTvdb` (`titleInfoCache.ts`,
+24/12/2026) : trouvée, quatre semaines sur disque ; absente, six heures en mémoire, jamais sur disque
+(`tmdb-tvdb-correspondance.test.ts`). `castWithPhotos` : la photo principale puis les mieux notées de `/person/{id}/images`, huit au plus,
 en adresses `https://image.tmdb.org/t/p/w185…` — les seules que le service accepte ; un album qui ne répond
 pas laisse la photo principale. Projections seulement, sous des clés de consultation (`credits:xray:v1:…`,
 `person:xray-photos:v1:…`, une semaine) que le ménage efface après quatorze jours et que la sauvegarde
@@ -8679,7 +8975,8 @@ chaque personne jointe à la distribution (nom, personnage, photo TMDB `w185` �
 affiche déjà pour la distribution) ; un visage nommé ailleurs dans la série et absent de la distribution de
 cet épisode garde `name: null`. **Une absence attendue répond 200**, `scenes: []` et un `status` : `off`
 (option coupée), `none` (rien), `queued` / `running` / `failed`, `stale` (le résultat d'un autre `ETag` :
-le fichier a changé), `unavailable` (service injoignable, au journal). Jamais 404 : la route est appelée
+le fichier a changé), `unavailable` (service injoignable, au journal ; il n'efface jamais des scènes déjà en main,
+24/12/2026). Jamais 404 : la route est appelée
 par élément (CLAUDE.md, « An expected absence is never a 404 »). Le droit de voir l'élément est demandé à
 Jellyfin sous l'identité du compte (`assertVisible` — tags bloqués §54, bibliothèques, contrôle parental) ;
 caché, la route répond **exactement** `none`, comme un élément jamais analysé. Un lien de partage n'y lit
@@ -9041,7 +9338,9 @@ code d'avant), `xray-scan-card.test.tsx` (pause de tout, barre avec échecs).
   l'ordre de la série** (saison, épisode), aux places que la série tenait — `nextPending` ordonne désormais tous les
   paliers par rang (les paliers 2 et 3 l'étaient par date, que le rang portait déjà). Une série dont tout le plan est
   traité est **renommée une fois** (`relabelFinishedSeries`, trois par tour, refait si de nouveaux épisodes sont finis ;
-  `[tâche] série renommée`) : ses premiers épisodes profitent de la mémoire de toute la série.
+  `[tâche] série renommée`) : ses premiers épisodes profitent de la mémoire de toute la série. Un renommage
+  qui échoue sur une panne passagère (réseau, délai, 5xx) est redemandé après une heure ; seul un refus 4xx
+  du service laisse la série notée comme renommée (24/12/2026).
 - **La qualité des noms** (Configuration → Acteurs à l'écran, `XrayQualityCard`, `GET /api/admin/xray/quality`) : pour
   toute la bibliothèque, les films, puis chaque série (les moins bien nommées d'abord) — parole nommée, visages nommés,
   voix indécises, désaccords ; et « Réinitialiser la mémoire » par série (confirmé d'abord ; `POST { action: "reset",
@@ -9459,9 +9758,13 @@ minutes, tranche du client = celle du serveur).
      l'identité du compte et les garde en mémoire (`prepareAskContext`, huit éléments, quinze minutes, sur
      `globalThis`), et demande les répliques d'avance (`cuesKept`, une heure) — une question ou « Jusqu'ici »
      ne fait plus que couper à sa position.
+     Cette préparation ne sert qu'au lecteur, où la position vient du client. Depuis la fiche, l'élément, sa
+     série et ses épisodes sont relus à chaque question (`contextParts(…, fresh)`, 24/12/2026) : la position et
+     « vu » y viennent de `UserData`, et l'élément gardé datait d'avant la lecture (`ask-question.test.ts`).
   3. **Les étapes au journal**, lignes `question` et `jusquici` : `contextMs` (assemblage du contexte),
      `ttftMs` (départ vers le modèle → premier morceau), `firstSentenceMs` (→ première phrase rendue, après
-     le filet des noms), `totalMs`, et `ctx` (`prêt` : le contexte venait de la préparation ; `construit`).
+     le filet des noms), `totalMs`, et `ctx` (`prêt` : le contexte venait de la préparation ; `construit` —
+     toujours le cas depuis la fiche).
 - **Plafonds de sortie** : `max_tokens` à 2 500 pour « Jusqu'ici » et 2 000 pour une question
   (`SOFAR_MAX_OUTPUT_TOKENS`, `ASK_MAX_OUTPUT_TOKENS`, réflexion comprise ; le plus long relevé : 1 730 et
   1 151). Atteint (`stop_reason: "max_tokens"`) : une panne — la ligne discrète, « Réessayer » —, jamais une
@@ -9938,6 +10241,8 @@ proprement :
   déjà prêts restent lus, puis le synopsis ;
 - questions (titre et personne) : `{"t":"error","code":"budget"}`, dit à l'écran (`ask.budget`) ;
 - « Jusqu'ici » : un texte déjà gardé est encore servi ; un texte à écrire répond `budget`, que l'écran tait.
+- traduction des Nouveautés (24/12/2026) : plafond atteint (402) ou prix du modèle inconnu (409), rien ne
+  part ; la saisie à la main reste.
 Le premier franchissement du mois écrit une ligne `[tâche] ia · plafond mensuel atteint` dans `docker logs` ;
 la carte de la Configuration le dit en clair et marque chaque fonction payante « en pause ». Un plafond
 illisible en base ne coupe rien (le contrôle est sur le chemin de chaque fonction).
@@ -10026,6 +10331,13 @@ faite pour un autre montage, une autre cadence d'image). `laterna-xray` le **mes
   la correction vit dans `cine.db` (`subtitle_sync`) ;
 - **les sous-titres en images** (PGS, VobSub) sont hors champ : listés avec le verdict `image`, jamais mesurés.
 
+**Les sous-titres générés se mesurent aussi** (24/12/2026, `externalsToMeasure`). Ils étaient écartés comme
+« datés sur ce son-ci » ; c'est faux, une génération reprend les temps de sa source. La correction de la
+source est portée dans leurs temps au moment de la préparation (§69) ; changée ensuite, elle ne suit pas
+dans le fichier déjà généré. La piste « génération en cours » reste à l'échelle 1, sans correction à
+l'affichage : ses lignes portent déjà celle de la source. Un élément que Jellyfin ne rend plus dans une réponse
+réussie est caché de la page, jamais effacé de `subtitle_sync`.
+
 **La version du fichier.** Une mesure garde l'`ETag` Jellyfin du fichier mesuré (`media_etag`, et la taille et
 la date d'un fichier à côté, que le service lit). Une correction n'est lue **que pour l'`ETag` que Jellyfin
 donne maintenant** (`appliedFor`) : un fichier remplacé rend la ligne périmée, jamais appliquée, et « Recaler »
@@ -10054,9 +10366,13 @@ dérive (`APPLICABLE_VERDICTS`, `decide(…, { strict: true })`) ; une piste seu
   et `showSecondAt` par `cueLookupTime`), `useNativeSubtitleGeneration` et `noteSeekRequest` (générations : échelle
   1, jamais corrigées). Ligne `start` : `subSync` seulement avec une correction.
 - **Lecteur serveur** : `playback/start` ajoute `&sync=<version de la décision>` à l'adresse d'une piste recalée
-  (l'adresse est gardée une heure en cache) et `sync: {offset, scale}` ; la route des sous-titres réécrit alors le
+  (une piste du conteneur est gardée une heure en cache) et `sync: {offset, scale}` ; la route des sous-titres réécrit alors le
   WebVTT (`syncForSubtitleStream`, version relue chez Jellyfin). Les contrôles du lecteur serveur décalent ensuite
   par rapport au fichier corrigé (ils partent de 0). Ligne `start` : `subSync` (`subSyncFromTracks`).
+  L'adresse d'un fichier à côté porte `&external=1` et se sert en `private, no-cache` (24/12/2026) : il peut
+  changer sans que l'adresse change. Toute nouvelle adresse vers un tel fichier porte ce paramètre, sauf si
+  elle est lue en `no-store`, comme les téléchargements. La route a 55 s de délai, sous les 60 s d'un relais
+  inverse.
 - **Téléchargements** : `/api/offline/subtitles` ajoute le même `&sync=` ; le fichier gardé sur l'appareil est déjà
   corrigé.
 
@@ -10368,6 +10684,9 @@ deux côtés (`src/lib/salons/pass.ts`, `salons/src/pass.ts`) et un vecteur comm
 alors solitaire, jeux compris. Un laissez-passer refusé ferme la WebSocket en 4401 **après** la poignée de main :
 jamais une réponse 4xx que CrowdSec compterait (§144, « le pare-feu »).
 
+Pendant une reconnexion, seuls `available: false` et un 4xx ferment le salon côté page ; une panne réseau ou un
+5xx (l'application qui redémarre) se réessaie en gardant le salon (24/12/2026).
+
 **L'adresse du service** est un réglage comme les autres (`SALONS_URL`, réglage → `.env` → défaut) ; le relais, hors
 de Next, la reçoit de la route du laissez-passer sous un symbole partagé (`src/lib/salons/relay.ts`) — publiée juste
 avant chaque connexion, retirée quand la fonction est coupée (le relais répond alors 503).
@@ -10411,6 +10730,14 @@ bibliothèques compris) — un refus ne dit pas à cause de qui. *Avatars* : qua
 fichier, importé par l'application) gardés par compte (`avatar_looks`, `/api/salons/avatar`). Lien d'invitation :
 `/immersion#salon=CODE`, lu une fois puis retiré de l'adresse. Tests : `salons-titre-avatar` ; `tv.test.ts` et
 `rooms.test.ts` dans le service ; scénario 20 du chalet (deux navigateurs, vrai service).
+
+**Quitter, échouer, reprendre (24/12/2026).** « Quitter » le chalet sort d'abord du salon (`disconnect`), puis arrête
+sa propre lecture : le film commun continue pour les autres, et revenir au chalet ne rejoint plus le salon tout
+seul ; « Arrêter » reste un geste partagé. Un titre commun qui échoue sur une page y est rouvert après 5 s, 15 s,
+1 min, puis toutes les 5 min (`REOPEN_AFTER_MS`, `net/tv.ts`) ; une nouvelle préparation (relance, reprise, saut)
+réessaie tout de suite. « Reprendre » part, pour tous, de la position de la personne qui lance. « Devine le
+film » lit les titres visibles par `accountViewOf` / `hiddenByView` (§203.1). Tests : `immersion-salons.test.ts`
+(portail et CI seulement : la construction de l'image retire `immersion/` avant ses tests), `quiz-candidates.test.ts`.
 
 ## 147. Chasse aux défauts avant l'ouverture des acteurs à l'écran à tous les comptes (11/11/2026)
 
@@ -10473,6 +10800,16 @@ la lecture commence — la boucle qui lisait déjà une trame AC-3/E-AC-3 pour l
 que `dialogueCanShape` sait décoder dans l'ordre standard (même question que « Améliorer les dialogues », même
 réponse) — et, en retard (ou vue en retard plus tôt sur la page), ouverte par un transcodeur (`copiedTrack` : un AAC
 multicanal passe par le décodeur mesuré). Aucun transcodeur possible : la copie d'avant, trou enjambé.
+
+**Les trous du milieu et la fin (24/12/2026).** Sur une piste ré-encodée, `withLeadSilence` comble aussi les trous
+de plus de 8 ms et la fin d'une piste plus courte que l'image. `audioPacketsFrom` (`SilenceWatch`) dit « rien
+jusqu'ici » dès que l'image a dépassé de 5 s le dernier son, au lieu de lire le fichier jusqu'au bout — jamais un
+silence qui finirait avant le dernier son lu. Une piste **copiée** qui s'arrête avant l'image
+(`Remuxer.copiedSoundMissing`) passe par `MseSource.handSilentTrack` : une reconstruction, où elle est ré-encodée
+avec son silence. Si rouvrir ne la comblerait pas (`Remuxer.missingSoundFillable` : piste que `dialogueCanShape`
+refuse, ou essai déjà fait sans effet), un trou en chemin s'enjambe comme avant, et un fichier lu jusqu'au bout
+sans rien sous la tête part au lecteur serveur sans reconstruction. Tests : `webcodecs-audioDemux.test.ts`,
+`webcodecs-mseSource.test.ts`, `webcodecs-remuxer.test.ts`.
 
 **Différent exprès.**
 - Écarté : des trames silencieuses écrites à la main dans le codec copié. Une trame AAC-LC se fabrique ; une AC-3 ou
@@ -10844,6 +11181,9 @@ et supprime un titre **entièrement** après un aperçu et une confirmation.
   `getWatchedOrStarted`), ou une séance au `player.log` de Laterna. Les comptes de test et de secours ne comptent
   pas. Un compte que Jellyfin ne sait pas lire fait échouer la collecte plutôt que de faire passer ses titres pour
   jamais ouverts.
+- **Rapprocher un titre de Jellyfin** (24/12/2026) suit la règle du catalogue (§47, dossier compris :
+  `findJellyfinMovieByTmdb`, `findJellyfinSeriesByTvdb`), et les vues de toutes ses fiches s'additionnent
+  (`jellyfinIdsOf`). Un titre sans fichier est écarté avant, comme au catalogue.
 - **Le score d'un titre** (`titleScore`, sur 100, rendu part par part) : jamais ouvert 35 (ou plus ouvert depuis six
   mois 10), ancienneté de la demande ou de l'ajout 15, catégorie signalée 15 (documentaire, animation, téléfilm —
   genres de Radarr/Sonarr), mauvaise note 15 (IMDb pour un film, TVDB pour une série), éloignement des goûts du
@@ -10870,9 +11210,10 @@ relu et refuse (409) si son empreinte diffère de l'aperçu. Une suppression à 
 **Ce qui coûte.** Le parcours du disque (bibliothèque + partages, tous fichiers) prend 15 à 25 s : gardé dix
 minutes, préparé après la collecte, jamais en même temps que les appels aux services — huit `stat` à la fois au plus :
 le pool de libuv (quatre fils) sert aussi au DNS, et en parallèle les appels à qBittorrent et Radarr dépassaient
-leurs 5 s (mesuré le 19/11/2026). La collecte (≈ 15 s) est gardée dix minutes sur `globalThis`.
+leurs 5 s (mesuré le 19/11/2026). La collecte (≈ 15 s) est gardée dix minutes sur `globalThis`. Une collecte
+commencée avant une suppression n'est jamais gardée (24/12/2026).
 
-Tests : `tri.test.ts` (scores, appareils, plan sur un faux disque : cross-seeds, fichier partagé, historique,
+Tests : `tri-collecte.test.ts` ; `tri.test.ts` (scores, appareils, plan sur un faux disque : cross-seeds, fichier partagé, historique,
 empreinte, dossier de catégorie).
 
 ## 199. L'image de fond des écrans de connexion : une image que l'administrateur envoie, jamais la bibliothèque (20/11/2026)
@@ -11038,7 +11379,8 @@ lisait aussi un autre cookie que le proxy : avec deux cookies de session, le cat
 `requestSession`) : un cookie présenté qui ne se vérifie plus répond 401 (`CatalogueSessionError`), jamais le
 catalogue entier. `hiddenTmdbKeysFor`, dont les clés comprennent `fiche:<type>:<id>` (`ficheKey`) pour les titres
 sans TMDB : recherche, découverte, fiches, filmographies, listes, « vu », notifications, `jellyseerr/media`,
-missing, similaires. Les répliques (vue, plus `assertVisible` pour un film nommé), `jellyfinOnlyInfo.ts` et
+missing, similaires. « Devine le film » (`quiz/candidates.ts`, 24/12/2026). `streams?tmdb=` répond `null` pour un titre
+caché comme pour un titre absent. Les répliques (vue, plus `assertVisible` pour un film nommé), `jellyfinOnlyInfo.ts` et
 `radarr/movies/[id]/info` sans TMDB. `assertVisible` est appelé par toutes les routes qui servent un élément par
 identifiant : relais de flux et de sous-titres, image, aperçus, cadre (`player/frame`), téléchargement, fichier et
 index hors ligne, favori et vu (contrôle avant écriture), génération de sous-titres, X-Ray, journal du lecteur.
@@ -11092,7 +11434,9 @@ de ses erreurs.
 
 **Porteur.** `upstreamErrorResponse(err, scope, { status })` (`src/lib/api-helpers.ts`). Le rôle n'est lu que sur le
 chemin d'erreur, et tout échec de cette lecture vaut non-administrateur. **Appelants.** `withErrorHandling`, `favorite`,
-`played`, `resume`, `series/[seriesId]/episodes`, `playback/start` (qui garde son `jellyfin_reauth_required` sur un 401).
+`played`, `resume`, `series/[seriesId]/episodes`, `playback/start` (qui garde son `jellyfin_reauth_required` sur un 401) ;
+depuis le 24/12/2026 `reportPlayback`, `playback-state/[itemId]` et `upstreamFailure` (statut 502 imposé : routes du
+cinéma, titre d'un lien).
 **Tests.** `api-error-exposure`, `api-helpers`, `jellyfin-playback-start-route`.
 
 **Voulu.** Les pages de gestion gardent le texte entier (leur diagnostic). Une `Error` hors HTTP garde son message.
@@ -11242,7 +11586,9 @@ Au-delà, l'erreur est nommée et suit le chemin d'échec déjà existant :
 **Pas d'expression `X[^Y]*Y` non ancrée sur un texte venu d'un fichier**, car elle reparcourt le texte depuis chaque
 position. Ces analyseurs sont écrits en parcours `indexOf` : `delimitedSpans` pour le balisage des sous-titres, côté
 navigateur (F56) ; `quotedAfter` et les balises de l'OPF, côté serveur (F17) ; `cssUrls` pour les `url(…)` d'une
-feuille de style EPUB (`sanitize.ts`). Chacun a été prouvé équivalent à l'ancienne expression, figée dans son test
+feuille de style EPUB (`sanitize.ts`) ; depuis le 24/12/2026, `cssUrlSpans` (`foliate/epub.js`) et `plainOverview`
+(`entities.ts`). Les références numériques ont un décodage commun, `decodeNumericReferences` (`entities.ts`, U+FFFD
+hors d'Unicode). Chacun a été prouvé équivalent à l'ancienne expression, figée dans son test
 comme référence. **Côté livres** (§127), le type d'une ressource se lit par son essence (`mediaTypeEssence` : sans
 casse, sans paramètres, type absent compris). `sanitizeDataDetail` / `refuseScriptLoad` restent la seule garde
 branchée sur foliate-js, et un type inconnu ou absent est servi en `application/octet-stream` (F80). **Côté

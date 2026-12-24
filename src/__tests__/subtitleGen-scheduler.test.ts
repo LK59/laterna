@@ -108,3 +108,21 @@ describe("seekBatch", () => {
     expect(seekBatch(input(), 100_000)).toBeNull();
   });
 });
+
+describe("une réplique source à très longue durée (24/12/2026)", () => {
+  // Un panneau qui couvre deux heures, au début du film.
+  const long = [7200, ...ends.slice(1)];
+  it("ne tient pas l'ancre : le lot part de la position du spectateur", () => {
+    const plan = nextBatch(input({ ends: long, viewers: [{ key: "a", position: 3600, seenAt: NOW }] }));
+    expect(plan).toEqual(nextBatch(input({ viewers: [{ key: "a", position: 3600, seenAt: NOW }] })));
+    expect(starts[plan!.from]).toBeGreaterThan(3500);
+  });
+  it("faite, elle n'empêche pas un lot de saut", () => {
+    const done = new Uint8Array(N);
+    done[0] = 1;
+    expect(seekBatch({ starts, ends: long, done, inflight: new Set() }, 3600)?.count).toBe(SMALL_BATCH);
+  });
+  it("garde comme ancre une réplique ordinaire encore à l'écran", () => {
+    expect(seekBatch({ starts: [0, 100, 130], ends: [4, 125, 134], done: new Uint8Array(3), inflight: new Set() }, 130)?.from).toBe(1);
+  });
+});

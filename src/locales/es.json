@@ -1290,6 +1290,7 @@
     "pageTitle": "Estado del sistema",
     "subtitle": "Estado en tiempo real de todos los servicios",
     "checking": "Comprobando servicios…",
+    "unavailable": "No se ha podido comprobar el estado de los servicios",
     "overall": {
       "ok": "Todos los servicios están operativos",
       "degraded": "Degradado — algunos servicios tienen problemas",
@@ -1583,6 +1584,7 @@
       "sun": "Dom"
     },
     "moreItems": "+{n} más",
+    "lessItems": "Mostrar menos",
     "todaySuffix": "hoy",
     "filters": {
       "all": "Todo",
@@ -1829,6 +1831,7 @@
     "collapse": "Contraer",
     "readMore": "Leer más",
     "sourceWikipedia": "Fuente: Wikipedia",
+    "wikipedia": "Wikipedia",
     "sourceTmdb": "Fuente: TMDb",
     "photos": "Fotos",
     "moviesSection": "Películas ({n})",
@@ -1988,6 +1991,7 @@
     "inLibrary": "En biblioteca ({n}/{total})",
     "toAdd": "Por añadir ({n})",
     "addAllToWatchlist": "Añadir todo a la watchlist",
+    "loadError": "No se ha podido cargar la saga.",
     "bulkAddedToast": "{n} películas añadidas a la watchlist"
   },
   "mediaInfo": {
@@ -2152,7 +2156,7 @@
     "offline": "Estás sin conexión",
     "stillLoading": "Sigue cargando, no cierres el reproductor…",
     "compatPrep": "Preparando una versión compatible con este dispositivo…",
-    "castSubtitlePrep": "Preparando los subtítulos para el televisor… puede tardar unos veinte segundos.",
+    "castSubtitlePrep": "Preparando los subtítulos para el televisor… la primera vez puede tardar uno o dos minutos.",
     "reconnecting": "Reconectando…",
     "loadingTooLong": "Esto está tardando demasiado. Inténtalo de nuevo.",
     "slowLink": {
@@ -2791,6 +2795,7 @@
       "pauseShort": "Pausa",
       "resumeShort": "Reanudar",
       "paused": "En pausa · {pct} %",
+      "deviceFull": "En pausa · comprueba el espacio del dispositivo",
       "offlineStarved": "Sin conexión: el resto aún no está descargado. La reproducción seguirá cuando vuelva la red.",
       "removedWhilePlaying": "Esta descarga se ha borrado del dispositivo.",
       "signOutTitle": "Descargas en este dispositivo",

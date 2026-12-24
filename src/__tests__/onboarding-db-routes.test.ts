@@ -15,7 +15,9 @@ vi.mock("@/lib/session", () => ({ verifySessionFull: (...a: unknown[]) => verify
 vi.mock("@/lib/clients/jellyfin", () => ({
   jellyfin: { getUsers: async () => [{ Id: "1", Name: "victor" }, { Id: "2", Name: "simon" }] },
 }));
-vi.mock("@/lib/config", () => ({ config: { app: { adminUser: "admin" } } }));
+// Le compte local tel que l'application le connaît : celui de l'assistant, ou celui de `.env`.
+const localAdmin = vi.hoisted(() => vi.fn((): { user: string } | null => ({ user: "maison" })));
+vi.mock("@/lib/settings/setup", () => ({ localAdmin }));
 
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -69,7 +71,7 @@ describe("/api/admin/onboarding", () => {
     await PUT(req({ user: "simon", pending: true }));
     const one = await (await GET(req())).json();
     expect(one.accounts).toContainEqual({ name: "simon", pending: true });
-    expect(one.accounts.map((a: { name: string }) => a.name)).toEqual(["admin", "simon", "victor"]);
+    expect(one.accounts.map((a: { name: string }) => a.name)).toEqual(["maison", "simon", "victor"]);
 
     const all = await (await PUT(req({ all: true, pending: true }))).json();
     expect(all.accounts.every((a: { pending: boolean }) => a.pending)).toBe(true);
@@ -77,6 +79,16 @@ describe("/api/admin/onboarding", () => {
     // Et l'inverse : éteint pour tous, plus personne — la gestion dit la même chose que la table.
     const none = await (await PUT(req({ all: true, pending: false }))).json();
     expect(none.accounts.every((a: { pending: boolean }) => !a.pending)).toBe(true);
+  });
+
+  // 24/12/2026 : la liste ajoutait `config.app.adminUser`, « admin » par défaut — un compte que personne n'est.
+  it("atteint le compte créé par l'assistant, et n'invente personne sans compte local", async () => {
+    verify.mockResolvedValue({ u: "maison", role: "admin" });
+    const { GET, PUT } = await import("@/app/api/admin/onboarding/route");
+    expect((await PUT(req({ user: "maison", pending: false }))).status).toBe(200);
+    expect((await PUT(req({ user: "admin", pending: true }))).status).toBe(400);
+    localAdmin.mockReturnValueOnce(null);
+    expect((await (await GET(req())).json()).accounts.map((a: { name: string }) => a.name)).toEqual(["simon", "victor"]);
   });
 
   it("refuse un compte inconnu et une requête sans état", async () => {

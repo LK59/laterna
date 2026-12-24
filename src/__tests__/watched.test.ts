@@ -21,6 +21,7 @@ const fake = vi.hoisted(() => ({
   played: [] as Record<string, unknown>[],
   libraryDown: false,
   jellyfinDown: false,
+  lastKnown: null as Record<string, unknown>[] | null,
   /** Radarr muet : les liens du catalogue sont incomplets (relecture du 14/10/2026). */
   radarrDown: false,
   calls: [] as string[],
@@ -34,9 +35,10 @@ vi.mock("@/lib/server-cache", () => ({
     if (fake.libraryDown) throw new Error("down");
     return fake.series;
   },
-  cachedJellyfinPlayed: async () => {
-    if (fake.jellyfinDown) throw new Error("down");
-    return fake.played;
+  // Comme la vraie : en panne, la dernière liste connue, sauf à qui demande `noFallback`.
+  cachedJellyfinPlayed: async (_user: string, opts?: { noFallback?: boolean }) => {
+    if (fake.jellyfinDown && (opts?.noFallback || !fake.lastKnown)) throw new Error("down");
+    return fake.jellyfinDown ? fake.lastKnown : fake.played;
   },
   getProviderIdCI: (ids: Record<string, string> | undefined, key: string) => ids?.[key[0].toUpperCase() + key.slice(1)],
   invalidateKey: vi.fn(),
@@ -67,6 +69,7 @@ beforeEach(() => {
   fake.played = [];
   fake.libraryDown = false;
   fake.jellyfinDown = false;
+  fake.lastKnown = null;
   fake.radarrDown = false;
   fake.calls = [];
   resetWatchedSyncForTests();
@@ -133,6 +136,15 @@ describe("la synchronisation avec Jellyfin", () => {
     await syncWatched(who, { force: true }); // Jellyfin ne le dit plus vu
     expect(rows()).toEqual([]);
     expect(fake.calls).toEqual([]);
+  });
+
+  // 24/12/2026 : la liste d'avant le geste, resservie pendant une panne, faisait retirer le « Vu ».
+  it("Jellyfin en panne juste après le geste : la liste d'avant ne décide rien", async () => {
+    await setWatched(who, "movie", 438631, true);
+    fake.jellyfinDown = true;
+    fake.lastKnown = [];
+    await syncWatched(who, { force: true });
+    expect(rows()).toEqual(["movie:438631:présent"]);
   });
 
   it("reporte chez Jellyfin le vu d'un titre qui vient d'arriver", async () => {

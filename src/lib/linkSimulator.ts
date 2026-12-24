@@ -149,12 +149,13 @@ export async function simulateTransfer(bytes: number, headersAt: number, signal?
   const start = Math.max(headersAt, linkFreeAt);
   const end = start + due;
   linkFreeAt = end;
-  try {
-    await sleep(end - performance.now(), signal);
-  } catch (error) {
-    // Abandonnée (saut, fermeture) : elle rend la place qu'elle tenait si personne n'est passé après.
-    if (linkFreeAt === end) linkFreeAt = Math.max(start, performance.now());
-    throw error;
+  await sleep(end - performance.now(), signal);
+  if (signal?.aborted) {
+    // Abandonnée (saut, fermeture) : elle rend le temps qu'elle n'a pas pris, et ne compte pas comme livrée.
+    // `sleep` se termine sans lever : la place restait prise, et le saut simulé attendait encore les morceaux
+    // qu'il venait d'abandonner (24/12/2026). Chacune rend le sien — un saut en abandonne plusieurs à la fois.
+    linkFreeAt -= Math.max(0, end - Math.max(start, performance.now()));
+    throw new DOMException("Transfert abandonné", "AbortError");
   }
   if (cutNow()) throw new TypeError("coupure simulée");
   delivered.push([Date.now(), bytes]);

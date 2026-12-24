@@ -58,7 +58,9 @@ export function LoginBackgroundCard() {
     const body = (await res?.json().catch(() => null)) as { background?: LoginBackground | null } | null;
     if (!res?.ok || !body?.background) toast.error(t("loginBackground.error"));
     else await mutate({ background: body.background }, { revalidate: false });
-    setDimDraft(null);
+    // Seulement si le curseur n'a pas rebougé depuis : la réponse d'un premier réglage le ramenait en
+    // arrière sous le doigt, et au clavier l'appui suivant repartait de là (24/12/2026).
+    setDimDraft((draft) => (draft === value ? null : draft));
   }
 
   async function remove() {
@@ -68,6 +70,8 @@ export function LoginBackgroundCard() {
       if (!res.ok) return toast.error(t("loginBackground.error"));
       await mutate({ background: null }, { revalidate: false });
       toast.success(t("loginBackground.removed"));
+    } catch {
+      toast.error(t("loginBackground.error"));
     } finally {
       setBusy(false);
     }

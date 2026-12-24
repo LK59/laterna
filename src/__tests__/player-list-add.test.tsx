@@ -61,6 +61,12 @@ async function type(term: string) {
   await waitFor(() => expect(screen.queryByText("player.lists.addHint")).toBeNull(), { timeout: 2000 });
 }
 
+const list = (existing: string[], cache = new Map()) => (
+  <SWRConfig value={{ provider: () => cache as never, dedupingInterval: 0 }}>
+    <PlayerListAdd existing={new Set(existing)} onClose={vi.fn()} />
+  </SWRConfig>
+);
+
 beforeEach(() => {
   vi.clearAllMocks();
   failing = false;
@@ -186,4 +192,18 @@ describe("PlayerListAdd — ouvrir plutôt qu'ajouter", () => {
     fireEvent.click(await screen.findByText("Dune"));
     expect(mockNavigate).toHaveBeenCalledWith({ discover: 693134, discoverType: "movie" });
   });
+});
+
+// 24/12/2026 : la coche posée par l'ajout ne partait plus — un titre retiré de la liste depuis sa fiche restait
+// « déjà dans la liste », bouton désactivé.
+it("un titre ajouté ici puis retiré de la liste se rajoute", async () => {
+  payload = { library: [MATRIX], tmdb: [], persons: [] };
+  const { rerender } = render(list([]));
+  await type("matrix");
+  fireEvent.click(await screen.findByLabelText("player.lists.addToWatch"));
+  expect(await screen.findByLabelText("player.lists.alreadyInList")).toBeTruthy();
+  rerender(list(["movie-603"]));
+  expect(screen.getByLabelText("player.lists.alreadyInList")).toBeTruthy();
+  rerender(list([]));
+  expect((screen.getByLabelText("player.lists.addToWatch") as HTMLButtonElement).disabled).toBe(false);
 });

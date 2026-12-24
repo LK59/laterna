@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
 
-const mockRadarr = { getMovie: vi.fn(), getQueue: vi.fn() };
+const mockRadarr = { getMovie: vi.fn(), getQueueForMovie: vi.fn() };
 vi.mock("@/lib/clients/radarr", () => ({ radarr: mockRadarr }));
 const mockBazarr = { getMovieDetails: vi.fn() };
 vi.mock("@/lib/clients/bazarr", () => ({ bazarr: mockBazarr }));
@@ -45,7 +45,7 @@ beforeEach(() => {
   mockTmdb.getMovie.mockResolvedValue({ overview: "o", genres: [], credits: { cast: [] } });
   mockTmdb.getMovieVideos.mockResolvedValue({ results: [] });
   mockBazarr.getMovieDetails.mockResolvedValue(null);
-  mockRadarr.getQueue.mockResolvedValue({ records: [] });
+  mockRadarr.getQueueForMovie.mockResolvedValue([]);
   mockCachedMovies.mockResolvedValue([]);
 });
 
@@ -102,12 +102,14 @@ describe("GET /api/radarr/movies/[id]/info", () => {
 
   it("matches the active download to this movie by id", async () => {
     mockCachedMovies.mockResolvedValue([{ id: 1, tmdbId: 42 }]);
-    mockRadarr.getQueue.mockResolvedValue({
-      records: [{ movieId: 1, title: "Dune", status: "downloading", size: 100, sizeleft: 50, indexer: "x" }],
-    });
+    // La file du film, et non celle de Radarr : ses 50 premières lignes en cachaient le reste (24/12/2026).
+    mockRadarr.getQueueForMovie.mockResolvedValue([
+      { movieId: 1, title: "Dune", status: "downloading", size: 100, sizeleft: 50, indexer: "x" },
+    ]);
     const { GET } = await import("@/app/api/radarr/movies/[id]/info/route");
     const res = await GET(fakeReq(), params("1"));
     const body = await res.json();
+    expect(mockRadarr.getQueueForMovie).toHaveBeenCalledWith(1);
     expect(body.activeDownload).toMatchObject({ title: "Dune", status: "downloading" });
   });
 
@@ -116,14 +118,14 @@ describe("GET /api/radarr/movies/[id]/info", () => {
   it("gives a plain account none of what only the management page shows, without asking Bazarr", async () => {
     mockSession.mockImplementation(async () => ({ role: "user" }));
     mockCachedMovies.mockResolvedValue([{ id: 1, tmdbId: 42 }]);
-    mockRadarr.getQueue.mockResolvedValue({ records: [{ movieId: 1, title: "Dune.2021.1080p-GRP", indexer: "x" }] });
+    mockRadarr.getQueueForMovie.mockResolvedValue([{ movieId: 1, title: "Dune.2021.1080p-GRP", indexer: "x" }]);
     const { GET } = await import("@/app/api/radarr/movies/[id]/info/route");
     const body = await (await GET(fakeReq(), params("1"))).json();
     expect(body.activeDownload).toBeNull();
     expect(body.subtitles).toEqual([]);
     expect(body.audioLanguages).toEqual([]);
     expect(mockBazarr.getMovieDetails).not.toHaveBeenCalled();
-    expect(mockRadarr.getQueue).not.toHaveBeenCalled();
+    expect(mockRadarr.getQueueForMovie).not.toHaveBeenCalled();
     expect(body.tmdb).not.toBeNull();
   });
 

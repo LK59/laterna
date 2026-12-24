@@ -572,6 +572,8 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     }
   }
   async function picture() {
+    // jsdom ne joue rien : en lecture, comme le dirait un navigateur (la bascule attend une pause, 24/12/2026).
+    Object.defineProperty(video(), "paused", { value: false, configurable: true });
     await act(async () => void fireEvent(video(), new Event("loadeddata")));
     await act(async () => void fireEvent(video(), new Event("playing")));
   }
@@ -587,6 +589,19 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
       await act(async () => void (await vi.advanceTimersByTimeAsync(6500)));
       expect(document.querySelector("[data-subtitle-gen-notice]")).toBeNull();
       expect(startBodies[0]).toMatchObject({ maxBitrate: 1_500_000, startTicks: 600 * 10_000_000 });
+    } finally {
+      reponse.subtitleTracks = [];
+    }
+  });
+
+  it("un relais ordinaire aussi rallume le sous-titre du lecteur natif (24/12/2026)", async () => {
+    reponse.subtitleTracks = [{ index: 7, language: "fre", title: null, isDefault: false, url: "/sous-titre" }];
+    handed = ["film"];
+    try {
+      stableTakeover = { resumeAt: 600, owner: playback.session, subtitleStreamIndex: 7 };
+      await mounted();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+      expect(document.querySelector("[data-testid=commandes]")!.getAttribute("data-subtitle")).toBe("7");
     } finally {
       reponse.subtitleTracks = [];
     }
@@ -683,6 +698,79 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     const lighter = reported.filter((r) => r.kind === "start" && r.fields.why === "lighter");
     expect(lighter).toHaveLength(1);
     expect(lighter[0].fields.at).toBe(3000);
+  });
+
+  it("« Originale », un saut resté 35 s sans image : l'écran arrête hls.js, et « Réessayer » vise la cible du saut (24/12/2026)", async () => {
+    // Le segment du saut arrivait après l'écran, et le film repartait avec le son derrière lui.
+    writePlaybackQuality("original");
+    await mounted();
+    await picture();
+    await trickle(250_000, 1);
+    Object.defineProperty(video(), "seeking", { value: true, configurable: true });
+    Object.defineProperty(video(), "currentTime", { value: 3000, configurable: true, writable: true });
+    await act(async () => void fireEvent(video(), new Event("seeking")));
+    fake.destroy.mockClear();
+    await trickle(40_000, 37);
+    expect(reported.filter((r) => r.kind === "error").map((r) => r.fields.reason)).toEqual(["connexion trop lente"]);
+    expect(fake.destroy).toHaveBeenCalled();
+    startBodies.length = 0;
+    Object.defineProperty(video(), "seeking", { value: false, configurable: true });
+    Object.defineProperty(video(), "currentTime", { value: 0, configurable: true, writable: true });
+    const button = [...document.querySelectorAll("button")].find((b) => /retry|réessayer/i.test(b.textContent ?? ""));
+    await act(async () => void fireEvent.click(button!));
+    for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(startBodies[0].startTicks).toBe(3000 * 10_000_000);
+  });
+
+  it("en pause pendant que le préchauffage se prépare : aucune bascule tant que le film est arrêté (24/12/2026)", async () => {
+    await mounted();
+    await picture();
+    await act(async () => void fireEvent(video(), new Event("waiting")));
+    await trickle(250_000, 4);
+    Object.defineProperty(video(), "paused", { value: true, configurable: true });
+    await trickle(250_000, 2);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+    const switched = () => reported.filter((r) => r.kind === "start" && r.fields.why === "lighter");
+    expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
+    expect(switched()).toHaveLength(0);
+    Object.defineProperty(video(), "paused", { value: false, configurable: true });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_500)));
+    for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(switched()).toHaveLength(1);
+  });
+
+  it("épisode suivant pendant un préchauffage de saccades : il est refermé, le nouvel épisode n'est pas renégocié (24/12/2026)", async () => {
+    handed = ["film", "ep-2"];
+    switchedTo({ targetBps: 5_000_000, tier: 1 });
+    const { rerender } = render(<PlayerHost />);
+    for (let i = 0; i < 200 && !fake.config; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    await picture();
+    await stallFor(2);
+    await stallFor(2);
+    expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
+    expect(prewarmStops()).toHaveLength(0);
+    playback.session = { itemId: "ep-2", openId: 1, resumeAt: 0, title: "Épisode 2", lighter: { targetBps: 5_000_000, tier: 1 } };
+    await act(async () => void rerender(<PlayerHost />));
+    for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(prewarmStops()).toHaveLength(1);
+    expect(reported.filter((r) => r.kind === "start" && r.fields.why === "lighter")).toHaveLength(0);
+  });
+
+  it("une nouvelle bascule dément le lien rétabli : la lecture suivante reste allégée (24/12/2026)", async () => {
+    switchedTo({ targetBps: 5_000_000, tier: 1 });
+    await mounted();
+    await picture();
+    await flow(2_300_000, 20);
+    // Une minute de silence : les 30 s de mesure ne voient plus que le lien d'à présent.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    await act(async () => void fireEvent(video(), new Event("waiting")));
+    await trickle(250_000, 6);
+    for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(reported.filter((r) => r.kind === "start" && r.fields.why === "lighter")).toHaveLength(1);
+    await picture();
+    cleanup();
+    expect(reported.find((r) => r.kind === "stop")!.fields.lighterCleared).toBeUndefined();
+    expect(carriedLighter()).toEqual({ targetBps: 1_500_000, tier: 2 });
   });
 
   it("le lien à 115 % du besoin classique pendant 10 s : la mémoire s'efface — la lecture suivante sera native", async () => {

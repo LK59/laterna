@@ -4,7 +4,7 @@ import useSWR from "swr";
 import Link from "next/link";
 import { useState } from "react";
 import { fetcher } from "@/lib/swr";
-import { LoadingState } from "@/components/StateViews";
+import { ErrorState, LoadingState } from "@/components/StateViews";
 import { useT } from "@/components/TranslationProvider";
 import { INTERVALS } from "@/lib/refresh-intervals";
 import { fmtEta, fmtTime, fmtDateTime } from "@/lib/format";
@@ -238,7 +238,7 @@ export function CapabilitySection({ configureHref }: { configureHref?: string } 
   // l'état que cette route rapporte ne bouge qu'au rythme du relevé, une fois par minute. Un
   // onglet laissé ouvert bloquait la boucle d'événements 2,2 % du temps — sur la page qu'on ouvre
   // justement quand l'application rame.
-  const { data, isLoading, mutate, isValidating } = useSWR<PublicStatusResponse>(
+  const { data, error, mutate, isValidating } = useSWR<PublicStatusResponse>(
     "/api/status/public",
     fetcher,
     { refreshInterval: INTERVALS.SLOW }
@@ -267,7 +267,9 @@ export function CapabilitySection({ configureHref }: { configureHref?: string } 
   };
   const busy = isValidating || forcing;
 
-  const overall = data?.overall ?? "ok";
+  // Aucun relevé, aucun état : « ok » par défaut mettait le bandeau vert sur la page qu'on ouvre pour
+  // constater une panne, quand sa propre requête échouait (24/12/2026).
+  const overall = data?.overall;
   const capabilities = data?.capabilities ?? [];
   const checkedAt = data?.checkedAt ? fmtTime(data.checkedAt) : null;
   const unconfiguredCount = capabilities.filter((c) => c.configured === false).length;
@@ -285,9 +287,9 @@ export function CapabilitySection({ configureHref }: { configureHref?: string } 
     <div>
       <h2 className="mb-4 text-base font-semibold text-white">{t('health.capabilitiesTitle')}</h2>
 
-      {isLoading && <LoadingState label={t('health.checking')} />}
+      {!overall && (error ? <ErrorState message={t('health.unavailable')} onRetry={forceRefresh} /> : <LoadingState label={t('health.checking')} />)}
 
-      {!isLoading && (
+      {overall && (
         <>
           <div className={`mb-4 flex items-center justify-between rounded-xl border px-4 py-3 ${OVERALL_STYLE[overall]}`}>
             <div className="flex items-center gap-2">

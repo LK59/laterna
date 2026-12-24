@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { fmtSize, fmtEta, formatResumeTicks, formatDurationShort, relativeTime, relativeTimeAbs, relDate, selectBio } from "@/lib/format";
+import { ageAt, fmtSize, fmtEta, formatResumeTicks, formatDurationShort, relativeTime, relativeTimeAbs, relDate, longDate, selectBio } from "@/lib/format";
 import { createT } from "@/lib/i18n";
 import fr from "@/locales/fr.json";
 
@@ -275,5 +275,63 @@ describe("selectBio — le Markdown simple de TMDB retiré", () => {
   it("une étoile ou un trait bas qui ne marquent rien restent (« 5 * 3 », « snake_case », « L'*Atlanta* » nettoyé)", () => {
     expect(selectBio("Il note 5 * 3 = 15 dans un fichier mon_fichier_test pour son rôle.", null)?.text).toBe("Il note 5 * 3 = 15 dans un fichier mon_fichier_test pour son rôle.");
     expect(selectBio("Révélé dans l'*Atlanta* de Glover.", null)?.text).toBe("Révélé dans l'Atlanta de Glover.");
+  });
+});
+
+// Une date seule se lisait à minuit UTC : la veille à l'ouest de Greenwich (24/12/2026). L'heure locale
+// lue plutôt que le jour : le test vaut quel que soit le fuseau de la machine.
+describe("longDate", () => {
+  it("prend une date seule à midi, heure de qui la lit", () => {
+    const seen: number[] = [];
+    const spy = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date) {
+      seen.push(this.getHours());
+      return "";
+    });
+    longDate("1962-07-03", "fr-FR");
+    spy.mockRestore();
+    expect(seen).toEqual([12]);
+    expect(longDate("1962-07-03", "fr-FR")).toBe("3 juillet 1962");
+  });
+});
+
+// Compté en années de 365,25 jours, l'âge perdait un an le jour de l'anniversaire (24/12/2026).
+describe("ageAt", () => {
+  const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 0, 5).getTime();
+  it("change le jour même, à l'heure de qui la lit", () => {
+    expect(ageAt("2001-12-24", null, at(2026, 12, 23))).toBe(24);
+    expect(ageAt("2001-12-24", null, at(2026, 12, 24))).toBe(25);
+    expect(ageAt("2000-02-29", null, at(2026, 2, 28))).toBe(25);
+    expect(ageAt("2000-02-29", null, at(2026, 3, 1))).toBe(26);
+  });
+  it("compte l'âge au décès, anniversaire compris", () => {
+    expect(ageAt("1920-03-05", "1977-03-05", 0)).toBe(57);
+    expect(ageAt("1920-03-05", "1977-03-04", 0)).toBe(56);
+  });
+  it("se tait sur une date illisible", () => {
+    expect(ageAt("inconnue", null, at(2026, 1, 1))).toBeNull();
+    expect(ageAt("1962-13-45", null, at(2026, 1, 1))).toBeNull();
+  });
+});
+
+// Un compte anglais lisait l'extrait français, un compte allemand un texte anglais plus long (24/12/2026).
+describe("selectBio — la langue du compte", () => {
+  const fr = "Il est né dans les Alpes et a été un acteur qui a joué dans les films les plus populaires avec son équipe.";
+  const en = "A long English biography that goes on about many achievements over the decades of a career.";
+  const de = "Eine kurze deutsche Biografie.";
+  const wiki = (lang: string) => `https://${lang}.wikipedia.org/wiki/X`;
+  it("passe avant la longueur et avant le français", () => {
+    expect(selectBio(de, en, { account: "de", tmdb: "de", wikiUrl: wiki("en") })?.text).toBe(de);
+    expect(selectBio(en, fr, { account: "en", tmdb: "en", wikiUrl: wiki("fr") })?.text).toBe(en);
+    expect(selectBio(en, de, { account: "de", tmdb: "en", wikiUrl: wiki("de") })?.text).toBe(de);
+  });
+  it("à langue égale, le plus long ; sans la langue du compte, l'anglais", () => {
+    expect(selectBio("Short.", en, { account: "en", tmdb: "en", wikiUrl: wiki("en") })?.text).toBe(en);
+    expect(selectBio(en, fr, { account: "es", tmdb: "en", wikiUrl: wiki("fr") })?.text).toBe(en);
+  });
+  it("ne change rien pour un compte français, ni sans les langues", () => {
+    for (const [t, w, lang] of [[en, fr, "fr"], [fr, en, "en"], ["Court.", en, "en"]] as const) {
+      expect(selectBio(t, w, { account: "fr", tmdb: "en", wikiUrl: wiki(lang) })).toEqual(selectBio(t, w));
+      expect(selectBio(t, w, { account: "en", tmdb: undefined, wikiUrl: wiki(lang) })).toEqual(selectBio(t, w));
+    }
   });
 });

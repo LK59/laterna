@@ -194,7 +194,9 @@ const RELAYED_API = new Set(["/api/cinema/movies", "/api/cinema/series", "/api/r
  * son décodage anticipé, la fiche préparée) ; relayées, chacune devenait un téléchargement — le
  * premier lancement du relais a demandé chaque logo de la bannière cinq à sept fois dans la même
  * seconde. Une copie de la réponse pour chacune ; l'entrée est oubliée dix secondes après la
- * réponse, quand le cache HTTP a pris le relais, et tout de suite après un échec.
+ * réponse, quand le cache HTTP a pris le relais, et tout de suite après un échec — un refus du serveur compris (24/12/2026) : l'image d'un serveur qui
+ * redémarre était resservie en erreur aux deux premiers nouveaux essais, sans aucune requête.
+ * Une réponse opaque (TMDB) ne dit pas son statut : elle se garde.
  */
 const relayInflight = new Map();
 const RELAY_SHARE_MS = 10_000;
@@ -207,7 +209,10 @@ function relay(request) {
     pending = fetch(request);
     relayInflight.set(key, pending);
     pending.then(
-      () => setTimeout(() => relayInflight.delete(key), RELAY_SHARE_MS),
+      (response) => {
+        if (response.ok || response.type === "opaque") setTimeout(() => relayInflight.delete(key), RELAY_SHARE_MS);
+        else relayInflight.delete(key);
+      },
       () => relayInflight.delete(key)
     );
   }
@@ -586,15 +591,16 @@ self.addEventListener("push", (event) => {
   };
 
   event.waitUntil(
-    Promise.all([
-      self.registration.showNotification(title, options),
+    self.registration.showNotification(title, options).then(() =>
       // Badging API — feature-detected. iOS applies it to home-screen apps since 16.4, Android and
       // desktop Chrome too. The page clears it on open (clearDeliveredNotifications): nothing here
       // did, and the "1" stayed on the icon for good.
+      // Compté une fois la notification affichée (24/12/2026) : les deux partaient ensemble, et le
+      // compte pouvait passer devant — une de moins sur l'icône, ou aucune.
       self.navigator.setAppBadge
         ? self.registration.getNotifications().then((n) => self.navigator.setAppBadge(n.length))
-        : Promise.resolve(),
-    ])
+        : undefined
+    )
   );
 });
 

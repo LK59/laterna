@@ -25,6 +25,7 @@ import {
   pauseOfflineDownload,
   removeOfflineDownload,
   resumeOfflineDownload,
+  retryOfflineDownload,
   startOfflineDownload,
   useOfflineDownloadFor,
   type OfflineDownload,
@@ -247,10 +248,27 @@ export function offlineStatusLabel(d: OfflineDownload, t: ReturnType<typeof useT
   if (d.state === "failed") return t("player.downloads.failed");
   // En file : le serveur prépare d'autres versions avant celle-ci — le dire, plutôt qu'une
   // « Préparation » qui n'avance pas (Victor, 19/10/2026).
-  if (d.state === "paused") return t("player.downloads.paused", { pct: offlineProgress(d) });
+  if (d.state === "paused") return d.deviceFull ? t("player.downloads.deviceFull") : t("player.downloads.paused", { pct: offlineProgress(d) });
   if (d.serverStatus === "queued") return t("player.downloads.queued");
   if (d.state === "preparing" || d.bytes === 0) return t("player.downloads.preparing");
   return t("player.downloads.downloading", { pct: offlineProgress(d) });
+}
+
+/**
+ * Ce que dit une demande refusée — la fenêtre de choix et « Réessayer ». Un refus nommé du serveur
+ * (cinquante en vol, droit de télécharger absent) dans la langue du compte ; tout autre échec, son message.
+ */
+function useStartFailed(): (error: unknown) => void {
+  const t = useT();
+  const { locale } = useLocale();
+  const toast = useToast();
+  return (error) => toast.error(t("player.downloads.startFailed", { error: apiErrorText(error, t, locale, error instanceof Error ? error.message : String(error)) }));
+}
+
+/** « Réessayer » aux mêmes choix : refusé, il le dit, et l'échec reste où il est (`retryOfflineDownload`). */
+export function useRetryOfflineDownload(): (id: string) => void {
+  const failed = useStartFailed();
+  return (id) => void retryOfflineDownload(id).catch(failed);
 }
 
 export function OfflineDownloadControl(props: Props) {
@@ -266,6 +284,7 @@ function OfflineDownloadControlOn({ variant, rowClassName = "", badgeClassName =
   const playback = usePlayback();
   const [choosing, setChoosing] = useState(false);
   const [managing, setManaging] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     void initOfflineDownloads();
@@ -291,7 +310,7 @@ function OfflineDownloadControlOn({ variant, rowClassName = "", badgeClassName =
     ? [
         ...(earlyPlayable ? [{ label: t("player.downloads.playDownloaded"), icon: <Play size={18} />, onClick: () => playDownloaded(earlyPlayable) }] : []),
         ...(download.state === "failed"
-          ? [{ label: t("player.downloads.retry"), icon: <RotateCcw size={18} />, onClick: () => void removeOfflineDownload(download.id).then(() => setChoosing(true)) }]
+          ? [{ label: t("player.downloads.retry"), icon: <RotateCcw size={18} />, onClick: () => setChoosing(true) }]
           : download.state === "paused"
             ? [{ label: t("player.downloads.resumeDownload"), icon: <Download size={18} />, onClick: () => void resumeOfflineDownload(download.id) }]
             : [{ label: t("player.downloads.pause"), icon: <Pause size={18} />, onClick: () => void pauseOfflineDownload(download.id) }]),
@@ -299,7 +318,9 @@ function OfflineDownloadControlOn({ variant, rowClassName = "", badgeClassName =
           label: download.state === "failed" ? t("player.downloads.remove") : t("player.downloads.cancel"),
           icon: <Trash2 size={18} />,
           variant: "danger" as const,
-          onClick: () => void removeOfflineDownload(download.id),
+          // Annuler se confirme comme supprimer (§109) : des gigaoctets déjà arrivés partaient d'un appui
+          // ici, seul endroit à ne pas demander (24/12/2026). Un échec n'a rien à perdre.
+          onClick: () => (download.state === "failed" ? void removeOfflineDownload(download.id) : setConfirming(true)),
         },
         { label: t("player.downloads.close"), icon: <X size={18} />, onClick: () => {} },
       ]
@@ -336,6 +357,24 @@ function OfflineDownloadControlOn({ variant, rowClassName = "", badgeClassName =
         subtitle={download ? `${offlineStatusLabel(download, t)} · ${download.audioLabel}` : undefined}
         poster={title.posterUrl}
         actions={manageActions}
+      />
+      <ActionSheet
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        role="alertdialog"
+        centerOnWide
+        title={title.title}
+        subtitle={t("player.downloads.confirmRemove")}
+        actions={[
+          {
+            label: t("player.downloads.cancel"),
+            icon: <Trash2 size={18} />,
+            variant: "danger",
+            noAutoFocus: true,
+            onClick: () => download && void removeOfflineDownload(download.id),
+          },
+          { label: t("common.cancel"), onClick: () => {} },
+        ]}
       />
     </>
   );
@@ -470,8 +509,7 @@ export function OfflineChoiceSheet({
   episode,
 }: OfflineTitle & { open: boolean; onClose: () => void; episode?: OfflineEpisodeTarget }) {
   const t = useT();
-  const { locale } = useLocale();
-  const toast = useToast();
+  const failed = useStartFailed();
   const labeller = useTrackLabeller();
   const { data: info, error: infoError } = useSWR(open ? ["offline-tracks", itemId] : null, () => fetchDirectInfo(itemId), { revalidateOnFocus: false });
   const wanted = useAccountAudioLanguage(open);
@@ -492,10 +530,6 @@ export function OfflineChoiceSheet({
   const start = () => {
     const track = tracks.find((x) => x.index === chosen);
     if (!track) return;
-    // Un refus nommé du serveur (cinquante en vol, droit de télécharger absent) dans la langue du
-    // compte ; tout autre échec, son message comme avant.
-    const failed = (error: unknown) =>
-      toast.error(t("player.downloads.startFailed", { error: apiErrorText(error, t, locale, error instanceof Error ? error.message : String(error)) }));
     if (episode) {
       requestEpisodeDownload(episode.series, episode.episode, episode.seasons, { language: null, audioIndex: track.index, quality, codec: offlineCodec(), autoNext }, labeller).catch(failed);
       return;

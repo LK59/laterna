@@ -142,7 +142,9 @@ export async function redeemShare(
   if (!jfPassword || !share.jfUserName || !share.jfUserId) throw new ShareError("account", "Compte du lien illisible", 500);
   const signedIn = await signInShareAccount(share.jfUserName, jfPassword, context.device ?? "Partage", context.forwarded);
   const { token, jti } = await createShareSessionToken(share.id, share.jfUserName, signedIn.userId, signedIn.token, share.expiresAt);
-  sessionDb.create(jti, signedIn.userId, context.device, signedIn.deviceId);
+  // Les sessions expirées que ce passage efface, du foyer ou d'un lien : leurs jetons aussi, comme à la connexion.
+  const expired = sessionDb.create(jti, signedIn.userId, context.device, signedIn.deviceId);
+  void revokeJellyfinDevices(expired, "session expirée");
   const evicted = trimShareSessions(signedIn.userId, jti);
   sharesDb.noteRedeemed(share.id, context.ip, context.device, now);
   logAuthEvent("share-redeemed", { user: share.jfUserName, share: share.id, label: share.label, ip: context.ip, device: context.device, ...(evicted ? { closedSessions: evicted } : {}) });
@@ -238,8 +240,10 @@ export async function deleteShare(id: string, by: string): Promise<boolean> {
  * suivant, sans bloquer les autres.
  */
 export async function sweepShares(now = Date.now()): Promise<void> {
-  for (const share of sharesDb.list()) {
-    if (!share.jfUserId || share.jfDeletedAt !== null) continue;
+  for (const { id } of sharesDb.list()) {
+    // Relu à son tour : un lien précédent a pu faire attendre Jellyfin, et celui-ci être prolongé entre-temps.
+    const share = sharesDb.get(id);
+    if (!share?.jfUserId || share.jfDeletedAt !== null) continue;
     const endedAt = share.revokedAt ?? (share.expiresAt <= now ? share.expiresAt : null);
     if (endedAt === null) continue;
     try {
@@ -247,6 +251,15 @@ export async function sweepShares(now = Date.now()): Promise<void> {
         closeSessions(share);
         await setShareAccountDisabled(share.jfUserId, true);
         sharesDb.setDisabled(share.id, now);
+        // Prolongé pendant l'attente : `extendShare` n'a rien rouvert, le compte n'était pas encore noté
+        // désactivé. Le lien s'affichait actif et refusait l'invité jusqu'à une nouvelle prolongation
+        // (24/12/2026). Noté avant de rouvrir : si rouvrir échoue, prolonger encore répare.
+        const after = sharesDb.get(share.id);
+        if (after && shareIsActive(after, now)) {
+          await setShareAccountDisabled(share.jfUserId, false);
+          sharesDb.setDisabled(share.id, null);
+          continue;
+        }
         taskLog("partages", share.revokedAt === null ? "lien expiré, compte désactivé" : "lien révoqué, compte désactivé", { lien: share.label });
         if (share.revokedAt === null) logAuthEvent("share-expired", { user: share.jfUserName ?? "?", share: share.id, label: share.label });
       } else if (now - endedAt > DELETE_AFTER_MS) {

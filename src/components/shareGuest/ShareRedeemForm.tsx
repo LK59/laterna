@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { useT } from "@/components/TranslationProvider";
-import { hardNavigate } from "@/lib/signOut";
+import { forgetAccountOnDevice, hardNavigate } from "@/lib/signOut";
 import { touchHintHeaders } from "@/lib/deviceLabel";
 import { useLiquidDelegation } from "@/lib/liquidGlass/useLiquidDelegation";
 import { APP_NAME } from "@/lib/appBuild";
@@ -60,6 +60,10 @@ export function ShareRedeemForm({ code: fixedCode, household }: { code: string |
         );
         return;
       }
+      // L'entrée vient de fermer la session du foyer : l'appareil oublie ce compte, comme à toute fin de
+      // session (DECISIONS.md §113). Ses notifications continuaient d'arriver chez l'invité, et ses
+      // recherches récentes attendaient le compte suivant (24/12/2026).
+      if (household) await forgetAccountOnDevice(1000);
       // Un vrai chargement : la racine relit la session (`ShareModeProvider`), et rien de la page d'avant
       // — un compte du foyer, son cache — ne suit l'invité. Voir `hardNavigate`.
       hardNavigate(`/partage/${wanted}`);

@@ -66,6 +66,6 @@ describe("la grille complète du téléphone, d'un genre à l'autre", () => {
   it("CinemaMobileClient passe la clé de browseSheetKey à la grille", () => {
     const src = readFileSync("src/components/cinema/mobile/CinemaMobileClient.tsx", "utf8");
     const grid = src.match(/<CinemaBrowseSheet[\s\S]*?\/>/)?.[0] ?? "";
-    expect(grid).toMatch(/key=\{browseSheetKey\(mediaType, lastBrowse\)\}/);
+    expect(grid).toMatch(/key=\{browseSheetKey\(browseTab, lastBrowse\)\}/);
   });
 });

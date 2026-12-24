@@ -10,6 +10,21 @@ import type { BazarrSubtitleCandidate } from "@/lib/clients/bazarr";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/TranslationProvider";
 
+/**
+ * Un nom stable pour chaque résultat, dans l'ordre de la liste. La recherche rend d'abord sa réponse gardée, puis
+ * la nouvelle : « Téléchargé » suivait la position, et passait sur un autre sous-titre quand la liste changeait
+ * (24/12/2026). Bazarr ne donne pas d'identifiant ; deux résultats en tout point pareils se départagent par leur rang.
+ */
+export function candidateKeys(list: readonly BazarrSubtitleCandidate[]): string[] {
+  const seen = new Map<string, number>();
+  return list.map((c) => {
+    const name = JSON.stringify([c.provider, c.language, c.forced, c.hearing_impaired, c.url ?? null, c.uploader ?? null, c.release_info ?? []]);
+    const n = seen.get(name) ?? 0;
+    seen.set(name, n + 1);
+    return n ? `${name}#${n}` : name;
+  });
+}
+
 export function SubtitleSearchModal({
   title,
   searchEndpoint,
@@ -32,12 +47,12 @@ export function SubtitleSearchModal({
   );
   const toast = useToast();
   const t = useT();
-  const [downloading, setDownloading] = useState<number | null>(null);
-  const [downloaded, setDownloaded] = useState<Set<number>>(new Set());
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloaded, setDownloaded] = useState<Set<string>>(new Set());
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
-  async function download(candidate: BazarrSubtitleCandidate, index: number) {
-    setDownloading(index);
+  async function download(candidate: BazarrSubtitleCandidate, key: string) {
+    setDownloading(key);
     setDownloadError(null);
     try {
       const res = await fetch(downloadEndpoint, {
@@ -49,7 +64,7 @@ export function SubtitleSearchModal({
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || t('modals.subtitles.downloadError'));
       }
-      setDownloaded((prev) => new Set(prev).add(index));
+      setDownloaded((prev) => new Set(prev).add(key));
       toast.success(t('modals.subtitles.downloadSuccess', { lang: candidate.language }));
       onDownloaded?.();
     } catch (err) {
@@ -62,6 +77,7 @@ export function SubtitleSearchModal({
 
   const candidates = data?.data ?? [];
   const sorted = [...candidates].sort((a, b) => b.score - a.score);
+  const keys = candidateKeys(sorted);
 
   return (
     <Modal title={title} onClose={onClose} wide>
@@ -73,7 +89,7 @@ export function SubtitleSearchModal({
       {sorted.length > 0 && (
         <div className="scrollbar-thin max-h-[60vh] space-y-2 overflow-y-auto">
           {sorted.map((c, index) => (
-            <div key={index} className="rounded-lg border border-white/5 bg-white/5 p-3">
+            <div key={keys[index]} className="rounded-lg border border-white/5 bg-white/5 p-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-sm text-white">
@@ -91,11 +107,11 @@ export function SubtitleSearchModal({
                 </div>
                 <button
                   className="btn-primary shrink-0"
-                  disabled={downloading === index || downloaded.has(index)}
-                  onClick={() => download(c, index)}
+                  disabled={downloading === keys[index] || downloaded.has(keys[index])}
+                  onClick={() => download(c, keys[index])}
                 >
                   <Download size={14} />
-                  {downloaded.has(index) ? t('modals.subtitles.downloaded') : downloading === index ? t('modals.subtitles.sending') : t('modals.subtitles.download')}
+                  {downloaded.has(keys[index]) ? t('modals.subtitles.downloaded') : downloading === keys[index] ? t('modals.subtitles.sending') : t('modals.subtitles.download')}
                 </button>
               </div>
             </div>

@@ -155,7 +155,10 @@ let nextOpenPaused = false;
 
 async function start(item: Item, rung: number, from: number | null, cause: "open" | "ladder" | "audio" = "open", audio: number | null = null, subtitle: number | null = null) {
   const mine = ++generation;
-  const startPaused = cause === "open" && nextOpenPaused;
+  const before = useStore.getState().playback;
+  // Renégocier (autre piste audio, échelon plus bas) ne relance pas un film en pause : l'état repart de zéro plus bas,
+  // et choisir une piste en pause faisait repartir le film tout seul (24/12/2026).
+  const startPaused = cause === "open" ? nextOpenPaused : before.wantPaused;
   nextOpenPaused = false;
   const el = getVideo();
   // Un autre titre jouait : sa séance se referme d'abord.
@@ -167,7 +170,6 @@ async function start(item: Item, rung: number, from: number | null, cause: "open
   void loadSubtitles(null);
   // Le même titre renégocié (autre piste audio, échelon plus bas) garde ce qu'on sait de lui : ses repères et
   // l'épisode qui le suit ne changent pas, et `upNext` ne les redemande qu'à un nouveau titre.
-  const before = useStore.getState().playback;
   const same = before.itemId === item.id;
   set({ ...IDLE_PLAYBACK, muted: before.muted, status: "loading", itemId: item.id, title: item.title, audioIndex: audio, ...(same ? { markers: before.markers, next: before.next } : {}) });
 
@@ -261,8 +263,8 @@ async function start(item: Item, rung: number, from: number | null, cause: "open
       if (video && !video.paused) sendProgress();
     }, PROGRESS_EVERY_MS);
     if (startPaused) {
-      // Ouvert pour un départ commun : chargé, calé, en pause — le flux continue de se remplir. Le départ viendra du
-      // salon (`net/tv.ts`).
+      // Chargé, calé, en pause — le flux continue de se remplir. Ouvert pour un départ commun, le départ viendra du
+      // salon (`net/tv.ts`) ; renégocié en pause, il viendra du visiteur.
       set({ wantPaused: true });
       el.addEventListener("canplay", () => mine === generation && useStore.getState().playback.status === "loading" && set({ status: "paused" }), { once: true });
       return;

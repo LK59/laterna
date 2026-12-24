@@ -44,11 +44,15 @@ function episodeTag(name: string): string | null {
   return m ? `S${m[1].padStart(2, "0")}E${m[2].padStart(2, "0")}` : null;
 }
 
-async function walk(root: string, depth: number, out: { file: string; top: string }[], top: string | null, seen: { n: number }): Promise<void> {
+/** Un échec de lecture qui ne dit pas « ce n'est plus là » : droits, erreur du disque. */
+const unreadable = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code !== "ENOENT";
+
+async function walk(root: string, depth: number, out: { file: string; top: string }[], top: string | null, seen: { n: number }, unread: string[]): Promise<void> {
   let entries: import("node:fs").Dirent[];
   try {
     entries = await fs.readdir(root, { withFileTypes: true });
-  } catch {
+  } catch (error) {
+    if (unreadable(error)) unread.push(root);
     return;
   }
   for (const entry of entries) {
@@ -56,16 +60,22 @@ async function walk(root: string, depth: number, out: { file: string; top: strin
     if (++seen.n % 200 === 0) await yieldToLoop();
     const full = path.join(root, entry.name);
     if (entry.isDirectory()) {
-      if (depth < MAX_DEPTH) await walk(full, depth + 1, out, top ?? entry.name, seen);
+      if (depth < MAX_DEPTH) await walk(full, depth + 1, out, top ?? entry.name, seen, unread);
     } else if (entry.isFile() && top !== null && wantedName(entry.name)) {
       out.push({ file: full, top });
     }
   }
 }
 
+/**
+ * `unread` : ce que cette lecture n'a pas pu voir — un dossier ou un fichier illisible, une racine absente ou
+ * sans un seul film. Rien n'est à oublier là-dessous (`planFiles`) : un disque démonté se lisait comme une
+ * bibliothèque vide, et la passe effaçait tout le suivi, fichiers abîmés compris — des dizaines d'heures de
+ * relecture à refaire (24/12/2026). Racine par racine : une installation sans séries reste normale.
+ */
 export async function libraryFiles(
   deps: { moviesPath?: string; tvPath?: string; now?: number; movies?: typeof cachedMovies; series?: typeof cachedSeries } = {}
-): Promise<{ files: LibraryFile[]; settling: number }> {
+): Promise<{ files: LibraryFile[]; settling: number; unread: string[] }> {
   const now = deps.now ?? Date.now();
   const [movies, series] = await Promise.all([
     (deps.movies ?? cachedMovies)().catch(() => []),
@@ -77,18 +87,21 @@ export async function libraryFiles(
   for (const s of series) if (s.path) seriesByFolder.set(path.basename(s.path.replace(/[\\/]+$/, "")), { id: s.id, title: s.title });
 
   const files: LibraryFile[] = [];
+  const unread: string[] = [];
   let settling = 0;
   for (const [root, kind] of [
     [deps.moviesPath ?? MOVIES_PATH, "movie"],
     [deps.tvPath ?? TV_PATH, "episode"],
   ] as const) {
     const found: { file: string; top: string }[] = [];
-    await walk(root, 0, found, null, { n: 0 });
+    await walk(root, 0, found, null, { n: 0 }, unread);
+    if (found.length === 0) unread.push(root);
     for (const { file, top } of found) {
       let stat;
       try {
         stat = await fs.stat(file);
-      } catch {
+      } catch (error) {
+        if (unreadable(error)) unread.push(file);
         continue;
       }
       if (now - stat.mtimeMs < SETTLE_MS) {
@@ -112,5 +125,5 @@ export async function libraryFiles(
   }
   // L'ordre des dossiers : la progression se lit, et la tête de lecture avance dans un sens.
   files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { files, settling };
+  return { files, settling, unread };
 }

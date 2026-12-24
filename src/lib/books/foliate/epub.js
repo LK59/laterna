@@ -144,6 +144,43 @@ const replaceSeries = async (str, regex, f) => {
     return str.replace(regex, () => results.shift())
 }
 
+/**
+ * LATERNA PATCH (24/12/2026): every `url(…)` of a style sheet, in one pass: where it starts and ends, and the
+ * address inside. Exactly what `/url\(\s*["']?([^'"\n]*?)\s*["']?\s*\)/gi` matched (proved in
+ * `books-css-lineaire.test.ts`), but that expression could share a run of blanks between four groups: `url(`
+ * followed by 800 spaces and no `)` froze the reader for 48 s, before our own cleaning ever saw the sheet.
+ *
+ * The address holds neither quote nor line break, so the first of these, or the first `)`, settles each try.
+ * Both are remembered: tries only move forward, and nothing is read twice.
+ */
+export const cssUrlSpans = css => {
+    const spans = []
+    const opener = /url\(/gi
+    const head = /\s*["']?/y
+    const tail = /\s*(?:["']\s*)?\)/y
+    const stopper = /['"\n]/g
+    let close = -1, stop = -1, tailEnd = -1
+    for (let found = opener.exec(css); found; found = opener.exec(css)) {
+        const start = found.index
+        head.lastIndex = start + 4
+        head.exec(css)
+        const from = head.lastIndex
+        if (close < from) close = css.indexOf(')', from)
+        if (close < 0) break
+        if (stop < from) {
+            stopper.lastIndex = from
+            stop = stopper.exec(css)?.index ?? css.length
+            tail.lastIndex = stop
+            tailEnd = tail.test(css) ? tail.lastIndex : -1
+        }
+        const end = close < stop ? close + 1 : tailEnd
+        if (end < 0) continue
+        spans.push({ start, end, url: css.slice(from, Math.min(close, stop)).trimEnd() })
+        opener.lastIndex = end
+    }
+    return spans
+}
+
 const regexEscape = str => str.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
 
 const tidy = obj => {
@@ -884,10 +921,14 @@ class Loader {
         return this.createURL(href, result, mediaType, parent)
     }
     async replaceCSS(str, href, parents = []) {
-        const replacedUrls = await replaceSeries(str,
-            /url\(\s*["']?([^'"\n]*?)\s*["']?\s*\)/gi,
-            (_, url) => this.loadHref(url, href, parents)
-                .then(url => `url("${url}")`))
+        // LATERNA PATCH (24/12/2026): see `cssUrlSpans`
+        let replacedUrls = ''
+        let copied = 0
+        for (const { start, end, url } of cssUrlSpans(str)) {
+            replacedUrls += `${str.slice(copied, start)}url("${await this.loadHref(url, href, parents)}")`
+            copied = end
+        }
+        replacedUrls += str.slice(copied)
         // apart from `url()`, strings can be used for `@import` (but why?!)
         return replaceSeries(replacedUrls,
             /@import\s*["']([^"'\n]*?)["']/gi,

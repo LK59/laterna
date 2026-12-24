@@ -94,6 +94,18 @@ export interface SonarrRelease {
   rejections: string[];
 }
 
+/** Une ligne de la file (`/queue/details`) — les champs que l'application lit. */
+export interface SonarrQueueItem {
+  seriesId?: number;
+  episodeId?: number;
+  title?: string;
+  status?: string;
+  trackedDownloadStatus?: string;
+  size?: number;
+  sizeleft?: number;
+  indexer?: string;
+}
+
 export const sonarr = {
   getSystemStatus: () => fetchJson<{ version: string }>(`${cfg.url}/api/v3/system/status`, { headers }),
   getSeries: () => fetchJson<SonarrSeries[]>(`${cfg.url}/api/v3/series`, { headers }),
@@ -126,7 +138,7 @@ export const sonarr = {
    * série, alors en plein téléchargement, l'a crue inactive et l'a retirée de Sonarr.
    */
   getQueueForSeries: (seriesId: number) =>
-    fetchJson<{ seriesId?: number }[]>(`${cfg.url}/api/v3/queue/details?seriesId=${seriesId}`, { headers }),
+    fetchJson<SonarrQueueItem[]>(`${cfg.url}/api/v3/queue/details?seriesId=${seriesId}`, { headers }),
   getQueueCount: () =>
     fetchJson<{ totalRecords: number }>(`${cfg.url}/api/v3/queue?pageSize=1`, { headers }).then(
       (r) => r.totalRecords
@@ -150,9 +162,9 @@ export const sonarr = {
     fetchJson<void>(`${cfg.url}/api/v3/series/${id}?deleteFiles=true&addImportListExclusion=false`, { method: "DELETE", headers }),
   deleteSeries: (id: number) =>
     fetchJson<void>(`${cfg.url}/api/v3/series/${id}?deleteFiles=false`, { method: "DELETE", headers }),
-  getHistory: (pageSize = 20) =>
+  getHistory: (pageSize = 20, page = 1) =>
     fetchJson<{ records: any[] }>(
-      `${cfg.url}/api/v3/history?pageSize=${pageSize}&sortKey=date&sortDirection=descending&includeSeries=true&includeEpisode=true`,
+      `${cfg.url}/api/v3/history?page=${page}&pageSize=${pageSize}&sortKey=date&sortDirection=descending&includeSeries=true&includeEpisode=true`,
       { headers }
     ),
   getSeriesHistory: (seriesId: number) =>
@@ -176,12 +188,13 @@ export const sonarr = {
     } else if (params.seriesId) query.set("seriesId", String(params.seriesId));
     return fetchJson<SonarrRelease[]>(`${cfg.url}/api/v3/release?${query.toString()}`, { headers }, 60000);
   },
+  /** 45 s : voir `radarr.grabRelease`. */
   grabRelease: (guid: string, indexerId: number) =>
     fetchJson<void>(`${cfg.url}/api/v3/release`, {
       method: "POST",
       headers,
       body: JSON.stringify({ guid, indexerId }),
-    }),
+    }, 45_000),
   // Standard automatic search — Sonarr's own normal search+grab pipeline (quality profile rules,
   // best-match auto-pick), no manual release list involved. Distinct from the interactive one
   // above (grabRelease), which requires a human to pick a specific release themselves.

@@ -67,9 +67,13 @@ function currentSource(): JellyfinMediaSource {
   return { Id: ITEM, ETag: etag, Size: 1000, Path: VIDEO, MediaStreams: streams };
 }
 
+/** Ce que répond la lecture de la piste source ; `null` : la piste, normalement. */
+let readSource: (() => Promise<Response>) | null = null;
+
 const fetchStub = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
   const url = String(input);
   const method = init?.method ?? "GET";
+  if (readSource && /\/Subtitles\/\d+\/Stream\.vtt$/.test(url)) return readSource();
   if (url.startsWith("http://jf.test/Items?Ids=")) return Response.json({ Items: [{ MediaSources: [currentSource()] }] });
   if (/\/Subtitles\/3\/Stream\.vtt$/.test(url)) return new Response(sourceVtt);
   if (/\/Subtitles\/9\/Stream\.vtt$/.test(url)) return new Response(ourVtt);
@@ -166,6 +170,7 @@ beforeEach(() => {
   maxConcurrentBatches = 0;
   behavior = translateAll;
   etag = "etag-1";
+  readSource = null;
   process.env.SUBTITLE_GEN_API_KEY = env.key;
   process.env.SUBTITLE_GEN_BUDGET_USD = "5";
 });
@@ -864,5 +869,161 @@ describe("F69 : les spectateurs d'une tâche sont bornés", () => {
     noteViewer(job, "odile:s1", 100, 3_000_000);
     noteViewer(job, "odile:s1", 102, 3_002_000);
     expect(viewerKeysForTests(job)).toEqual(["odile:s1"]);
+  });
+});
+
+describe("chasse du 24/12/2026", () => {
+  const ask = async () => {
+    const r = await createOrJoin(caller, { itemId: ITEM, target: "fr", position: 1500 }, "odile:s1");
+    if (!r.ok) throw new Error(r.error);
+    return r.jobId;
+  };
+  const gate = () => {
+    let open = () => {};
+    const opened = new Promise<void>((r) => (open = r));
+    return { opened, open };
+  };
+
+  it("annuler pendant la préparation annule : rien ne repart, rien n'est payé", async () => {
+    const g = gate();
+    readSource = async () => {
+      await g.opened;
+      return new Response(sourceVtt);
+    };
+    const id = await ask();
+    expect(cancelJob(id)).toMatchObject({ status: "failed", reason: "cancelled" });
+    g.open();
+    await settle();
+    expect(jobsDb.get(id)).toMatchObject({ status: "failed", reason: "cancelled", total: 0 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("annuler pendant le glossaire reste une annulation, pas « déjà là »", async () => {
+    const g = gate();
+    behavior = async (call) => {
+      if (call.schemaName !== "subtitle_glossary") return translateAll(call);
+      await g.opened;
+      return { json: { ...GLOSSARY, source_language: "fr" }, text: "", usage: usageFor(call) };
+    };
+    const id = await ask();
+    await vi.waitFor(() => expect(calls.some((c) => c.schemaName === "subtitle_glossary")).toBe(true));
+    cancelJob(id);
+    g.open();
+    await settle();
+    expect(jobsDb.get(id)).toMatchObject({ status: "failed", reason: "cancelled" });
+  });
+
+  it("mise en pause pendant son dernier lot, une tâche complète finit quand même", async () => {
+    behavior = async (call) => {
+      if (call.schemaName === "subtitle_batch") {
+        const [job] = jobsDb.withStatus(["running"]);
+        // Le dernier lot est en vol : le budget d'une autre tâche met tout en pause.
+        if (job && job.done + idsOf(call).length >= N) jobsDb.update(job.id, { status: "paused", reason: "budget" });
+      }
+      return translateAll(call);
+    };
+    const id = await runJob();
+    expect(jobsDb.get(id)).toMatchObject({ status: "done", reason: null, done: N });
+    expect(readFinal(ITEM, id, "fr", "srt")).toContain("Ligne 0 traduite");
+  });
+
+  it("« Reprendre » une tâche complète restée en pause la termine, sans appel et malgré le budget atteint", async () => {
+    const id = await runJob();
+    jobsDb.update(id, { status: "paused", reason: "budget", out_hash: null, present_state: null });
+    process.env.SUBTITLE_GEN_BUDGET_USD = "0";
+    calls.length = 0;
+    expect(resume(id, { user: "odile", admin: false })?.status).toBe("done");
+    await settle();
+    expect(calls).toHaveLength(0);
+    expect(jobsDb.get(id)!.out_hash).not.toBeNull();
+  });
+
+  it("un redémarrage entre la dernière ligne et le fichier : la tâche se termine", async () => {
+    const id = await runJob();
+    jobsDb.update(id, { status: "running", out_hash: null, present_state: null });
+    resetEngineForTests();
+    startEngine();
+    await settle();
+    expect(jobsDb.get(id)).toMatchObject({ status: "done" });
+    resetEngineForTests();
+  });
+
+  it("Jellyfin qui redémarre pendant la préparation : réessais, puis pause qui se reprend — pas « rien à traduire »", async () => {
+    readSource = async () => new Response(null, { status: 503 });
+    const id = await runJob();
+    expect(jobsDb.get(id)).toMatchObject({ status: "paused", reason: "unavailable" });
+    expect(quotaDb.used("odile")).toBe(1);
+    readSource = null;
+    expect(await ask()).toBe(id);
+    expect(resume(id, { user: "odile", admin: false })?.status).toBe("preparing");
+    await settle();
+    expect(jobsDb.get(id)!.status).toBe("done");
+    expect(quotaDb.used("odile")).toBe(1);
+  });
+
+  it("une panne brève se rattrape seule ; une piste que Jellyfin ne sait pas rendre reste `no-source`", async () => {
+    let n = 0;
+    readSource = async () => (n++ < 2 ? new Response(null, { status: 503 }) : new Response(sourceVtt));
+    expect(jobsDb.get(await runJob())!.status).toBe("done");
+    getDb().exec("DELETE FROM subtitle_gen_jobs; DELETE FROM subtitle_gen_cues;");
+    readSource = async () => new Response(null, { status: 500 });
+    expect(jobsDb.get(await runJob())).toMatchObject({ status: "failed", reason: "no-source" });
+  });
+
+  it("traduit sur les temps recalés de la source, et garde l'empreinte des temps bruts", async () => {
+    const insert = getDb().prepare(
+      "INSERT INTO subtitle_sync (item_id, track_key, media_etag, kind, offset_s, scale, verdict, reliable, status, measured_at) VALUES (?, 'emb:3', ?, 'embedded', -2, 1.5, 'dérive', 1, 'applied', 1)"
+    );
+    // Une correction d'une autre version du fichier ne compte pas.
+    insert.run(ITEM, "etag-0");
+    let id = await runJob();
+    expect(cuesDb.all(id).map((c) => c.start_s)).toEqual(fixtureCues.map((c) => c.start));
+    getDb().exec("DELETE FROM subtitle_sync; DELETE FROM subtitle_gen_jobs; DELETE FROM subtitle_gen_cues;");
+    insert.run(ITEM, "etag-1");
+    id = await runJob();
+    getDb().exec("DELETE FROM subtitle_sync");
+    const cues = cuesDb.all(id);
+    expect(cues.slice(0, 3).map((c) => [c.start_s, c.end_s])).toEqual([[0, 4], [35.5, 41.5], [73, 79]]);
+    expect(jobsDb.get(id)!.source_hash).toBe(sourceHash(fixtureCues));
+  });
+
+  it("rend à l'administration les jetons du cache", async () => {
+    await runJob();
+    expect(adminSummary().month.cacheReadTokens).toBeGreaterThan(0);
+    expect(adminSummary().month.cacheWriteTokens).toBeGreaterThan(0);
+  });
+
+  it("un envoi abouti sans réponse : le fichier trouvé au nouvel essai est reconnu comme le nôtre", async () => {
+    uploadStatus = 500;
+    const id = await runJob();
+    expect(jobsDb.get(id)).toMatchObject({ present_state: "pending", present_attempts: 1 });
+    streams = [...streams, { Type: "Subtitle", Index: 9, Language: "fra", Codec: "subrip", IsExternal: true, Path: OUR_PATH }];
+    ourVtt = vttOf(cuesDb.all(id).map((c) => ({ start: c.start_s, end: c.end_s, text: c.text! })));
+    const later = Date.now() + 3600_000;
+    await presentTick(later);
+    await presentTick(later);
+    expect(jobsDb.get(id)).toMatchObject({ present_state: "presented", present_path: OUR_PATH });
+    expect(uploads).toHaveLength(1);
+  });
+
+  it("un fichier au même nom mais d'un autre texte, apparu entre deux essais, reste celui d'un autre", async () => {
+    uploadStatus = 500;
+    const id = await runJob();
+    streams = [...streams, { Type: "Subtitle", Index: 9, Language: "fra", Codec: "subrip", IsExternal: true, Path: OUR_PATH }];
+    ourVtt = vttOf([{ start: 0, end: 1, text: "Autre chose" }]);
+    await presentTick(Date.now() + 3600_000);
+    expect(jobsDb.get(id)).toMatchObject({ present_state: "failed", present_reason: "name-taken" });
+    expect(uploads).toHaveLength(1);
+  });
+
+  it("deux passages au même moment n'envoient le fichier qu'une fois", async () => {
+    uploadStatus = 500;
+    const id = await runJob();
+    uploadStatus = 204;
+    uploads.length = 0;
+    const later = Date.now() + 3600_000;
+    await Promise.all([presentTick(later), presentTick(later)]);
+    expect(uploads).toHaveLength(1);
+    expect(jobsDb.get(id)!.present_state).toBe("uploaded");
   });
 });

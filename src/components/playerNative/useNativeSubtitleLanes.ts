@@ -2,7 +2,7 @@
 // second (« Deux sous-titres », DECISIONS.md §87), fichiers à côté du film et générations (§70) :
 // le choix d'une piste et la ligne à écrire à chaque instant. Sorti tel quel de l'hôte le 23/10/2026 ;
 // l'état et les références restent déclarés dans l'hôte, qui les lit aussi, et passent ici.
-import { useCallback, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { useT } from "@/components/TranslationProvider";
 import { isGeneratingTrack, type SubtitleGeneration } from "@/lib/subtitleGen/generation";
 import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
@@ -63,6 +63,8 @@ export function useNativeSubtitleLanes({
   subtitleScaleRef,
   secondScaleRef,
   subtitleSyncRef,
+  videoElRef,
+  readyRef,
 }: {
   generation: SubtitleGeneration;
   wantedSubtitleRef: RefObject<number | null>;
@@ -89,7 +91,19 @@ export function useNativeSubtitleLanes({
   subtitleScaleRef: RefObject<number>;
   secondScaleRef: RefObject<number>;
   subtitleSyncRef: RefObject<NativeSubtitleSync | null>;
+  videoElRef: RefObject<HTMLVideoElement | null>;
+  readyRef: RefObject<boolean>;
 }) {
+  /**
+   * Redessine l'instant d'un film en pause (24/12/2026). Seul `timeupdate` écrivait la ligne : un sous-titre
+   * choisi, éteint ou décalé en pause ne changeait rien à l'écran avant la reprise — la ligne disparaissait,
+   * même, et régler un décalage se faisait à l'aveugle. En lecture, rien : l'instant suivant s'en charge.
+   */
+  const drawRef = useRef<() => void>(() => {});
+  const redrawPaused = useCallback(() => {
+    if (readyRef.current && videoElRef.current?.paused === true) drawRef.current();
+  }, [readyRef, videoElRef]);
+
   /**
    * Quelle voie porte la génération active : une seule génération est sondée et dessinée à la fois
    * (`SubtitleGeneration.activate`), le principal ou le second. `null` : aucune des deux.
@@ -201,6 +215,7 @@ export function useNativeSubtitleLanes({
       // quitté (relevé le 22/10/2026).
       subtitleFetchRef.current?.abort();
       subtitleFetchRef.current = null;
+      redrawPaused();
       if (!external || generating) return;
       const source = sources.find((candidate) => candidate.id === id);
       if (!source) return;
@@ -210,8 +225,11 @@ export function useNativeSubtitleLanes({
       subtitleFetchRef.current = fetching;
       void ExternalSubtitleTrack.load(source, fetching.signal)
         .then((loaded) => {
-          // Unless the viewer has moved on while it was in flight.
-          if (wantedSubtitleRef.current === id) externalSubtitleRef.current = loaded;
+          // Unless the viewer has moved on while it was in flight. Tenu par la demande, pas par le numéro :
+          // une génération qui finit entre-temps peut renuméroter ce même fichier (`followExternal`).
+          if (subtitleFetchRef.current !== fetching) return;
+          externalSubtitleRef.current = loaded;
+          redrawPaused();
         })
         .catch(() => {
           // An abandoned fetch is not a failure to report: the viewer asked for something else,
@@ -219,7 +237,7 @@ export function useNativeSubtitleLanes({
           if (!fetching.signal.aborted) showWarning(tRef.current("player.experimental.externalSubtitlesUnavailable"));
         });
     },
-    [showWarning, generation, clearSecond, externalSubtitleRef, remuxRef, secondWantedRef, setCurrentSubtitle, setSubtitle, setSubtitleIsNotice, setSubtitleOffset, subtitleFetchRef, subtitleOffsetRef, subtitleScaleRef, subtitleSyncRef, tRef, wantedSubtitleRef]
+    [showWarning, generation, clearSecond, redrawPaused, externalSubtitleRef, remuxRef, secondWantedRef, setCurrentSubtitle, setSubtitle, setSubtitleIsNotice, setSubtitleOffset, subtitleFetchRef, subtitleOffsetRef, subtitleScaleRef, subtitleSyncRef, tRef, wantedSubtitleRef]
   );
 
   /**
@@ -245,6 +263,7 @@ export function useNativeSubtitleLanes({
         setSecondOffset(start);
       }
       generation.activate(generating ? id : isGeneratingTrack(primary) ? primary : null);
+      redrawPaused();
       if (id === null || generating || !isExternalTrack(id)) return;
       const source = sources.find((candidate) => candidate.id === id);
       if (!source) return;
@@ -252,13 +271,15 @@ export function useNativeSubtitleLanes({
       secondFetchRef.current = fetching;
       void ExternalSubtitleTrack.load(source, fetching.signal)
         .then((loaded) => {
-          if (secondWantedRef.current === id) secondExternalRef.current = loaded;
+          if (secondFetchRef.current !== fetching) return;
+          secondExternalRef.current = loaded;
+          redrawPaused();
         })
         .catch(() => {
           if (!fetching.signal.aborted) showWarning(tRef.current("player.experimental.externalSubtitlesUnavailable"));
         });
     },
-    [showWarning, generation, clearSecond, remuxRef, secondExternalRef, secondFetchRef, secondOffsetRef, secondScaleRef, secondWantedRef, setSecondOffset, setSecondSubtitle, subtitleSyncRef, tRef, wantedSubtitleRef]
+    [showWarning, generation, clearSecond, redrawPaused, remuxRef, secondExternalRef, secondFetchRef, secondOffsetRef, secondScaleRef, secondWantedRef, setSecondOffset, setSecondSubtitle, subtitleSyncRef, tRef, wantedSubtitleRef]
   );
 
   /**
@@ -374,5 +395,13 @@ export function useNativeSubtitleLanes({
     [generationLane, showGeneratedAt, showSecondAt, externalSubtitleRef, fileDelayRef, setSubtitle, setSubtitleIsNotice, subtitleOffsetRef, subtitleScaleRef]
   );
 
-  return { generationLane, clearSecond, chooseSubtitle, chooseSecond, showGeneratedAt, showSecondGeneratedAt, showSubtitleAt, showReplay };
+  useEffect(() => {
+    drawRef.current = () => {
+      const element = videoElRef.current;
+      const playback = remuxRef.current;
+      if (element && playback) showSubtitleAt(element.currentTime, (at, track) => playback.subtitleAt(at, track), playback.presentationDelay);
+    };
+  }, [showSubtitleAt, remuxRef, videoElRef]);
+
+  return { generationLane, clearSecond, chooseSubtitle, chooseSecond, showGeneratedAt, showSecondGeneratedAt, showSubtitleAt, showReplay, redrawPaused };
 }

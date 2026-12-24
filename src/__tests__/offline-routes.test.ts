@@ -14,7 +14,7 @@ vi.mock("@/lib/config", () => ({
   config: { jellyfin: { url: "http://jf", apiKey: "k" }, player: { get enabled() { return true; }, get offlineDownloads() { return cfg.offline; }, get offlineDownloadsForEveryone() { return cfg.everyone; } } },
 }));
 const upstream = vi.fn();
-vi.mock("@/lib/jellyfinBreaker", () => ({ passJellyfinFetch: (...a: unknown[]) => upstream(...a) }));
+vi.mock("@/lib/jellyfinBreaker", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/jellyfinBreaker")>()), passJellyfinFetch: (...a: unknown[]) => upstream(...a) }));
 const visible = vi.fn();
 vi.mock("@/lib/itemVisibility", () => ({ assertVisible: (...a: unknown[]) => visible(...a) }));
 const downloading = vi.hoisted(() => vi.fn());

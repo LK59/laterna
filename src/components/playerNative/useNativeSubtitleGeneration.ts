@@ -6,9 +6,10 @@ import { useCallback, useEffect, type Dispatch, type RefObject, type SetStateAct
 import type { useT } from "@/components/TranslationProvider";
 import { reportPlayback } from "@/lib/reportPlayback";
 import { isGeneratingTrack, type SubtitleGeneration } from "@/lib/subtitleGen/generation";
-import { ExternalSubtitleTrack, type ExternalSubtitleSource } from "@/lib/webcodecs/externalSubtitles";
+import { ExternalSubtitleTrack, followExternal, isExternalTrack, type ExternalSubtitleSource } from "@/lib/webcodecs/externalSubtitles";
 import { generationErrorText } from "@/components/player/nativeHostHelpers";
 import { cueLookupTime } from "@/lib/subtitleSync";
+import type { NativeSubtitleSync } from "@/components/playerNative/useNativeSubtitleLanes";
 
 export function useNativeSubtitleGeneration({
   generation,
@@ -41,6 +42,8 @@ export function useNativeSubtitleGeneration({
   showSecondGeneratedAt,
   chooseSubtitle,
   chooseSecond,
+  subtitleSyncRef,
+  embeddedIndexes,
 }: {
   generation: SubtitleGeneration;
   bench: string | undefined;
@@ -72,6 +75,8 @@ export function useNativeSubtitleGeneration({
   showSecondGeneratedAt: (fileSeconds: number) => void;
   chooseSubtitle: (id: number | null, sources: ExternalSubtitleSource[]) => void;
   chooseSecond: (id: number | null, sources: ExternalSubtitleSource[]) => void;
+  subtitleSyncRef: RefObject<NativeSubtitleSync | null>;
+  embeddedIndexes: number[] | undefined;
 }) {
   // Les rappels de la génération, recopiés à chaque rendu : ils lisent ce que ce rendu sait.
   useEffect(() => {
@@ -82,7 +87,22 @@ export function useNativeSubtitleGeneration({
       log: (fields) => reportPlayback("subtitle-gen", { ...describeFileRef.current(), ...fields }),
       // Un message passager, comme une piste externe introuvable : jamais l'écran d'erreur.
       onError: (code, facts) => showWarning(generationErrorText(code, facts.quotaLimit, tRef.current)),
-      onFinal: (target, source, list) => {
+      onFinal: (target, source, list, subtitleSync) => {
+        // Les corrections de cette liste-ci, et les fichiers déjà choisis sous leur nouveau numéro
+        // (`followExternal`) : un index décalé donnait à une piste la correction d'une autre (24/12/2026).
+        // Le numéro seul change — ni le texte affiché, ni un décalage réglé à la main.
+        subtitleSyncRef.current = subtitleSync ? { byIndex: subtitleSync, embedded: embeddedIndexes } : null;
+        const follow = (id: number | null) => (id !== null && isExternalTrack(id) && !isGeneratingTrack(id) ? followExternal(id, externalsRef.current, list) : id);
+        const primaryId = follow(wantedSubtitleRef.current);
+        if (primaryId !== wantedSubtitleRef.current) {
+          wantedSubtitleRef.current = primaryId;
+          setCurrentSubtitle(primaryId);
+        }
+        const secondId = follow(secondWantedRef.current);
+        if (secondId !== secondWantedRef.current) {
+          secondWantedRef.current = secondId;
+          setSecondSubtitle(secondId);
+        }
         setRefreshedExternals(list);
         // Le second qui affichait cette génération passe, lui aussi sans à-coup, sur la piste finale.
         const second = secondWantedRef.current;

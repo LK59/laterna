@@ -47,6 +47,15 @@ export function offlineBooksSupported(): boolean {
   return typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function";
 }
 
+/**
+ * Peut-on y **écrire** un livre ? Les Safari d'avant la version 26 ont le système de fichiers privé sans
+ * `createWritable` : « Télécharger » y était proposé, demandait le fichier entier au serveur, puis échouait à chaque
+ * fois (24/12/2026). Lire et lister ce que l'appareil garde ne demande que `offlineBooksSupported`.
+ */
+export function offlineBooksWritable(): boolean {
+  return offlineBooksSupported() && (typeof FileSystemFileHandle === "undefined" || "createWritable" in FileSystemFileHandle.prototype);
+}
+
 const safe = (account: string) => encodeURIComponent(account.toLowerCase());
 
 async function dir(parts: string[], create: boolean): Promise<FileSystemDirectoryHandle> {
@@ -69,9 +78,15 @@ export function rememberedBookAccount(): string | null {
 
 /** Le compte de la session ; sans réseau, celui retenu sur l'appareil. */
 export function bookAccount(): Promise<string | null> {
+  // Sans réponse du serveur, le compte retenu ne vaut que pour cette fois : gardé pour la page, il restait celui
+  // d'avant une fois le réseau revenu (24/12/2026).
+  const fallback = () => {
+    accountPromise = null;
+    return rememberedBookAccount();
+  };
   accountPromise ??= fetch("/api/books/me", { cache: "no-store" })
     .then(async (res) => {
-      if (!res.ok) return rememberedBookAccount();
+      if (!res.ok) return fallback();
       const { account } = (await res.json()) as { account?: string };
       if (!account) return null;
       try {
@@ -81,7 +96,7 @@ export function bookAccount(): Promise<string | null> {
       }
       return account;
     })
-    .catch(() => rememberedBookAccount());
+    .catch(fallback);
   return accountPromise;
 }
 
@@ -306,7 +321,11 @@ export async function offlineBookFile(id: string, account?: string | null): Prom
   const who = account ?? (await bookAccount());
   if (!who || !offlineBooksSupported()) return null;
   try {
-    return await (await (await dir([ROOT, safe(who), id], false)).getFileHandle("book.epub")).getFile();
+    const folder = await dir([ROOT, safe(who), id], false);
+    // La description s'écrit en dernier : sans elle, `book.epub` existe déjà mais vide, le temps du téléchargement.
+    // « Lire » pendant ce temps l'ouvrait et disait « pas un EPUB lisible » d'un bon livre (24/12/2026).
+    await folder.getFileHandle("meta.json");
+    return await (await folder.getFileHandle("book.epub")).getFile();
   } catch {
     return null;
   }

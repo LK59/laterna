@@ -17,7 +17,7 @@ const dir = vi.hoisted(() => {
 });
 vi.mock("@/lib/dataDir", () => ({ DATA_DIR: dir }));
 const upstream = vi.fn();
-vi.mock("@/lib/jellyfinBreaker", () => ({ passJellyfinFetch: (...a: unknown[]) => upstream(...a) }));
+vi.mock("@/lib/jellyfinBreaker", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/jellyfinBreaker")>()), passJellyfinFetch: (...a: unknown[]) => upstream(...a) }));
 // Le vrai `logger` pour le reste : les lignes du journal (`offline/events.ts`) vont dans le `DATA_DIR` jetable.
 vi.mock("@/lib/logger", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/logger")>()), logError: () => {} }));
 
@@ -580,5 +580,73 @@ describe("des versions prêtes jamais récupérées", () => {
     markOfflineFetched("victor", "p3");
     expect(offlineUnfetchedBytes("victor")).toBe(1 * GB);
     expect((await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" })).status).toBe("queued");
+  });
+});
+
+/**
+ * Jellyfin absent pendant que des préparations attendent (24/12/2026) : chaque échec lançait la suivante,
+ * et un redémarrage de Jellyfin passait toute une saison en « Échec » en quelques secondes.
+ */
+describe("Jellyfin absent ou en train de démarrer", () => {
+  const RETRY = 60_000;
+  const states = () => (getDb().prepare("SELECT status FROM offline_jobs ORDER BY created_at").all() as { status: string }[]).map((r) => r.status);
+  /** Trois demandes en file, la fonction coupée ; puis une reprise de la file, Jellyfin répondant `answer`. */
+  async function queueThree(answer: () => Promise<Response>) {
+    process.env.OFFLINE_DOWNLOADS = "false";
+    upstream.mockImplementation(async () => json(itemJson()));
+    for (const [i, codec] of (["hevc", "h264"] as const).entries())
+      await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 1, quality: "standard", codec, now: i + 1 });
+    await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc", now: 3 });
+    process.env.OFFLINE_DOWNLOADS = "true";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    // La demande qui relance la file trouve encore Jellyfin ; les préparations, non.
+    let first = true;
+    upstream.mockImplementation(async () => {
+      if (!first) return answer();
+      first = false;
+      return json(itemJson());
+    });
+    await requestOfflineJob({ account: "victor", itemId: ITEM, audioIndex: 2, quality: "standard", codec: "hevc" });
+    await vi.advanceTimersByTimeAsync(10);
+  }
+  const good = async (url: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") return new Response(null, { status: 204 });
+    if (url.includes("/stream.mp4")) return new Response(new Uint8Array(FIXTURE), { status: 200 });
+    return json(itemJson());
+  };
+  afterEach(async () => {
+    // La file repart et se vide, pour ne rien laisser au test suivant.
+    getDb().exec("DELETE FROM offline_jobs; DELETE FROM offline_requests;");
+    await vi.advanceTimersByTimeAsync(RETRY + 10);
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["connexion refusée", async () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } }))],
+    ["503 pendant le démarrage", async () => new Response("", { status: 503 })],
+  ])("%s : la file attend, puis reprend d'elle-même", async (_, answer) => {
+    await queueThree(answer);
+    expect(states()).toEqual(["queued", "queued", "queued"]);
+    // Rien n'est redemandé avant la minute.
+    const calls = upstream.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(RETRY / 2);
+    expect(upstream.mock.calls.length).toBe(calls);
+
+    upstream.mockImplementation(good);
+    await vi.advanceTimersByTimeAsync(RETRY);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(states()).toEqual(["done", "done", "done"]), { timeout: 3000 });
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+  });
+
+  it("un titre que Jellyfin refuse (500) échoue tout de suite, comme avant", async () => {
+    await queueThree(async () => new Response("", { status: 500 }));
+    expect(states()).toEqual(["failed", "failed", "failed"]);
+  });
+
+  it("des 503 sans fin ne tiennent pas une place pour toujours", async () => {
+    await queueThree(async () => new Response("", { status: 503 }));
+    for (let i = 0; i < 9; i++) await vi.advanceTimersByTimeAsync(RETRY + 10);
+    expect(states()).toContain("failed");
   });
 });

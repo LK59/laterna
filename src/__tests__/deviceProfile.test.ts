@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { audioNeedsReencode, buildDeviceProfile, chosenAudioStream } from "@/lib/deviceProfile";
+import { audioNeedsReencode, buildChromecastProfile, buildDeviceProfile, chosenAudioStream } from "@/lib/deviceProfile";
 import type { CodecSupport } from "@/lib/codecSupport";
 
 const NO_SUPPORT: CodecSupport = { video: {}, audio: {} };
@@ -146,6 +146,23 @@ describe("le son ré-encodé — l'AAC à PCE de « Elle s'appelle Ruby »", () 
     expect(profile.TranscodingProfiles[0].AudioCodec).toBe("aac,ac3,eac3");
     expect(profile.TranscodingProfiles[0].MaxAudioChannels).toBe("6");
     expect(profile.CodecProfiles.some((p) => p.Type === "VideoAudio")).toBe(false);
+  });
+});
+
+describe("la lecture directe d'une autre piste que la première (24/12/2026)", () => {
+  const support: CodecSupport = { video: { "mp4/h264": true }, audio: { aac: true } };
+  const condition = { Type: "VideoAudio", Conditions: [{ Condition: "Equals", Property: "IsSecondaryAudio", Value: "false", IsRequired: false }] };
+
+  it("ajoute une seule condition ; sans l'option, le profil est celui d'avant, à l'octet", () => {
+    for (const build of [
+      (o?: { onlyFirstAudioDirect?: boolean }) => buildDeviceProfile(support, 8_000_000, o),
+      (o?: { onlyFirstAudioDirect?: boolean }) => buildChromecastProfile(8_000_000, o),
+    ]) {
+      const ordinary = build();
+      expect(JSON.stringify(ordinary)).not.toContain("IsSecondaryAudio");
+      expect(JSON.stringify(build({}))).toBe(JSON.stringify(ordinary));
+      expect(build({ onlyFirstAudioDirect: true })).toEqual({ ...ordinary, CodecProfiles: [...ordinary.CodecProfiles, condition] });
+    }
   });
 });
 

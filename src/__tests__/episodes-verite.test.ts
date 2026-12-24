@@ -9,7 +9,8 @@ import type { JellyfinItem } from "@/lib/clients/jellyfin";
  * fichier) s'affiche quand même proprement.
  */
 
-const { seasons, tmdbCalls, cached } = vi.hoisted(() => ({
+const { seasons, tmdbCalls, cached, tmdbDown } = vi.hoisted(() => ({
+  tmdbDown: { mode: "" as "" | "error" | "silent" },
   seasons: new Map<string, unknown>(),
   tmdbCalls: [] as string[],
   cached: new Map<string, unknown>(),
@@ -20,6 +21,8 @@ vi.mock("@/lib/clients/tmdb", async () => {
     createTmdbClient: (lang: string) => ({
       getTvSeason: vi.fn(async (id: number, s: number) => {
         tmdbCalls.push(`${lang}:${id}:${s}`);
+        if (tmdbDown.mode === "error") throw new Error("délai dépassé");
+        if (tmdbDown.mode === "silent") await new Promise(() => {});
         const data = seasons.get(`${lang}:${id}:${s}`);
         if (!data) throw new HttpError("404 Not Found", 404);
         return data;
@@ -66,6 +69,7 @@ beforeEach(() => {
   seasons.clear();
   cached.clear();
   tmdbCalls.length = 0;
+  tmdbDown.mode = "";
 });
 
 describe("un épisode que Jellyfin sait mal", () => {
@@ -158,6 +162,15 @@ describe("le texte de l'épisode que Sonarr a rattaché au fichier", () => {
     expect(eps[1].title).toBe("Épisode 2");
   });
 
+  // 24/12/2026 : huit secondes par épisode et par langue, la même saison redemandée à chaque fois.
+  it("TMDB en panne : chaque saison n'est demandée qu'une fois par langue", async () => {
+    tmdbDown.mode = "error";
+    const eps = [1, 2, 3].map((n) => ({ seasonNumber: 1, episodeNumber: n, title: `J${n}`, overview: null, path: `/m/S01E0${n}.mkv` }));
+    await applyAttachedEpisodeText(eps, [1, 2, 3].map((n) => attached(`s01e0${n}.mkv`, 1, n, `Sonarr ${n}`)), 62104, false, "fr");
+    expect(tmdbCalls).toEqual(["fr-FR:62104:1", "en-US:62104:1"]);
+    expect(eps.map((e) => e.title)).toEqual(["Sonarr 1", "Sonarr 2", "Sonarr 3"]);
+  });
+
   it("un fichier que Sonarr n'a pas rattaché garde le texte de Jellyfin", async () => {
     const eps = [{ seasonNumber: 1, episodeNumber: 1, title: "Titre JF", overview: "JF.", path: "/m/inconnu.mkv" }];
     expect((await applyAttachedEpisodeText(eps, [attached("autre.mkv", 1, 1, "X")], 5, false, "fr")).size).toBe(0);
@@ -218,6 +231,25 @@ describe("GET /api/cinema/series/[id]/episodes — la règle de vérité", () =>
     const body = await (await GET(req, params)).json();
     expect(body.seasons[0].episodes.map((e: { title: string }) => e.title)).toEqual(["Les 7 péchés capitaux", "L'épée du Chevalier Sacré"]);
     expect(tmdbCalls.some((c) => c.includes(":218843:"))).toBe(false);
+  });
+  it("TMDB muet : la liste part quand même, avec les textes de Jellyfin", async () => {
+    mockLinks.mockResolvedValue(new Map([[SERIES, { type: "series", catalogueId: 12, tmdbId: 62104, source: "sonarr" }]]));
+    mockProviderIds.mockResolvedValue({ ProviderIds: { Tmdb: "218843" } });
+    mockSonarrSeries.mockResolvedValue([{ id: 12, tvdbId: 284131, tmdbId: 62104, title: "SDS" }]);
+    mockAttached.mockResolvedValue([{ file: "sds - s01e01.mkv", season: 1, episode: 1, title: "Sonarr", overview: null }]);
+    mockNextUp.mockResolvedValue(null);
+    mockEpisodes.mockResolvedValue([item("e1", "Titre de Jellyfin", "/m/SDS - S01E01.mkv", 1, 1, { SeriesName: "SDS" })]);
+    tmdbDown.mode = "silent";
+    vi.useFakeTimers();
+    try {
+      const { GET } = await import("@/app/api/cinema/series/[jellyfinId]/episodes/route");
+      const answer = GET(req, params);
+      await vi.advanceTimersByTimeAsync(3000);
+      const body = await (await answer).json();
+      expect(body.seasons[0].episodes[0].title).toBe("Titre de Jellyfin");
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("l'exception par série (§90) : « faire confiance à Jellyfin » garde son texte, verrouillages compris, et se retire", async () => {
     const { episodeTextTrustDb } = await import("@/lib/libraryCheck/store");

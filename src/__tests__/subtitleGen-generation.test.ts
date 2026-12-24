@@ -347,13 +347,28 @@ describe("la fin et la bascule vers la piste finale", () => {
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(SLOW_POLL_MS);
     expect(s.directCalls).toBe(1);
-    expect(onFinal).toHaveBeenCalledWith("fr", s.externals[1], s.externals);
+    expect(onFinal).toHaveBeenCalledWith("fr", s.externals[1], s.externals, null);
     expect(generation.snapshot().jobs[0].finalized).toBe(true);
     expect(generation.activeTarget).toBeNull();
     expect(events(log)).toContain("bascule");
     const polls = s.pollBodies.length;
     await vi.advanceTimersByTimeAsync(SLOW_POLL_MS * 3);
     expect(s.pollBodies).toHaveLength(polls);
+    generation.close();
+  });
+
+  it("redemandée alors qu'elle est affichée (l'ancienne était obsolète) : la nouvelle est sondée tout de suite", async () => {
+    const s = fakeServer();
+    s.polls = [{ status: "stale", rev: 1, done: 1, total: 4, cues: [] }];
+    const { generation } = make();
+    await generation.open();
+    await generation.generate("fr");
+    await vi.advanceTimersByTimeAsync(0);
+    const before = s.pollBodies.length;
+    s.create.body = { jobId: "j2", status: "preparing" };
+    await generation.generate("fr");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.pollBodies.slice(before).map((b) => b.jobId)).toEqual(["j2"]);
     generation.close();
   });
 

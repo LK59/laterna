@@ -173,4 +173,26 @@ describe("GET /api/jellyfin/stream/subtitle/[itemId]", () => {
     const res = await GET(fakeReq({ search: `mediaSourceId=${"c".repeat(32)}&index=2` }), { params: Promise.resolve({ itemId: validId }) });
     expect(res.headers.get("content-type")).toBe("text/vtt");
   });
+
+  it("garde une heure une piste du conteneur, et fait revalider un fichier posé à côté (24/12/2026)", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1" });
+    global.fetch = vi.fn().mockImplementation(async () => new Response("WEBVTT"));
+    const { GET } = await import("@/app/api/jellyfin/stream/subtitle/[itemId]/route");
+    const cache = async (more: string) =>
+      (await GET(fakeReq({ search: `mediaSourceId=${"c".repeat(32)}&index=2${more}` }), { params: Promise.resolve({ itemId: validId }) })).headers.get("cache-control");
+    expect(await cache("")).toBe("private, max-age=3600");
+    expect(await cache("&external=1")).toBe("private, no-cache");
+  });
+
+  it("laisse à Jellyfin le temps d'une première extraction, sous les 60 s d'un relais inverse (24/12/2026)", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1" });
+    global.fetch = vi.fn().mockImplementation(async () => new Response("WEBVTT"));
+    const delays = vi.spyOn(AbortSignal, "timeout");
+    const { GET } = await import("@/app/api/jellyfin/stream/subtitle/[itemId]/route");
+    await GET(fakeReq({ search: `mediaSourceId=${"c".repeat(32)}&index=2` }), { params: Promise.resolve({ itemId: validId }) });
+    const longest = Math.max(...delays.mock.calls.map(([ms]) => ms));
+    delays.mockRestore();
+    expect(longest).toBeGreaterThan(30_000);
+    expect(longest).toBeLessThan(60_000);
+  });
 });

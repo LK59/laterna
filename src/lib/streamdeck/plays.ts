@@ -20,6 +20,13 @@ import { buildSeances, type Seance } from "@/lib/activity/seances";
 const SILENT_AFTER_MS = 150_000;
 /** Un incident plus ancien n'allume plus la lecture en orange. */
 const RECENT_TROUBLE_MS = 120_000;
+/**
+ * Ce qui n'est pas un souci : un relais, prévu (`planned` : ce fichier ne passe pas par l'appareil) ou non, et une
+ * connexion lente. `planned` est né avec l'Activité (§136) sans arriver ici : chaque film que l'appareil ne décode pas
+ * passait la touche en orange pendant deux minutes (24/12/2026).
+ */
+const NOT_TROUBLE = new Set(["fallback", "planned", "slowLink"]);
+const troublesOf = (seance: Seance) => seance.incidents.filter((i) => !NOT_TROUBLE.has(i.kind));
 /** Ce que la réponse garde en mémoire : le plugin interroge toutes les quelques secondes. */
 const CACHE_MS = 3_000;
 
@@ -121,7 +128,7 @@ export function toPlay(s: LiveSession, seances: Seance[], now: number): StreamDe
   const fileBps = item.Bitrate ?? videoStream?.BitRate;
   const paused = s.PlayState?.IsPaused === true;
   const incidents = incidentsOf(seance);
-  const troubled = seance?.incidents.some((i) => i.kind !== "fallback" && i.kind !== "slowLink" && now - i.t <= RECENT_TROUBLE_MS) ?? false;
+  const troubled = seance !== null && troublesOf(seance).some((i) => now - i.t <= RECENT_TROUBLE_MS);
   return {
     id: s.Id,
     user,
@@ -159,7 +166,7 @@ function pathOf(s: LiveSession, seance: Seance | null): PlayPath {
 
 function incidentsOf(seance: Seance | null): StreamDeckPlay["incidents"] {
   if (!seance) return { waits: 0, errors: 0, rebuilds: 0, last: null };
-  const counted = seance.incidents.filter((i) => i.kind !== "fallback" && i.kind !== "slowLink");
+  const counted = troublesOf(seance);
   const last = counted.length ? counted[counted.length - 1] : null;
   return { waits: seance.stalls, errors: seance.errors, rebuilds: seance.rebuilds, last: last ? `${last.kind} · ${last.reason}`.slice(0, 80) : null };
 }

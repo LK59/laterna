@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const s = vi.hoisted(() => ({
   session: { u: "odile", jfId: "jf-odile", role: "user" } as Record<string, unknown> | null,
   setWatched: vi.fn(async () => ({ watched: true })),
-  index: { movies: new Map(), series: new Map(), byJellyfinId: new Map([["s-lasso", { type: "series", tmdbId: 97546 }]]) },
+  index: { movies: new Map(), series: new Map(), byJellyfinId: new Map([["s-lasso", { type: "series", tmdbId: 97546 }]]), complete: true },
   item: {} as Record<string, unknown>,
   episodes: [] as Record<string, unknown>[],
   inList: true,
@@ -83,6 +83,26 @@ describe("POST /api/player/watched/finished", () => {
     const body = await (await FINISHED(get(JF(1)))).json();
     expect(body).toMatchObject({ finished: true, type: "movie", tmdbId: 438631, inToWatch: true });
     expect(s.upserts[0]).toMatchObject({ mediaType: "movie", tmdbId: 438631, jfPlayed: true });
+  });
+
+  // DECISIONS.md §89, 24/12/2026 : *Aliens*, que Jellyfin prend pour *Alien³*, entrait dans « Vus » sous Alien³.
+  it("un film que Jellyfin a mal identifié : le titre du catalogue, pas le sien", async () => {
+    s.index.byJellyfinId.set(JF(9), { type: "movie", tmdbId: 679 });
+    s.item = { Id: JF(9), Type: "Movie", Name: "Alien³", ProviderIds: { Tmdb: "8077" } };
+    expect(await (await FINISHED(get(JF(9)))).json()).toMatchObject({ finished: true, type: "movie", tmdbId: 679 });
+    expect(s.upserts).toHaveLength(1);
+    expect(s.upserts[0]).toMatchObject({ tmdbId: 679 });
+  });
+
+  it("liens du catalogue incomplets : rien n'est écrit sous un TMDB incertain", async () => {
+    s.item = { Id: JF(1), Type: "Movie", Name: "Dune", ProviderIds: { Tmdb: "438631" } };
+    s.index.complete = false;
+    try {
+      expect(await (await FINISHED(get(JF(1)))).json()).toEqual({ finished: false });
+      expect(s.upserts).toEqual([]);
+    } finally {
+      s.index.complete = true;
+    }
   });
 
   it("le dernier épisode à voir d'une série : la série est finie", async () => {

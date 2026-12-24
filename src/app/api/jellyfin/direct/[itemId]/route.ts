@@ -335,7 +335,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ itemId: s
       id: -1 - s.Index,
       language: s.Language ?? null,
       title: s.DisplayTitle ?? null,
-      url: `/api/jellyfin/stream/subtitle/${itemId}?mediaSourceId=${encodeURIComponent(source.Id ?? itemId)}&index=${s.Index}`,
+      url: `/api/jellyfin/stream/subtitle/${itemId}?mediaSourceId=${encodeURIComponent(source.Id ?? itemId)}&index=${s.Index}&external=1`,
       ...(generated.ours.has(s.Index) ? { generated: true } : {}),
     }));
   const lowest = Math.min(-1, ...externalSubtitles.map((e) => e.id));

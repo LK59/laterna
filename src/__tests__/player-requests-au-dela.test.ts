@@ -8,7 +8,8 @@ import type { SessionPayload } from "@/lib/auth";
 
 const getRequestsByUser = vi.fn();
 vi.mock("@/lib/clients/jellyseerr", () => ({ jellyseerr: { getRequestsByUser: (...a: unknown[]) => getRequestsByUser(...a) } }));
-vi.mock("@/lib/jellyseerrIdentity", () => ({ resolveJellyseerrIdentity: async () => ({ userId: 3, cookie: undefined }) }));
+let identity: { userId: number | null; cookie?: string; unreachable?: unknown } = { userId: 3 };
+vi.mock("@/lib/jellyseerrIdentity", () => ({ resolveJellyseerrIdentity: async () => identity }));
 vi.mock("@/lib/server-cache", () => ({
   cachedMovieInfo: async () => ({ title: "Film", releaseDate: "2020-01-01" }),
   cachedTvInfo: async () => ({ name: "Série", firstAirDate: "2020-01-01" }),
@@ -21,7 +22,10 @@ function request(i: number, status: number, mediaStatus: number) {
   return { id: 1000 - i, status, createdAt: at(i), updatedAt: at(i), type: "movie", media: { tmdbId: 5000 + i, mediaType: "movie", status: mediaStatus } };
 }
 
-beforeEach(() => getRequestsByUser.mockReset());
+beforeEach(() => {
+  getRequestsByUser.mockReset();
+  identity = { userId: 3 };
+});
 
 describe("getPlayerRequests", () => {
   it("garde une demande en cours au-delà des cinquante plus récentes", async () => {
@@ -40,6 +44,26 @@ describe("getPlayerRequests", () => {
     expect(ids.has(949)).toBe(false);
     expect(ids.has(948)).toBe(false);
     expect(list).toHaveLength(51);
+  });
+});
+
+// 24/12/2026 : Jellyseerr en panne, « Mes demandes » disait « aucune demande ».
+describe("Jellyseerr en panne", () => {
+  const session = { u: "cyril", role: "user", jti: "j" } as SessionPayload;
+
+  it("se dit, que ce soit la liste des comptes ou celle des demandes qui manque", async () => {
+    const { getPlayerRequests } = await import("@/lib/playerRequests");
+    getRequestsByUser.mockRejectedValue(new Error("fetch failed"));
+    await expect(getPlayerRequests(session)).rejects.toThrow("fetch failed");
+    identity = { userId: null, unreachable: new Error("comptes illisibles") };
+    await expect(getPlayerRequests(session)).rejects.toThrow("comptes illisibles");
+  });
+
+  it("un compte que Jellyseerr ne connaît pas n'a simplement aucune demande", async () => {
+    const { getPlayerRequests } = await import("@/lib/playerRequests");
+    identity = { userId: null };
+    expect(await getPlayerRequests(session)).toEqual([]);
+    expect(getRequestsByUser).not.toHaveBeenCalled();
   });
 });
 

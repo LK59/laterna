@@ -34,6 +34,7 @@ from typing import Iterator
 import numpy as np
 
 from .config import settings
+from .segments import MIN_PIECE
 
 log = logging.getLogger("xray.decode")
 
@@ -211,6 +212,16 @@ class DecodeStats:
         if self.frames == 0:
             return True
         return self.returncode not in (0, None) and not self.stopped
+
+
+def past_last_frame(stats: DecodeStats, start: float, end: float, info: MediaInfo) -> bool:
+    """La plage tombe-t-elle entière après la dernière image du fichier ? La durée lue est celle du conteneur : un
+    son ou des sous-titres plus longs que l'image laissaient un dernier morceau sans rien à décoder, `failed`
+    le prenait pour une panne, et l'élément échouait à chaque essai, tous ses autres tronçons faits (24/12/2026).
+    Vrai seulement pour une fin de fichier que ffmpeg a lue sans se plaindre, sur le processeur (un passage VA-API
+    vide est d'abord refait par lui) ; un morceau vide au milieu, ou tout le fichier vide, reste un échec."""
+    return (stats.decoder == "cpu" and stats.frames == 0 and stats.returncode == 0 and not stats.stderr.strip()
+            and start > 0 and end >= info.duration - MIN_PIECE)
 
 
 def read_frames(path: str, start: float, length: float, info: MediaInfo, vaapi: bool,

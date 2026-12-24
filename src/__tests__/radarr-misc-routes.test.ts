@@ -7,10 +7,16 @@ const mockRadarr = {
   getRootFolders: vi.fn(),
   getQueue: vi.fn(),
   grabRelease: vi.fn(),
+  getMovie: vi.fn(),
+  updateMovie: vi.fn(),
 };
 vi.mock("@/lib/clients/radarr", () => ({ radarr: mockRadarr }));
 const mockCachedMovies = vi.fn();
-vi.mock("@/lib/server-cache", () => ({ cachedMovies: (...args: unknown[]) => mockCachedMovies(...args) }));
+const mockInvalidateLibrary = vi.fn();
+vi.mock("@/lib/server-cache", () => ({
+  cachedMovies: (...args: unknown[]) => mockCachedMovies(...args),
+  invalidateLibrary: () => mockInvalidateLibrary(),
+}));
 vi.mock("@/lib/images", () => ({ posterUrl: () => "poster.jpg" }));
 vi.mock("@/lib/logger", () => ({ logError: vi.fn() }));
 
@@ -74,5 +80,28 @@ describe("POST /api/radarr/releases", () => {
     const res = await POST(fakeReq({}, { guid: "abc", indexerId: 3 }));
     expect(res.status).toBe(200);
     expect(mockRadarr.grabRelease).toHaveBeenCalledWith("abc", 3);
+  });
+
+  // Le film repassait bien « suivi » dans Radarr, mais la liste gardée l'affichait encore non suivi.
+  it("vide la liste gardée quand la release choisie remet le film en suivi", async () => {
+    mockRadarr.grabRelease.mockResolvedValue({ ok: true });
+    mockRadarr.getMovie.mockResolvedValue({ id: 7, monitored: false });
+    mockRadarr.updateMovie.mockResolvedValue({ id: 7, monitored: true });
+    const { POST } = await import("@/app/api/radarr/releases/route");
+    const res = await POST(fakeReq({}, { guid: "abc", indexerId: 3, mediaId: 7 }));
+    expect(res.status).toBe(200);
+    expect(mockRadarr.updateMovie).toHaveBeenCalledWith(7, { id: 7, monitored: true });
+    expect(mockInvalidateLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it("n'y touche pas quand rien n'a été écrit, et la prise reste réussie", async () => {
+    mockRadarr.grabRelease.mockResolvedValue({ ok: true });
+    mockRadarr.getMovie.mockResolvedValue({ id: 7, monitored: false });
+    mockRadarr.updateMovie.mockRejectedValue(new Error("down"));
+    const { POST } = await import("@/app/api/radarr/releases/route");
+    expect((await POST(fakeReq({}, { guid: "abc", indexerId: 3, mediaId: 7 }))).status).toBe(200);
+    mockRadarr.getMovie.mockResolvedValue({ id: 7, monitored: true });
+    expect((await POST(fakeReq({}, { guid: "abc", indexerId: 3, mediaId: 7 }))).status).toBe(200);
+    expect(mockInvalidateLibrary).not.toHaveBeenCalled();
   });
 });

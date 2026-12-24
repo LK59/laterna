@@ -211,15 +211,18 @@ function scheduleRetry(): void {
   }, delay);
 }
 
-/** Le laissez-passer : `null` si le jeu à plusieurs n'est pas pour cette session (ou si la route ne répond pas). */
-async function fetchPass(): Promise<{ pass: string; socket: string } | null> {
+/**
+ * Le laissez-passer ; `null` si le jeu à plusieurs n'est pas pour cette session ; `"later"` si l'application n'a pas pu
+ * répondre (réseau coupé, 5xx du relais pendant un redéploiement) — ce qui ne dit rien de la session.
+ */
+async function fetchPass(): Promise<{ pass: string; socket: string } | "later" | null> {
   try {
     const res = await fetch("/api/salons/pass", { credentials: "same-origin", cache: "no-store" });
-    if (!res.ok) return null;
+    if (!res.ok) return res.status >= 500 ? "later" : null;
     const body = (await res.json()) as { available?: boolean; pass?: string; socket?: string };
     return body.available && body.pass && body.socket ? { pass: body.pass, socket: body.socket } : null;
   } catch {
-    return null;
+    return "later";
   }
 }
 
@@ -228,8 +231,9 @@ export async function probeSalons(): Promise<boolean> {
   if (net().status !== "off" && net().status !== "unavailable") return true;
   setNet({ status: "checking" });
   const pass = await fetchPass();
-  setNet({ status: pass ? "off" : "unavailable" });
-  return !!pass;
+  const available = pass !== null && pass !== "later";
+  setNet({ status: available ? "off" : "unavailable" });
+  return available;
 }
 
 /** Ouvre la connexion (ou la rouvre). Une seule ouverture à la fois. */
@@ -247,7 +251,10 @@ async function open(): Promise<void> {
   setNet({ status: attempt === 0 ? "connecting" : "reconnecting" });
   const pass = await fetchPass();
   if (!wanted || ws) return;
-  if (!pass) {
+  // Une reconnexion trouve souvent l'application encore en train de redémarrer : on garde le salon et on réessaie. Pris
+  // pour un refus, ce silence d'une seconde fermait le salon, la partie et le film commun (24/12/2026).
+  if (pass === "later" && attempt > 0) return scheduleRetry();
+  if (!pass || pass === "later") {
     // Plus disponible (coupé entre-temps, session finie) : le chalet redevient solitaire.
     wanted = false;
     setNet({ ...IDLE_NET, status: "unavailable" });
@@ -327,7 +334,7 @@ export function setShared(key: string, value: unknown): void {
  * partie en cours. Le premier arrivé d'un salon neuf y pose l'état de son chalet.
  */
 function enterRoom(room: NonNullable<NetState["room"]>, fresh: boolean): void {
-  applyShared(room.state);
+  applyShared(room.state, fresh);
   forgetPoses(new Set(room.members.map((m) => m.id)));
   for (const m of room.members) if (m.p && m.id !== net().you?.id) pushPose(m.id, m.p);
   if (fresh && room.members.length === 1) seedShared(room);

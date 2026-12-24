@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { NextRequest } from "next/server";
+import { invalidateKey } from "@/lib/server-cache";
 
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
 const mockVerifySessionFull = vi.fn();
@@ -13,15 +14,22 @@ const jf = {
   userData: { PlaybackPositionTicks: 2421 * 10_000_000, LastPlayedDate: "" } as Record<string, unknown>,
   runtime: 3436 * 10_000_000,
   saved: [] as [string, string, number][],
+  savedAt: [] as string[],
+  played: [] as [string, string][],
+  /** Les seuils de reprise du serveur ; vide : ceux de Jellyfin par défaut. */
+  thresholds: {} as { MinResumePct?: number; MaxResumePct?: number },
   sessions: [] as { UserId: string; NowPlayingItem?: { Id: string }; LastPlaybackCheckIn?: string }[],
 };
 vi.mock("@/lib/clients/jellyfin", () => ({
   jellyfin: {
     getItemUserData: async () => ({ UserData: jf.userData, RunTimeTicks: jf.runtime }),
     getSessions: async () => jf.sessions,
-    savePositionAsAdmin: async (userId: string, itemId: string, ticks: number) => {
+    savePositionAsAdmin: async (userId: string, itemId: string, ticks: number, playedAt?: Date) => {
       jf.saved.push([userId, itemId, ticks]);
+      jf.savedAt.push(playedAt?.toISOString() ?? "maintenant");
     },
+    markPlayed: async (userId: string, itemId: string) => void jf.played.push([userId, itemId]),
+    getServerConfiguration: async () => jf.thresholds,
   },
 }));
 let playerEnabled = true;
@@ -125,6 +133,10 @@ describe("un bilan perdu rend sa position à Jellyfin", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     jf.saved = [];
+    jf.savedAt = [];
+    jf.played = [];
+    jf.thresholds = {};
+    invalidateKey("jf:resume-thresholds");
     jf.sessions = [];
     // Ce que Jellyfin avait réellement : la position du dernier battement, datée de l'arrêt qu'il a
     // prononcé seul cinq minutes après le silence — pas une lecture plus récente.
@@ -136,6 +148,19 @@ describe("un bilan perdu rend sa position à Jellyfin", () => {
     await post(lost());
     expect(jf.saved).toEqual([["jf-1", "0123456789abcdef0123456789abcdef", 2448 * 10_000_000]]);
     expect(mockLog).toHaveBeenCalledWith("victor", "stop", expect.objectContaining({ resumeFix: "avancée de 27 s" }));
+  });
+
+  // 24/12/2026 : datée du jour, une position de cinq jours passait en tête de « Reprendre ».
+  it("la date du moment où elle a été vue, sans reculer celle de Jellyfin ni croire un retard absurde", async () => {
+    const DAY = 24 * 3600_000;
+    jf.userData = { PlaybackPositionTicks: 0, LastPlayedDate: new Date(NOW - 20 * DAY).toISOString() };
+    await post(lost({ lateByMs: 5 * DAY }));
+    jf.userData = { PlaybackPositionTicks: 0, LastPlayedDate: new Date(NOW - 5 * DAY + 5 * 60_000).toISOString() };
+    await post(lost({ lateByMs: 5 * DAY }));
+    jf.userData = { PlaybackPositionTicks: 0 };
+    await post(lost({ lateByMs: 1e18 }));
+    await post(lost({ lateByMs: -DAY }));
+    expect(jf.savedAt).toEqual([NOW - 5 * DAY, NOW - 5 * DAY + 5 * 60_000, NOW].map((t) => new Date(t).toISOString()));
   });
 
   it("ne touche à rien si le titre a été lu depuis, s'il est en cours, ou si Jellyfin est déjà plus loin", async () => {
@@ -159,11 +184,41 @@ describe("un bilan perdu rend sa position à Jellyfin", () => {
     expect(jf.saved).toEqual([["jf-1", "0123456789abcdef0123456789abcdef", 2448 * 10_000_000]]);
   });
 
-  it("ni un arrêt ordinaire, ni une fin de film, ni une position au-delà des seuils", async () => {
+  it("ni un arrêt ordinaire, ni une fin de film déjà dite, ni une position sous le seuil minimum", async () => {
     await post({ kind: "stop", fields: { why: "close", itemId: "0123456789abcdef0123456789abcdef", at: 2448 } });
     await post(lost({ ended: true }));
-    await post(lost({ at: 3300 }));
+    jf.userData = { PlaybackPositionTicks: 0, LastPlayedDate: "" };
+    await post(lost({ at: 100 }));
     expect(jf.saved).toEqual([]);
+    expect(jf.played).toEqual([]);
+  });
+
+  // 24/12/2026 : un film ou un épisode fini sans réseau. La position au-delà du maximum était jetée, et
+  // l'appareil effaçait sa copie : le titre restait « à reprendre » pour toujours.
+  it("au-delà du seuil maximum, le titre est marqué vu — sauf lu depuis, en cours, ou déjà vu", async () => {
+    await post(lost({ at: 3300 }));
+    expect(jf.played).toEqual([["jf-1", "0123456789abcdef0123456789abcdef"]]);
+    expect(jf.saved).toEqual([]);
+    expect(mockLog).toHaveBeenCalledWith("victor", "stop", expect.objectContaining({ resumeFix: "vu" }));
+
+    jf.played = [];
+    jf.userData = { PlaybackPositionTicks: 0, Played: true, LastPlayedDate: new Date(NOW - 50 * 60_000).toISOString() };
+    await post(lost({ at: 3300 }));
+    jf.userData = { PlaybackPositionTicks: 0, LastPlayedDate: new Date(NOW - 60_000).toISOString() };
+    await post(lost({ at: 3300 }));
+    jf.userData = { PlaybackPositionTicks: 0, LastPlayedDate: "" };
+    jf.sessions = [{ UserId: "jf-1", NowPlayingItem: { Id: "0123456789abcdef0123456789abcdef" }, LastPlaybackCheckIn: new Date(NOW - 5_000).toISOString() }];
+    await post(lost({ at: 3300 }));
+    expect(jf.played).toEqual([]);
+  });
+
+  it("les seuils sont ceux que Jellyfin annonce (2 % et 95 %), pas des valeurs recopiées", async () => {
+    jf.thresholds = { MinResumePct: 2, MaxResumePct: 95 };
+    await post(lost({ at: 3170 })); // 92 %
+    jf.userData = { PlaybackPositionTicks: 0, LastPlayedDate: "" };
+    await post(lost({ at: 103 })); // 3 %
+    expect(jf.saved.map(([, , ticks]) => ticks / 10_000_000)).toEqual([3170, 103]);
+    expect(jf.played).toEqual([]);
   });
 
   // Chasse aux défauts du 25/09/2026 : l'identifiant vient du navigateur et l'écriture part avec la

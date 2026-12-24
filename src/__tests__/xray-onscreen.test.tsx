@@ -101,6 +101,27 @@ describe("la relecture pendant l'analyse", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it("un « unavailable » passager garde les scènes déjà lues et relit ; « stale » les efface (24/12/2026)", async () => {
+    vi.useFakeTimers();
+    const empty = { complete: false, analyzedUntil: 0, scenes: [] };
+    const answers = [{ ...empty, status: "unavailable" }, { ...PAYLOAD, status: "running" }, { ...empty, status: "unavailable" }, { ...PAYLOAD, status: "running" }, { ...empty, status: "stale" }];
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(answers.shift())));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useXrayScenes("item-1", true));
+    const next = () => act(async () => void vi.advanceTimersByTime(XRAY_POLL_MS));
+    await act(async () => {});
+    expect(result.current?.status).toBe("unavailable"); // rien à garder encore
+    await next();
+    expect(result.current?.scenes).toEqual(PAYLOAD.scenes);
+    await next();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current?.scenes).toEqual(PAYLOAD.scenes);
+    await next();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await next();
+    expect(result.current).toMatchObject({ status: "stale", scenes: [] });
+  });
+
   it("« off » ou « none » : une seule lecture ; option coupée : aucune", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: "off", complete: false, analyzedUntil: 0, scenes: [] })));

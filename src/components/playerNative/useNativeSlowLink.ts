@@ -190,6 +190,8 @@ export function useNativeSlowLink({
       screen: (slow, cause) => {
         if (!lifecycle.stepAside()) return;
         const figures = slowLinkFields(slow);
+        // Les octets finissent par arriver : le film repartait sous l'écran, avec le son (24/12/2026).
+        videoElRef.current?.pause();
         trace(`connexion trop lente : ${figures.recvMbps} Mb/s reçus sur ${figures.measuredS} s de réception, ${figures.needMbps} Mb/s demandés — écran`);
         clearUnsentStop(sessionId);
         reportPlayback("error", {
@@ -285,7 +287,9 @@ export function useNativeSlowLink({
     // par l'arrivée des octets, ou par l'écran « connexion perdue » ; le renoncement attend son issue.
     const tick = () => {
       if (pictureAtRef.current > openedAt) return;
-      if (networkUnstable()) {
+      // Ni page cachée (24/12/2026) : une attente passée en arrière-plan ne prouve rien (§78), et le film
+      // partait au lecteur serveur pour elle. Le retour réarme le délai entier (`measureEpoch`).
+      if (networkUnstable() || document.visibilityState === "hidden") {
         id = setTimeout(tick, 1000);
         return;
       }

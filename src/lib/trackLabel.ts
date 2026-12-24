@@ -227,6 +227,24 @@ function discriminant(track: AudioTrackFacts, options: LabelOptions): string {
 }
 
 /**
+ * Le dernier recours : deux pistes que même leur titre ne sépare pas — deux fichiers externes de la
+ * même langue, deux « Commentary » — se numérotent entre elles, dans l'ordre du menu : « (externe 1) »,
+ * « (externe 2) ». Elles s'écrivaient à l'identique (24/12/2026). Pas le numéro de la piste : celui d'un
+ * fichier externe est inventé, et négatif dans le lecteur natif. Une étiquette unique ne change pas.
+ */
+function numberRepeats(labels: { number: number; label: string }[]): { number: number; label: string }[] {
+  const total = new Map<string, number>();
+  for (const { label } of labels) total.set(label, (total.get(label) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return labels.map(({ number, label }) => {
+    if ((total.get(label) ?? 0) < 2) return { number, label };
+    const rank = (seen.get(label) ?? 0) + 1;
+    seen.set(label, rank);
+    return { number, label: label.endsWith(")") ? `${label.slice(0, -1)} ${rank})` : `${label} (${rank})` };
+  });
+}
+
+/**
  * Les étiquettes de toutes les pistes d'un fichier, désambiguïsées entre elles.
  *
  * Rendu pour l'ensemble et non piste par piste : savoir qu'une étiquette est ambiguë demande de
@@ -236,10 +254,12 @@ export function labelAudioTracks(tracks: AudioTrackFacts[], options: LabelOption
   const bases = tracks.map((track) => base(track, options));
   const compte = new Map<string, number>();
   for (const b of bases) compte.set(b, (compte.get(b) ?? 0) + 1);
-  return tracks.map((track, i) => ({
-    number: track.number,
-    label: (compte.get(bases[i]) ?? 0) > 1 ? `${bases[i]} (${discriminant(track, options)})` : bases[i],
-  }));
+  return numberRepeats(
+    tracks.map((track, i) => ({
+      number: track.number,
+      label: (compte.get(bases[i]) ?? 0) > 1 ? `${bases[i]} (${discriminant(track, options)})` : bases[i],
+    }))
+  );
 }
 
 
@@ -319,7 +339,7 @@ export function labelSubtitleTracks(
   const compte = new Map<string, number>();
   for (const b of bases) compte.set(b, (compte.get(b) ?? 0) + 1);
 
-  return tracks.map((track, i) => {
+  return numberRepeats(tracks.map((track, i) => {
     /**
      * L'origine ne s'affiche que lorsqu'elle départage.
      *
@@ -330,5 +350,5 @@ export function labelSubtitleTracks(
     if ((compte.get(bases[i]) ?? 0) === 1) return { number: track.number, label: bases[i] };
     const detail = track.isExternal && track.origin === undefined ? options.externe : discriminant(track, { ...options, canaux: () => "" });
     return { number: track.number, label: `${bases[i]} (${detail})` };
-  });
+  }));
 }

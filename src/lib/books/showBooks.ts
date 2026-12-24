@@ -1,6 +1,7 @@
 "use client";
 
 import useSWR, { mutate as globalMutate } from "swr";
+import { writeAccountPreference } from "@/lib/accountPreferenceWrite";
 import { fetcher, followOnlyOptions, playerBootstrapOptions } from "@/lib/swr";
 
 /**
@@ -23,14 +24,6 @@ export function useShowBooksSetting(): { available: boolean; on: boolean } {
 
 /** Change le choix du compte ; la bascule et la recherche suivent dès que la configuration est relue. */
 export async function setShowBooks(on: boolean): Promise<void> {
-  await globalMutate(
-    PREFS,
-    async (current?: Record<string, unknown>) => {
-      const res = await fetch(PREFS, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ showBooks: on }) });
-      if (!res.ok) throw new Error(String(res.status));
-      return { ...(current ?? {}), showBooks: on };
-    },
-    { optimisticData: (current?: Record<string, unknown>) => ({ ...(current ?? {}), showBooks: on }), rollbackOnError: true, revalidate: false }
-  );
+  await writeAccountPreference("showBooks", () => on, { showBooks: on });
   await globalMutate(PUBLIC);
 }

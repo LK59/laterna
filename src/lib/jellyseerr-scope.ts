@@ -16,9 +16,13 @@ async function ownIdentity(session: SessionPayload | null): Promise<JellyseerrId
 // there to manage. Everyone else: only their own still-pending requests, matching what they can
 // see of their own account anyway (and Jellyseerr's own permission model, which doesn't let an
 // ordinary account list anyone else's requests).
+//
+// L'administrateur passe par la clé d'API, jamais par son cookie (24/12/2026, DECISIONS.md §16) : sa session
+// se prolonge sans fin et emportait un cookie que Jellyseerr avait oublié — la gestion le disait en panne —,
+// et un second administrateur n'a chez Jellyseerr que les droits par défaut de son compte importé.
 export async function getJellyseerrPendingCount(session: SessionPayload | null): Promise<number> {
   if (session?.role === "admin") {
-    const pending = await jellyseerr.getRequests("pending", session.jsCookie);
+    const pending = await jellyseerr.getRequests("pending");
     return pending.pageInfo?.results ?? pending.results.length;
   }
   const { userId, cookie } = await ownIdentity(session);
@@ -35,7 +39,7 @@ export async function getJellyseerrActivityItems(
   limit: number
 ): Promise<JellyseerrRequest[]> {
   if (session?.role === "admin") {
-    const all = await jellyseerr.getRequests("all", session.jsCookie).catch(() => ({ results: [] }));
+    const all = await jellyseerr.getRequests("all").catch(() => ({ results: [] }));
     return all.results.slice(0, limit);
   }
   const { userId, cookie } = await ownIdentity(session);

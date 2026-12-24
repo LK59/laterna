@@ -253,6 +253,15 @@ export class FixedLayout extends HTMLElement {
             ? spread.left ?? spread.right : spread.right ?? spread.left)
         return this.book.sections.indexOf(section)
     }
+    // LATERNA PATCH (24/12/2026): the last page is on screen. The location reported for a spread is its
+    // first page's, so an album ending on two facing pages stopped short of 100 % and never counted as
+    // finished. In portrait, only one page of the spread shows: it must be the second one.
+    get atEnd() {
+        if (this.#index !== this.#spreads.length - 1) return false
+        if (this.#center || !this.#portrait) return true
+        const last = this.rtl ? this.#left : this.#right
+        return !last || last.blank || this.#side === (this.rtl ? 'left' : 'right')
+    }
     #reportLocation(reason) {
         this.dispatchEvent(new CustomEvent('relocate', { detail:
             { reason, range: null, index: this.index, fraction: 0, size: 1 } }))

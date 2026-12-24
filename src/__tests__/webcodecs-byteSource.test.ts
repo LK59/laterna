@@ -478,7 +478,7 @@ describe("HttpByteSource — une taille déjà connue", () => {
     const disk = {
       has: (index: number) => index === 0,
       read: () => new Promise<Uint8Array | null>((resolve) => (release = resolve)),
-      verify: () => {},
+      verify: () => true,
     };
     const source = await HttpByteSource.open("/film.mkv", SIZE, disk);
     await settle();
@@ -1054,6 +1054,24 @@ describe("le silence du réseau (§97)", () => {
     source.close();
   });
 
+  it("une lecture ratée juste avant une longue pause ne fait pas compter la pause (24/12/2026)", async () => {
+    fakeWindow();
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    vi.useFakeTimers();
+    const source = await HttpByteSource.open("/pause-silence.mkv", SIZE);
+    const failed = source.read(3 * CHUNK, 4).catch(() => null);
+    await vi.advanceTimersByTimeAsync(5000);
+    await failed;
+    await vi.advanceTimersByTimeAsync(120_000);
+    // Le saut d'après : sa requête vient de partir, elle n'attend pas depuis deux minutes.
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    void source.read(7 * CHUNK, 4).catch(() => null);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(source.networkSilentMs()).toBeLessThan(2000);
+    source.close();
+  });
+
   it("refus immédiat (`onLine` vrai) : chaque lecture échoue en ~2 s, mais le silence dure d'un essai à l'autre", async () => {
     fakeWindow();
     vi.stubGlobal("navigator", { onLine: true });
@@ -1114,5 +1132,42 @@ describe("le silence du réseau (§97)", () => {
     }
     expect(worst).toBeLessThan(10_000);
     source.close();
+  });
+});
+
+/** Le serveur répond, et dit que le fichier n'est plus là (24/12/2026) : pas une coupure. */
+describe("un fichier disparu pendant la lecture", () => {
+  const answer = (statuses: number[]) => {
+    let calls = 0;
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal("fetch", async (_u: string, init?: { headers?: Record<string, string> }) => {
+      const [, from, to] = /bytes=(\d+)-(\d+)/.exec(init?.headers?.Range ?? "")!.map(Number);
+      const status = from === 5 * CHUNK ? statuses[Math.min(calls++, statuses.length - 1)] : 206;
+      return { status, headers: { get: () => `bytes ${from}-${to}/${SIZE}` }, arrayBuffer: async () => new Uint8Array(to - from + 1).buffer };
+    });
+    return () => calls;
+  };
+  const readWith = async (statuses: number[]) => {
+    const calls = answer(statuses);
+    vi.useFakeTimers();
+    const source = (await HttpByteSource.open(`/disparu-${statuses.join("-")}.mkv`, SIZE)).withoutReadahead();
+    const read = source.read(5 * CHUNK, 4).then((b) => b.length, (e: Error & { network?: boolean }) => ({ message: e.message, network: e.network === true }));
+    await vi.advanceTimersByTimeAsync(4000);
+    const result = await read;
+    source.close(false);
+    return { result, calls: calls() };
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it.each([404, 410])("%i à chaque tentative : l'erreur exacte, qui n'est pas celle du réseau", async (status) => {
+    const { result, calls } = await readWith([status]);
+    expect(result).toEqual({ message: `Le serveur a refusé la plage demandée (statut ${status}).`, network: false });
+    expect(calls).toBe(4);
+  });
+
+  it("un 404 passager se redemande ; mêlé à d'autres refus, ou un 403, c'est toujours le réseau", async () => {
+    expect((await readWith([404, 206])).result).toBe(4);
+    expect((await readWith([503, 404])).result).toMatchObject({ network: true });
+    expect((await readWith([403])).result).toMatchObject({ network: true });
   });
 });

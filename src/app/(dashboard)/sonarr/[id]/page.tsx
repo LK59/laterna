@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
@@ -41,6 +41,8 @@ import type { JellyfinItem } from "@/lib/clients/jellyfin";
 import { posterUrl } from "@/lib/images";
 import { formatResumeTicks } from "@/lib/format";
 import { useRole } from "@/lib/useRole";
+import { usePageShortcuts } from "@/lib/usePageShortcuts";
+import { useRecordSave } from "@/lib/useRecordSave";
 import { canAutoSearchSeason, canAutoSearchSeries } from "@/lib/mediaPermissions";
 import { MoreMenu } from "@/components/MoreMenu";
 import { useToast } from "@/components/Toast";
@@ -123,7 +125,6 @@ export default function SonarrSeriesDetailPage() {
   );
 
   const [qualityProfileId, setQualityProfileId] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
   const [openSeasons, setOpenSeasons] = useState<Set<number>>(new Set());
   const [activeSearch, setActiveSearch] = useState<ActiveSearch | null>(null);
   const [autoSearching, setAutoSearching] = useState<number | null>(null);
@@ -143,20 +144,14 @@ export default function SonarrSeriesDetailPage() {
     if (series) setQualityProfileId(series.qualityProfileId);
   }
 
-  useEffect(() => {
-    function handler(e: KeyboardEvent) {
-      const tag = (document.activeElement as HTMLElement)?.tagName ?? "";
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
-      if (e.key === "f") {
-        document.querySelector<HTMLButtonElement>("button[data-watchlist-toggle]")?.click();
-      }
-      if (e.key === "1") setActiveTab("infos");
-      if (e.key === "2") setActiveTab("casting");
-      if (e.key === "3") setActiveTab("saisons");
+  usePageShortcuts((e) => {
+    if (e.key === "f") {
+      document.querySelector<HTMLButtonElement>("button[data-watchlist-toggle]")?.click();
     }
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, []);
+    if (e.key === "1") setActiveTab("infos");
+    if (e.key === "2") setActiveTab("casting");
+    if (e.key === "3") setActiveTab("saisons");
+  });
 
   const episodesBySeason = useMemo(() => {
     const map = new Map<number, SonarrEpisode[]>();
@@ -205,7 +200,8 @@ export default function SonarrSeriesDetailPage() {
 
   // Netflix-style series play button: resume the in-progress/next-unwatched
   // episode Jellyfin already tracks (its own "Next Up" logic), or fall back
-  // to S1E1 when nothing has ever been played.
+  // to S1E1 when nothing has ever been played — ou, sans lui, au premier épisode de l'ordre du
+  // cinéma : ce repli triait les spéciaux en tête et proposait « EP1 S0 » (24/12/2026).
   const seriesPlayTarget = useMemo(() => {
     if (!series) return null;
     const pick = (ep: JellyfinItem) => {
@@ -218,13 +214,9 @@ export default function SonarrSeriesDetailPage() {
       return { itemId: ep.Id, title: `${series.title} · ${epLabel}`, resumeTicks, runtimeTicks: ep.RunTimeTicks, label };
     };
     if (jfEpisodesData?.nextUp) return pick(jfEpisodesData.nextUp);
-    const first =
-      jfEpisodeByKey.get("1-1") ??
-      [...jfEpisodeByKey.values()].sort(
-        (a, b) => (a.ParentIndexNumber! - b.ParentIndexNumber!) || (a.IndexNumber! - b.IndexNumber!)
-      )[0];
+    const first = jfEpisodeByKey.get("1-1") ?? jfEpisodesInOrder[0];
     return first ? pick(first) : null;
-  }, [series, jfEpisodesData, jfEpisodeByKey, t]);
+  }, [series, jfEpisodesData, jfEpisodeByKey, jfEpisodesInOrder, t]);
 
   const subtitlesByEpisode = useMemo(() => {
     const map = new Map<number, BazarrEpisodeDetails>();
@@ -238,22 +230,7 @@ export default function SonarrSeriesDetailPage() {
     return map;
   }, [info]);
 
-  async function saveSeries(payload: Partial<SonarrSeries>) {
-    if (!series) return;
-    setSaving(true);
-    try {
-      // `fetch` ne lève pas sur un 404 ou un 502 : le `catch` juste en dessous existait depuis
-      // toujours et n'avait jamais rien attrapé. Cet écran annonçait donc « enregistré » quel
-      // que soit ce que le serveur avait répondu.
-      await apiAction(seriesKey, { method: "PUT", body: JSON.stringify({ ...series, ...payload }) });
-      mutate(seriesKey);
-      toast.success(t('sonarr.saveSuccess'));
-    } catch {
-      toast.error(t('sonarr.saveError'));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const { saving, save: saveSeries } = useRecordSave<SonarrSeries>(seriesKey, { success: t('sonarr.saveSuccess'), error: t('sonarr.saveError') });
 
   async function toggleWatched() {
     const jfItem = jfData?.item;
@@ -309,24 +286,11 @@ export default function SonarrSeriesDetailPage() {
     }
   }
 
-  /**
-   * Deux bascules de saison rapprochées s'annulaient : chaque envoi partait de la série telle
-   * qu'au rendu, et le second remettait la première saison comme avant — deux « enregistré »
-   * pour un seul changement (08/10/2026). Les saisons en cours d'envoi servent de base au suivant,
-   * et les envois partent l'un après l'autre.
-   */
-  const pendingSeasons = useRef<SonarrSeries["seasons"] | null>(null);
-  const seasonSaves = useRef<Promise<void>>(Promise.resolve());
+  /** Les saisons telles que Sonarr les a au moment de l'envoi, et la même file que les autres réglages. */
   function toggleSeasonMonitored(seasonNumber: number, value: boolean) {
-    const base = pendingSeasons.current ?? series?.seasons;
-    if (!base) return;
-    const seasons = base.map((s) => (s.seasonNumber === seasonNumber ? { ...s, monitored: value } : s));
-    pendingSeasons.current = seasons;
-    seasonSaves.current = seasonSaves.current
-      .then(() => saveSeries({ seasons }))
-      .finally(() => {
-        if (pendingSeasons.current === seasons) pendingSeasons.current = null;
-      });
+    saveSeries((current) => ({
+      seasons: current.seasons?.map((s) => (s.seasonNumber === seasonNumber ? { ...s, monitored: value } : s)),
+    }));
   }
 
   /**
@@ -635,7 +599,7 @@ export default function SonarrSeriesDetailPage() {
         <div className="card mb-6 flex flex-wrap items-center gap-4 p-4">
           <Toggle
             checked={series.monitored}
-            onChange={(value) => saveSeries({ monitored: value })}
+            onChange={(value) => saveSeries(() => ({ monitored: value }))}
             label={t('common.monitored')}
           />
           <label className="flex items-center gap-2 text-sm text-muted">
@@ -647,7 +611,7 @@ export default function SonarrSeriesDetailPage() {
               onChange={(e) => {
                 const value = Number(e.target.value);
                 setQualityProfileId(value);
-                saveSeries({ qualityProfileId: value });
+                saveSeries(() => ({ qualityProfileId: value }));
               }}
             >
               {meta?.qualityProfiles?.map((p) => (
@@ -907,7 +871,7 @@ export default function SonarrSeriesDetailPage() {
       )}
 
       {showDeleteConfirm && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs" onClick={() => setShowDeleteConfirm(false)}>
+        <div data-page-overlay className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs" onClick={() => setShowDeleteConfirm(false)}>
           <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-surface p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <p className="text-sm font-semibold text-white">{t('sonarr.confirmDeleteSonarr')}</p>
             <p className="mt-1.5 text-xs text-muted">

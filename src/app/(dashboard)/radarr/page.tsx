@@ -31,6 +31,7 @@ function poster(movie: RadarrMovie) {
 }
 
 import { fmtSize, relDate } from "@/lib/format";
+import { qualityBucket as statsQualityBucket } from "@/lib/statsBuckets";
 
 type SortKey = "added" | "title" | "year" | "size" | "rating";
 type StatusFilter = "all" | "downloaded" | "missing";
@@ -40,11 +41,10 @@ type QualityFilter = "all" | "4K" | "1080p" | "720p" | "missing";
 
 function qualityBucket(name: string | undefined): string {
   if (!name) return "missing";
-  const n = name.toLowerCase();
-  if (n.includes("2160") || n.includes("4k") || n.includes("uhd") || n.includes("remux")) return "4K";
-  if (n.includes("1080")) return "1080p";
-  if (n.includes("720")) return "720p";
-  return "other";
+  // La règle de la page Statistiques : cette copie lisait « remux » avant la définition, et rangeait
+  // un « Remux-1080p » en 4K — le défaut déjà corrigé là-bas (24/12/2026).
+  const bucket = statsQualityBucket(name);
+  return bucket === "4K / UHD" ? "4K" : bucket;
 }
 
 function decadeOf(year: number): DecadeFilter {

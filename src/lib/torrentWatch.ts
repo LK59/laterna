@@ -1,4 +1,4 @@
-import { cachedTorrents } from "@/lib/server-cache";
+import { cachedTorrentsSeen } from "@/lib/server-cache";
 import { taskLog } from "@/lib/taskLog";
 import { sendPushToAdmins } from "@/lib/push";
 import { logError } from "@/lib/logger";
@@ -30,10 +30,12 @@ export interface TorrentWatchState {
   bootstrapped: boolean;
   /** Ce qu'on a vu télécharger, par empreinte → nom. */
   downloading: Map<string, string>;
+  /** Quand qBittorrent a donné cet état pour la dernière fois ; `null` tant qu'il n'a rien dit. */
+  seenAt: number | null;
 }
 
 export function createTorrentWatchState(): TorrentWatchState {
-  return { bootstrapped: false, downloading: new Map() };
+  return { bootstrapped: false, downloading: new Map(), seenAt: null };
 }
 
 /** Un passage : ce qui vient de démarrer, ce qui vient de finir. Pur, pour être testé. */
@@ -149,9 +151,15 @@ export function takeDueDigest(digest: TorrentDigest, now: number): { started: st
  * suivant, qui ne fait qu'apprendre ce qui existe, taisait les téléchargements finis pendant le
  * redémarrage (23/09/2026). Relu s'il date de moins d'une heure : au-delà, l'état de qBittorrent
  * a pu changer du tout au tout, et mieux vaut réapprendre en silence qu'annoncer n'importe quoi.
+ *
+ * Sa date est celle de la dernière liste reçue de qBittorrent (`seenAt`), réécrite toutes les dix
+ * minutes même sans rien de neuf (24/12/2026) : c'était celle du dernier *changement*, et un film qui
+ * téléchargeait seul depuis plus d'une heure passait pour un état périmé — fini pendant un
+ * redéploiement, il n'était jamais annoncé. Un qBittorrent muet ne la rafraîchit pas.
  */
 const PERSIST_KEY = "torrent-watch:state";
 const PERSIST_MAX_AGE_MS = 3600_000;
+const PERSIST_REFRESH_MS = 10 * 60_000;
 
 interface PersistedWatch {
   downloading: [string, string][];
@@ -165,18 +173,26 @@ export function restoreTorrentWatch(state: TorrentWatchState, digest: TorrentDig
   state.downloading = new Map(value.downloading ?? []);
   // Déjà appris : ce qui a fini pendant le redémarrage sera annoncé au premier passage.
   state.bootstrapped = true;
+  state.seenAt = saved.fetchedAt;
   Object.assign(digest, value.digest ?? createTorrentDigest());
 }
 
 let lastPersisted = "";
+let lastPersistedSeenAt = 0;
 
-/** Écrit seulement quand quelque chose a changé : le passage a lieu toutes les quinze secondes. */
-function persistTorrentWatch(state: TorrentWatchState, digest: TorrentDigest): void {
+/**
+ * Écrit quand quelque chose a changé, ou quand la date gardée prend du retard : le passage a lieu toutes
+ * les quinze secondes. Rien tant que qBittorrent n'a pas répondu une fois : un état vide, relu comme
+ * « déjà appris », ferait annoncer au démarrage suivant tout ce qui télécharge déjà.
+ */
+export function persistTorrentWatch(state: TorrentWatchState, digest: TorrentDigest): void {
+  if (state.seenAt === null) return;
   const value: PersistedWatch = { downloading: [...state.downloading], digest };
   const json = JSON.stringify(value);
-  if (json === lastPersisted) return;
-  kvCacheDb.set(PERSIST_KEY, value, Date.now());
+  if (json === lastPersisted && state.seenAt - lastPersistedSeenAt < PERSIST_REFRESH_MS) return;
+  kvCacheDb.set(PERSIST_KEY, value, state.seenAt);
   lastPersisted = json;
+  lastPersistedSeenAt = state.seenAt;
 }
 
 /**
@@ -189,7 +205,9 @@ function persistTorrentWatch(state: TorrentWatchState, digest: TorrentDigest): v
 export async function pollTorrentWatch(state: TorrentWatchState, digest: TorrentDigest, now = Date.now()): Promise<void> {
   if (!qbittorrentConfigured(config.qbittorrent)) return;
   try {
-    addToDigest(digest, diffTorrents(state, await cachedTorrents()), now);
+    const { torrents, seenAt } = await cachedTorrentsSeen();
+    addToDigest(digest, diffTorrents(state, torrents), now);
+    state.seenAt = seenAt;
   } catch (err) {
     logError("notifications.torrents", err);
   }

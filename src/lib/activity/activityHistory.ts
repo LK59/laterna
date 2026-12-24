@@ -134,7 +134,10 @@ function historyBars(days: [string, SignalTally][]): { perDay: WeekSignals["perD
   return { perDay: group((day) => `${day.slice(0, 7)}-01`), bucket: "month" };
 }
 
-/** Le compte d'un jour sans ses incidents : ce qui reste quand les alertes d'avant ont été effacées. */
+/**
+ * Le compte d'un jour sans ses incidents : ce qui reste quand les alertes d'avant ont été effacées. Les
+ * attentes restent, comme dans `acknowledgeSeance` : « Tout » en montrait moins que « 30 jours » (24/12/2026).
+ */
 function withoutIncidents(t: SignalTally): SignalTally {
   return {
     ...emptyTally(),
@@ -142,6 +145,8 @@ function withoutIncidents(t: SignalTally): SignalTally {
     viewers: t.viewers,
     watchedSeconds: t.watchedSeconds,
     seeks: t.seeks,
+    waits: t.waits,
+    waitedMs: t.waitedMs,
     audioSwitches: t.audioSwitches,
     lost: t.lost,
     staleReloads: t.staleReloads,

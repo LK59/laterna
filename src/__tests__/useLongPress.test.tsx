@@ -82,3 +82,44 @@ describe("useLongPress", () => {
     expect(onMenu).not.toHaveBeenCalled();
   });
 });
+
+/** 24/12/2026 : ce que l'appui long avalait, ou ouvrait, à tort. */
+describe("useLongPress — le clic d'après et le second doigt", () => {
+  it("menu ouvert au clic droit : le premier Entrée d'après ouvre le film", () => {
+    const onOpen = vi.fn();
+    const { getByText } = render(<Card onMenu={vi.fn()} onOpen={onOpen} />);
+    const card = getByText("carte");
+    pointer(card, "pointerdown", 0, 0, "mouse");
+    fireEvent.contextMenu(card);
+    pointer(card, "pointerup", 0, 0, "mouse");
+    fireEvent.click(card);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("un appui long dont le clic n'est jamais venu n'avale pas un clic bien plus tard", () => {
+    const onMenu = vi.fn();
+    const onOpen = vi.fn();
+    const { getByText } = render(<Card onMenu={onMenu} onOpen={onOpen} />);
+    const card = getByText("carte");
+    pointer(card, "pointerdown");
+    act(() => void vi.advanceTimersByTime(600));
+    expect(onMenu).toHaveBeenCalledTimes(1);
+    pointer(card, "pointerup");
+    act(() => void vi.advanceTimersByTime(2000));
+    fireEvent.click(card);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("deux doigts posés puis levés : aucun menu ne s'ouvre après coup", () => {
+    const onMenu = vi.fn();
+    const { getByText } = render(<Card onMenu={onMenu} onOpen={vi.fn()} />);
+    const card = getByText("carte");
+    pointer(card, "pointerdown", 0, 0);
+    act(() => void vi.advanceTimersByTime(100));
+    pointer(card, "pointerdown", 40, 0);
+    pointer(card, "pointerup", 40, 0);
+    pointer(card, "pointerup", 0, 0);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(onMenu).not.toHaveBeenCalled();
+  });
+});

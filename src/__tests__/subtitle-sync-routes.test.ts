@@ -38,6 +38,10 @@ const svc = vi.hoisted(() => ({
   results: [] as unknown[],
   resultCalls: 0,
   etag: "v1",
+  /** Les éléments que Jellyfin ne connaît plus, et les lectures d'éléments demandées. */
+  gone: new Set<string>(),
+  reads: [] as string[][],
+  readsFail: false,
 }));
 vi.mock("@/lib/clients/xray", () => ({
   xrayConfigured: () => svc.configured,
@@ -58,9 +62,11 @@ vi.mock("@/lib/clients/jellyfin", () => ({
     getEpisodesAdmin: async () => [
       { Id: EP1, Name: "Pilote", ParentIndexNumber: 1, IndexNumber: 1 },
       { Id: EP2, Name: "Deux", ParentIndexNumber: 2, IndexNumber: 1 },
-    ],
-    getItemsWithStreams: async (ids: string[]) =>
-      ids.map((id) => ({
+    ].filter((e) => !svc.gone.has(e.Id)),
+    getItemsWithStreams: async (ids: string[]) => {
+      svc.reads.push(ids);
+      if (svc.readsFail) throw new Error("Jellyfin muet");
+      return ids.filter((id) => !svc.gone.has(id)).map((id) => ({
         Id: id,
         Type: "Episode",
         Name: "Pilote",
@@ -80,14 +86,16 @@ vi.mock("@/lib/clients/jellyfin", () => ({
             ],
           },
         ],
-      })),
+      }));
+    },
   },
 }));
 vi.mock("@/lib/server-cache", () => ({
   cachedJellyfinMoviesAdmin: async () => [],
   cachedJellyfinSeriesAdmin: async () => [{ Id: SERIES, Name: "Show" }],
 }));
-vi.mock("@/lib/subtitleGen/direct", () => ({ generatedForDirect: () => ({ ours: new Set<number>(), fallbacks: [] }) }));
+// Le fichier à côté (index 7) est une génération de l'application : mesuré comme les autres (24/12/2026).
+vi.mock("@/lib/subtitleGen/direct", () => ({ generatedForDirect: () => ({ ours: new Set<number>([7]), fallbacks: [] }) }));
 
 function proxyReq(method: string, pathname: string): NextRequest {
   const url = new URL(`https://cine.example${pathname}`);
@@ -106,6 +114,9 @@ beforeEach(async () => {
   svc.resultCalls = 0;
   svc.etag = "v1";
   svc.configured = true;
+  svc.gone.clear();
+  svc.reads = [];
+  svc.readsFail = false;
   const { getDb } = await import("@/lib/db");
   getDb().prepare("DELETE FROM subtitle_sync").run();
   getDb().prepare("DELETE FROM subtitle_sync_jobs").run();
@@ -235,6 +246,57 @@ describe("scanner, relire, recaler", () => {
     res = await (await decide.POST(routeReq("/x", { scope: "series", seriesId: SERIES, action: "reset" }))).json();
     expect(res.changed).toBe(2);
     expect(appliedFor(EP2, "v1").size).toBe(0);
+  });
+});
+
+describe("ce que Jellyfin ne connaît plus (24/12/2026)", () => {
+  const FILM = "7".repeat(32);
+  const FILM2 = "8".repeat(32);
+  const FILM3 = "9".repeat(32);
+  async function seed(...films: string[]) {
+    admin();
+    const { recordMeasurement } = await import("@/lib/subtitleSync/store");
+    for (const id of films) {
+      recordMeasurement(id, "v1", { itemKind: "Movie", itemTitle: `Film ${id[0]}`, seriesId: null, seriesTitle: null, season: null, episode: null }, "voix", 1, measured(id).tracks as never);
+    }
+    const tree = await import("@/app/api/admin/subsync/route");
+    return async (q = "?filter=affected") => (await tree.GET(routeReq(`/api/admin/subsync${q}`))).json();
+  }
+  const rows = async () => ((await import("@/lib/db")).getDb().prepare("SELECT COUNT(*) AS n FROM subtitle_sync").get() as { n: number }).n;
+
+  it("un film supprimé quitte la liste et les compteurs, sans que ses mesures soient effacées, et n'est pas redemandé", async () => {
+    svc.gone.add(FILM);
+    const read = await seed(FILM, FILM2);
+    let body = await read();
+    expect(body.movies.map((m: { itemId: string }) => m.itemId)).toEqual([FILM2]);
+    expect(body.totals.affected).toBe(1);
+    expect(await rows()).toBe(4);
+    const before = svc.reads.length;
+    body = await read();
+    expect(body.movies).toHaveLength(1);
+    expect(svc.reads.length).toBe(before);
+  });
+
+  it("Jellyfin qui ne répond pas ne fait rien disparaître", async () => {
+    svc.readsFail = true;
+    const read = await seed(FILM3);
+    expect((await read()).movies).toHaveLength(1);
+  });
+
+  it("un épisode supprimé disparaît de sa série, puis des compteurs de l'arbre", async () => {
+    const read = await seed();
+    const { recordMeasurement } = await import("@/lib/subtitleSync/store");
+    for (const [id, season] of [[EP1, 1], [EP2, 2]] as const) {
+      recordMeasurement(id, "v1", { itemKind: "Episode", itemTitle: "Show", seriesId: SERIES, seriesTitle: "Show", season, episode: 1 }, "voix", 1, measured(id).tracks as never);
+    }
+    svc.gone.add(EP2);
+    const series = await read(`?filter=affected&series=${SERIES}`);
+    expect(series.seasons.map((s: { season: number }) => s.season)).toEqual([1]);
+    expect((await read()).series[0].counts).toMatchObject({ items: 1, affected: 1 });
+    // Revenu (une bibliothèque relue) : la série rouverte le remontre, avec sa mesure.
+    svc.gone.clear();
+    expect((await read(`?filter=affected&series=${SERIES}`)).seasons).toHaveLength(2);
+    expect((await read()).series[0].counts).toMatchObject({ items: 2, affected: 2 });
   });
 });
 

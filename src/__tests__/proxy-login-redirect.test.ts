@@ -10,6 +10,7 @@ vi.mock("@/lib/auth", () => ({
   refreshSessionToken: async () => "renouvelé",
 }));
 vi.mock("@/lib/db", () => ({ sessionDb: { touch: vi.fn() } }));
+vi.mock("@/lib/share/store", () => ({ sharesDb: { get: (id: string) => (id === "s1" ? { code: "abcdefghjk" } : null) } }));
 const mockVerify = vi.fn();
 vi.mock("@/lib/session", () => ({ verifySessionFull: (...a: unknown[]) => mockVerify(...a) }));
 
@@ -46,6 +47,39 @@ describe("proxy — /login avec une session valide", () => {
     const { proxy } = await import("@/proxy");
     const res = await proxy(req("/login"));
     expect(res.headers.get("location")).toBe("https://cine.example/gestion");
+  });
+
+  // 24/12/2026 : Jellyfin refuse le jeton, le lecteur propose « Se reconnecter », et la session d'ici
+  // passait encore pour bonne une heure durant — le bouton ramenait à l'accueil, en boucle.
+  it("montre le formulaire à qui vient du lecteur se reconnecter, session Jellyfin ou locale", async () => {
+    const { proxy } = await import("@/proxy");
+    for (const session of [{ u: "victor", role: "user", jti: "a", jfId: "abc" }, { u: "victor", role: "admin", jti: "a" }]) {
+      mockVerify.mockResolvedValue(session);
+      const res = await proxy(req("/login", "?reason=playback&next=%2F%23film%3D920"));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("location")).toBeNull();
+    }
+    // Les autres raisons ne changent rien.
+    expect((await proxy(req("/login", "?reason=expired"))).status).toBe(307);
+  });
+
+  // L'invité d'un lien n'a pas de compte du foyer : le formulaire de connexion était pour lui une impasse.
+  it("mène l'invité d'un lien au mot de passe de son lien", async () => {
+    mockVerify.mockResolvedValue({ u: "partage-1", role: "share", sh: "s1", jti: "a", jfId: "abc" });
+    const { proxy } = await import("@/proxy");
+    const res = await proxy(req("/login", "?reason=playback&next=%2Fpartage%2Fabcdefghjk"));
+    expect(res.headers.get("location")).toBe("https://cine.example/partage/abcdefghjk?reason=playback");
+    // Sans cette raison, rien ne change : l'accueil, que sa porte ramène à la fiche.
+    expect((await proxy(req("/login"))).headers.get("location")).toBe("https://cine.example/");
+  });
+
+  // La fin de l'assistant (24/12/2026) : « Se connecter avec Jellyfin » ouvrait la gestion.
+  it("`?jellyfin` montre le formulaire au compte local, pas à une session Jellyfin", async () => {
+    const { proxy } = await import("@/proxy");
+    mockVerify.mockResolvedValue({ u: "gerant", role: "admin", jti: "a" });
+    expect((await proxy(req("/login", "?jellyfin"))).status).toBe(200);
+    mockVerify.mockResolvedValue({ u: "victor", role: "user", jti: "a", jfId: "abc" });
+    expect((await proxy(req("/login", "?jellyfin"))).headers.get("location")).toBe("https://cine.example/");
   });
 
   it("laisse l'écran de connexion s'afficher sans session", async () => {

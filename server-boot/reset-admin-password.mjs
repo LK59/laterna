@@ -33,20 +33,27 @@ function ask(question) {
     stdin.resume();
     stdin.setEncoding("utf8");
     let value = "";
-    const onData = (char) => {
-      if (char === "\r" || char === "\n" || char === "\u0004") {
-        stdin.setRawMode(false);
-        stdin.pause();
-        stdin.off("data", onData);
-        stdout.write("\n");
-        resolve(value);
-      } else if (char === "\u0003") {
-        stdout.write("\n");
-        process.exit(130);
-      } else if (char === "\u007f" || char === "\b") {
-        value = value.slice(0, -1);
-      } else {
-        value += char;
+    // Caractère par caractère (24/12/2026) : un collage arrive en un seul bloc, et comparé entier, un mot
+    // de passe collé avec sa fin de ligne était enregistré avec elle — impossible à retaper ensuite.
+    const onData = (chunk) => {
+      for (const char of chunk) {
+        if (char === "\r" || char === "\n" || char === "\u0004") {
+          stdin.setRawMode(false);
+          stdin.pause();
+          stdin.off("data", onData);
+          stdout.write("\n");
+          resolve(value);
+          // Le reste du bloc est perdu exprès : le « \n » d'un « \r\n » répondrait à la question suivante.
+          return;
+        }
+        if (char === "\u0003") {
+          stdout.write("\n");
+          process.exit(130);
+        } else if (char === "\u007f" || char === "\b") {
+          value = [...value].slice(0, -1).join("");
+        } else {
+          value += char;
+        }
       }
     };
     stdin.on("data", onData);

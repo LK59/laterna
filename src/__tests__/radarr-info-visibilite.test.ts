@@ -37,7 +37,7 @@ vi.mock("@/lib/server-cache", () => ({
   withPersistentCache: async (_k: string, _t: number, fn: () => unknown) => fn(),
   TTL: { VERY_SHORT: 5_000, SHORT: 15_000 },
 }));
-vi.mock("@/lib/downloadProgress", () => ({ radarrQueue: async () => ({ records: [] }), sonarrQueue: async () => [], queueProgress: () => null }));
+vi.mock("@/lib/downloadProgress", () => ({ radarrQueue: async () => [], sonarrQueue: async () => [], queueProgress: () => null }));
 
 import { GET } from "@/app/api/radarr/movies/[id]/info/route";
 

@@ -5,7 +5,8 @@ import { jellyfinIdSegment } from "@/lib/jellyfinPath";
 import { blockedTagsOf, carriesBlockedTag } from "@/lib/blockedTags";
 import type { SessionPayload } from "@/lib/auth";
 import type { BookDetail, BookSummary } from "@/lib/books/types";
-import { knownMeta, type EpubMeta } from "@/lib/books/epubMeta";
+import { decodeNamedEntities, decodeNumericReferences } from "@/lib/books/entities";
+import { metaOf, type EpubMeta } from "@/lib/books/epubMeta";
 import { bookAuthors, bookGenres, decideSeries, primaryLanguage } from "@/lib/books/metadata";
 import { normId } from "@/lib/books/rights";
 import type { EnrichRecord } from "@/lib/books/googleBooks";
@@ -88,20 +89,47 @@ async function getJson<T>(url: string): Promise<{ status: number; body: T | null
   return { status: res.status, body: (await res.json()) as T };
 }
 
-/** Le texte d'un résumé : Jellyfin le garde parfois en HTML (le greffon des livres recopie celui de l'EPUB). */
+/** Sans les balises, comme `/<[^>]*>/g` : un « < » que rien ne referme reste, et plus aucun après lui ne le sera. */
+function withoutTags(text: string): string {
+  let out = "";
+  let copied = 0;
+  for (let open = text.indexOf("<"); open >= 0; open = text.indexOf("<", copied)) {
+    const close = text.indexOf(">", open + 1);
+    if (close < 0) break;
+    out += text.slice(copied, open);
+    copied = close + 1;
+  }
+  return out + text.slice(copied);
+}
+
+/** Sans les espaces et tabulations de fin de ligne, comme `/[ \t]+\n/g` : la dernière ligne garde les siennes. */
+function withoutTrailingBlanks(text: string): string {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length - 1; i++) {
+    let end = lines[i].length;
+    while (end > 0 && (lines[i][end - 1] === " " || lines[i][end - 1] === "\t")) end--;
+    lines[i] = lines[i].slice(0, end);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Le texte d'un résumé : Jellyfin le garde parfois en HTML (le greffon des livres recopie celui de l'EPUB).
+ *
+ * Un texte venu du livre, sans borne de taille, lu à chaque fiche, chaque position et chaque signet : les deux
+ * expressions que remplacent `withoutTags` et `withoutTrailingBlanks` étaient quadratiques (DECISIONS §203.7), et
+ * 80 000 « < » ou espaces de suite arrêtaient le serveur six secondes, toutes les lectures avec (24/12/2026).
+ */
 export function plainOverview(raw: string | null | undefined): string {
   if (!raw) return "";
-  return raw
-    .replace(/<\s*(br|\/p|\/div|\/li)\s*\/?>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
+  const text = withoutTags(raw.replace(/<\s*(br|\/p|\/div|\/li)\s*\/?>/gi, "\n"))
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/[ \t]+\n/g, "\n")
+    .replace(/&apos;/gi, "'");
+  return withoutTrailingBlanks(decodeNumericReferences(decodeNamedEntities(text)))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -239,7 +267,8 @@ function playedCache(): PlayedCache {
 
 /**
  * Les livres que Jellyfin dit lus par ce compte — l'index commun n'a pas d'état par compte. Une requête
- * qui ne rend que les livres lus, sans champs, gardée deux minutes ; en panne, rien (pas de badge « Lu »).
+ * qui ne rend que les livres lus, sans champs, gardée deux minutes ; en panne, la dernière liste connue, ou rien
+ * (pas de badge « Lu »).
  */
 export async function playedBooksOf(caller: BookCaller, now = Date.now()): Promise<Set<string>> {
   if (!caller.jfId) return new Set();
@@ -247,8 +276,11 @@ export async function playedBooksOf(caller: BookCaller, now = Date.now()): Promi
   if (known && now - known.at < PLAYED_TTL_MS) return known.ids;
   const params = new URLSearchParams({ IncludeItemTypes: "Book", Recursive: "true", IsPlayed: "true", EnableImages: "false", Fields: "", Limit: "20000" });
   try {
-    const { body } = await getJson<{ Items?: { Id?: string }[] }>(`${itemsBase(caller)}?${params}`);
-    const ids = new Set((body?.Items ?? []).flatMap((i) => (typeof i.Id === "string" ? [i.Id.toLowerCase()] : [])));
+    const { status, body } = await getJson<{ Items?: { Id?: string }[] }>(`${itemsBase(caller)}?${params}`);
+    // Un refus HTTP ne lève pas dans `getJson` : la liste vide était rangée à la place de la bonne, et un Jellyfin
+    // qui redémarrait effaçait les badges « Lu » pour deux minutes (24/12/2026).
+    if (!body) throw new Error(`Jellyfin a répondu ${status}`);
+    const ids = new Set((body.Items ?? []).flatMap((i) => (typeof i.Id === "string" ? [i.Id.toLowerCase()] : [])));
     playedCache().set(caller.jfId, { ids, at: now });
     if (playedCache().size > 200) playedCache().delete(playedCache().keys().next().value as string);
     return ids;
@@ -279,7 +311,10 @@ export async function bookFor(caller: BookCaller, id: string): Promise<BookDetai
   const item = caller.jfId ? body : body.Items?.[0];
   if (!item || item.Type !== "Book" || typeof item.Id !== "string") return null;
   if (caller.jfId && carriesBlockedTag(item.Tags, await blockedTagsOf(caller.jfId))) return null;
-  const meta = knownMeta().get(item.Id.toLowerCase())?.meta ?? null;
+  // Une ligne par table, jamais toute la bibliothèque (`knownMeta`, `knownEnrich`) : chaque position enregistrée,
+  // chaque signet passe ici, et relire des milliers de lignes tenait la boucle des dizaines de millisecondes,
+  // films en cours compris (24/12/2026).
+  const meta = metaOf(item.Id.toLowerCase())?.meta ?? null;
   // Le résumé de Google Books (option) seulement quand Jellyfin n'en a pas.
   const enrich = (await import("@/lib/books/googleBooks")).enrichOf(item.Id.toLowerCase());
   const own = plainOverview(item.Overview);

@@ -68,11 +68,11 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function computePeopleStats(): Promise<Omit<PeopleStats, "computing">> {
-  const [movies, series] = await Promise.all([
-    cachedMovies().catch(() => []),
-    cachedSeries().catch(() => []),
-  ]);
+async function computePeopleStats(): Promise<{ stats: Omit<PeopleStats, "computing">; partial: boolean }> {
+  // L'échec d'une liste remonte (24/12/2026) : avalé en liste vide, il rendait un classement vide — ou
+  // sans les films, ou sans les séries — rangé six heures à la place du bon. Un service qui n'est pas
+  // installé rend déjà une liste vide sans lever. Même correctif que `storage-scan` le 13/11/2026.
+  const [movies, series] = await Promise.all([cachedMovies(), cachedSeries()]);
 
   const eligibleMovies = movies.filter((m) => m.tmdbId && m.hasFile);
   const eligibleSeries = series.filter((s) => s.tmdbId && (s.statistics?.episodeFileCount ?? 0) > 0);
@@ -89,6 +89,13 @@ async function computePeopleStats(): Promise<Omit<PeopleStats, "computing">> {
       withPersistentCache(`credits:v2:tv:${s.tmdbId}`, 7 * 24 * 3600_000, async () => projectCredits(await tmdb.getTv(s.tmdbId!)))
     ),
   ]);
+
+  // Les génériques que TMDB a refusés : quelques titres retirés de TMDB, ce n'est rien ; beaucoup, le
+  // classement est faux et se refait bientôt ; aucun de lu, ce n'est pas un résultat.
+  const settled = [...movieResults, ...seriesResults];
+  const refused = settled.filter((r) => r.status === "rejected").length;
+  if (settled.length > 0 && refused === settled.length) throw new Error("TMDB n'a rendu aucun générique");
+  const partial = refused > settled.length * PARTIAL_SHARE;
 
   const actorCount = new Map<number, { name: string; count: number; photoUrl: string | null }>();
   const directorCount = new Map<number, { name: string; count: number; photoUrl: string | null }>();
@@ -140,7 +147,7 @@ async function computePeopleStats(): Promise<Omit<PeopleStats, "computing">> {
     .sort((a, b) => b.count - a.count)
     .slice(0, 30);
 
-  return { topActors, topDirectors, computedAt: Date.now() };
+  return { stats: { topActors, topDirectors, computedAt: Date.now() }, partial };
 }
 
 // ─── Fire-and-forget cache (mirrors storage-scan.ts) ──────────────────────────
@@ -156,18 +163,26 @@ const EMPTY: Omit<PeopleStats, "computing" | "computedAt"> = { topActors: [], to
  * sur `globalThis` : `instrumentation.ts` et la route sont compilés en points d'entrée séparés, chacun
  * avec sa copie du module — un calcul préparé dans l'une n'aurait jamais été lu par l'autre.
  */
-interface PeopleState { cached: Omit<PeopleStats, "computing"> | null; running: Promise<void> | null }
+interface PeopleState { cached: Omit<PeopleStats, "computing"> | null; running: Promise<void> | null; /** Pas de nouveau calcul avant cette heure. */ nextAt: number }
 function state(): PeopleState {
   const g = globalThis as unknown as Record<symbol, PeopleState | undefined>;
-  return (g[Symbol.for("laterna.peopleStats")] ??= { cached: null, running: null });
+  return (g[Symbol.for("laterna.peopleStats")] ??= { cached: null, running: null, nextAt: 0 });
 }
 const CACHE_TTL_MS = 6 * 3600_000;
+/** Un classement auquel il manque plus d'un générique sur dix se refait un quart d'heure plus tard. */
+const PARTIAL_SHARE = 0.1;
+const PARTIAL_TTL_MS = 15 * 60_000;
+/** Après un échec : la page redemande toutes les quatre secondes, le calcul, lui, attend une minute. */
+const FAILURE_RETRY_MS = 60_000;
 
 async function computeAsync(): Promise<void> {
   const st = state();
   try {
-    st.cached = await computePeopleStats();
+    const { stats, partial } = await computePeopleStats();
+    st.cached = stats;
+    st.nextAt = Date.now() + (partial ? PARTIAL_TTL_MS : CACHE_TTL_MS);
   } catch {
+    st.nextAt = Date.now() + FAILURE_RETRY_MS;
     // Keep serving the previous value (if any) rather than clobbering it with an error state.
   } finally {
     st.running = null;
@@ -185,8 +200,7 @@ export const EMPTY_PEOPLE_STATS: PeopleStats = { computedAt: 0, computing: false
 export function getPeopleStats(forceRefresh = false): PeopleStats {
   if (!tmdb.isEnabled()) return EMPTY_PEOPLE_STATS;
   const st = state();
-  const expired = !st.cached || Date.now() - st.cached.computedAt > CACHE_TTL_MS;
-  if (forceRefresh || expired) void triggerCompute();
+  if (forceRefresh || Date.now() >= st.nextAt) void triggerCompute();
   if (st.cached) return { ...st.cached, computing: st.running !== null };
   return { computedAt: 0, computing: true, ...EMPTY };
 }
@@ -195,6 +209,6 @@ export function getPeopleStats(forceRefresh = false): PeopleStats {
 export function warmPeopleStats(): Promise<void> {
   if (!tmdb.isEnabled()) return Promise.resolve();
   const st = state();
-  if (st.cached && Date.now() - st.cached.computedAt <= CACHE_TTL_MS) return st.running ?? Promise.resolve();
+  if (Date.now() < st.nextAt) return st.running ?? Promise.resolve();
   return triggerCompute();
 }

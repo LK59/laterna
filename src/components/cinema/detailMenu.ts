@@ -5,6 +5,12 @@
  */
 
 /**
+ * Une ligne du menu que les flèches peuvent atteindre. Jamais un bouton désactivé (24/12/2026) : il refuse le
+ * focus, et la flèche du bas butait dessus pour de bon — tout ce qui suivait devenait inatteignable.
+ */
+export const DETAIL_MENU_ITEM = "[data-detail-menu]:not(:disabled)";
+
+/**
  * La forme d'une ligne, sans sa couleur.
  *
  * `text-white` a vécu ici, et la ligne blanche essayait de le corriger avec `text-ink` : deux
@@ -90,7 +96,7 @@ export function focusFirstAction(container: HTMLElement | null | undefined) {
  */
 export function detailMenuArrowNav(e: KeyboardEvent, container: HTMLElement | null | undefined): boolean {
   if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return false;
-  const rows = Array.from(container?.querySelectorAll<HTMLButtonElement>("[data-detail-menu]") ?? []);
+  const rows = Array.from(container?.querySelectorAll<HTMLButtonElement>(DETAIL_MENU_ITEM) ?? []);
   if (rows.length === 0) return false;
   e.preventDefault();
   const idx = rows.indexOf(document.activeElement as HTMLButtonElement);

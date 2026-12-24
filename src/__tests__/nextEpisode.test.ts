@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { nextEpisodeIn } from "@/lib/nextEpisode";
+import { nextEpisodeFromList, nextEpisodeIn } from "@/lib/nextEpisode";
 import type { CinemaSeason } from "@/app/api/cinema/series/[jellyfinId]/episodes/route";
 
 // L'enchaînement automatique : recopié trois fois sans un test jusqu'au 21/09.
@@ -47,5 +47,28 @@ describe("nextEpisodeIn — spéciaux", () => {
   it("enchaîne un spécial sur le spécial suivant", () => {
     expect(nextEpisodeIn(withSpecials)("s0e1")?.itemId).toBe("s0e2");
     expect(nextEpisodeIn(withSpecials)("s0e2")).toBeNull();
+  });
+});
+
+// 24/12/2026 : Jellyfin donne la liste sans répondre pour « à suivre », et la fiche perdait son bouton Lire.
+describe("nextEpisodeFromList — où en est la personne, d'après la liste seule", () => {
+  const list = (facts: Partial<CinemaSeason["episodes"][number]>[]): CinemaSeason[] => [
+    { seasonNumber: 1, episodes: facts.map((f, i) => ({ ...episode(`e${i + 1}`, 1, i + 1), watched: false, resumeTicks: null, ...f })) },
+    { seasonNumber: 0, episodes: [{ ...episode("s0e1", 0, 1), watched: false, resumeTicks: 5 }] },
+  ];
+
+  it("le premier non vu après le dernier vu, même s'il reste des trous plus haut", () => {
+    expect(nextEpisodeFromList(list([{}, { watched: true }, {}, {}]))?.jellyfinItemId).toBe("e3");
+    expect(nextEpisodeFromList(list([{}, {}]))?.jellyfinItemId).toBe("e1");
+  });
+
+  it("l'épisode en cours passe devant, un épisode sans fichier est sauté", () => {
+    expect(nextEpisodeFromList(list([{ watched: true }, {}, { resumeTicks: 9 }]))?.jellyfinItemId).toBe("e3");
+    expect(nextEpisodeFromList(list([{ watched: true }, { fileMissing: true }, {}]))?.jellyfinItemId).toBe("e3");
+  });
+
+  it("rien après le dernier vu : ni trou plus haut, ni spécial", () => {
+    expect(nextEpisodeFromList(list([{}, { watched: true }]))).toBeNull();
+    expect(nextEpisodeFromList([])).toBeNull();
   });
 });

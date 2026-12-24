@@ -239,8 +239,15 @@ export async function refreshAfterPlayback(reported: Promise<void>, itemId: stri
   if (!(await whenScreenIsFree())) return;
   await revalidateWatchState(itemId);
   // « Ma liste » aussi : un film fini vient d'entrer dans « Vu » (DECISIONS.md §51), et l'onglet le
-  // montrait seulement au chargement suivant.
-  void globalMutate("/api/player/lists");
+  // montrait seulement au chargement suivant. Et les autres vues de la liste (24/12/2026) : un titre retiré
+  // de « À voir » depuis l'écran de fin l'était sous un film, SWR en pause, et la fiche dessous le disait
+  // encore dans la liste.
+  void globalMutate(isWatchlistViewKey);
+}
+
+/** Les clés qui montrent une liste — voir `refreshWatchlistViews` (`watchlistCache.ts`), qui les relit après un geste. */
+export function isWatchlistViewKey(key: unknown): boolean {
+  return typeof key === "string" && (key.startsWith("/api/watchlist") || key === "/api/player/lists" || key.startsWith("/api/player/title/"));
 }
 
 /**

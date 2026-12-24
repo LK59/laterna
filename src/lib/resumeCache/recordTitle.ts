@@ -72,6 +72,21 @@ export async function recordTitle(
     const written = new Set<number>();
     const writes: Promise<void>[] = [];
     let failed = false;
+    const writeChunk = (index: number) => {
+      const length = Math.min(CHUNK_SIZE, source.size - index * CHUNK_SIZE);
+      writes.push(
+        source
+          .read(index * CHUNK_SIZE, length)
+          .then((data) => (data.byteLength === length ? writeResumeChunk(account, target.itemId, index, data) : false))
+          .then((ok) => {
+            if (ok) written.add(index);
+            else failed = true;
+          })
+          .catch(() => {
+            failed = true;
+          })
+      );
+    };
     try {
       const cap = Math.min(titleChunks(target), budgetChunks);
       // Jusqu'à un groupe après la position *exacte* : le lecteur peut aussi bien y ouvrir, sans recul
@@ -87,22 +102,19 @@ export async function recordTitle(
         (index) => {
           // Sur l'appareil *et* relu de l'appareil : sinon le réseau l'a apporté, et on le réécrit.
           if (onDisk.has(index) && disk?.has(index) === true) return;
-          const length = Math.min(CHUNK_SIZE, source.size - index * CHUNK_SIZE);
-          writes.push(
-            source
-              .read(index * CHUNK_SIZE, length)
-              .then((data) => (data.byteLength === length ? writeResumeChunk(account, target.itemId, index, data) : false))
-              .then((ok) => {
-                if (ok) written.add(index);
-                else failed = true;
-              })
-              .catch(() => {
-                failed = true;
-              })
-          );
+          writeChunk(index);
         },
         until
       );
+      // Un morceau que l'appareil a perdu ne se découvre qu'à sa lecture, après la question ci-dessus : il
+      // est réécrit ici, sans quoi il manquait au contrôle plus bas, qui jetait le titre entier
+      // (24/12/2026). Jamais quand la couche s'est retirée parce que le fichier a changé (`verify`).
+      if (recorded && reusable && disk?.verify(reusable.size, null) === true && !stop()) {
+        await Promise.all(writes);
+        for (const index of recorded.chunks) {
+          if (onDisk.has(index) && !disk.has(index) && !written.has(index)) writeChunk(index);
+        }
+      }
       await Promise.all(writes);
       if (!recorded || recorded.chunks.length === 0 || failed || stop()) {
         if (written.size > 0) await dropChunks(account, target.itemId, reusable, written);

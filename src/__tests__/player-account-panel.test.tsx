@@ -3,7 +3,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
 let payload: Record<string, unknown> = { username: "victor", jfUser: null };
-vi.mock("swr", () => ({ default: () => ({ data: payload }) }));
+// Les appareils connectés ont leur propre réponse : les autres écrans se partagent `payload`.
+const sessionsMutate = vi.fn(async () => undefined);
+let sessionsAnswer: { data?: unknown; error?: unknown } = {};
+vi.mock("swr", () => ({ default: (key: string) => (key === "/api/auth/sessions" ? { ...sessionsAnswer, mutate: sessionsMutate } : { data: payload }) }));
 // Le module réel, dont on ne remplace que le `fetcher` : il porte aussi les clés de cache
 // (`MOVIES_CATALOGUE_KEY`…) et les options que ces écrans lisent. Un mock qui n'expose que ce
 // dont on se souvient les laisse valoir `undefined`.
@@ -57,22 +60,13 @@ describe("appareils connectés — cet appareil", () => {
   it("marque la session de l'appelant en tête, et ne la compte pas parmi les autres", async () => {
     payload = { username: "nadia", jfUser: "nadia", role: "user" };
     const now = Date.now();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (String(url).startsWith("/api/auth/sessions")) {
-          return new Response(
-            JSON.stringify({
-              count: 1,
-              sessions: [{ id: "0", createdAt: now - 86_400_000, lastSeenAt: now - 60_000, device: "Linux · Chrome" }],
-              current: { id: "current", createdAt: now - 3_600_000, lastSeenAt: now, device: "iPhone · Safari" },
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } }
-          );
-        }
-        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
-      })
-    );
+    sessionsAnswer = {
+      data: {
+        count: 1,
+        sessions: [{ id: "0", createdAt: now - 86_400_000, lastSeenAt: now - 60_000, device: "Linux · Chrome" }],
+        current: { id: "current", createdAt: now - 3_600_000, lastSeenAt: now, device: "iPhone · Safari" },
+      },
+    };
     try {
       const { container } = render(<PlayerAccountPanel />);
       const mine = await waitFor(() => {
@@ -87,6 +81,49 @@ describe("appareils connectés — cet appareil", () => {
       expect(rows).toHaveLength(2);
       expect(rows[1].textContent).toContain("Linux · Chrome");
       expect(rows[1].textContent).not.toContain("player.account.currentDevice");
+    } finally {
+      sessionsAnswer = {};
+    }
+  });
+
+  // 24/12/2026 : « Chargement… » restait sans fin quand la liste ne se lisait pas.
+  it("dit qu'elle n'a pas pu être lue, et propose de réessayer", () => {
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
+    sessionsAnswer = { error: new Error("coupure") };
+    try {
+      render(<PlayerAccountPanel />);
+      expect(screen.queryByText("settings.security.loading")).toBeNull();
+      expect(screen.getByText("errors.loadFailed")).toBeTruthy();
+      fireEvent.click(screen.getByText("common.retry"));
+      expect(sessionsMutate).toHaveBeenCalled();
+    } finally {
+      sessionsAnswer = {};
+    }
+  });
+});
+
+describe("changer son mot de passe (24/12/2026)", () => {
+  it("refuse une confirmation vide ou différente, puis relit la liste des appareils", async () => {
+    payload = { username: "nadia", jfUser: "nadia", role: "user" };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ closedSessions: 2 }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(<PlayerAccountPanel />);
+      fireEvent.click(screen.getByText("player.account.changePassword"));
+      const fill = (name: string, value: string) => fireEvent.change(screen.getByPlaceholderText(`player.account.${name}`), { target: { value } });
+      const submit = () => screen.getByText("player.account.changePassword") as HTMLButtonElement;
+      fill("currentPassword", "ancien");
+      fill("newPassword", "nouveau-secret");
+      expect(submit().disabled).toBe(true);
+      fireEvent.submit(submit().closest("form")!);
+      fill("confirmPassword", "nouveau-secre");
+      expect(submit().disabled).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalledWith("/api/player/account/password", expect.anything());
+      fill("confirmPassword", "nouveau-secret");
+      expect(submit().disabled).toBe(false);
+      fireEvent.submit(submit().closest("form")!);
+      await waitFor(() => expect(sessionsMutate).toHaveBeenCalled());
+      expect(fetchMock).toHaveBeenCalledWith("/api/player/account/password", expect.anything());
     } finally {
       vi.unstubAllGlobals();
     }

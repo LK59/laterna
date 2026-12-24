@@ -19,6 +19,12 @@ vi.mock("@/components/Toast", () => ({
 const mockUseRole = vi.fn();
 vi.mock("@/lib/useRole", () => ({ useRole: () => mockUseRole() }));
 
+const refreshWatchlistViews = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/watchlistCache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/watchlistCache")>()),
+  refreshWatchlistViews,
+}));
+
 import { CollectionModal } from "@/components/CollectionModal";
 
 const collection = {
@@ -125,5 +131,35 @@ describe("fenêtre Saga", () => {
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("watchlist.addFailed"));
     expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  // Le message annonçait l'ajout, les affiches restaient « pas dans la liste » (24/12/2026).
+  it("« Tout ajouter » relit les vues de la liste une fois, et seulement si quelque chose est entré", async () => {
+    let refuse = true;
+    stubApi((url, init) =>
+      url === "/api/watchlist" && init?.method === "POST" && refuse
+        ? { ok: false, status: 500, statusText: "Server Error", json: async () => ({ error: "Base indisponible" }) }
+        : null
+    );
+    refreshWatchlistViews.mockClear();
+    const user = userEvent.setup();
+    renderModal();
+    await screen.findByText("Second volet");
+    await user.click(screen.getByText("collection.addAllToWatchlist"));
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(refreshWatchlistViews).not.toHaveBeenCalled();
+
+    refuse = false;
+    await user.click(screen.getByText("collection.addAllToWatchlist"));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    expect(refreshWatchlistViews).toHaveBeenCalledTimes(1);
+  });
+
+  it("dit que la saga n'a pas pu être lue au lieu de rester vide", async () => {
+    stubApi((url) =>
+      url.startsWith("/api/tmdb/collection/") ? { ok: false, status: 502, statusText: "Bad Gateway", json: async () => ({ error: "x" }) } : null
+    );
+    renderModal();
+    expect(await screen.findByText("collection.loadError")).toBeInTheDocument();
   });
 });

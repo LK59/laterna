@@ -20,6 +20,7 @@ vi.mock("@/lib/offline/useOfflineEnabled", () => ({ useOfflineDownloadsEnabled: 
 vi.mock("@/lib/offline/deviceStore", () => ({ deviceStoreSupported: () => true }));
 vi.mock("@/lib/unsentPosition", () => ({ findUnsentPositions: () => [] }));
 
+const removeMock = vi.fn(async (id: string) => void id);
 const DOWNLOAD = {
   id: "dl1",
   itemId: "d".repeat(32),
@@ -45,6 +46,7 @@ vi.mock("@/lib/offline/downloads", async (importOriginal) => ({
   initOfflineDownloads: async () => {},
   useOfflineDownloadFor: () => DOWNLOAD,
   adoptOnlinePosition: vi.fn(),
+  removeOfflineDownload: (id: string) => removeMock(id),
 }));
 
 import { OfflineDownloadControl } from "@/components/offline/OfflineDownloadControl";
@@ -52,6 +54,8 @@ import { OfflineDownloadControl } from "@/components/offline/OfflineDownloadCont
 beforeEach(() => {
   vi.useFakeTimers();
   playMock.mockReset();
+  removeMock.mockClear();
+  DOWNLOAD.state = "paused";
 });
 afterEach(() => {
   cleanup();
@@ -97,5 +101,43 @@ describe("« Lire le fichier téléchargé » de la gestion", () => {
 
   it("Jellyfin a répondu « jamais commencé » : du début", () => {
     expect(playFromManageSheet({ onlineResumeTicks: null, onlineKnown: true }).resumeAt).toBe(0);
+  });
+});
+
+/** Les gestes qui perdent ce qui est arrivé (24/12/2026). */
+describe("la feuille de gestion d'un film", () => {
+  const actions = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>("[data-sheet-action]"));
+  const press = (text: string, within: () => HTMLButtonElement[] = actions) => {
+    fireEvent.click(within().find((b) => b.textContent?.includes(text))!);
+    act(() => vi.advanceTimersByTime(400));
+  };
+  const open = () => {
+    render(<OfflineDownloadControl variant="wide" itemId={DOWNLOAD.itemId} radarrId={3} title="Un film" year={1999} posterUrl={null} runtimeMinutes={120} onlineKnown={false} />);
+    fireEvent.click(document.body.querySelector("button")!);
+    act(() => vi.advanceTimersByTime(50));
+  };
+  const dialog = () => document.body.querySelector('[role="alertdialog"]');
+
+  it("« Annuler » demande confirmation, comme partout ailleurs", () => {
+    open();
+    press("player.downloads.cancel");
+    expect(removeMock).not.toHaveBeenCalled();
+    expect(dialog()?.textContent).toContain("player.downloads.confirmRemove");
+    press("common.cancel", () => Array.from(dialog()!.querySelectorAll("button")));
+    expect(removeMock).not.toHaveBeenCalled();
+    expect(dialog()).toBeNull();
+    fireEvent.click(document.body.querySelector("button")!);
+    act(() => vi.advanceTimersByTime(50));
+    press("player.downloads.cancel");
+    press("player.downloads.cancel", () => Array.from(dialog()!.querySelectorAll("button")));
+    expect(removeMock).toHaveBeenCalledExactlyOnceWith("dl1");
+  });
+
+  it("« Réessayer » ouvre la fenêtre de choix sans rien retirer d'avance", () => {
+    DOWNLOAD.state = "failed";
+    open();
+    press("player.downloads.retry");
+    expect(document.body.textContent).toContain("player.downloads.sheetTitle");
+    expect(removeMock).not.toHaveBeenCalled();
   });
 });

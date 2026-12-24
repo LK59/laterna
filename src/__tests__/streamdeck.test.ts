@@ -10,6 +10,8 @@ import type { NextRequest } from "next/server";
 
 const getSessions = vi.fn();
 vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: { getSessions: (...a: unknown[]) => getSessions(...a) } }));
+const jellyfinFetch = vi.fn();
+vi.mock("@/lib/jellyfinBreaker", async (original) => ({ ...(await original<object>()), jellyfinFetch: (...a: unknown[]) => jellyfinFetch(...a) }));
 const readRecords = vi.fn();
 vi.mock("@/lib/activity/logReader", () => ({ readRecords: (...a: unknown[]) => readRecords(...a) }));
 const buildSeances = vi.fn();
@@ -91,6 +93,26 @@ describe("routes /api/streamdeck", () => {
     expect(res.status).toBe(404);
   });
 
+  it("une panne passagère n'est pas « pas d'affiche » : 502, que le plugin réessaie", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { token } = createStreamDeckToken("PC", "victor")!;
+      const { GET } = await import("@/app/api/streamdeck/image/route");
+      const ask = async () => (await GET(req(`https://l.example/api/streamdeck/image?itemId=${"c".repeat(32)}`, `Bearer ${token}`))).status;
+      // Au-delà des trois secondes où la liste des lectures est gardée en mémoire.
+      vi.setSystemTime(Date.now() + 60_000);
+      getSessions.mockRejectedValue(new Error("Jellyfin injoignable"));
+      expect(await ask()).toBe(502);
+      getSessions.mockResolvedValue([session()]);
+      jellyfinFetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      expect(await ask()).toBe(502);
+      jellyfinFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+      expect(await ask()).toBe(404);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("chaque route du dossier vérifie le jeton — le dossier est public au proxy", () => {
     const dir = path.join(process.cwd(), "src/app/api/streamdeck");
     const routes = fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith("route.ts"));
@@ -149,10 +171,13 @@ describe("une lecture vue du Stream Deck", () => {
   });
 
   it("le lecteur serveur est un chemin, pas un souci", () => {
-    const play = toPlay(session(), [seance({ player: "serveur", incidents: [{ kind: "fallback", t: NOW - 5_000, reason: "Aucun chemin…" }] })], NOW);
-    expect(play.path).toBe("serveur");
-    expect(play.state).toBe("ok");
-    expect(play.incidents).toMatchObject({ waits: 0, errors: 0, rebuilds: 0, last: null });
+    // `planned` : le relais prévu d'un fichier que l'appareil ne décode pas (§136) — le motif « Aucun chemin… ».
+    for (const kind of ["fallback", "planned", "slowLink"]) {
+      const play = toPlay(session(), [seance({ player: "serveur", incidents: [{ kind, t: NOW - 5_000, reason: "Aucun chemin…" }] })], NOW);
+      expect(play.path, kind).toBe("serveur");
+      expect(play.state, kind).toBe("ok");
+      expect(play.incidents, kind).toMatchObject({ waits: 0, errors: 0, rebuilds: 0, last: null });
+    }
   });
 
   it("une attente récente allume le souci ; ancienne, plus", () => {

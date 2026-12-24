@@ -13,6 +13,9 @@ export interface BookGroup {
   books: BookSummary[];
 }
 
+/** La clé d'une série : la casse et les accents seuls n'en font pas deux (« CHERUB » et « Cherub »). */
+export const seriesKey = (name: string): string => fold(name);
+
 /** La clé d'une série dans l'adresse de la grille (`/livres?serie=…`) ; les livres sans série ont la leur. */
 export const NO_SERIES = "*autres";
 
@@ -28,8 +31,7 @@ export function groupBooks(books: readonly BookSummary[]): BookGroup[] {
       others.push(book);
       continue;
     }
-    // La casse et les accents seuls ne font pas deux séries (« CHERUB » et « Cherub »).
-    const key = fold(book.seriesName);
+    const key = seriesKey(book.seriesName);
     const group = bySeries.get(key) ?? { key: `s:${key}`, series: book.seriesName, books: [] };
     group.books.push(book);
     bySeries.set(key, group);
@@ -258,7 +260,12 @@ export function sortBooks(books: readonly BookSummary[], sort: BookSort): BookSu
     case "title":
       return list.sort((a, b) => collator.compare(a.name, b.name));
     case "author":
-      return list.sort((a, b) => collator.compare(lastName(a.authors[0] ?? "~"), lastName(b.authors[0] ?? "~")) || collator.compare(a.name, b.name));
+      // Sans auteur, à la fin. Un « ~ » en tenait lieu, mais `Intl.Collator` range la ponctuation avant les lettres :
+      // ces livres ouvraient la grille (24/12/2026).
+      return list.sort(
+        (a, b) =>
+          Number(!a.authors[0]) - Number(!b.authors[0]) || collator.compare(lastName(a.authors[0] ?? ""), lastName(b.authors[0] ?? "")) || collator.compare(a.name, b.name)
+      );
     case "recent":
       return list.sort(byNewest);
     case "year":

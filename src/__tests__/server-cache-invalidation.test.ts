@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 
 // Le module importe les clients et la base : on ne teste ici que sa mécanique en mémoire.
 const disk = new Map<string, { value: unknown; fetchedAt: number }>();
@@ -13,7 +13,7 @@ vi.mock("@/lib/clients/sonarr", () => ({ sonarr: {} }));
 vi.mock("@/lib/clients/jellyseerr", () => ({ jellyseerr: {} }));
 vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: {} }));
 
-import { withCache, withPersistentCache, invalidateKey, invalidateByPrefix } from "@/lib/server-cache";
+import { withCache, withCacheSafe, withPersistentCache, invalidateKey, invalidateByPrefix } from "@/lib/server-cache";
 
 /** Une réponse qu'on libère à la main, pour placer l'invalidation pendant le trajet. */
 function deferred<T>() {
@@ -111,5 +111,36 @@ describe("withPersistentCache — serveStale", () => {
     expect(await withPersistentCache("s:c", 60_000, () => Promise.reject(new Error("TMDB en panne")), { serveStale: true })).toBe("hier");
     await new Promise((r) => setTimeout(r, 0));
     expect(disk.get("s:c")?.value).toBe("hier");
+  });
+});
+
+// 24/12/2026 : la source en panne, la dernière valeur connue passait pour sa réponse du moment.
+describe("une valeur resservie faute de réponse", () => {
+  const down = () => Promise.reject(new Error("panne"));
+  afterEach(() => vi.useRealTimers());
+
+  it("`noFallback` lève, que l'échec soit le sien, celui d'une requête partagée, ou déjà resservi", async () => {
+    await withCache("n:a", 0, async () => "ancien");
+    await expect(withCache("n:a", 60_000, down, { noFallback: true })).rejects.toThrow("panne");
+    // Une requête en vol partie d'un écran, qui se replie : chacun le sien.
+    let fail!: (e: Error) => void;
+    const shown = withCache("n:a", 60_000, () => new Promise<string>((_, reject) => (fail = reject)));
+    const strict = withCache("n:a", 60_000, async () => "jamais appelé", { noFallback: true });
+    fail(new Error("panne"));
+    await expect(strict).rejects.toThrow("panne");
+    expect(await shown).toBe("ancien");
+    // La valeur resservie est en mémoire : bonne à montrer, pas à décider.
+    expect(await withCache("n:a", 60_000, async () => "jamais appelé")).toBe("ancien");
+    expect(await withCache("n:a", 60_000, async () => "neuf", { noFallback: true })).toBe("neuf");
+  });
+
+  it("`withCacheSafe` la dit périmée, sans clignoter pour un échec isolé", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at = Date.now();
+    expect(await withCacheSafe("n:b", 5_000, async () => 1)).toMatchObject({ data: 1, stale: false });
+    vi.setSystemTime(at + 6_000);
+    expect(await withCacheSafe("n:b", 5_000, down)).toMatchObject({ data: 1, available: true, stale: false, updatedAt: at });
+    vi.setSystemTime(at + 60_000);
+    expect(await withCacheSafe("n:b", 5_000, down)).toMatchObject({ data: 1, available: true, stale: true, updatedAt: at });
   });
 });

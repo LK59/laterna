@@ -16,7 +16,7 @@ const dir = vi.hoisted(() => {
 });
 vi.mock("@/lib/dataDir", () => ({ DATA_DIR: dir }));
 const upstream = vi.fn();
-vi.mock("@/lib/jellyfinBreaker", () => ({ passJellyfinFetch: (...a: unknown[]) => upstream(...a) }));
+vi.mock("@/lib/jellyfinBreaker", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/jellyfinBreaker")>()), passJellyfinFetch: (...a: unknown[]) => upstream(...a) }));
 
 import { getDb } from "@/lib/db";
 import { deleteOfflineCopy, forgetOfflineJob, listOfflineCopies, offlineFile, offlineJobFor, requestOfflineJob, sweepOfflineJobs } from "@/lib/offline/jobs";

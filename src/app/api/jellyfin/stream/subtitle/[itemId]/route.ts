@@ -15,6 +15,25 @@ import { readBoundedText } from "@/lib/relayBody";
 type SubtitleParams = { params: Promise<{ itemId: string }> };
 
 /**
+ * Le temps laissé à Jellyfin pour rendre une piste. La première extraction d'une piste du conteneur lit le
+ * fichier entier : 14 s mesurées sur un film réel (`subtitleGen/source.ts`). À 8 s (jusqu'au 24/12/2026), la
+ * route répondait 502 — la piste restait cochée et muette dans le lecteur serveur, qui ne la redemande pas, et
+ * manquait pour de bon à un téléchargement. Sous les 60 s qu'un relais inverse accorde d'ordinaire, pour que la
+ * réponse reste la nôtre ; `req.signal` coupe toujours dès que le client part.
+ */
+const EXTRACT_TIMEOUT_MS = 55_000;
+
+/**
+ * Combien de temps le navigateur garde la réponse. Une piste du conteneur : une heure, l'extraire coûte cher et
+ * elle ne change pas sans le fichier. Un fichier posé à côté (`&external=1`, écrit par `playback/start` et la
+ * route `direct`) : revalidé à chaque choix. Bazarr le réécrit au même chemin, et un fichier de plus décale les
+ * index : pendant une heure, l'ancien texte — ou celui d'une autre langue — s'affichait encore (24/12/2026).
+ */
+function cacheControl(req: NextRequest): string {
+  return req.nextUrl.searchParams.get("external") === "1" ? "private, no-cache" : "private, max-age=3600";
+}
+
+/**
  * Les en-têtes CORS de diffusion sur toute réponse servie au seul laissez-passer — le récepteur
  * Chromecast charge les sous-titres depuis son propre domaine (DECISIONS.md §64, `castCors.ts`).
  * Servie à une session, la réponse sort exactement telle qu'avant.
@@ -85,10 +104,10 @@ async function subtitle(req: NextRequest, { params }: SubtitleParams, notePass: 
 
   try {
     // Témoin du coupe-circuit (10/12/2026, F79) : la première extraction d'une piste d'un gros fichier
-    // peut dépasser ses 8 s, et deux de ces délais, demandés par n'importe quel compte, ouvraient le
+    // peut dépasser son délai, et deux de ces délais, demandés par n'importe quel compte, ouvraient le
     // disjoncteur de toute la maison — voir `relayJellyfinFetch`.
     const res = await relayJellyfinFetch(target, {
-      signal: AbortSignal.any([req.signal, AbortSignal.timeout(8000)]),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(EXTRACT_TIMEOUT_MS)]),
       headers: jellyfinAuthHeaders(config.jellyfin.apiKey),
     });
     if (!res.ok) return new NextResponse(null, { status: 404 });
@@ -104,7 +123,7 @@ async function subtitle(req: NextRequest, { params }: SubtitleParams, notePass: 
       const sync = await syncForSubtitleStream(itemId, mediaSourceId, Number(index));
       if (sync) {
         return new NextResponse(rewriteVttTimes(await readBoundedText(res), sync), {
-          headers: { "Content-Type": "text/vtt", "Cache-Control": "private, max-age=3600" },
+          headers: { "Content-Type": "text/vtt", "Cache-Control": cacheControl(req) },
         });
       }
     }
@@ -116,7 +135,7 @@ async function subtitle(req: NextRequest, { params }: SubtitleParams, notePass: 
       headers: {
         "Content-Type": "text/vtt",
         // `private` : servi à une session seulement — voir le relais de flux.
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": cacheControl(req),
       },
     });
   } catch {

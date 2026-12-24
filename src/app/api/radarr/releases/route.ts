@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { radarr } from "@/lib/clients/radarr";
+import { invalidateLibrary } from "@/lib/server-cache";
 import { withErrorHandling } from "@/lib/api-helpers";
 
 export async function POST(req: NextRequest) {
@@ -16,7 +17,9 @@ export async function POST(req: NextRequest) {
     if (mediaId) {
       const movie = await radarr.getMovie(Number(mediaId)).catch(() => null);
       if (movie && !movie.monitored) {
-        await radarr.updateMovie(Number(mediaId), { ...movie, monitored: true }).catch(() => {});
+        // La liste gardée suit l'écriture : sans ça, le film restait affiché « non suivi » jusqu'à
+        // deux minutes après le choix de la release (24/12/2026).
+        await radarr.updateMovie(Number(mediaId), { ...movie, monitored: true }).then(invalidateLibrary).catch(() => {});
       }
     }
     return result;

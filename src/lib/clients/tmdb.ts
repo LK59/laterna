@@ -74,6 +74,9 @@ export interface TmdbPersonCredit {
   popularity: number;
 }
 
+/** Un titre où la personne est créditée dans l'équipe : le même objet, un métier au lieu d'un rôle. */
+export type TmdbPersonCrewCredit = Omit<TmdbPersonCredit, "character"> & { job?: string };
+
 export interface TmdbMovie {
   // Champs de base : présents dans la réponse depuis toujours, simplement pas déclarés tant que
   // rien n'en avait besoin (la fiche du lecteur, elle, dessine le titre et l'année elle-même).
@@ -197,10 +200,11 @@ export interface TmdbVideo {
 
 /**
  * Les langues de vidéo acceptées pour une langue d'interface — les mêmes pour la fiche et pour le
- * catalogue, qui retient la bande-annonce d'avance (08/10/2026).
+ * catalogue, qui retient la bande-annonce d'avance (08/10/2026). L'allemand tombait dans le cas du
+ * français : la bande-annonce française, et aucun bouton s'il n'y en avait qu'une allemande (24/12/2026).
  */
 export function videoLanguages(lang: string): string {
-  return lang.startsWith("en") ? "en,null" : lang.startsWith("es") ? "es,en,null" : "fr,en,null";
+  return lang.startsWith("en") ? "en,null" : lang.startsWith("es") ? "es,en,null" : lang.startsWith("de") ? "de,en,null" : "fr,en,null";
 }
 
 /**
@@ -359,7 +363,7 @@ function createTmdbClient(lang = "fr-FR") {
         profile_path: string | null;
       }>(`${BASE}/person/${personId}?api_key=${cfg.apiKey}&language=${lang}`),
     getPersonCredits: (personId: number) =>
-      fetchJson<{ cast: TmdbPersonCredit[] }>(
+      fetchJson<{ cast: TmdbPersonCredit[]; crew?: TmdbPersonCrewCredit[] }>(
         `${BASE}/person/${personId}/combined_credits?api_key=${cfg.apiKey}&language=${lang}`
       ),
     getPersonImages: (personId: number) =>

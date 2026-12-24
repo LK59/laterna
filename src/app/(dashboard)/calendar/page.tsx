@@ -39,34 +39,40 @@ type FilterMode = "all" | "cinema" | "library";
 function EventActions({ ev, compact = false }: { ev: CalendarEvent; compact?: boolean }) {
   const t = useT();
   const toast = useToast();
-  const [requesting, setRequesting] = useState(false);
-  const [requested, setRequested]   = useState(false);
+  // Par film, et non « demandé » tout court : le panneau de la vue mois garde sa place quand on passe d'un
+  // film à l'autre, et le second s'affichait « Demandé », bouton désactivé, sans que rien ne soit parti
+  // (24/12/2026). Revenir au premier le montre toujours demandé.
+  const [requestingId, setRequestingId] = useState<number | null>(null);
+  const [requestedIds, setRequestedIds] = useState<ReadonlySet<number>>(new Set());
 
   if (ev.source === "library-movie" || ev.source === "library-series") return null;
-  if (!ev.tmdbId) return null;
+  const mediaId = ev.tmdbId;
+  if (!mediaId) return null;
+  const requesting = requestingId === mediaId;
+  const requested = requestedIds.has(mediaId);
 
   // Le bouton ne s'annonce « demandé » que si Jellyseerr l'a bien dit. Avant, il le disait
   // quoi qu'il arrive, y compris quand la demande était refusée.
   async function doRequest(e: React.MouseEvent) {
     e.preventDefault(); e.stopPropagation();
-    setRequesting(true);
+    setRequestingId(mediaId!);
     try {
       await apiAction("/api/jellyseerr/requests", {
         method: "POST",
-        body: JSON.stringify({ mediaType: ev.type === "series" ? "tv" : "movie", mediaId: ev.tmdbId }),
+        body: JSON.stringify({ mediaType: ev.type === "series" ? "tv" : "movie", mediaId }),
       });
-      setRequested(true);
+      setRequestedIds((ids) => new Set(ids).add(mediaId!));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('common.error'));
     } finally {
-      setRequesting(false);
+      setRequestingId((id) => (id === mediaId ? null : id));
     }
   }
 
   if (compact) {
     return (
       <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-        <WatchlistButton tmdbId={ev.tmdbId} mediaType="movie" title={ev.title} size="sm" posterPath={ev.posterPath} />
+        <WatchlistButton tmdbId={mediaId} mediaType="movie" title={ev.title} size="sm" posterPath={ev.posterPath} />
         <button
           onClick={doRequest}
           disabled={requesting || requested}
@@ -81,7 +87,7 @@ function EventActions({ ev, compact = false }: { ev: CalendarEvent; compact?: bo
 
   return (
     <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-      <WatchlistButton tmdbId={ev.tmdbId} mediaType="movie" title={ev.title} size="sm" posterPath={ev.posterPath} />
+      <WatchlistButton tmdbId={mediaId} mediaType="movie" title={ev.title} size="sm" posterPath={ev.posterPath} />
       <button
         onClick={doRequest}
         disabled={requesting || requested}
@@ -162,6 +168,8 @@ function MonthGrid({ year, month, eventsByDate, today, selectedEvent, onSelectEv
   detailRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const t = useT();
+  /** Le jour déplié par « +N » : il montrait le quatrième évènement seul, les suivants nulle part (24/12/2026). */
+  const [openDay, setOpenDay] = useState<string | null>(null);
   const firstDay    = new Date(year, month, 1);
   const lastDay     = new Date(year, month + 1, 0);
   const startOffset = (firstDay.getDay() + 6) % 7;
@@ -204,15 +212,16 @@ function MonthGrid({ year, month, eventsByDate, today, selectedEvent, onSelectEv
                   {Number(day.date.slice(8))}
                 </div>
                 <div className="space-y-0.5">
-                  {evs.slice(0, MAX_SHOWN).map((ev) => (
+                  {(openDay === day.date ? evs : evs.slice(0, MAX_SHOWN)).map((ev) => (
                     <EventPill key={ev.id} ev={ev} onSelect={onSelectEvent} />
                   ))}
                   {evs.length > MAX_SHOWN && (
                     <button
-                      onClick={() => onSelectEvent(evs[MAX_SHOWN])}
+                      onClick={() => setOpenDay((open) => (open === day.date ? null : day.date))}
+                      aria-expanded={openDay === day.date}
                       className="btn btn-ghost btn-sm px-1.5 text-[11px]"
                     >
-                      {t('calendar.moreItems', { n: evs.length - MAX_SHOWN })}
+                      {openDay === day.date ? t('calendar.lessItems') : t('calendar.moreItems', { n: evs.length - MAX_SHOWN })}
                     </button>
                   )}
                 </div>
@@ -337,6 +346,9 @@ export default function CalendarPage() {
 
   const monthPrefix = `${navYear}-${String(navMonth + 1).padStart(2, "0")}`;
   const monthEvents = useMemo(() => filtered.filter((e) => e.date.startsWith(monthPrefix)), [filtered, monthPrefix]);
+  // Une panne au changement de mois : `keepPreviousData` laisse les évènements du mois d'avant, dont aucun
+  // n'est à montrer ici — le mois paraissait vide au lieu de dire l'échec (24/12/2026).
+  const failed = !!error && monthEvents.length === 0;
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
@@ -426,7 +438,7 @@ export default function CalendarPage() {
           si bien que chaque changement de mois démontait le calendrier au profit de l'indicateur.
           Seul un premier chargement, sans rien à montrer, y a droit (23/09/2026). */}
       {firstLoad && <LoadingState label={t('calendar.loading')} />}
-      {error && !data && <ErrorState message={t('errors.loadFailed')} onRetry={() => mutate()} />}
+      {failed && <ErrorState message={t('errors.loadFailed')} onRetry={() => mutate()} />}
 
       {!firstLoad && view === "month" && (
         <MonthGrid
@@ -436,7 +448,7 @@ export default function CalendarPage() {
           detailRef={detailRef}
         />
       )}
-      {!firstLoad && !(error && !data) && view === "list" && (
+      {!firstLoad && !failed && view === "list" && (
         monthEvents.length === 0
           ? <EmptyState icon={<CalendarDays size={24} />} label={t('calendar.empty')} hint={t('calendar.emptyHint')} />
           : <ListView events={monthEvents} today={today} dateLocale={dateLocale} />

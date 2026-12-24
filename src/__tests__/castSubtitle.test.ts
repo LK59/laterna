@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { castSubtitleForAnotherFile, castSubtitleStream, parseCastSubtitle } from "@/lib/castSubtitle";
 import { castCarriedTo } from "@/lib/useStableFallback";
-import { castSubtitleOf } from "@/components/player/nativeHostHelpers";
+import { castSubtitleOf, generationMenu, jellyfinSubtitleIndex } from "@/components/player/nativeHostHelpers";
 import { negotiationBody } from "@/components/player/server/negotiationBody";
 import type { PlayerTrack } from "@/lib/webcodecs/playerTrack";
 
@@ -21,6 +21,16 @@ describe("castSubtitleStream", () => {
     expect(castSubtitleStream(streams, { language: "fra", forced: false })).toBe(5);
     expect(castSubtitleStream(streams, { language: "fra", forced: true })).toBe(4);
     expect(castSubtitleStream(streams, { index: 2, language: "fra", forced: false })).toBe(5);
+  });
+  it("une piste forcée par son seul titre n'est pas prise pour la complète (24/12/2026)", () => {
+    const untagged = [
+      { Type: "Subtitle", Index: 3, Language: "fre", IsTextSubtitleStream: true, Title: "Français forcés" },
+      { Type: "Subtitle", Index: 4, Language: "fre", IsTextSubtitleStream: true, Title: "Français complets" },
+    ];
+    expect(castSubtitleStream(untagged, { language: "fra", forced: false })).toBe(4);
+    expect(castSubtitleStream([...untagged].reverse(), { language: "fra", forced: true })).toBe(3);
+    // Seule de sa langue : prise quand même, comme avant.
+    expect(castSubtitleStream(untagged.slice(0, 1), { language: "fra", forced: false })).toBe(3);
   });
   it("rien sans correspondance, ni sans langue hors de l'index demandé", () => {
     expect(castSubtitleStream(streams, { language: "spa", forced: false })).toBeNull();
@@ -60,9 +70,22 @@ describe("castSubtitleOf — le sous-titre que montre le lecteur natif", () => {
     expect(castSubtitleOf(11, fileTracks, [4, 5], [], false)).toEqual({ index: 5, language: "fra", forced: false });
     expect(castSubtitleOf(10, fileTracks, [4, 5], [], false)).toEqual({ index: 4, language: "fra", forced: true });
   });
+  it("forcé par son seul titre : dit forcé, piste du fichier comme fichier à côté", () => {
+    const named = { ...track(12, "fre"), name: "Français forcés" } as PlayerTrack;
+    expect(castSubtitleOf(12, [named], [6], [], false)).toEqual({ index: 6, language: "fra", forced: true });
+    const externals = [{ id: 900, url: "/api/jellyfin/stream/subtitle/x?mediaSourceId=x&index=7", language: "fre", title: "VF Forcés" }];
+    expect(castSubtitleOf(900, [], [], externals, false)).toEqual({ index: 7, language: "fra", forced: true });
+  });
   it("un fichier à côté : l'index de son adresse", () => {
     const externals = [{ id: 900, url: "/api/jellyfin/stream/subtitle/x?mediaSourceId=x&index=7", language: "eng" }];
     expect(castSubtitleOf(900, fileTracks, [4, 5], externals, false)).toEqual({ index: 7, language: "eng", forced: false });
+  });
+  it("avec une piste en images à côté : le rang du fichier entier, que Jellyfin compte aussi (24/12/2026)", () => {
+    // PGS, SRT, PGS, SRT : le menu ne montre que les deux SRT.
+    const shown = fileTracks.slice(0, 2).map((track, i) => ({ ...track, containerRank: { rank: 1 + 2 * i, of: 4 } }));
+    expect(jellyfinSubtitleIndex(shown[1].number, shown, [4, 5, 6, 7], [])).toBe(7);
+    // Les deux listes ne comptent pas pareil : rien de deviné.
+    expect(jellyfinSubtitleIndex(shown[1].number, shown, [4, 5], [])).toBeNull();
   });
   it("rien sans sous-titre, pendant une génération, ou sans index retrouvé", () => {
     expect(castSubtitleOf(null, fileTracks, [4, 5], [], false)).toBeUndefined();
@@ -87,5 +110,18 @@ describe("negotiationBody — burnSubtitle", () => {
     expect(negotiationBody({ ...base, castSession: true, castSubtitle: subtitle })).toMatchObject({ forCast: true, burnSubtitle: subtitle });
     expect(negotiationBody({ ...base, castSession: false, castSubtitle: subtitle })).not.toHaveProperty("burnSubtitle");
     expect(negotiationBody({ ...base, castSession: true })).not.toHaveProperty("burnSubtitle");
+  });
+});
+
+describe("generationMenu — une génération obsolète (24/12/2026)", () => {
+  const job = (status: string) => ({ id: -1_000_000, jobId: "j1", target: "fr", status, done: 3, total: 10, finalized: false });
+  const menu = (status: string) =>
+    generationMenu({ options: { enabled: true, targets: ["fr"], existing: [], jobs: [] }, jobs: [job(status)], active: null, requesting: null } as never, [], "fr", (key) => key);
+  it("se redemande au lieu de se reprendre : le serveur ne la reprend jamais", () => {
+    expect(menu("stale").resumable).toEqual([]);
+    expect(menu("stale").entries).toEqual([]);
+    expect(menu("stale").targets.map((t) => t.code)).toEqual(["fr"]);
+    expect(menu("paused").resumable.map((r) => r.code)).toEqual(["fr"]);
+    expect(menu("paused").targets).toEqual([]);
   });
 });

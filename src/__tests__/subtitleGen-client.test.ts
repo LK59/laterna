@@ -140,9 +140,15 @@ describe("fetchExternalSubtitles", () => {
       })
     );
     const list = await fetchExternalSubtitles("item-1");
-    expect(list).toEqual([{ id: -3, language: "fr", title: null, url: "/sub", generated: true }]);
+    expect(list).toEqual({ externals: [{ id: -3, language: "fr", title: null, url: "/sub", generated: true }], subtitleSync: null });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/jellyfin/direct/item-1");
     expect(init.cache).toBe("no-store");
+  });
+
+  it("rend les corrections de synchro de la même réponse : elles sont rangées sous ses numéros (24/12/2026)", async () => {
+    const subtitleSync = { "4": { offset: 2.4, scale: 1, label: null } };
+    stub(answer(200, { externalSubtitles: [], subtitleSync }));
+    expect(await fetchExternalSubtitles("item-1")).toEqual({ externals: [], subtitleSync });
   });
 });

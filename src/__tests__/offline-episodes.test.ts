@@ -115,6 +115,18 @@ describe("la piste gardée pour une langue", () => {
   });
 });
 
+describe("la piste de la langue est celle du lecteur en ligne (24/12/2026)", () => {
+  const named = (index: number, displayTitle: string, change: Partial<DirectPlayAudioTrack> = {}) => ({ track: { ...audio(index, "fre"), displayTitle, ...change } });
+  it("ni audiodescription, ni commentaire, et la VFF par défaut devant une VFQ rangée avant", () => {
+    expect(trackForLanguage([named(1, "French (France) AD"), named(2, "Français")], "fr")?.track.index).toBe(2);
+    expect(trackForLanguage([named(1, "Commentaire du réalisateur"), named(2, "Français")], "fr")?.track.index).toBe(2);
+    expect(trackForLanguage([named(1, "VFQ 5.1", { channels: 6 }), named(2, "VFF 5.1", { channels: 6, isDefault: true })], "fr")?.track.index).toBe(2);
+  });
+  it("les canaux ne départagent pas : la version gardée est en stéréo", () => {
+    expect(trackForLanguage([named(1, "VF 2.0"), named(2, "VF 5.1", { channels: 6 })], "fr")?.track.index).toBe(1);
+  });
+});
+
 describe("« Télécharger la saison »", () => {
   it("demande chaque épisode absent, dans l'ordre, avec la piste de la langue choisie dans chacun", async () => {
     // Trois épisodes, trois dispositions de pistes : le français n'est pas au même rang partout, et le

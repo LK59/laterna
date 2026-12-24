@@ -10,7 +10,7 @@ import { isJellyfinId } from "@/lib/jellyfinPath";
  *
  * La copie de `data/` est la source de vérité : c'est elle qu'on envoie à Jellyfin, elle qu'on sert
  * si l'envoi échoue pour de bon, et elle qui survit à un sous-titre retiré de la bibliothèque.
- * Les minutages sont ceux de la source, à la milliseconde.
+ * Les minutages sont ceux de la source, à la milliseconde — recalés si un administrateur a recalé la source (§141).
  */
 
 export interface FinalCue {

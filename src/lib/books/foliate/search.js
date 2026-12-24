@@ -46,6 +46,12 @@ const simpleSearch = function* (strs, query, options = {}) {
     } while (index > -1)
 }
 
+// LATERNA PATCH (24/12/2026): « œ » is one grapheme and « oe » two, so the windows compared below never had
+// the same length: « coeur », typed on a keyboard without « œ », was not found in a book that writes
+// « cœur », nor the other way round. Both sides are spelled out; the two letters keep the place of the one.
+const LIGATURES = { 'œ': 'oe', 'Œ': 'OE', 'æ': 'ae', 'Æ': 'AE', 'ß': 'ss' }
+const spellOut = str => str.replace(/[œŒæÆß]/g, c => LIGATURES[c])
+
 const segmenterSearch = function* (strs, query, options = {}) {
     const { locales = 'en', granularity = 'word', sensitivity = 'base' } = options
     let segmenter, collator
@@ -57,6 +63,9 @@ const segmenterSearch = function* (strs, query, options = {}) {
         segmenter = new Intl.Segmenter('en', { usage: 'search', granularity })
         collator = new Intl.Collator('en', { sensitivity })
     }
+    // whole words already compare equal, « œ » or « oe »
+    const byGrapheme = granularity === 'grapheme'
+    if (byGrapheme) query = spellOut(query)
     const queryLength = Array.from(segmenter.segment(query)).length
 
     const substrArr = []
@@ -84,12 +93,19 @@ const segmenterSearch = function* (strs, query, options = {}) {
                 continue
             }
             value.strIndex = strIndex
+            if (byGrapheme && LIGATURES[segment]) {
+                for (const letter of LIGATURES[segment])
+                    substrArr.push({ strIndex, index, segment: letter })
+                continue
+            }
             substrArr.push(value)
         }
-        const substr = substrArr.map(x => x.segment).join('')
+        // a ligature may have brought one letter more than needed: it waits for the next window
+        const compared = substrArr.length > queryLength ? substrArr.slice(0, queryLength) : substrArr
+        const substr = compared.map(x => x.segment).join('')
         if (collator.compare(query, substr) === 0) {
             const endIndex = strIndex
-            const lastSeg = substrArr[substrArr.length - 1]
+            const lastSeg = compared[compared.length - 1]
             const endOffset = lastSeg.index + lastSeg.segment.length
             const startIndex = substrArr[0].strIndex
             const startOffset = substrArr[0].index

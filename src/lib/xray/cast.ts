@@ -4,6 +4,7 @@ import { jellyfin } from "@/lib/clients/jellyfin";
 import { getProviderIdCI, withCache, withPersistentCache } from "@/lib/server-cache";
 import { mapInBatches } from "@/lib/inBatches";
 import { isJellyfinId } from "@/lib/jellyfinPath";
+import { cachedTmdbIdForTvdb } from "@/lib/titleInfoCache";
 import { getTitleNames } from "@/lib/titleNames";
 
 /**
@@ -116,8 +117,9 @@ async function seriesTmdbId(seriesId: string): Promise<number | null> {
   if (Number.isInteger(direct) && direct > 0) return direct;
   const tvdb = Number(getProviderIdCI(ids, "Tvdb"));
   if (!Number.isInteger(tvdb) || tvdb <= 0) return null;
-  const found = await withPersistentCache(`credits:xray:v1:tvdb:${tvdb}`, WEEK_MS, async () => (await tmdb.findTvByTvdbId(tvdb)).tv_results?.[0]?.id ?? 0);
-  return found > 0 ? found : null;
+  // La correspondance partagée avec les fiches (24/12/2026) : la copie d'ici gardait « TMDB ne connaît
+  // pas cette série » une semaine sur disque, et une série récente restait sans distribution d'autant.
+  return cachedTmdbIdForTvdb(tmdb, tvdb);
 }
 
 function project(person: TmdbCreditedPerson, order: number): XrayPerson {

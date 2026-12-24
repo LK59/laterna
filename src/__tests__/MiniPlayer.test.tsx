@@ -103,6 +103,52 @@ describe("useMiniPlayerDrag", () => {
   });
 });
 
+describe("un seul doigt mène le geste (24/12/2026)", () => {
+  const finger = (pointerId: number, x: number, y: number) => ({ ...pointerEvent(x, y), pointerType: "touch", pointerId }) as unknown as React.PointerEvent;
+
+  it("un second doigt ne déplace pas la vignette, et son lever n'agrandit pas", () => {
+    stubViewport(1200, 900);
+    const onTap = vi.fn();
+    const { result } = renderHook(() => useMiniPlayerDrag(true, onTap));
+    const start = result.current.pos;
+    act(() => result.current.handlers.onPointerDown(finger(1, 1000, 800)));
+    act(() => result.current.handlers.onPointerMove(finger(1, 900, 700)));
+    act(() => result.current.handlers.onPointerDown(finger(2, 300, 300)));
+    act(() => result.current.handlers.onPointerUp(finger(2, 300, 300)));
+    expect(result.current.isDragging).toBe(true);
+    act(() => result.current.handlers.onPointerMove(finger(1, 890, 690)));
+    expect(result.current.pos).toEqual({ x: start.x - 110, y: start.y - 110 });
+    act(() => result.current.handlers.onPointerUp(finger(1, 890, 690)));
+    expect(result.current.isDragging).toBe(false);
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it("un geste repris par le système finit sans agrandir, et ne suit plus rien", () => {
+    stubViewport(1200, 900);
+    const onTap = vi.fn();
+    const { result } = renderHook(() => useMiniPlayerDrag(true, onTap));
+    const start = result.current.pos;
+    act(() => result.current.handlers.onPointerDown(finger(1, 1000, 800)));
+    act(() => result.current.handlers.onPointerCancel(finger(1, 1000, 800)));
+    expect(result.current.isDragging).toBe(false);
+    act(() => result.current.handlers.onPointerMove(finger(1, 500, 500)));
+    expect(result.current.pos).toEqual(start);
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it("agrandi en plein geste : la vignette suivante ne suit pas la souris", () => {
+    stubViewport(1200, 900);
+    const { result, rerender } = renderHook(({ active }) => useMiniPlayerDrag(active, vi.fn()), { initialProps: { active: true } });
+    act(() => result.current.handlers.onPointerDown(finger(1, 1000, 800)));
+    rerender({ active: false });
+    rerender({ active: true });
+    const start = result.current.pos;
+    expect(result.current.isDragging).toBe(false);
+    act(() => result.current.handlers.onPointerMove(finger(1, 500, 500)));
+    expect(result.current.pos).toEqual(start);
+  });
+});
+
 describe("MiniPlayerChrome", () => {
   it("shows the play icon while paused and pause icon while playing", () => {
     const { rerender, container } = render(

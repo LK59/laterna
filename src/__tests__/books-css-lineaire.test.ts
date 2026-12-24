@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { sanitizeCss, staysInBook } from "@/lib/books/sanitize";
+// @ts-expect-error foliate-js est du JavaScript copié tel quel, sans types.
+import { cssUrlSpans as spans } from "@/lib/books/foliate/epub.js";
+
+const cssUrlSpans = spans as (css: string) => { start: number; end: number; url: string }[];
 
 /**
  * `sanitizeCss` réécrit en une passe pour ses `url(…)` (audit de sécurité du 11/12/2026, N3) doit
@@ -111,10 +115,45 @@ describe("sanitizeCss en une passe (N3)", () => {
     for (const css of forged) same(css.slice(0, 400) + css.slice(-60));
   });
 
+  // Le remplacement des adresses par foliate-js passe avant ce nettoyage : son expression, elle, restait
+  // (24/12/2026). Figée ici comme référence de `cssUrlSpans`.
+  const spansBefore = (css: string) =>
+    [...css.matchAll(/url\(\s*["']?([^'"\n]*?)\s*["']?\s*\)/gi)].map((m) => ({ start: m.index, end: m.index + m[0].length, url: m[1] }));
+  const sameSpans = (css: string) => expect(cssUrlSpans(css), JSON.stringify(css.slice(0, 200))).toEqual(spansBefore(css));
+
+  it("foliate-js trouve exactement les mêmes `url(…)` qu'avant, cas écrits à la main et tirage au hasard", () => {
+    for (const css of CASES) sameSpans(css);
+    const next = random(20261224);
+    let found = 0;
+    for (let n = 0; n < 30_000; n++) {
+      const count = Math.floor(next() * 40);
+      let css = "";
+      for (let k = 0; k < count; k++) css += TOKENS[Math.floor(next() * TOKENS.length)];
+      sameSpans(css);
+      found += cssUrlSpans(css).length;
+    }
+    expect(found).toBeGreaterThan(5_000);
+  });
+
+  it("et les trouve en une passe sur une feuille forgée de 100 Ko", () => {
+    const fill = (unit: string) => unit.repeat(Math.floor(100_000 / unit.length));
+    const forged = ["url(" + fill(" "), fill("url("), fill("url(a") + "'x)", fill('url("a" '), fill("url('"), fill("url(a\n") + ")", "url(a" + fill("\n"), fill("url(a") + '"' + fill(" "), "url(a" + fill(" ") + "b"];
+    for (const css of forged) {
+      const started = performance.now();
+      cssUrlSpans(css);
+      expect(performance.now() - started, css.slice(0, 40)).toBeLessThan(250);
+      sameSpans(css.slice(0, 120) + css.slice(-40));
+    }
+  });
+
   const corpus = process.env.CSS_CORPUS;
   it.skipIf(!corpus)("rend exactement la même feuille pour chaque .css du dossier CSS_CORPUS", () => {
     const files = fs.readdirSync(corpus!).filter((f) => f.endsWith(".css"));
-    for (const file of files) same(fs.readFileSync(path.join(corpus!, file), "utf8"));
+    for (const file of files) {
+      const css = fs.readFileSync(path.join(corpus!, file), "utf8");
+      same(css);
+      sameSpans(css);
+    }
     console.log(`Feuilles comparées : ${files.length}`);
   }, 600_000);
 });

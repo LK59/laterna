@@ -23,6 +23,7 @@ import { trace } from "@/lib/webcodecs/trace";
 import { persistedCacheAccount } from "@/lib/persistentCache";
 import { OPENING_TITLE_CHUNKS } from "@/lib/resumeCache/budget";
 import { openDiskChunks } from "@/lib/resumeCache/diskChunks";
+import { currentResumeNetworkMode } from "@/lib/resumeCache/network";
 import { recordTitle } from "@/lib/resumeCache/recordTitle";
 
 /** Les fichiers déjà préparés dans cette page : un seul essai chacun. */
@@ -40,7 +41,10 @@ export async function warmNextEpisode(itemId: string): Promise<void> {
     // l'index étaient téléchargés deux fois — une pour le cache d'en-têtes, une pour l'appareil —,
     // plusieurs mégaoctets de trop au générique (chasse aux défauts du 28/09).
     const account = persistedCacheAccount();
-    if (account) {
+    // Économie de données : aucun octet du film pris d'avance, ici comme pour « Reprendre » (DECISIONS.md
+    // §104) — seize mégaoctets partaient à chaque générique (24/12/2026). L'en-tête et l'index, légers et
+    // lus par l'ouverture de toute façon, restent préparés.
+    if (account && currentResumeNetworkMode() !== "économie") {
       const kept = await recordTitle(account, { itemId, startSeconds: 0, started: false }, OPENING_TITLE_CHUNKS, new AbortController().signal, true);
       if (kept > 0) trace(`épisode suivant : ${kept} Mo gardés sur l'appareil`);
     }

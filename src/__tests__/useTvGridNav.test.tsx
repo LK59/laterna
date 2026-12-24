@@ -48,6 +48,20 @@ describe("useTvGridNav", () => {
     expect(document.activeElement).not.toBe(second);
   });
 
+  // 24/12/2026 : Alt+← et Cmd+← reviennent en arrière ; la grille les avalait.
+  it("laisse les combinaisons au navigateur", () => {
+    makeCard("row-a", 0, 0);
+    const second = makeCard("row-a", 1, 0);
+    second.focus();
+    renderHook(() => useTvGridNav());
+    for (const init of [{ altKey: true }, { metaKey: true }, { ctrlKey: true }]) {
+      const e = new KeyboardEvent("keydown", { key: "ArrowLeft", cancelable: true, ...init });
+      window.dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(false);
+    }
+    expect(document.activeElement).toBe(second);
+  });
+
   it("rien de focalisé : ↑ et ← vont sur « Lire » de la bannière (télécommande, 10/10/2026)", () => {
     makeCard("row-a", 0, 0);
     const hero = document.createElement("button");

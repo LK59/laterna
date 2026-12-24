@@ -142,7 +142,7 @@ export class PlayerLifecycle {
    * arrière-plan peut être celle d'iOS lui-même : elle ne compte que si elle le précède d'une
    * seconde au moins.
    */
-  restart(at: number, facts: { viewerPausedAt: number | null; hiddenAt: number | null; byViewer?: boolean }): boolean {
+  restart(at: number, facts: { viewerPausedAt: number | null; hiddenAt: number | null; waitingPaused?: boolean; byViewer?: boolean }): boolean {
     // Le seul point de contrôle des reconstructions automatiques — perte, retour d'arrière-plan,
     // nouvel essai réseau, reprise d'un changement de piste : une fois la main passée ou pendant la
     // fermeture, elles sont refusées ici, au moment même où elles partiraient. Un contrôle posé
@@ -166,7 +166,9 @@ export class PlayerLifecycle {
     }
     this.networkDown = false;
     const { viewerPausedAt: pausedAt, hiddenAt } = facts;
-    if (pausedByViewer(pausedAt, hiddenAt)) this.keepPaused = true;
+    // Une lecture que le lecteur laissait lui-même en attente (retour d'arrière-plan, reconstruction en
+    // pause) reste en attente — voir `BackgroundWatch.waitingPaused`.
+    if (facts.waitingPaused || pausedByViewer(pausedAt, hiddenAt)) this.keepPaused = true;
     // Un film fini attend sur son écran de fin, quelle que soit la cause de la reconstruction.
     // Seul le retour d'arrière-plan y veillait (24/09/2026) : une source perdue sur l'écran de fin,
     // ou un nouvel essai après une coupure, reconstruisait en lecture — le film rejouait ses
@@ -194,6 +196,9 @@ export class PlayerLifecycle {
       return false;
     }
     this.networkDown = false;
+    // Une ouverture n'a pas de position à rouvrir : celle d'un essai précédent (zéro) effacerait la
+    // réponse du serveur (24/12/2026).
+    this.rebuildAt = null;
     return true;
   }
 
@@ -292,13 +297,17 @@ export class PlayerLifecycle {
   /**
    * Au retour d'arrière-plan, la plateforme avait fermé la source : où reconstruire, ou `null`.
    *
-   * Rien si une reconstruction attend déjà, ou si le budget est épuisé. Un retour qui laisse la
+   * Rien si une reconstruction attend déjà. Elle compte dans le budget, mais un budget épuisé ne la refuse
+   * pas (24/12/2026) : quatre allers-retours rapprochés laissaient un lecteur figé sur une source morte,
+   * sans relais ni message. iOS ferme la source à chaque passage : ce n'est pas une panne qui se répète, et
+   * chaque reconstruction attend un retour du spectateur, donc jamais une boucle. Passer au lecteur serveur
+   * aurait perdu la pause du retour. Une perte à l'écran, elle, garde le budget (`sourceLost`). Un retour qui laisse la
    * lecture en pause (`hold`) garde la reconstruction en pause, au même endroit un peu en arrière.
    * Un film fini aussi, par la règle de `restart`, qui vaut pour toute reconstruction.
    */
   backgroundLost(facts: { position: number; hold: { at: number } | null }, now: number): number | null {
     if (this.isOver() || this.rebuildAt !== null) return null;
-    if (!this.spendRebuild(now)) return null;
+    this.spendRebuild(now);
     if (facts.hold) this.keepPaused = true;
     return facts.hold ? facts.hold.at : facts.position;
   }

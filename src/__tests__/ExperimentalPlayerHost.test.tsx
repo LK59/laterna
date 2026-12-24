@@ -496,17 +496,56 @@ describe("une piste que ce chemin ne portera jamais", () => {
     expect(probes).toHaveLength(1);
   });
 
+  it("dès l'ouverture, le relais emporte aussi le sous-titre du compte (24/12/2026)", async () => {
+    swr = { data: info({ audio: [{ index: 1 }, { index: 2 }], embeddedSubtitleIndexes: [3] }), error: undefined };
+    viewerState = {
+      resumeSeconds: 0,
+      preferences: { audioLanguage: "eng", subtitleLanguage: "fra", subtitleMode: "Always", playDefaultAudioTrack: false },
+    };
+    mount();
+    await waitFor(() => expect(onFallback).toHaveBeenCalledTimes(1));
+    expect(onFallback.mock.calls[0][1]).toEqual({ resumeAt: 0, audioStreamIndex: 2, subtitleStreamIndex: 3 });
+  });
+
+  it("sans lecteur serveur, la langue du compte non portée laisse jouer la piste ouverte (24/12/2026)", async () => {
+    // L'écran d'erreur s'affichait à chaque ouverture, alors que l'autre piste jouait très bien.
+    serverFallback = false;
+    swr = { data: info({ audio: [{ index: 1 }, { index: 2 }] }), error: undefined };
+    viewerState = {
+      resumeSeconds: 0,
+      preferences: { audioLanguage: "eng", subtitleLanguage: null, subtitleMode: "Default", playDefaultAudioTrack: false },
+    };
+    mount();
+    await waitFor(() => expect(screen.getByText("audioTrackRefused")).toBeTruthy());
+    await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalled());
+    expect(screen.queryByText("unplayable")).toBeNull();
+    expect(onFallback).not.toHaveBeenCalled();
+    expect(remux.requestAudioTrack).not.toHaveBeenCalled();
+    expect(probes).toHaveLength(1);
+  });
+
   it("dit au repli où reprendre et sur quelle piste", async () => {
     swr = { data: info({ audio: [{ index: 1 }, { index: 2 }] }), error: undefined };
     mount();
     await waitFor(() => expect(screen.getByText(/^audio:Anglais/)).toBeTruthy());
-    await act(async () => void fireEvent(videoElement(2400), new Event("timeupdate")));
+    const element = videoElement(2400);
+    Object.defineProperty(element, "paused", { value: false, configurable: true });
+    await act(async () => void fireEvent(element, new Event("timeupdate")));
 
     act(() => void screen.getByText(/^audio:Anglais/).click());
 
     // La position courante, pas celle de l'ouverture : le spectateur est à quarante minutes.
     // Et l'index Jellyfin de la piste demandée, pas le numéro Matroska.
     expect(onFallback.mock.calls[0][1]).toEqual({ resumeAt: 2400, audioStreamIndex: 2 });
+  });
+
+  it("en pause : le repli l'apprend, et n'aura pas à relancer le film (24/12/2026)", async () => {
+    swr = { data: info({ audio: [{ index: 1 }, { index: 2 }] }), error: undefined };
+    mount();
+    await waitFor(() => expect(screen.getByText(/^audio:Anglais/)).toBeTruthy());
+    Object.defineProperty(document.querySelector("video")!, "paused", { value: true, configurable: true });
+    act(() => void screen.getByText(/^audio:Anglais/).click());
+    expect(onFallback.mock.calls[0][1]).toMatchObject({ audioStreamIndex: 2, paused: true });
   });
 
   it("ne nomme aucune piste plutôt que d'en nommer une au hasard", async () => {
@@ -523,8 +562,8 @@ describe("une piste que ce chemin ne portera jamais", () => {
     expect(onFallback.mock.calls[0][1].resumeAt).toBe(0);
   });
 
-  it("s'arrête en le disant là où il n'y a pas de lecteur serveur", async () => {
-    // Sans personne à qui confier le fichier, le repli n'existe pas : la raison est la réponse.
+  it("sans lecteur serveur : la piste d'avant continue, avec un mot — pas d'écran d'erreur (24/12/2026)", async () => {
+    // L'erreur prenait la place d'un film qui jouait très bien, et le son continuait dessous.
     serverFallback = false;
     swr = { data: info({ audio: [{ index: 1 }, { index: 2 }] }), error: undefined };
     mount();
@@ -533,7 +572,9 @@ describe("une piste que ce chemin ne portera jamais", () => {
     act(() => void screen.getByText(/^audio:Anglais/).click());
 
     expect(onFallback).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByText(/A_TRUEHD/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("audioTrackRefused")).toBeTruthy());
+    expect(screen.queryByText("unplayable")).toBeNull();
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
   });
 
   it("laisse passer sans rien déranger une piste que le chemin porte", async () => {
@@ -1547,6 +1588,7 @@ describe("générer des sous-titres", () => {
     pollBodies: Json[];
     createBodies: Json[];
     externals: Json[];
+    sync?: Json;
   };
 
   function genServer() {
@@ -1573,7 +1615,7 @@ describe("générer des sous-titres", () => {
           const next = gen.polls.length > 1 ? gen.polls.shift()! : gen.polls[0];
           return json(200, next ?? { status: "preparing", rev: 0, done: 0, total: 0, cues: [] });
         }
-        if (url.startsWith("/api/jellyfin/direct/")) return json(200, { externalSubtitles: gen.externals });
+        if (url.startsWith("/api/jellyfin/direct/")) return json(200, { externalSubtitles: gen.externals, ...(gen.sync ? { subtitleSync: gen.sync } : {}) });
         if (url === "/genere.vtt") return { ok: true, status: 200, text: async (): Promise<string> => "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nfichier final" };
         return { ok: true, status: 200, text: async (): Promise<string> => "", json: async (): Promise<unknown> => ({}) };
       })
@@ -1729,6 +1771,26 @@ describe("générer des sous-titres", () => {
     // Toujours proposée : un refus n'est pas une génération en cours.
     expect(screen.getByText("gen:fr")).toBeTruthy();
     expect(screen.queryByText(/generating/)).toBeNull();
+  });
+
+  // Le fichier généré prend l'index 3, celui du français recalé, qui passe à 4 (24/12/2026).
+  it("la piste finale décale les index : chaque piste garde sa correction, et le choix en cours son numéro", async () => {
+    const french = (index: number) => ({ id: -1 - index, language: "fre", title: null, url: `/fr.vtt?index=${index}` });
+    swr = { data: info({ externalSubtitles: [french(3)], subtitleSync: { "3": { offset: 2.4, scale: 1 } } }), error: undefined };
+    gen.polls = [{ status: "done", rev: 1, done: 1, total: 1, presented: true, cues: [{ i: 0, start: 1, end: 2, text: "Line" }] }];
+    gen.externals = [{ id: -4, language: "eng", title: null, url: "/genere.vtt?index=3", generated: true }, french(4)];
+    gen.sync = { "4": { offset: 2.4, scale: 1 } };
+    mount();
+    await waitFor(() => expect(screen.getByText("st:Français — full (external)")).toBeTruthy());
+    await act(async () => void fireEvent.click(screen.getByText("st:Français — full (external)")));
+    expect(screen.getByText("décalage:2.4")).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getByText("gen2:en")));
+    await waitFor(() => expect(screen.getByTestId("controls").dataset.currentSecond).toBe("-4"));
+    expect(screen.getByTestId("controls").dataset.currentSubtitle).toBe("-5");
+    expect(screen.getByText("décalage:2.4")).toBeTruthy();
+    // L'anglais choisi seul n'hérite pas de la correction du français.
+    await act(async () => void fireEvent.click(screen.getByText(/^st:Anglais/)));
+    expect(screen.getByText("décalage:0")).toBeTruthy();
   });
 
   it("choisir une autre piste arrête le sondage et retire le message", async () => {
@@ -3248,6 +3310,21 @@ describe("le Chromecast", () => {
     expect(fake.ended).toEqual([]);
   });
 
+  it("le sous-titre montré part avec le film, comme pour AirPlay — sous `castSubtitle` seulement (24/12/2026)", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(CHROME);
+    stubFetch(castAnswer(true));
+    swr = { data: info({ embeddedSubtitleIndexes: [3] }), error: undefined };
+    const { createFakeCast } = await import("./helpers/fakeCast");
+    createFakeCast().install();
+    mount();
+    await untilSettled(() => expect(screen.getByText("chromecast")).toBeTruthy());
+    await act(async () => void fireEvent.click(screen.getByText(/^st:Français/)));
+    act(() => void screen.getByText("chromecast").click());
+    await untilSettled(() => expect(onFallback).toHaveBeenCalled());
+    expect(onFallback.mock.calls[0][1]).toMatchObject({ castTarget: "chromecast", castSubtitle: { index: 3, forced: false } });
+    expect(onFallback.mock.calls[0][1]).not.toHaveProperty("subtitleStreamIndex");
+  });
+
   it("la liste fermée sans choix : rien ne se passe", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(CHROME);
     stubFetch(castAnswer(true));
@@ -3420,6 +3497,8 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     expect(prewarms).toHaveLength(0);
     expect(seen.slice(0, 34)).not.toContain("screen");
     expect(slowScreen()!.textContent).toContain("failed");
+    // Le film ne doit pas repartir sous l'écran quand ses octets arrivent enfin (24/12/2026).
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
     expect(slowScreen()!.textContent).not.toMatch(/\d/);
     expect(screenButtons()).toEqual(["retry", "close"]);
     expect(onFallback).not.toHaveBeenCalled();
@@ -4020,5 +4099,124 @@ describe("le départ d'une ouverture depuis le début, retenu jusqu'à la premi�
     mount({ resumeAt: 1200 });
     await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1));
     expect(remux.openingHold).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** La chasse aux défauts du 24/12/2026, côté lecteur natif. */
+describe("chasse du 24/12/2026", () => {
+  const isReady = () => waitFor(() => expect(screen.getByTestId("controls").dataset.loading).toBe("false"));
+  const overlay = () => document.querySelector("p[style]")?.textContent ?? null;
+
+  it("réseau coupé à l'ouverture, reprise inconnue : la position est redemandée, jamais une réouverture à zéro", async () => {
+    let online = false;
+    let asked = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/jellyfin/playback-state/")) {
+          asked += 1;
+          if (!online) throw new TypeError("Failed to fetch");
+          return { ok: true, json: async () => ({ resumeSeconds: 3000, preferences: null }) };
+        }
+        return { ok: true, text: async () => "" };
+      })
+    );
+    nextProbe = () => {
+      if (!online) throw Object.assign(new Error("Failed to fetch"), { network: true });
+      return { path: "remux", start: async () => remux, discard: vi.fn() };
+    };
+    mount();
+    await waitFor(() => expect(probes).toHaveLength(1));
+    online = true;
+    await waitFor(() => expect(probes).toHaveLength(2), { timeout: 3000 });
+    expect(asked).toBe(2);
+    expect(probes[1].startSeconds).toBe(3000);
+    await isReady();
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
+  it("un lecteur ouvert en pause reste en pause quand sa source est reconstruite", async () => {
+    mount({ startPaused: true });
+    await isReady();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    remux.lost = true;
+    act(() => probes[0].onError("Media failed to decode"));
+    remux.lost = false;
+    await waitFor(() => expect(probes).toHaveLength(2));
+    await isReady();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
+  it("une panne sans lecteur serveur arrête le film, et rien ne le relance sous l'écran d'erreur", async () => {
+    serverFallback = false;
+    mount();
+    await isReady();
+    const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+    pause.mockClear();
+    act(() => probes[0].onError("Media failed to decode"));
+    await waitFor(() => expect(screen.getByText("unplayable")).toBeTruthy());
+    expect(pause).toHaveBeenCalledTimes(1);
+    act(() => void fireEvent(document.querySelector("video")!, new Event("play")));
+    expect(pause).toHaveBeenCalledTimes(2);
+  });
+
+  it("le relais emporte le sous-titre choisi et la cible d'un saut encore en chargement", async () => {
+    remux.canCarryAudio = vi.fn((...[n]: unknown[]) => n !== 2) as never;
+    swr = { data: info({ audio: [{ index: 1 }, { index: 2 }], embeddedSubtitleIndexes: [3] }), error: undefined };
+    mount();
+    await isReady();
+    await act(async () => void fireEvent.click(screen.getByText(/^st:Français/)));
+    const video = videoElement(100);
+    await act(async () => void fireEvent(video, new Event("timeupdate")));
+    Object.defineProperty(video, "seeking", { value: true, configurable: true });
+    video.currentTime = 600;
+    await act(async () => void fireEvent.click(screen.getByText("saut:600")));
+    act(() => void screen.getByText(/^audio:Anglais/).click());
+    expect(onFallback.mock.calls[0][1]).toMatchObject({ resumeAt: 600, audioStreamIndex: 2, subtitleStreamIndex: 3 });
+  });
+
+  it("en pause, choisir ou décaler un sous-titre redessine aussitôt la ligne", async () => {
+    remux.subtitleAt = vi.fn((at: number) => (at < 10 ? "Avant." : "Bonjour.")) as never;
+    mount();
+    await isReady();
+    Object.defineProperty(videoElement(10), "paused", { value: true, configurable: true });
+    await act(async () => void fireEvent.click(screen.getByText(/^st:Français/)));
+    expect(overlay()).toBe("Bonjour.");
+    await act(async () => void fireEvent.click(screen.getByText("décalage:0")));
+    expect(overlay()).toBe("Avant.");
+  });
+
+  it("un avertissement sur une piste survit à la reprise ; celui d'une position injoignable s'efface", async () => {
+    mount();
+    await isReady();
+    act(() => probes[0].onWarning({ code: "audioTrackRefused" }));
+    act(() => void fireEvent(document.querySelector("video")!, new Event("play")));
+    expect(screen.getByText("audioTrackRefused")).toBeTruthy();
+    act(() => probes[0].onWarning({ code: "noIndexSeek" }));
+    act(() => void fireEvent(document.querySelector("video")!, new Event("play")));
+    expect(screen.queryByText("noIndexSeek")).toBeNull();
+  });
+
+  it("page cachée, une ouverture sans image n'est pas abandonnée ; au retour, le délai entier recommence", async () => {
+    const setVisibility = (state: "visible" | "hidden") => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    vi.useFakeTimers();
+    nextProbe = (() => new Promise(() => {})) as never;
+    mount();
+    try {
+      await act(async () => void vi.advanceTimersByTime(5_000));
+      act(() => setVisibility("hidden"));
+      await act(async () => void vi.advanceTimersByTime(60_000));
+      expect(onFallback).not.toHaveBeenCalled();
+      act(() => setVisibility("visible"));
+      await act(async () => void vi.advanceTimersByTime(30_000));
+      expect(onFallback).not.toHaveBeenCalled();
+      await act(async () => void vi.advanceTimersByTime(8_000));
+      expect(onFallback).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => setVisibility("visible"));
+    }
   });
 });

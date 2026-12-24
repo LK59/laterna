@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Bell, BellOff, Loader2, CircleCheckBig, CircleX } from "lucide-react";
-import { useT } from "@/components/TranslationProvider";
+import { useLocale, useT } from "@/components/TranslationProvider";
 import { useErrorText } from "@/lib/useErrorText";
 import { useToast } from "@/components/Toast";
 import { apiAction } from "@/lib/apiAction";
@@ -27,42 +27,46 @@ async function getVapidKey(): Promise<string | null> {
   } catch { return null; }
 }
 
-/** `onSubscribed` : l'abonnement vient d'être accepté par le serveur — voir `PushResumePrompt`. */
 /**
- * Ce que ce navigateur a dit au serveur de son abonnement, et quand — voir `detect`.
+ * Ce que ce navigateur a dit au serveur de son abonnement, sous quel compte, dans quelle langue et
+ * quand — voir `detect`.
  *
- * Par compte (revue de sécurité du 20/10/2026) : le serveur range un point de terminaison sous le
- * compte qui l'a envoyé en dernier. Une seule clé pour l'appareil, et un second compte connecté le
- * même jour ne renvoyait rien — l'abonnement restait rangé sous le premier, qui recevait les
- * notifications de l'autre. Sans compte connu, on renvoie à chaque fois, comme avant le 08/10.
+ * Une seule marque pour l'appareil, qui dit le dernier envoi (24/12/2026) : le serveur range un point
+ * de terminaison sous le compte qui l'a envoyé en dernier, et lui donne la langue de ce moment-là. Une
+ * marque par compte (20/10/2026) ne voyait ni l'un ni l'autre : revenu sur l'appareil après un second
+ * compte, le premier se croyait encore inscrit et ne recevait plus rien, l'appareil montrant celles de
+ * l'autre ; une langue changée attendait le lendemain. Sans compte connu, on renvoie à chaque fois.
  */
-const SENT_KEY_PREFIX = "cine-push-sent:";
+const SENT_KEY = "cine-push-sent";
 const RESEND_AFTER_MS = 24 * 3600_000;
 
-function shouldResendSubscription(endpoint: string, account: string | null): boolean {
+function shouldResendSubscription(endpoint: string, account: string | null, lang: string): boolean {
   if (!account) return true;
   try {
-    const sent = JSON.parse(localStorage.getItem(SENT_KEY_PREFIX + account) ?? "null") as { endpoint?: string; at?: number } | null;
-    return !sent || sent.endpoint !== endpoint || typeof sent.at !== "number" || Date.now() - sent.at > RESEND_AFTER_MS;
+    const sent = JSON.parse(localStorage.getItem(SENT_KEY) ?? "null") as { endpoint?: string; account?: string; lang?: string; at?: number } | null;
+    return !sent || sent.endpoint !== endpoint || sent.account !== account || sent.lang !== lang || typeof sent.at !== "number" || Date.now() - sent.at > RESEND_AFTER_MS;
   } catch {
     return true;
   }
 }
 
-function noteSubscriptionSent(endpoint: string, account: string | null): void {
-  if (!account) return;
+function noteSubscriptionSent(endpoint: string, account: string | null, lang: string): void {
   try {
-    localStorage.setItem(SENT_KEY_PREFIX + account, JSON.stringify({ endpoint, at: Date.now() }));
+    // Un envoi sans compte connu a pu changer le propriétaire : l'ancienne marque ne dit plus rien.
+    if (!account) localStorage.removeItem(SENT_KEY);
+    else localStorage.setItem(SENT_KEY, JSON.stringify({ endpoint, account, lang, at: Date.now() }));
   } catch {
     // Stockage indisponible : on renverra la prochaine fois, comme avant.
   }
 }
 
+/** `onSubscribed` : l'abonnement vient d'être accepté par le serveur — voir `PushResumePrompt`. */
 export function PushToggle({ onSubscribed }: { onSubscribed?: () => void } = {}) {
   const [state, setState] = useState<State>("loading");
   const [sub, setSub] = useState<PushSubscription | null>(null);
   const swReg = useRef<ServiceWorkerRegistration | null>(null);
   const t = useT();
+  const { locale } = useLocale();
   const errorText = useErrorText();
   const toast = useToast();
 
@@ -100,17 +104,17 @@ export function PushToggle({ onSubscribed }: { onSubscribed?: () => void } = {})
         // prévu faisait tomber la détection dans son `catch` — et un abonnement bien vivant
         // s'affichait « désactivé ».
         //
-        // Une fois par jour au plus, ou quand le point de terminaison a changé (08/10/2026) : le
+        // Une fois par jour au plus, ou quand l'adresse, le compte ou la langue a changé (08/10/2026) : le
         // panneau se rouvre souvent, et chaque ouverture renvoyait le même abonnement — 64 envois
         // au journal du proxy pour quelques appareils.
         try {
           const account = persistedCacheAccount();
-          if (shouldResendSubscription(existing.endpoint, account)) {
+          if (shouldResendSubscription(existing.endpoint, account, locale)) {
             void apiAction("/api/push/subscribe", {
               method: "POST",
               body: JSON.stringify(existing.toJSON()),
             })
-              .then(() => noteSubscriptionSent(existing.endpoint, account))
+              .then(() => noteSubscriptionSent(existing.endpoint, account, locale))
               .catch(() => {});
           }
         } catch {
@@ -118,7 +122,7 @@ export function PushToggle({ onSubscribed }: { onSubscribed?: () => void } = {})
         }
       } else setState("unsubscribed");
     } catch { setState("unsubscribed"); }
-  }, []);
+  }, [locale]);
 
   // Browser push-capability/permission detection needs `navigator`/`Notification`, unavailable
   // during SSR — must run post-mount. State starts at the neutral "loading" placeholder, so the
@@ -156,7 +160,7 @@ export function PushToggle({ onSubscribed }: { onSubscribed?: () => void } = {})
         throw error;
       }
 
-      noteSubscriptionSent(subscription.endpoint, persistedCacheAccount());
+      noteSubscriptionSent(subscription.endpoint, persistedCacheAccount(), locale);
       setSub(subscription);
       setState("subscribed");
       onSubscribed?.();
@@ -164,7 +168,7 @@ export function PushToggle({ onSubscribed }: { onSubscribed?: () => void } = {})
       setState("unsubscribed");
       toast.error(errorText(error));
     }
-  }, [toast, onSubscribed, errorText]);
+  }, [toast, onSubscribed, errorText, locale]);
 
   const unsubscribe = useCallback(async () => {
     setState("loading");

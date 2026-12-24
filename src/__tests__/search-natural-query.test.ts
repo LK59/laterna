@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   normalize,
   correctPersonName,
+  titleHoldsQuery,
   titleMatchScore,
   parseNaturalQuery,
   parseNaturalQueryEN,
@@ -22,6 +23,26 @@ describe("normalize", () => {
 
 // 15/10/2026 (passe de nuit, BUREAU-9) : « matrx » trouvait Matrix, « matirx » et « amtrix » rien —
 // une inversion de deux lettres voisines comptait pour deux fautes.
+describe("les ligatures (24/12/2026)", () => {
+  it("« oe » trouve « œ », dans les deux sens, comme « ss » et « ß »", () => {
+    expect(normalize("Le Cœur des hommes")).toBe("le coeur des hommes");
+    expect(normalize("Cæsar Straße Bjørn")).toBe("caesar strasse bjorn");
+    expect(titleMatchScore("Sœurs", "soeurs")).toBe(100);
+    expect(titleMatchScore("Coeur", "cœur")).toBe(100);
+  });
+});
+
+describe("titleHoldsQuery", () => {
+  it("sur des mots entiers, le dernier en cours de frappe dès qu'il y en a deux", () => {
+    expect(titleHoldsQuery(["La Famille Bélier"], "la famille belier")).toBe(true);
+    expect(titleHoldsQuery([undefined, "La Guerre des étoiles"], "la guerre des et")).toBe(true);
+    expect(titleHoldsQuery(["Lord of War"], "war")).toBe(true);
+    expect(titleHoldsQuery(["Edward aux mains d'argent", "Stewart", "Warrior"], "war")).toBe(false);
+    expect(titleHoldsQuery(["Truman"], "truman show")).toBe(false);
+    expect(titleHoldsQuery(["Dune"], "  ")).toBe(false);
+  });
+});
+
 describe("titleMatchScore — deux lettres inversées", () => {
   it("tolère l'inversion de deux lettres voisines", () => {
     expect(titleMatchScore("Matrix", "matirx")).toBe(55);

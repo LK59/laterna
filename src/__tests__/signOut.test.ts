@@ -28,6 +28,24 @@ describe("signOut", () => {
     expect(go).toHaveBeenCalledWith("/login");
   });
 
+  it("un réseau muet, qui ne répond ni ne lève, ne retient pas la page — et l'appel n'est pas annulé (24/12/2026)", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {}));
+      vi.stubGlobal("fetch", fetchMock);
+      const go = vi.fn();
+      const leaving = signOut(go);
+      await vi.advanceTimersByTimeAsync(6000);
+      await leaving;
+      expect(go).toHaveBeenCalledWith("/login");
+      const init = fetchMock.mock.calls.find(([url]) => url === "/api/auth/logout")![1]!;
+      expect(init.keepalive).toBe(true);
+      expect(init.signal).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("oublie l'état du spectateur demandé d'avance pour le compte qui part", async () => {
     // Chasse aux bugs du 22/09/2026 : la table n'est rangée que par titre, et la déconnexion
     // ne recharge pas la page. Le compte suivant, ouvrant le même film dans les trente

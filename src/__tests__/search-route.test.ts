@@ -149,6 +149,7 @@ describe("GET /api/search", () => {
 // les films d'horreur populaires du moment — tous de 2026.
 describe("GET /api/search — décennie", () => {
   it("« films d'horreur des années 80 » : la découverte TMDB est bornée à 1980–1989", async () => {
+    mockTmdbSingleton.movieGenres.mockResolvedValue({ genres: [{ id: 27, name: "Horreur" }] });
     const { GET } = await import("@/app/api/search/route");
     await GET(fakeReq({ q: "films d'horreur des années 80" }));
     expect(mockTmdbSingleton.discover).toHaveBeenCalledWith(expect.objectContaining({ mediaType: "movie", decade: 1980 }));
@@ -270,5 +271,104 @@ describe("GET /api/search — les personnes", () => {
     const { GET } = await import("@/app/api/search/route");
     const body = await (await GET(fakeReq({ q: "quelquun" }))).json();
     expect(body.persons[0].libraryCount).toBe(1);
+  });
+});
+
+/** Un titre dont les mots se lisent aussi comme un type ou un genre (chasse du 24/12/2026). */
+describe("GET /api/search — le titre entier l'emporte sur ce qu'on en comprend", () => {
+  const search = async (q: string) => {
+    const { GET } = await import("@/app/api/search/route");
+    return (await GET(fakeReq({ q }))).json();
+  };
+  const titlesOf = (list: { title: string }[]) => list.map((r) => r.title);
+
+  it("« the truman show » : le film reste trouvable, un film sans rapport reste écarté", async () => {
+    mockTmdbSingleton.searchMulti.mockResolvedValue({
+      results: [
+        { id: 37165, media_type: "movie", title: "The Truman Show", popularity: 10 },
+        { id: 2, media_type: "movie", title: "Truman", popularity: 20 },
+      ],
+    });
+    expect(titlesOf((await search("the truman show")).tmdb)).toEqual(["The Truman Show"]);
+  });
+
+  it("« la guerre des étoiles » : avant les films de guerre découverts ; « guerre » seul : le genre d'abord", async () => {
+    mockTmdbSingleton.movieGenres.mockResolvedValue({ genres: [{ id: 10752, name: "Guerre" }] });
+    mockTmdbSingleton.discover.mockResolvedValue({ results: [{ id: 1, title: "Dunkerque", popularity: 90 }] });
+    mockTmdbSingleton.searchMulti.mockResolvedValue({ results: [{ id: 11, media_type: "movie", title: "La Guerre des étoiles", popularity: 50 }] });
+    expect(titlesOf((await search("la guerre des étoiles")).tmdb)).toEqual(["La Guerre des étoiles", "Dunkerque"]);
+
+    mockTmdbSingleton.searchMulti.mockResolvedValue({ results: [{ id: 12, media_type: "movie", title: "Guerre", popularity: 1 }] });
+    expect(titlesOf((await search("guerre")).tmdb)).toEqual(["Dunkerque", "Guerre"]);
+  });
+
+  it("un genre que TMDB n'a pas pour les séries ne découvre pas les séries populaires", async () => {
+    mockTmdbSingleton.movieGenres.mockResolvedValue({ genres: [{ id: 27, name: "Horreur" }] });
+    mockTmdbSingleton.tvGenres.mockResolvedValue({ genres: [{ id: 18, name: "Drame" }] });
+    await search("horreur");
+    expect(mockTmdbSingleton.discover.mock.calls.map(([p]) => [p.mediaType, p.genreId])).toEqual([["movie", 27]]);
+    // Un genre qu'elles ont se découvre toujours, et une décennie seule n'est pas un genre manquant.
+    mockTmdbSingleton.discover.mockClear();
+    await search("séries drame");
+    expect(mockTmdbSingleton.discover).toHaveBeenCalledWith(expect.objectContaining({ mediaType: "tv", genreId: 18 }));
+    mockTmdbSingleton.discover.mockClear();
+    await search("années 80");
+    expect(mockTmdbSingleton.discover).toHaveBeenCalledTimes(2);
+  });
+
+  it("vérifie les génériques par lots de huit, dans l'ordre de TMDB", async () => {
+    mockTmdbSingleton.searchPerson.mockResolvedValue({ results: [{ id: 999, name: "Brad Pitt", known_for: [] }] });
+    mockTmdbSingleton.discover.mockResolvedValue({ results: Array.from({ length: 20 }, (_, i) => ({ id: i + 1, title: `Film ${i + 1}`, popularity: 1 })) });
+    let running = 0;
+    let most = 0;
+    mockTmdbSingleton.getMovie.mockImplementation(async (id: number) => {
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, id % 2 ? 4 : 1));
+      running--;
+      return { credits: { cast: [{ id: 999 }] } };
+    });
+    const body = await search("films avec brad pitt");
+    expect(most).toBe(8);
+    expect(titlesOf(body.tmdb)).toEqual(Array.from({ length: 20 }, (_, i) => `Film ${i + 1}`));
+  });
+});
+
+/** « Rien trouvé » affirme ce qu'on ne sait pas (DECISIONS.md §7 cinquies). */
+describe("GET /api/search — TMDB en panne", () => {
+  it("rien à montrer et aucune recherche n'a abouti : 502, pas une liste vide", async () => {
+    mockTmdbSingleton.searchMulti.mockRejectedValue(new Error("tmdb timeout"));
+    mockTmdbSingleton.searchPerson.mockRejectedValue(new Error("tmdb timeout"));
+    const { GET } = await import("@/app/api/search/route");
+    expect((await GET(fakeReq({ q: "dune" }))).status).toBe(502);
+  });
+
+  it("une des deux langues a répondu, ou une personne est à montrer : la réponse reste une réponse", async () => {
+    const { GET } = await import("@/app/api/search/route");
+    // Le client anglais est un autre objet que celui de la langue du compte, comme en vrai.
+    mockCreateTmdbClient.mockReturnValueOnce({ ...mockTmdbSingleton });
+    mockTmdbSingleton.searchMulti.mockRejectedValueOnce(new Error("tmdb timeout"));
+    expect((await GET(fakeReq({ q: "dune" }))).status).toBe(200);
+
+    mockTmdbSingleton.searchMulti.mockRejectedValue(new Error("tmdb timeout"));
+    mockTmdbSingleton.searchPerson.mockResolvedValue({ results: [{ id: 1, name: "Dune Acteur", profile_path: "/p.jpg", known_for: [] }] });
+    expect((await GET(fakeReq({ q: "dune" }))).status).toBe(200);
+  });
+});
+
+describe("GET /api/search — la carte d'un réalisateur", () => {
+  it("compte ce qu'il a réalisé, pas les autres métiers", async () => {
+    mockCachedMovies.mockResolvedValue([{ id: 1, tmdbId: 500 }, { id: 2, tmdbId: 501 }, { id: 3, tmdbId: 502 }]);
+    mockTmdbSingleton.searchPerson.mockResolvedValue({ results: [{ id: 525, name: "Christopher Nolan", profile_path: "/n.jpg", known_for: [] }] });
+    mockTmdbSingleton.getPersonCredits.mockResolvedValue({
+      cast: [{ id: 500, title: "Un documentaire", media_type: "movie" }],
+      crew: [
+        { id: 501, title: "Inception", media_type: "movie", job: "Director" },
+        { id: 501, title: "Inception", media_type: "movie", job: "Writer" },
+        { id: 502, title: "Man of Steel", media_type: "movie", job: "Producer" },
+      ],
+    });
+    const { GET } = await import("@/app/api/search/route");
+    const body = await (await GET(fakeReq({ q: "nolan" }))).json();
+    expect(body.persons[0]).toMatchObject({ libraryCount: 2, libraryTitles: ["Un documentaire", "Inception"] });
   });
 });

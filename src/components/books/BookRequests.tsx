@@ -238,13 +238,19 @@ function AdminActions({ request, onChanged }: { request: BookRequestView; onChan
   const t = useT();
   const [reply, setReply] = useState(request.reply);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const match = useLikelyMatch(request);
 
   async function answer(status: "added" | "refused" | "pending") {
     setBusy(true);
+    setFailed(false);
     try {
       const res = await fetch(`${REQUESTS_KEY}/${request.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, reply }) });
-      if (res.ok) onChanged();
+      if (!res.ok) throw new Error(String(res.status));
+      onChanged();
+    } catch {
+      // Refusé, ou réseau coupé : le bouton redevenait actif sans un mot, comme si la réponse était partie (24/12/2026).
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -275,6 +281,11 @@ function AdminActions({ request, onChanged }: { request: BookRequestView; onChan
           </button>
         )}
       </div>
+      {failed && (
+        <p className="text-sm text-danger" role="alert">
+          {t("setup.errors.save")}
+        </p>
+      )}
     </div>
   );
 }

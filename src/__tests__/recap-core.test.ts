@@ -106,6 +106,10 @@ describe("le jugement de la réponse", () => {
   it("un nom se cherche en mot entier, pas dans un mot courant ; le pluriel des sources vaut le nom (11/11/2026)", () => {
     const src = "Une année plus tard, il se tient l'épaule. The Starks turned back. D'Arya, rien.";
     expect(unknownNames("Elle parle à Anne et à Paul.", src)).toEqual(["Anne", "Paul"]);
+    // Une capitale accentuée compte comme une autre (24/12/2026) — toujours pas en tête de phrase.
+    expect(unknownNames("Il retrouve Émilie et Éowyn puis Paul.", src)).toEqual(["Émilie", "Éowyn", "Paul"]);
+    expect(unknownNames("Il parle à Émilie.", "Émilie dort.")).toEqual([]);
+    expect(unknownNames("Écoutez. Étrangement, il part.", src)).toEqual([]);
     expect(unknownNames("Il aide Ned.", src)).toEqual(["Ned"]);
     expect(unknownNames("Il rejoint les Stark, puis Arya.", src)).toEqual([]);
   });

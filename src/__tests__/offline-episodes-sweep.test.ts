@@ -128,6 +128,39 @@ describe("un épisode vu jusqu'au bout, avec le téléchargement automatique", (
     expect(mod.offlineDownloadById("e2")?.state).toBe("done");
   });
 
+  // 24/12/2026 : la suite arrivée pendant le générique effaçait le fichier sous le lecteur, qui se fermait.
+  it("ne s'efface pas tant que le lecteur le tient : la suite arrivée, le ménage attend sa fermeture", async () => {
+    let release = () => {};
+    gate = new Promise<void>((resolve) => (release = resolve));
+    metas.set("e1", episode("e1", facts(1, 1)));
+    metas.set("e2", episode("e2", facts(1, 2), { state: "downloading", createdAt: 2 }));
+    const mod = await load();
+    const leave = mod.holdOfflinePlayback("e1");
+    mod.saveOfflinePosition("e1", 2690);
+    expect(mod.offlineDownloadById("e1")?.watchedToEnd).toBe(true);
+    release();
+    await vi.waitFor(() => expect(mod.offlineDownloadById("e2")?.state).toBe("done"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(removed).toEqual([]);
+    leave();
+    await vi.waitFor(() => expect(removed).toEqual(["e1"]));
+  });
+
+  it("revenu en arrière avant de partir, il reste : il n'est plus « vu »", async () => {
+    metas.set("e1", episode("e1", facts(1, 1), { watchedToEnd: true }));
+    metas.set("e2", episode("e2", facts(1, 2), { state: "downloading", createdAt: 2 }));
+    let release = () => {};
+    gate = new Promise<void>((resolve) => (release = resolve));
+    const mod = await load();
+    const leave = mod.holdOfflinePlayback("e1");
+    release();
+    await vi.waitFor(() => expect(mod.offlineDownloadById("e2")?.state).toBe("done"));
+    mod.saveOfflinePosition("e1", 1200);
+    leave();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(removed).toEqual([]);
+  });
+
   it("ne s'efface pas sans le téléchargement automatique, ni pour un épisode d'une autre chaîne", async () => {
     metas.set("manual", episode("manual", { ...facts(1, 1), autoNext: false }));
     metas.set("special", episode("special", facts(0, 1)));

@@ -28,6 +28,7 @@ import {
   mergeBookmarks,
   outbox,
   pendingBookmarks,
+  positionAfterServer,
   rememberBookmarks,
   rememberedBookmarks,
   rememberedPosition,
@@ -37,7 +38,7 @@ import {
   type ProgressBody,
   type StoredBookmark,
 } from "@/lib/books/bookSync";
-import { offlineBookFile, rememberedBookAccount } from "@/lib/books/offlineBooks";
+import { bookAccount, offlineBookFile, rememberedBookAccount } from "@/lib/books/offlineBooks";
 import { preloadBookFile } from "@/lib/books/readerPreload";
 import { reportClientError } from "@/lib/reportClientError";
 import { EpubProblemError, epubProblem, type EpubProblem } from "@/lib/books/epubCheck";
@@ -411,7 +412,12 @@ export function BookReader({
     const onDocLoad = (e: Event) => {
       const doc = (e as CustomEvent<{ doc: Document }>).detail?.doc;
       if (!doc) return;
-      doc.addEventListener("keydown", (ke) => window.dispatchEvent(new KeyboardEvent("keydown", { key: ke.key, shiftKey: ke.shiftKey })));
+      doc.addEventListener("keydown", (ke) => {
+        // Une combinaison reste au navigateur : renvoyée sans sa touche Alt ou ⌘, Alt+← passait pour une flèche
+        // seule et tournait une page (24/12/2026).
+        if (ke.altKey || ke.ctrlKey || ke.metaKey) return;
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: ke.key, shiftKey: ke.shiftKey }));
+      });
       doc.addEventListener("click", () => {
         if (prefsRef.current.turn === "scroll") setChrome((v) => !v);
       });
@@ -435,16 +441,21 @@ export function BookReader({
         // laissaient tourner la roue alors que le fichier était là.
         if (offline || local) void flushOutbox().catch(() => {});
         else if (outbox().length > 0) await flushOutbox().catch(() => {});
-        const noProgress: { progress: BookProgress | null; now?: number } = { progress: null };
+        // `answered` : le serveur a répondu — « pas de position » se distingue alors de « pas de réponse ».
+        type ServerProgress = { progress: BookProgress | null; now?: number; answered?: boolean };
+        const noProgress: ServerProgress = { progress: null };
         const [progressRes, blob, foliate, cfiTools] = await Promise.all([
           offline
             ? noProgress
             : fetch(`/api/books/${id}/progress`, local ? { signal: AbortSignal.timeout(PROGRESS_WAIT_MS) } : undefined)
-                .then((r) => (r.ok ? (r.json() as Promise<{ progress: BookProgress | null; now?: number }>) : noProgress))
+                .then(async (r) => (r.ok ? { ...((await r.json()) as ServerProgress), answered: true } : noProgress))
                 .catch(() => noProgress),
           file,
           import("@/lib/books/foliate/view.js"),
           import("@/lib/books/foliate/epubcfi.js"),
+          // Le compte de la session, avant de croire une position ou un signet gardés ici : l'appareil retient
+          // peut-être encore celui d'avant (`bookSync.ts`). Même borne que la position pour un livre gardé.
+          offline ? null : local ? Promise.race([bookAccount(), new Promise((r) => setTimeout(r, PROGRESS_WAIT_MS))]) : bookAccount(),
         ]);
         cfiRef.current = cfiTools;
         if (!blob) throw new Error(offline ? "pas de copie sur l'appareil" : "fichier indisponible");
@@ -482,7 +493,7 @@ export function BookReader({
         if (typeof fileTitle === "string" && fileTitle.trim()) setMetaTitle(fileTitle.trim());
         // La position la plus récente : celle du serveur, ou celle de l'appareil si on a lu ici depuis, hors ligne.
         const server = progressRes.progress;
-        const kept = rememberedPosition(id);
+        const kept = progressRes.answered ? positionAfterServer(id, server !== null) : rememberedPosition(id);
         let cfi = server && !server.finished ? server.cfi : null;
         // La copie de l'appareil est datée par son horloge, celle du serveur par la sienne : l'heure du
         // serveur lue avec la réponse ramène la sienne dans celle de l'appareil.
@@ -743,6 +754,8 @@ export function BookReader({
         setPrefs((p) => ({ ...p, fontSize: e.key === "0" ? 100 : zoomedFontSize(p.fontSize + step, 1) }));
         return;
       }
+      // Toute autre combinaison est au navigateur : Alt+← et Cmd+← tournaient une page (24/12/2026).
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (panel || status !== "ready") return;
       const rtl = viewRef.current?.book?.dir === "rtl";
       const forward: TurnSide = rtl ? "left" : "right";
@@ -1112,8 +1125,14 @@ export function BookReader({
                 const f = Number((e.target as HTMLInputElement).value) / 1000;
                 setScrub(null);
                 void viewRef.current?.goToFraction(f);
+                // Le focus rendu au livre : gardé par la barre, chaque touche passait ensuite par elle aussi.
+                rootRef.current?.focus({ preventScroll: true });
               }}
               onKeyUp={(e) => {
+                // Seulement si la touche a déplacé le curseur (Début, Fin…). Relâcher n'importe laquelle reposait la
+                // position arrondie au millième, celle de la fin de la page : une flèche tournait la page puis en
+                // sautait une autre, et arriver ici par Tab suffisait à avancer (24/12/2026).
+                if (scrub === null) return;
                 const f = Number((e.target as HTMLInputElement).value) / 1000;
                 setScrub(null);
                 void viewRef.current?.goToFraction(f);

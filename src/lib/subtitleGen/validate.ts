@@ -136,6 +136,15 @@ function visibleLength(text: string): number {
   return text.replace(/<[^>]*>|\{[^}]*\}/g, "").replace(/\s+/g, "").length;
 }
 
+/** Les écritures où un signe vaut une syllabe ou un mot : chinois, japonais, coréen, thaï. */
+const DENSE_LETTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/gu;
+
+/** Ces répliques sont-elles écrites, pour l'essentiel, dans une de ces écritures ? */
+function denseScript(lines: readonly string[]): boolean {
+  const text = lines.join("");
+  return (text.match(DENSE_LETTER)?.length ?? 0) * 2 > (text.match(/\p{L}/gu)?.length ?? 0);
+}
+
 /** Seuils du détecteur, calibrés sur les 12 lots réels du banc (voir `detectDrift`). */
 export const DRIFT = {
   /** Une source plus courte ne dit rien de sa traduction (« Yes. » → « Oui, oui. »). */
@@ -157,7 +166,10 @@ export const DRIFT = {
  *
  * 1. **Rapports aberrants** : au moins 3 répliques (source ≥ 12 caractères) dont la traduction fait
  *    plus de 2,2 fois ou moins de 0,35 fois la longueur. Lots décalés du banc : 6 et 8 ; lots sains :
- *    2 au plus.
+ *    2 au plus. Vers ou depuis le chinois, le japonais, le coréen ou le thaï, ces bornes fixes ne
+ *    disent rien : une traduction juste fait 0,3 fois la longueur en chinois, 2,5 fois depuis le
+ *    japonais, et chaque lot sain était demandé, et payé, deux fois (24/12/2026). Le rapport y est
+ *    jugé contre le rapport médian du lot, à partir de 5 répliques (moins, la médiane n'en est pas une).
  * 2. **Glissement** : sur une fenêtre de 5 répliques consécutives, les longueurs traduites collent
  *    nettement mieux aux sources décalées de ±1 ou ±2 qu'aux leurs. Écart mesuré en
  *    |log(longueur traduite / (longueur source × rapport médian du lot))|, le rapport médian absorbant
@@ -169,18 +181,18 @@ export const DRIFT = {
 export function detectDrift(texts: ReadonlyMap<number, string>, sourceOf: (id: number) => string | undefined): boolean {
   const ids = [...texts.keys()].sort((a, b) => a - b);
   const ratios: number[] = [];
-  let outliers = 0;
   for (const id of ids) {
     const src = visibleLength(sourceOf(id) ?? "");
     if (src < DRIFT.minSourceChars) continue;
-    const r = visibleLength(texts.get(id)!) / src;
-    ratios.push(r);
-    if (r > DRIFT.high || r < DRIFT.low) outliers++;
+    ratios.push(visibleLength(texts.get(id)!) / src);
   }
-  if (outliers >= DRIFT.maxOutliers) return true;
-
   const sorted = [...ratios].sort((a, b) => a - b);
   const expected = sorted.length > 0 ? sorted[Math.floor(sorted.length / 2)] : 1;
+  const dense = denseScript([...texts.values()]) || denseScript(ids.map((id) => sourceOf(id) ?? ""));
+  const usual = dense ? expected : 1;
+  const outliers = ratios.filter((r) => r > DRIFT.high * usual || r < DRIFT.low * usual).length;
+  if (outliers >= DRIFT.maxOutliers && (!dense || ratios.length >= DRIFT.window)) return true;
+
   const dist = (out: number, src: number) => Math.abs(Math.log(Math.max(out, 1) / (Math.max(src, 1) * expected)));
   for (let a = 0; a + DRIFT.window <= ids.length; a++) {
     const win = ids.slice(a, a + DRIFT.window);

@@ -2,7 +2,7 @@ import { createTmdbClient, TMDB_IMAGE_BASE } from "@/lib/clients/tmdb";
 import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
 import { playableLibrary } from "@/lib/playerLibrary";
 import { withPersistentCache } from "@/lib/server-cache";
-import { sortFilmography } from "@/lib/filmographyOrder";
+import { isAppearance, isDirection, sortFilmography } from "@/lib/filmographyOrder";
 
 /**
  * Une personne chez TMDB, telle que les fiches personne du cinéma la lisent — sortie des routes
@@ -22,7 +22,7 @@ export const PERSON_WEEK_MS = 7 * 24 * 3600_000;
 
 type TmdbClient = ReturnType<typeof createTmdbClient>;
 export type TmdbPersonDetails = Awaited<ReturnType<TmdbClient["getPersonDetails"]>>;
-type TmdbPersonCast = Awaited<ReturnType<TmdbClient["getPersonCredits"]>>["cast"];
+type TmdbPersonCredits = Awaited<ReturnType<TmdbClient["getPersonCredits"]>>;
 
 /** Les détails dans la langue de qui regarde (`null` si TMDB ne répond pas). */
 export function personDetailsCached(tmdb: TmdbClient, locale: string, personId: number): Promise<TmdbPersonDetails | null> {
@@ -52,6 +52,8 @@ export interface FilmographyCredit {
   posterPath: string | null;
   mediaType: "movie" | "tv";
   character?: string;
+  /** Ce qu'elle y a fait, quand ce n'est pas un rôle — un département de `departmentLabel`. */
+  department?: "Directing" | "Creator";
   voteAverage: number;
   inLibrary: boolean;
   libraryHref: string | null;
@@ -62,18 +64,29 @@ export interface FilmographyCredit {
 /**
  * La filmographie d'une personne, reliée à la bibliothèque (seulement ce qui est **ouvrable**, voir
  * `playableLibrary`), triée (DECISIONS.md §98), sans ce que les tags bloqués du compte lui cachent (§54).
+ *
+ * Ses rôles, et ce qu'elle a réalisé ou créé (`isDirection`). Un titre présent des deux côtés garde son
+ * personnage — sauf une simple apparition (« Self ») : c'est alors un film qu'elle a réalisé.
  */
-export async function personFilmography(cast: TmdbPersonCast, jfId: string | null | undefined): Promise<FilmographyCredit[]> {
+export async function personFilmography({ cast, crew = [] }: TmdbPersonCredits, jfId: string | null | undefined): Promise<FilmographyCredit[]> {
   const lib = await playableLibrary();
   const movieByTmdb = new Map([...lib.movies].map(([tmdbId, m]) => [tmdbId, m.id]));
   const seriesByTmdb = new Map([...lib.series].map(([tmdbId, s]) => [tmdbId, s.id]));
 
   // Deduplicate (same title can appear as multiple roles), keep highest popularity
-  const seen = new Map<string, (typeof cast)[0]>();
+  type Credit = Omit<TmdbPersonCredits["cast"][0], "character"> & { character?: string; department?: FilmographyCredit["department"] };
+  const seen = new Map<string, Credit>();
   for (const c of cast) {
     const key = `${c.media_type}:${c.id}`;
     const existing = seen.get(key);
     if (!existing || c.popularity > existing.popularity) seen.set(key, c);
+  }
+  for (const { job, ...c } of crew) {
+    if (!isDirection(job)) continue;
+    const key = `${c.media_type}:${c.id}`;
+    const existing = seen.get(key);
+    if (existing?.character && !isAppearance({ character: existing.character })) continue;
+    seen.set(key, { ...c, department: job === "Creator" ? "Creator" : "Directing" });
   }
 
   // L'ordre : bibliothèque, vrais rôles, puis note pondérée par les votes (DECISIONS.md §98).
@@ -88,6 +101,7 @@ export async function personFilmography(cast: TmdbPersonCast, jfId: string | nul
         posterPath: c.poster_path,
         mediaType: c.media_type,
         character: c.character,
+        ...(c.department ? { department: c.department } : {}),
         voteAverage: c.vote_average,
         inLibrary: Boolean(libraryId),
         libraryHref: libraryId ? (isMovie ? `/radarr/${libraryId}` : `/sonarr/${libraryId}`) : null,
@@ -124,11 +138,19 @@ function wikiLangOrder(locale: string): string[] {
   return ["fr", "en"];
 }
 
+/**
+ * La page Wikipédia d'une personne : celle que son identifiant Wikidata désigne, et elle seule.
+ *
+ * Quand Wikidata ne donnait rien — aucune page dans nos langues, une réponse 503, un délai —, on
+ * cherchait la page du **nom nu** : la fiche montrait la biographie et le lien d'un homonyme, une
+ * semaine (24/12/2026). Le nom ne sert plus que sans identifiant, et la page trouvée doit alors
+ * porter l'année de naissance de la personne ; sans année connue, rien.
+ */
 async function fetchWikipediaBio(
-  name: string,
+  { name, birthday }: { name: string; birthday: string | null },
   wikidataId: string | null,
   locale: string,
-  outcome: { failed: boolean } = { failed: false }
+  outcome: { failed: boolean }
 ): Promise<{ bio: string | null; url: string | null }> {
   const langOrder = wikiLangOrder(locale);
 
@@ -156,28 +178,37 @@ async function fetchWikipediaBio(
       const wdRes = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${wikidataId}&format=json&props=sitelinks&origin=*`, {
         signal: AbortSignal.timeout(3000),
       });
-      if (wdRes.ok) {
-        const wdData = (await wdRes.json()) as { entities?: Record<string, { sitelinks?: Record<string, { title: string }> }> };
-        const sitelinks = wdData.entities?.[wikidataId]?.sitelinks ?? {};
-        for (const lang of langOrder) {
-          const title = sitelinks[`${lang}wiki`]?.title;
-          if (title) {
-            const result = await tryLang(lang, title);
-            if (result) return result;
-          }
+      const wdData = wdRes.ok ? ((await wdRes.json()) as { entities?: Record<string, { sitelinks?: Record<string, { title: string }> }> }) : {};
+      // Un refus, ou une erreur rendue en 200 (« maxlag ») : pas d'`entities`, donc on n'en sait rien.
+      if (!wdData.entities) outcome.failed = true;
+      const sitelinks = wdData.entities?.[wikidataId]?.sitelinks ?? {};
+      for (const lang of langOrder) {
+        const title = sitelinks[`${lang}wiki`]?.title;
+        if (title) {
+          const result = await tryLang(lang, title);
+          if (result) return result;
         }
       }
     } catch {
-      /* fall through */
+      outcome.failed = true;
     }
+    return { bio: null, url: null };
   }
 
-  // Fallback: search by name in locale order
+  const birthYear = birthday?.slice(0, 4);
+  if (!name || !birthYear) return { bio: null, url: null };
   for (const lang of langOrder) {
     const result = await tryLang(lang, name);
-    if (result) return result;
+    if (result?.bio.includes(birthYear)) return result;
   }
   return { bio: null, url: null };
+}
+
+/** Tout sauf Wikipédia, qui n'a pas répondu : à rendre sans le garder. */
+class PartialEnriched extends Error {
+  constructor(readonly partial: EnrichedPersonData) {
+    super("Wikipédia injoignable");
+  }
 }
 
 /**
@@ -186,9 +217,13 @@ async function fetchWikipediaBio(
  * Wikipédia injoignable — n'est pas gardé : une réponse partielle l'aurait été une semaine, une fiche
  * sans photos ou sans biographie parce qu'un appel avait échoué ce jour-là. `rawLang` : une langue
  * connue (la valeur entre dans la clé de cache).
+ *
+ * Wikipédia ou Wikidata muets : les photos et les liens de TMDB sont rendus quand même, sans être gardés
+ * (24/12/2026) — la fiche entière revenait vide. Clé `v2` : les entrées d'avant pouvaient porter la
+ * biographie d'un homonyme.
  */
 export function enrichedPerson(tmdb: TmdbClient, rawLang: string, personId: number): Promise<EnrichedPersonData> {
-  return withPersistentCache<EnrichedPersonData>(`enriched:person:${personId}:${rawLang}`, PERSON_WEEK_MS, async () => {
+  return withPersistentCache<EnrichedPersonData>(`enriched:person:v2:${personId}:${rawLang}`, PERSON_WEEK_MS, async () => {
     const [imagesData, externalIds, personDetails] = await Promise.all([
       tmdb.getPersonImages(personId),
       tmdb.getPersonExternalIds(personId),
@@ -204,9 +239,10 @@ export function enrichedPerson(tmdb: TmdbClient, rawLang: string, personId: numb
     const imdb = externalIds?.imdb_id ? `https://www.imdb.com/name/${externalIds.imdb_id}` : null;
 
     const wiki = { failed: false };
-    const { bio: wikiBio, url: wikipedia } = await fetchWikipediaBio(personDetails?.name ?? "", externalIds?.wikidata_id ?? null, rawLang, wiki);
-    if (!wikiBio && wiki.failed) throw new Error("Wikipédia injoignable");
-
-    return { photos, instagram, imdb, wikipedia, wikiBio };
-  }).catch((): EnrichedPersonData => ({ ...EMPTY_ENRICHED }));
+    const { bio: wikiBio, url: wikipedia } = await fetchWikipediaBio({ name: personDetails?.name ?? "", birthday: personDetails?.birthday ?? null }, externalIds?.wikidata_id ?? null, rawLang, wiki);
+    const enriched = { photos, instagram, imdb, wikipedia, wikiBio };
+    // Même avec une biographie : une langue qui n'a pas répondu a pu céder la place à la suivante.
+    if (wiki.failed) throw new PartialEnriched(enriched);
+    return enriched;
+  }).catch((err): EnrichedPersonData => (err instanceof PartialEnriched ? err.partial : { ...EMPTY_ENRICHED }));
 }

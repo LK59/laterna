@@ -27,7 +27,14 @@ function matchesTorrent(title: string, torrentName: string): boolean {
 
 function showNotif(title: string, body: string) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  new Notification(title, { body, icon: "/icon-192.png", silent: false });
+  // Chrome pour Android refuse ce constructeur par une erreur : lancée d'ici, elle emportait aussi le
+  // message à l'écran, affiché juste après (24/12/2026). Pas de repli par le service worker — le serveur
+  // envoie déjà une notification pour le même téléchargement, il y en aurait deux.
+  try {
+    new Notification(title, { body, icon: "/icon-192.png", silent: false });
+  } catch {
+    // Le message à l'écran suffit.
+  }
 }
 
 export function SSENotifier() {

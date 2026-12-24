@@ -70,3 +70,22 @@ def test_reglage_noref(monkeypatch, raw, expected):
 
     monkeypatch.setenv("XRAY_VAAPI_NOREF", raw)
     assert Settings().vaapi_noref is expected
+
+
+def test_morceau_apres_la_derniere_image(tmp_path, monkeypatch):
+    # Un son plus long que l'image (24/12/2026) : le dernier morceau n'a aucune image, ffmpeg sort sans se plaindre.
+    from app.decode import past_last_frame
+
+    def stats(body, decoder="cpu"):
+        _, st = _read(monkeypatch, _fake_ffmpeg(tmp_path, body))
+        st.decoder = decoder
+        return st
+
+    empty = stats("sys.exit(0)")
+    assert empty.failed and past_last_frame(empty, 480.0, 600.0, INFO)
+    assert not past_last_frame(empty, 360.0, 480.0, INFO)  # au milieu : une vraie panne
+    assert not past_last_frame(empty, 0.0, 600.0, INFO)  # tout le fichier : aucune image à analyser
+    assert not past_last_frame(stats("sys.exit(0)", "vaapi"), 480.0, 600.0, INFO)  # d'abord refait par le processeur
+    assert not past_last_frame(stats("sys.stderr.write('File ended prematurely\\n')"), 480.0, 600.0, INFO)
+    assert not past_last_frame(stats("sys.exit(1)"), 480.0, 600.0, INFO)
+    assert not past_last_frame(stats("out.write(frame)"), 480.0, 600.0, INFO)

@@ -44,8 +44,16 @@ export function seedShared(room: RoomView): void {
   for (const [key, value] of Object.entries(local)) if (!(key in room.state)) send(key, value);
 }
 
-/** L'état du salon appliqué au chalet de la page. */
-export function applyShared(state: RoomView["state"]): void {
+/** Le départ de musique déjà calé ici (`since`, l'heure du service : unique à chaque mise en marche). */
+let cuedSince: number | null = null;
+
+/**
+ * L'état du salon appliqué au chalet de la page. `arriving` : on entre dans ce salon, tout est à caler.
+ *
+ * Il est rappelé en entier à chaque objet changé (et à chaque reconnexion) : la musique n'est recalée que pour une
+ * nouvelle mise en marche. Sans cela, une lampe basculée ramenait la page au premier morceau (24/12/2026).
+ */
+export function applyShared(state: RoomView["state"], arriving = false): void {
   const s = useStore.getState();
   const value = (key: string) => state[key]?.value;
   const lamps = { ...s.lamps };
@@ -62,7 +70,10 @@ export function applyShared(state: RoomView["state"]): void {
   const music = value("musique") as { on?: boolean; track?: number; since?: number } | undefined;
   if (music && typeof music.on === "boolean") {
     if (music.on !== s.music) patch.music = music.on;
-    if (music.on && typeof music.since === "number") cueMusic(music.track ?? 0, Math.max(0, (clock() - music.since) / 1000));
+    if (music.on && typeof music.since === "number" && (arriving || music.since !== cuedSince)) {
+      cuedSince = music.since;
+      cueMusic(music.track ?? 0, Math.max(0, (clock() - music.since) / 1000));
+    }
   }
   if (Object.keys(patch).length) useStore.setState(patch);
 }

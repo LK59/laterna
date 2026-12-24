@@ -61,8 +61,12 @@ export function useRepairUnresolvedSheet(
    * bout de deux secondes ce filet effaçait l'adresse : la fiche n'apparaissait jamais, au moment
    * précis où la notification l'annonçait (29/09/2026). On relit donc le catalogue d'abord, et
    * on ne conclut que sur sa réponse.
+   *
+   * Plusieurs, et non le dernier (24/12/2026) : un titre absent, un autre, puis le premier de nouveau —
+   * sa relecture avait été demandée, sa réponse oubliée, et le filet n'attendait plus rien : ni fiche ni
+   * message, l'adresse gardée.
    */
-  const [answered, setAnswered] = useState<string | null>(null);
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   /** Une seule relecture par titre demandé : un titre vraiment absent ne coûte qu'une requête. */
   const asked = useRef(new Set<string>());
 
@@ -79,7 +83,7 @@ export function useRepairUnresolvedSheet(
 
   useEffect(() => {
     if (requested === null || resolved || !catalogueReady || failed) return;
-    if (answered === requested) {
+    if (answered.has(requested)) {
       const timer = setTimeout(() => {
         // Le message de §47 vient d'ici, à la conclusion, et de nulle part ailleurs. Il avait son
         // propre crochet (`useMissingTitleNotice`, 05/10/2026), monté avant celui-ci : sur un
@@ -114,7 +118,7 @@ export function useRepairUnresolvedSheet(
       // Un échec compte comme une réponse : le filet conclut alors comme avant.
       void Promise.resolve(mutate(catalogueKey))
         .catch(() => undefined)
-        .then(() => setAnswered(requested));
+        .then(() => setAnswered((all) => new Set(all).add(requested)));
     };
     ask();
     return () => {

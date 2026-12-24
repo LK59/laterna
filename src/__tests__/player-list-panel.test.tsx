@@ -62,6 +62,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("PlayerListPanel", () => {
+  // Jellyseerr en panne (24/12/2026) : « aucune demande » à quelqu'un qui en avait trente.
+  it("says the requests could not be read, on their tab only", async () => {
+    renderWith({
+      ...EMPTY_LISTS,
+      requestsUnavailable: true,
+      toWatch: [{ tmdbId: 603, type: "movie", title: "Matrix", year: 1999, poster: null, libraryId: 42, jellyfinId: null }],
+    });
+    expect(await screen.findByText("Matrix")).toBeTruthy();
+    expect(screen.queryByText("player.lists.failed")).toBeNull();
+    const tab = screen.getByText("player.lists.requests");
+    // Pas de « 0 » non plus : ce n'est pas un compte.
+    expect(tab.textContent).toBe("player.lists.requests");
+    fireEvent.click(tab);
+    expect(screen.getByText("player.lists.failed")).toBeTruthy();
+    expect(screen.queryByText("player.lists.empty.requests")).toBeNull();
+  });
+
   it("opens on the first segment that has something rather than on an empty Demandes", async () => {
     renderWith({
       ...EMPTY_LISTS,

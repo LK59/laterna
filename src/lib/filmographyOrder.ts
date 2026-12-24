@@ -37,6 +37,16 @@ export function isAppearance(c: { character?: string | null; genreIds?: readonly
   return (c.genreIds ?? []).some((g) => APPEARANCE_GENRES.has(g));
 }
 
+/**
+ * Un crédit d'équipe qui fait du titre un titre **de** cette personne : elle l'a réalisé, ou créé (une
+ * série). Les fiches et la recherche ne lisaient que la distribution (`cast`) : celle de Christopher
+ * Nolan annonçait « Réalisation » et ne montrait que des documentaires où il apparaît (24/12/2026).
+ * Les autres métiers restent dehors : un producteur délégué a son nom sur des centaines de titres.
+ */
+export function isDirection(job: string | null | undefined): boolean {
+  return job === "Director" || job === "Creator";
+}
+
 /** La note pondérée par le nombre de votes (moyenne bayésienne). */
 export function weightedRating(voteAverage: number | null | undefined, voteCount: number | null | undefined): number {
   const v = Math.max(0, voteCount ?? 0);

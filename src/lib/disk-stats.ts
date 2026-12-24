@@ -33,12 +33,26 @@ export interface DiskStats {
  * séparés, chacun avec sa copie de ce module — une mesure préparée dans l'une n'aurait jamais été lue
  * par l'autre.
  */
-interface DiskState { cached: DiskStats | null; computing: boolean }
+interface DiskState {
+  cached: DiskStats | null;
+  computing: boolean;
+  /** Le dernier inventaire raté, depuis le dernier réussi. */
+  failedAt?: number;
+}
 function state(): DiskState {
   const g = globalThis as unknown as Record<symbol, DiskState | undefined>;
   return (g[Symbol.for("laterna.diskStats")] ??= { cached: null, computing: false });
 }
 const CACHE_TTL_MS = 10 * 60_000;
+/** Après un échec, pas de nouvel inventaire avant cinq minutes, sauf demande : voir `storage-scan.ts`. */
+const RETRY_AFTER_FAILURE_MS = 5 * 60_000;
+
+/** Une mesure est-elle à faire sans qu'on la demande ? */
+function due(st: DiskState): boolean {
+  if (!st.cached) return true;
+  const now = Date.now();
+  return now - st.cached.computedAt > CACHE_TTL_MS && now - (st.failedAt ?? 0) > RETRY_AFTER_FAILURE_MS;
+}
 
 /** Maps "dev:ino" -> size for every regular file under `path`, deduping hardlinks
  *  (same inode counted once). Uses `find -exec stat` rather than walking in Node — a
@@ -46,23 +60,25 @@ const CACHE_TTL_MS = 10 * 60_000;
  *  calls, and it still gives us the per-file inode `du` can't. Deliberately not
  *  `find -printf`: the container runs BusyBox find, which doesn't support it and
  *  fails the whole command silently (swallowed by `|| true`) rather than falling
- *  back — GNU find's -printf is a no-op-looking trap here. */
+ *  back — GNU find's -printf is a no-op-looking trap here.
+ *
+ *  Un inventaire qui dépasse son délai **lève** (24/12/2026) : rendu vide, il affichait les films à 0 octet
+ *  sans erreur, et comptait en plus tous les partages liés à la bibliothèque. Un dossier absent, lui, rend
+ *  une liste vide (`|| true`) : une installation sans partages n'est pas en panne. */
 async function findInodeSizesAsync(path: string): Promise<Map<string, number>> {
   const map = new Map<string, number>();
-  try {
-    const { stdout } = await execAsync(
-      `find "${path}" -type f -exec stat -c '%d:%i %s' {} + 2>/dev/null || true`,
-      { timeout: 60_000, maxBuffer: 64 * 1024 * 1024 }
-    );
-    for (const line of stdout.split("\n")) {
-      if (!line) continue;
-      const spaceIdx = line.indexOf(" ");
-      if (spaceIdx === -1) continue;
-      const key = line.slice(0, spaceIdx);
-      const size = parseInt(line.slice(spaceIdx + 1));
-      if (!isNaN(size) && !map.has(key)) map.set(key, size);
-    }
-  } catch { /* leave map empty — treated as "unknown", not zero, by caller error state */ }
+  const { stdout } = await execAsync(
+    `find "${path}" -type f -exec stat -c '%d:%i %s' {} + 2>/dev/null || true`,
+    { timeout: 60_000, maxBuffer: 64 * 1024 * 1024 }
+  );
+  for (const line of stdout.split("\n")) {
+    if (!line) continue;
+    const spaceIdx = line.indexOf(" ");
+    if (spaceIdx === -1) continue;
+    const key = line.slice(0, spaceIdx);
+    const size = parseInt(line.slice(spaceIdx + 1));
+    if (!isNaN(size) && !map.has(key)) map.set(key, size);
+  }
   return map;
 }
 
@@ -87,17 +103,16 @@ async function mediaRootPresent(): Promise<boolean> {
 
 async function computeAsync(): Promise<void> {
   const st = state();
+  // L'espace libre se lit à part : il reste juste quand l'inventaire des fichiers, lui, n'aboutit pas.
+  let disk = UNKNOWN_DISK;
   try {
     if (!(await mediaRootPresent())) {
       st.cached = { moviesBytes: 0, tvBytes: 0, seedsBytes: 0, disk: UNKNOWN_DISK, computedAt: Date.now(), computing: false, error: null, mediaMissing: true };
       return;
     }
-    const [movieInodes, tvInodes, seedInodes, disk] = await Promise.all([
-      findInodeSizesAsync(MOVIES_PATH),
-      findInodeSizesAsync(TV_PATH),
-      findInodeSizesAsync(SEEDS_PATH),
-      dfStatsAsync(MEDIA_ROOT),
-    ]);
+    const df = dfStatsAsync(MEDIA_ROOT).then((d) => void (disk = d));
+    const inventories = Promise.all([findInodeSizesAsync(MOVIES_PATH), findInodeSizesAsync(TV_PATH), findInodeSizesAsync(SEEDS_PATH)]);
+    const [movieInodes, tvInodes, seedInodes] = await inventories.finally(() => df);
 
     const moviesBytes = sumSizes(movieInodes);
     const tvBytes = sumSizes(tvInodes);
@@ -110,11 +125,13 @@ async function computeAsync(): Promise<void> {
     }
 
     st.cached = { moviesBytes, tvBytes, seedsBytes, disk, computedAt: Date.now(), computing: false, error: null };
+    st.failedAt = undefined;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    st.failedAt = Date.now();
     st.cached = st.cached
       ? { ...st.cached, computing: false, error: msg }
-      : { moviesBytes: -1, tvBytes: -1, seedsBytes: -1, disk: { total: -1, used: -1, free: -1 }, computedAt: Date.now(), computing: false, error: msg };
+      : { moviesBytes: -1, tvBytes: -1, seedsBytes: -1, disk, computedAt: Date.now(), computing: false, error: msg };
   } finally {
     st.computing = false;
   }
@@ -131,11 +148,10 @@ function triggerCompute(): void {
 
 export function getDiskStats(forceRefresh = false): DiskStats {
   const st = state();
-  const expired = !st.cached || Date.now() - st.cached.computedAt > CACHE_TTL_MS;
-  if (forceRefresh || expired) triggerCompute();
+  if (forceRefresh || due(st)) triggerCompute();
   if (st.cached) return { ...st.cached, computing: st.computing };
   return { moviesBytes: -1, tvBytes: -1, seedsBytes: -1, disk: { total: -1, used: -1, free: -1 }, computedAt: 0, computing: true, error: null };
 }
 
-// Warm up on module load
-triggerCompute();
+// Au chargement, s'il n'y a rien de frais : chaque route a sa copie du module (voir `storage-scan.ts`).
+if (due(state())) triggerCompute();

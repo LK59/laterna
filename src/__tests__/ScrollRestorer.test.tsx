@@ -135,6 +135,15 @@ describe("ScrollRestorer", () => {
     link.remove();
   });
 
+  // 24/12/2026 : la liste gardait « / », l'adresse que l'accueil de la gestion a quittée le 05/09.
+  it("rend sa place à l'accueil de la gestion", async () => {
+    sessionStorage.setItem("scroll:/gestion", "1200");
+    mockPathname.mockReturnValue("/gestion");
+    render(<ScrollRestorer />);
+    await flushFrames();
+    expect(main.scrollTop).toBe(1200);
+  });
+
   it("ignore les liens qui quittent l'app", async () => {
     mockPathname.mockReturnValue("/radarr");
     window.history.replaceState({}, "", "/radarr");

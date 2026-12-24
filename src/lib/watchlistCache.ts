@@ -1,7 +1,7 @@
 "use client";
 
 import { mutate } from "swr";
-import { TO_WATCH_KEY } from "@/lib/swr";
+import { TO_WATCH_KEY, isWatchlistViewKey } from "@/lib/swr";
 import type { WatchlistItem, WatchlistStatus } from "@/lib/db";
 
 /**
@@ -68,13 +68,7 @@ function ebauche(ref: WatchlistRef, status: WatchlistStatus): WatchlistItem {
  * Exportée pour la demande d'un titre, qui touche les mêmes vues sans rien changer à la liste.
  */
 export function refreshWatchlistViews(): void {
-  void mutate(
-    (key) =>
-      typeof key === "string" &&
-      (key.startsWith("/api/watchlist") ||
-        key === "/api/player/lists" ||
-        key.startsWith("/api/player/title/"))
-  );
+  void mutate(isWatchlistViewKey);
 }
 
 export function noteWatchlistChange(ref: WatchlistRef, status: WatchlistStatus | null): void {

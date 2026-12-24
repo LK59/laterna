@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { NextRequest } from "next/server";
 
 const mockJellyseerr = {
@@ -51,6 +51,15 @@ describe("GET /api/jellyseerr/media", () => {
     expect((await res.json()).status).toBe(1);
   });
 
+  // 24/12/2026 : la fenêtre de demande lisait « aucune saison » et concluait que la série n'en avait pas.
+  it("dit qu'elle n'a pas pu lire les saisons, sans quitter le 200", async () => {
+    mockJellyseerr.getTvMedia.mockRejectedValue(new Error("down"));
+    const { GET } = await import("@/app/api/jellyseerr/media/route");
+    const res = await GET(fakeReq({ params: { tmdbId: "7", type: "series" } }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 1, seasons: [], unavailable: true });
+  });
+
   it("routes to getTvMedia for type=series", async () => {
     mockJellyseerr.getTvMedia.mockResolvedValue({ mediaInfo: { status: 4 } });
     const { GET } = await import("@/app/api/jellyseerr/media/route");
@@ -70,7 +79,7 @@ describe("GET /api/jellyseerr/my-requests", () => {
     mockJellyseerr.getRequests.mockResolvedValue({ results: [{ id: 1 }] });
     const { GET } = await import("@/app/api/jellyseerr/my-requests/route");
     const res = await GET(fakeReq());
-    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("all", undefined);
+    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("all");
     expect((await res.json()).results).toEqual([{ id: 1 }]);
   });
 
@@ -100,19 +109,51 @@ describe("GET /api/jellyseerr/my-requests", () => {
   });
 });
 
+// 24/12/2026 : Jellyseerr arrêté, l'écran disait « aucune demande » et la page Santé restait verte.
+describe("GET /api/jellyseerr/my-requests — Jellyseerr en panne", () => {
+  beforeEach(() => vi.stubEnv("JELLYSEERR_API_KEY", "k"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["les demandes", () => {
+      mockJellyseerr.getUsers.mockResolvedValue({ results: [{ id: 5, jellyfinUsername: "victor" }] });
+      mockJellyseerr.getRequestsByUser.mockRejectedValue(new Error("down"));
+    }],
+    ["les comptes", () => mockJellyseerr.getUsers.mockRejectedValue(new Error("down"))],
+  ])("répond 502 quand il ne rend pas %s", async (_what, breakIt) => {
+    mockVerifySessionFull.mockResolvedValue({ role: "user", jfUser: "victor" });
+    breakIt();
+    const { GET } = await import("@/app/api/jellyseerr/my-requests/route");
+    expect((await GET(fakeReq())).status).toBe(502);
+  });
+
+  it("reste une liste vide quand il n'est pas configuré", async () => {
+    vi.stubEnv("JELLYSEERR_API_KEY", "");
+    mockVerifySessionFull.mockResolvedValue({ role: "user", jfUser: "victor" });
+    mockJellyseerr.getUsers.mockRejectedValue(new Error("401"));
+    const { GET } = await import("@/app/api/jellyseerr/my-requests/route");
+    const res = await GET(fakeReq());
+    expect(res.status).toBe(200);
+    expect((await res.json()).results).toEqual([]);
+  });
+});
+
+// Gestes d'administrateur : la clé d'API, jamais le cookie d'une session qui se prolonge sans lui (24/12/2026).
 describe("POST /api/jellyseerr/requests/[id]", () => {
+  beforeEach(() => mockVerifySessionFull.mockResolvedValue({ role: "admin", jfUser: "victor", jsCookie: "s%3Aperime" }));
+
   it("approves on action=approve", async () => {
     mockJellyseerr.approveRequest.mockResolvedValue({ ok: true });
     const { POST } = await import("@/app/api/jellyseerr/requests/[id]/route");
     await POST(fakeReq({ body: { action: "approve" } }), { params: Promise.resolve({ id: "3" }) });
-    expect(mockJellyseerr.approveRequest).toHaveBeenCalledWith(3, undefined);
+    expect(mockJellyseerr.approveRequest).toHaveBeenCalledWith(3);
   });
 
   it("declines on action=decline", async () => {
     mockJellyseerr.declineRequest.mockResolvedValue({ ok: true });
     const { POST } = await import("@/app/api/jellyseerr/requests/[id]/route");
     await POST(fakeReq({ body: { action: "decline" } }), { params: Promise.resolve({ id: "3" }) });
-    expect(mockJellyseerr.declineRequest).toHaveBeenCalledWith(3, undefined);
+    expect(mockJellyseerr.declineRequest).toHaveBeenCalledWith(3);
   });
 
   it("returns 400 for an unknown action", async () => {
@@ -152,11 +193,19 @@ describe("GET /api/jellyseerr/requests", () => {
   });
 
   it("uses the filter query param for an admin session", async () => {
-    mockVerifySessionFull.mockResolvedValue({ role: "admin" });
+    mockVerifySessionFull.mockResolvedValue({ role: "admin", jfUser: "victor", jsCookie: "s%3Aperime" });
     mockJellyseerr.getRequests.mockResolvedValue({ results: [], pageInfo: { results: 0 } });
     const { GET } = await import("@/app/api/jellyseerr/requests/route");
     await GET(fakeReq({ params: { filter: "approved" } }));
-    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("approved", undefined);
+    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("approved");
+  });
+
+  it("lit cent demandes en attente : au-delà de 25, les autres n'étaient nulle part (24/12/2026)", async () => {
+    mockVerifySessionFull.mockResolvedValue({ role: "admin" });
+    mockJellyseerr.getRequests.mockResolvedValue({ results: [], pageInfo: { results: 0 } });
+    const { GET } = await import("@/app/api/jellyseerr/requests/route");
+    await GET(fakeReq());
+    expect(mockJellyseerr.getRequests).toHaveBeenCalledWith("pending", 100);
   });
 });
 

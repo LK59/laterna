@@ -9,7 +9,7 @@ export const IMAGE_ACCEPT = "image/jpeg,image/png,image/heic,image/heif,image/we
 export const MAX_PICKED = 6;
 
 /** Une vignette, ou le nom du fichier quand ce navigateur ne sait pas l'afficher (un HEIC sur Chrome). */
-function Thumb({ file, onRemove }: { file: File; onRemove: () => void }) {
+function Thumb({ file, disabled, onRemove }: { file: File; disabled: boolean; onRemove: () => void }) {
   const t = useT();
   const url = useMemo(() => URL.createObjectURL(file), [file]);
   const [broken, setBroken] = useState(false);
@@ -25,6 +25,7 @@ function Thumb({ file, onRemove }: { file: File; onRemove: () => void }) {
       )}
       <button
         type="button"
+        disabled={disabled}
         onClick={onRemove}
         aria-label={t("report.ui.removeImage")}
         className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
@@ -35,19 +36,20 @@ function Thumb({ file, onRemove }: { file: File; onRemove: () => void }) {
   );
 }
 
-/** Joindre des captures : un bouton, les vignettes, et la croix de chacune. */
-export function ImagePicker({ files, onChange, max = MAX_PICKED }: { files: File[]; onChange: (files: File[]) => void; max?: number }) {
+/** Joindre des captures : un bouton, les vignettes, et la croix de chacune. `disabled` : pendant l'envoi, la liste ne bouge plus. */
+export function ImagePicker({ files, onChange, max = MAX_PICKED, disabled = false }: { files: File[]; onChange: (files: File[]) => void; max?: number; disabled?: boolean }) {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {files.map((file, i) => (
-          <Thumb key={`${file.name}-${i}-${file.size}`} file={file} onRemove={() => onChange(files.filter((_, j) => j !== i))} />
+          <Thumb key={`${file.name}-${i}-${file.size}`} file={file} disabled={disabled} onRemove={() => onChange(files.filter((_, j) => j !== i))} />
         ))}
         {files.length < max && (
           <button
             type="button"
+            disabled={disabled}
             onClick={() => input.current?.click()}
             className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/20 text-xs text-muted transition-colors hover:border-white/40 hover:text-white"
           >
@@ -59,6 +61,7 @@ export function ImagePicker({ files, onChange, max = MAX_PICKED }: { files: File
       <input
         ref={input}
         type="file"
+        disabled={disabled}
         accept={IMAGE_ACCEPT}
         multiple
         className="hidden"

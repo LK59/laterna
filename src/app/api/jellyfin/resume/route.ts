@@ -10,6 +10,24 @@ import { libraryIndex, withoutWatched } from "@/lib/watched";
 import { timedRoute } from "@/lib/serverTiming";
 import { upstreamErrorResponse } from "@/lib/api-helpers";
 
+/**
+ * Dix films **et** dix épisodes (24/12/2026). Jellyfin en rendait dix, tous types mêlés, avant le retrait
+ * de ce qui est vu — alors que la rangée ne prend ici que les films, ses épisodes venant d'« À suivre » :
+ * dix épisodes laissés en route suffisaient à cacher tous les films commencés. On en demande davantage,
+ * comme « À suivre », et chaque type a ses dix places.
+ */
+const ASKED = 50;
+const KEPT_PER_TYPE = 10;
+function firstOfEachType<T extends { Type?: string }>(items: T[]): T[] {
+  const counts = new Map<string, number>();
+  return items.filter((item) => {
+    const type = item.Type ?? "";
+    const n = (counts.get(type) ?? 0) + 1;
+    counts.set(type, n);
+    return n <= KEPT_PER_TYPE;
+  });
+}
+
 // Le temps de la route, dit au navigateur pour la ligne d'ouverture — voir `timedRoute`.
 export const GET = timedRoute(getResume);
 
@@ -27,7 +45,7 @@ async function getResume(req: NextRequest) {
    * client ce qu'il tenait : SWR garde sa donnée quand une relecture échoue.
    */
   // Les trois ensemble, comme avant : le chemin heureux n'attend rien de plus.
-  const settled = await Promise.allSettled([jellyfin.getResumeItems(session.jfId), catalogueLinks(), libraryIndex()]);
+  const settled = await Promise.allSettled([jellyfin.getResumeItems(session.jfId, ASKED), catalogueLinks(), libraryIndex()]);
   const [resumeResult, linksResult, indexResult] = settled;
   if (resumeResult.status === "rejected") return upstreamFailure(resumeResult.reason, "jellyfin-resume");
   // Les deux autres ne levaient pas avant non plus d'une façon qui vidait la rangée : rendue telle quelle.
@@ -38,7 +56,7 @@ async function getResume(req: NextRequest) {
   const index = indexResult.value;
   // Sans ce qui est vu (DECISIONS.md §51) : une série marquée vue, un film marqué vu depuis sa
   // dernière lecture. Le filtre est commun à « Reprendre » et « À suivre » (`withoutWatched`).
-  const resumeData = { ...rawResume, Items: withoutWatched(session.jfId, rawResume.Items, index) };
+  const resumeData = { ...rawResume, Items: firstOfEachType(withoutWatched(session.jfId, rawResume.Items, index)) };
 
   const items = resumeData.Items.map((item) => {
     const positionTicks = item.UserData?.PlaybackPositionTicks ?? 0;

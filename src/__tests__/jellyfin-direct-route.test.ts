@@ -343,6 +343,8 @@ describe("sous-titres posés à côté du film", () => {
     expect(body.externalSubtitles[0].url).toContain(`/api/jellyfin/stream/subtitle/${validId}`);
     expect(body.externalSubtitles[0].url).toContain("index=3");
     expect(body.externalSubtitles[0].url).toContain("mediaSourceId=src-1");
+    // Un fichier à côté peut être remplacé : la route des sous-titres ne le laisse pas en cache (24/12/2026).
+    expect(body.externalSubtitles[0].url).toContain("&external=1");
   });
 
   it("laisse de côté celles qui sont dans le fichier, et celles qui sont des images", async () => {

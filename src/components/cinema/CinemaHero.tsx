@@ -187,6 +187,7 @@ export function HeroBannerControls({
   const infoRef = useRef<HTMLButtonElement>(null);
   const step = (delta: number) => onPick((index + delta + count) % count);
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return; // le retour du navigateur, voir `useTvGridNav`
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       e.stopPropagation();

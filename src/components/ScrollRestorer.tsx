@@ -12,7 +12,9 @@ import { useEffect, useRef } from "react";
  * a été signalé : ouvrir un film et se retrouver au milieu de sa page.
  */
 const RESTORES_SCROLL = new Set([
-  "/",
+  // L'accueil de la gestion, et non « / » : il a quitté cette adresse le 05/09/2026 (c'est celle du
+  // cinéma, qui n'a pas ce composant), et la liste ne l'avait pas suivi (24/12/2026).
+  "/gestion",
   "/radarr",
   "/sonarr",
   "/calendar",

@@ -17,13 +17,15 @@ export async function GET(req: NextRequest) {
   const itemId = req.nextUrl.searchParams.get("itemId");
   if (!isJellyfinId(itemId)) return new NextResponse(null, { status: 400 });
   const playing = await streamDeckPlays().catch(() => null);
-  if (!playing?.plays.some((p) => p.imageItemId === itemId)) return new NextResponse(null, { status: 404 });
+  // Jellyfin injoignable n'est pas « pas d'affiche » : le plugin retient un 404 pour toute la lecture, et réessaie un 502.
+  if (!playing) return new NextResponse(null, { status: 502 });
+  if (!playing.plays.some((p) => p.imageItemId === itemId)) return new NextResponse(null, { status: 404 });
   try {
     const url = `${config.jellyfin.url}/Items/${itemId}/Images/Primary?${new URLSearchParams({ quality: "80", maxHeight: "288" })}`;
     const res = await jellyfinFetch(url, { signal: AbortSignal.any([req.signal, AbortSignal.timeout(8000)]), headers: jellyfinAuthHeaders(config.jellyfin.apiKey) });
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
-      return new NextResponse(null, { status: 404 });
+      return new NextResponse(null, { status: res.status >= 500 ? 502 : 404 });
     }
     return new NextResponse(await res.blob(), {
       headers: { "Content-Type": res.headers.get("Content-Type") ?? "image/jpeg", "Cache-Control": "private, max-age=3600" },

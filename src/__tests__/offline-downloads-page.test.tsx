@@ -11,12 +11,16 @@ import type { OfflineDownload } from "@/lib/offline/downloads";
 const play = vi.fn();
 const remove = vi.fn(async (id: string) => void id);
 let list: OfflineDownload[] = [];
+let playerMode = "closed";
+const retry = vi.fn(async (id: string): Promise<void> => void id);
+const toastError = vi.fn();
+vi.mock("@/components/Toast", () => ({ useToast: () => ({ error: toastError, success: vi.fn(), info: vi.fn() }) }));
 
 vi.mock("@/components/TranslationProvider", () => ({
   useT: () => (k: string, v?: Record<string, unknown>) => (v ? `${k}:${Object.values(v).join(",")}` : k),
   useLocale: () => ({ locale: "fr", setLocale: async () => {} }),
 }));
-vi.mock("@/components/PlaybackProvider", () => ({ usePlayback: () => ({ play }) }));
+vi.mock("@/components/PlaybackProvider", () => ({ usePlayback: () => ({ play }), usePlaybackMode: () => playerMode }));
 vi.mock("@/lib/offline/deviceStore", () => ({ deviceStore: { readPoster: async () => null }, deviceStoreSupported: () => true }));
 vi.mock("@/lib/offline/downloads", () => ({
   useOfflineDownloads: () => list,
@@ -25,6 +29,7 @@ vi.mock("@/lib/offline/downloads", () => ({
   useOfflineDownloadFor: () => null,
   initOfflineDownloads: async () => {},
   startOfflineDownload: async () => {},
+  retryOfflineDownload: (id: string) => retry(id),
 }));
 
 import { groupOfflineDownloads, offlineRemainingSeconds, offlineSeriesNext } from "@/lib/offline/downloadGroups";
@@ -188,6 +193,46 @@ describe("OfflineDownloadsView", () => {
     const confirm = screen.getAllByRole("button", { name: /player\.downloads\.remove/ }).at(-1)!;
     await act(async () => fireEvent.click(confirm));
     expect(remove).toHaveBeenCalledWith("f1");
+  });
+
+  // 24/12/2026 : la ligne disparaissait sans un mot (le retrait passait avant la demande).
+  it("« Réessayer » refusé le dit", async () => {
+    list = [download({ id: "f1", title: "Dune", state: "failed" })];
+    retry.mockRejectedValueOnce(Object.assign(new Error("trop"), { code: "offline-limit" }));
+    render(<OfflineDownloadsView />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "player.downloads.retry" })));
+    expect(retry).toHaveBeenCalledWith("f1");
+    expect(toastError).toHaveBeenCalledExactlyOnceWith("player.downloads.startFailed:errors.codes.offline-limit");
+  });
+
+  it("un téléchargement arrêté parce que l'appareil est plein le dit", () => {
+    list = [download({ id: "f1", title: "Dune", state: "paused", bytes: 420_000_000, deviceFull: true })];
+    render(<OfflineDownloadsView />);
+    expect(screen.getAllByText("player.downloads.deviceFull").length).toBeGreaterThan(0);
+  });
+
+  /**
+   * « Lire » laisse la fiche montée sous le film (§7.3) : Échap la refermait — et le film avec elle, leurs
+   * entrées d'historique étant empilées —, et ↓ emmenait le focus du lecteur dans son menu caché.
+   */
+  it("sous un film en plein écran, la fiche n'écoute plus le clavier", async () => {
+    list = [download({ id: "f1", title: "Dune" })];
+    const { rerender } = render(<OfflineDownloadsView />);
+    await openCard(/^Dune/);
+    playerMode = "full";
+    rerender(<OfflineDownloadsView key="film" />);
+    await openCard(/^Dune/);
+    (document.activeElement as HTMLElement | null)?.blur();
+    for (const key of ["Escape", "Backspace", "ArrowDown"]) fireEvent.keyDown(window, { key });
+    expect(document.activeElement).toBe(document.body);
+    expect(screen.getByRole("dialog").style.pointerEvents).toBe("");
+    // Le film fermé, la fiche reprend ses touches.
+    playerMode = "closed";
+    cleanup();
+    render(<OfflineDownloadsView />);
+    await openCard(/^Dune/);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")?.style.pointerEvents ?? "none").toBe("none");
   });
 
   it("« Fiche en ligne » seulement dans le cinéma : le film par Radarr, la série par Sonarr", async () => {

@@ -57,6 +57,7 @@ vi.mock("@/lib/offline/downloads", () => ({
   offlineAccount: () => "acc",
   saveOfflinePosition: vi.fn(),
   markOfflineWatched: (id: string) => markWatched(id),
+  holdOfflinePlayback: () => () => {},
 }));
 vi.mock("@/lib/offline/episodeDownloads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/offline/episodeDownloads")>()),

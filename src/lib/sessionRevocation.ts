@@ -1,9 +1,11 @@
-import type { SessionPayload } from "@/lib/auth";
+import type { NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySessionToken, type SessionPayload } from "@/lib/auth";
 import { sessionDb } from "@/lib/db";
 import { forgetJellyfinToken, jellyfinAccountClosed, jellyfinTokenAlive, jellyfinTokenKnownDead } from "@/lib/jellyfinToken";
 import { forgetBeat } from "@/lib/activity/presence";
 import { revokeJellyfinDevices } from "@/lib/jellyfinRevoke";
 import { logAuthEvent } from "@/lib/eventLogs";
+import { logError } from "@/lib/logger";
 
 /**
  * Ce que Jellyfin a dit du jeton d'une session, appliqué à une route d'API — une seule écriture de la
@@ -44,6 +46,27 @@ export function closeRevokedSession(session: SessionPayload): void {
   logAuthEvent("token-refused", { user: session.jfUser ?? session.u });
   forgetJellyfinToken(session.jti);
   forgetBeat(session.jti);
+}
+
+/**
+ * Ferme la session que ce navigateur avait, quand une entrée réussie vient d'en ouvrir une autre — un
+ * lien de partage, une connexion Jellyfin, le compte local. Seul le cookie était remplacé à la
+ * connexion : depuis que `/login` se montre malgré une session (`signedInElsewhere`, `src/proxy.ts`),
+ * « Se reconnecter » laissait un appareil fantôme dans « Appareils connectés », et la fin de l'assistant
+ * une session d'administration valable sept jours (24/12/2026). L'appareil Jellyfin est révoqué comme à
+ * la déconnexion.
+ *
+ * Gardée : l'entrée a déjà réussi, un ménage qui lève ne doit pas la transformer en échec.
+ */
+export async function closeReplacedSession(req: NextRequest, why: string): Promise<void> {
+  try {
+    const previous = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
+    if (!previous?.jti) return;
+    forgetBeat(previous.jti);
+    void revokeJellyfinDevices([sessionDb.delete(previous.jti)], why);
+  } catch (error) {
+    logError("session.replace", error, { where: why });
+  }
 }
 
 /**

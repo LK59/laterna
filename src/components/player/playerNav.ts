@@ -48,6 +48,12 @@ export function activePanel(route: CinemaRoute): PlayerPanel {
  * dans l'historique.
  */
 /**
+ * La fiche d'un livre, ou « Tous les livres », est à l'écran (24/12/2026). Oubliées ici, « Accueil » ne faisait
+ * rien et les autres onglets s'ouvraient dessous : le bouton s'allumait, l'écran ne changeait pas.
+ */
+const booksCover = (route: CinemaRoute): boolean => !!route.book || !!route.booksAll;
+
+/**
  * Sur ce panneau, et rien par-dessus — la seule définition, pour `openPanel` et pour le second
  * appui sur Recherche de la barre du bas (qui lève alors le clavier, au relâchement).
  */
@@ -65,6 +71,7 @@ export function isOnPanel(panel: PlayerPanel, current: CinemaRoute): boolean {
     current.browse !== null ||
     // Les téléchargements recouvrent l'accueil : y retourner depuis la barre les referme.
     current.downloads ||
+    booksCover(current) ||
     // L'activité remplace le panneau Compte : y retourner depuis le rail doit la refermer.
     accountScreenOpen(current);
   return activePanel(current) === panel && !covered;
@@ -89,6 +96,10 @@ export function openPanel(panel: PlayerPanel, current: CinemaRoute, mode: "push"
     report: null,
     news: null,
     downloads: false,
+    // La fiche d'un livre et « Tous les livres » (24/12/2026) ; `books` reste, on revient à sa catégorie.
+    book: null,
+    reading: false,
+    booksAll: null,
   } satisfies Partial<CinemaRoute>;
 
   if (panel === "home") {
@@ -99,7 +110,8 @@ export function openPanel(panel: PlayerPanel, current: CinemaRoute, mode: "push"
       !current.discover &&
       !current.person &&
       !current.browse &&
-      !current.downloads;
+      !current.downloads &&
+      !booksCover(current);
     // Le glisser de la lentille réécrit l'entrée que l'appui vient d'écrire ; sinon la règle des
     // onglets (DECISIONS.md §103) : rendre l'entrée d'onglet quand l'accueil est dessous.
     if (mode === "replace") cinemaNavigate(closed, "replace");

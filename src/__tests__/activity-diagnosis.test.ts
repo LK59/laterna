@@ -260,3 +260,27 @@ describe("« À gérer » et le blocage isolé (14/11/2026)", () => {
     expect(isLoneStall(rebuilt)).toBe(false);
   });
 });
+
+describe("l'instant d'un échec (24/12/2026)", () => {
+  // Comparé aux dates d'effacement : daté de l'ouverture du film, un échec survenu après restait caché.
+  it("est celui de l'échec, pas de l'ouverture ni de la fin de la séance", () => {
+    const records = seance("a", "tard", MAC, false);
+    const t = records[0]._t;
+    const base = records[0];
+    const lines = [...records, { ...base, kind: "error", reason: "x", _t: t + 3_600_000 }, { ...base, kind: "stop", why: "close", _t: t + 7_200_000 }] as LogRecord[];
+    expect(diagnoseTitles(buildSeances(lines))[0].lastFailure).toBe(t + 3_600_000);
+    // Une relance du lecteur serveur après un échec n'est pas un incident, mais c'est un échec.
+    const server = { ...base, player: "serveur", itemId: "srv", session: "srv" };
+    const restarted = [{ ...server, _t: t }, { ...server, retry: 1, _t: t + 60_000 }, { ...server, kind: "stop", why: "close", _t: t + 120_000 }] as LogRecord[];
+    expect(diagnoseTitles(buildSeances(restarted))[0].lastFailure).toBe(t + 60_000);
+  });
+
+  // Renvoyé vingt minutes plus tard, le blocage n'était plus rattaché à la bascule qui l'avait suivi.
+  it("un blocage renvoyé à la reconnexion reste celui de la connexion lente", () => {
+    const [start] = seance("a", "lent", MAC, false);
+    const slow = { ...start, kind: "fallback", reason: "connexion trop lente", _t: start._t + 70_000 };
+    const onTime = [start, { ...start, kind: "stall", position: 30, _t: start._t + 60_000 }, slow] as LogRecord[];
+    const resent = [start, slow, { ...start, kind: "stall", position: 30, _t: start._t + 1_260_000, resent: true, lateByMs: 1_200_000 }] as LogRecord[];
+    for (const lines of [onTime, resent]) expect(buildSeances(lines)[0]).toMatchObject({ stalls: 0, netStalls: 1 });
+  });
+});

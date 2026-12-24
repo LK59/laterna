@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
 
-const mockSonarr = { getSeriesById: vi.fn(), getQueue: vi.fn() };
+const mockSonarr = { getSeriesById: vi.fn(), getQueueForSeries: vi.fn() };
 vi.mock("@/lib/clients/sonarr", () => ({ sonarr: mockSonarr }));
 const mockBazarr = { getEpisodesDetails: vi.fn() };
 vi.mock("@/lib/clients/bazarr", () => ({ bazarr: mockBazarr }));
@@ -52,7 +52,7 @@ beforeEach(() => {
   mockTmdb.getTv.mockResolvedValue({ overview: "o", genres: [], credits: { cast: [] } });
   mockTmdb.getTvVideos.mockResolvedValue({ results: [] });
   mockBazarr.getEpisodesDetails.mockResolvedValue([]);
-  mockSonarr.getQueue.mockResolvedValue({ records: [] });
+  mockSonarr.getQueueForSeries.mockResolvedValue([]);
   mockCachedSeries.mockResolvedValue([]);
 });
 
@@ -72,6 +72,15 @@ describe("GET /api/sonarr/series/[id]/info", () => {
     expect(mockTmdb.getTv).toHaveBeenCalledWith(100);
   });
 
+  // Une série récente que TMDB ne relie pas encore à TVDB (24/12/2026) ; le TMDB du catalogue fait foi (§89).
+  it("prend le TMDB que Sonarr connaît, sans demander la correspondance", async () => {
+    mockCachedSeries.mockResolvedValue([{ id: 1, tvdbId: 555, tmdbId: 321, imdbId: null }]);
+    const { GET } = await import("@/app/api/sonarr/series/[id]/info/route");
+    await GET(fakeReq(), params("1"));
+    expect(mockTmdb.findTvByTvdbId).not.toHaveBeenCalled();
+    expect(mockTmdb.getTv).toHaveBeenCalledWith(321);
+  });
+
   it("skips TMDB detail calls entirely when the TVDB->TMDB lookup finds nothing", async () => {
     mockCachedSeries.mockResolvedValue([{ id: 1, tvdbId: 555, imdbId: null }]);
     mockTmdb.findTvByTvdbId.mockResolvedValue({ tv_results: [] });
@@ -84,15 +93,15 @@ describe("GET /api/sonarr/series/[id]/info", () => {
 
   it("filters queue records to only this series' active downloads", async () => {
     mockCachedSeries.mockResolvedValue([{ id: 1, tvdbId: 555, imdbId: null }]);
-    mockSonarr.getQueue.mockResolvedValue({
-      records: [
-        { seriesId: 1, episodeId: 10, title: "Ep1", status: "downloading" },
-        { seriesId: 2, episodeId: 20, title: "Other series", status: "downloading" },
-      ],
-    });
+    // La file de la série, et non celle de Sonarr : ses 50 premières lignes en cachaient le reste (24/12/2026).
+    mockSonarr.getQueueForSeries.mockResolvedValue([
+      { seriesId: 1, episodeId: 10, title: "Ep1", status: "downloading" },
+      { seriesId: 2, episodeId: 20, title: "Other series", status: "downloading" },
+    ]);
     const { GET } = await import("@/app/api/sonarr/series/[id]/info/route");
     const res = await GET(fakeReq(), params("1"));
     const body = await res.json();
+    expect(mockSonarr.getQueueForSeries).toHaveBeenCalledWith(1);
     expect(body.activeDownloads).toHaveLength(1);
     expect(body.activeDownloads[0].episodeId).toBe(10);
   });

@@ -77,11 +77,42 @@ export function overQuota(usageBytes: number | null | undefined, budget: Storage
   return typeof usageBytes === "number" && Number.isFinite(usageBytes) && usageBytes > budget.totalChunks * MIB + 256 * MIB;
 }
 
-/** L'occupation du site selon le navigateur, ou null. Ne lève jamais. */
+/** Le dossier des téléchargements hors ligne (`offline/deviceStore.ts`), qu'on ne charge pas ici : un test tient les deux ensemble. */
+export const OFFLINE_ROOT = "cine-offline";
+
+type Entry = { kind: "file"; getFile(): Promise<Blob> } | { kind: "directory"; values(): AsyncIterable<Entry> };
+
+async function bytesUnder(entry: Entry): Promise<number> {
+  if (entry.kind === "file") return (await entry.getFile()).size;
+  let total = 0;
+  for await (const child of entry.values()) {
+    // Un fichier qui ne se lit pas ne compte pas : l'occupation reste alors du côté prudent.
+    total += await bytesUnder(child).catch(() => 0);
+  }
+  return total;
+}
+
+/** Ce que les téléchargements hors ligne occupent vraiment, tous comptes de l'appareil. 0 sans pouvoir le lire. */
+async function offlineBytes(): Promise<number> {
+  try {
+    const root = await navigator.storage.getDirectory();
+    return await bytesUnder((await root.getDirectoryHandle(OFFLINE_ROOT)) as unknown as Entry);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * L'occupation du site selon le navigateur, ou null. Ne lève jamais.
+ *
+ * Sans les téléchargements hors ligne (24/12/2026) : un seul film gardé pour l'avion dépassait le plafond
+ * d'`overQuota`, et la reprise instantanée n'ajoutait plus aucun titre tant qu'il restait sur l'appareil.
+ */
 export async function deviceUsage(): Promise<number | null> {
   try {
     const estimate = await navigator.storage?.estimate?.();
-    return typeof estimate?.usage === "number" ? estimate.usage : null;
+    if (typeof estimate?.usage !== "number") return null;
+    return Math.max(0, estimate.usage - (await offlineBytes()));
   } catch {
     return null;
   }

@@ -22,6 +22,7 @@ const account = vi.hoisted(() => ({
   signIns: 0,
   failCreate: false,
   gone: false,
+  whileWaiting: null as (() => Promise<unknown>) | null,
 }));
 vi.mock("@/lib/share/jellyfinAccount", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/share/jellyfinAccount")>();
@@ -41,6 +42,7 @@ vi.mock("@/lib/share/jellyfinAccount", async (importOriginal) => {
     setShareAccountDisabled: async (id: string, disabled: boolean) => {
       if (account.gone) throw new real.ShareAccountGone("GET /Users/{id} : HTTP 404");
       account.disabled.push([id, disabled]);
+      await account.whileWaiting?.();
     },
     deleteShareAccount: async (id: string) => {
       account.deleted.push(id);
@@ -60,6 +62,7 @@ beforeEach(async () => {
   account.signIns = 0;
   account.failCreate = false;
   account.gone = false;
+  account.whileWaiting = null;
   const { getDb } = await import("@/lib/db");
   getDb().prepare("DELETE FROM shares").run();
   getDb().prepare("DELETE FROM sessions").run();
@@ -209,6 +212,49 @@ describe("la vie d'un lien", () => {
     expect(account.deleted).toEqual([]);
   });
 
+  // 24/12/2026 : prolongé pendant que le passage attendait Jellyfin, le lien s'affichait actif et refusait l'invité.
+  it("prolongé pendant que le passage régulier le ferme : le compte est rouvert", async () => {
+    const { share } = await create();
+    const { extendShare, sweepShares } = await import("@/lib/share/service");
+    const later = share.expiresAt + 1;
+    account.whileWaiting = async () => {
+      account.whileWaiting = null;
+      await extendShare(share.id, 7, "victor", later);
+    };
+    await sweepShares(later);
+    const { sharesDb } = await import("@/lib/share/store");
+    expect(sharesDb.get(share.id)).toMatchObject({ expiresAt: later + 7 * DAY, jfDisabledAt: null });
+    expect(account.disabled.at(-1)).toEqual([share.jfUserId, false]);
+  });
+
+  it("prolongé pendant l'attente d'un autre lien : le passage n'y touche pas", async () => {
+    const { share: a } = await create();
+    const { share: b } = await create();
+    const { extendShare, sweepShares } = await import("@/lib/share/service");
+    const later = Math.max(a.expiresAt, b.expiresAt) + 1;
+    let spared = "";
+    account.whileWaiting = async () => {
+      account.whileWaiting = null;
+      const other = account.disabled[0][0] === a.jfUserId ? b : a;
+      spared = other.jfUserId!;
+      await extendShare(other.id, 7, "victor", later);
+    };
+    await sweepShares(later);
+    expect(spared).not.toBe("");
+    expect(account.disabled.map(([id]) => id)).not.toContain(spared);
+  });
+
+  it("l'entrée révoque aussi les appareils des sessions expirées qu'elle efface", async () => {
+    const { share, password } = await create();
+    const { getDb, sessionDb } = await import("@/lib/db");
+    sessionDb.create("vieille", "1".repeat(32), "iPad", "cine-app-vieux");
+    getDb().prepare("UPDATE sessions SET last_seen_at = ? WHERE jti = 'vieille'").run(Date.now() - 8 * DAY);
+    const { revokeJellyfinDevices } = await import("@/lib/jellyfinRevoke");
+    const { redeemShare } = await import("@/lib/share/service");
+    expect(await redeemShare(share.code, password, { ip: null, device: "iPhone" })).not.toBeNull();
+    expect(revokeJellyfinDevices).toHaveBeenCalledWith(["cine-app-vieux"], expect.any(String));
+  });
+
   it("supprimer efface le compte et la ligne", async () => {
     const { share } = await create();
     const { deleteShare } = await import("@/lib/share/service");
@@ -236,6 +282,34 @@ describe("le compte Jellyfin du lien", () => {
       EnableVideoPlaybackTranscoding: true,
       AuthenticationProviderId: "x",
     });
+  });
+
+  // 24/12/2026 : un film d'une bibliothèque mixte recevait un lien que son compte ne pouvait pas lire.
+  it("voit les bibliothèques du genre du titre et les mixtes, rien d'autre", async () => {
+    const { createShareAccount } = await vi.importActual<typeof import("@/lib/share/jellyfinAccount")>("@/lib/share/jellyfinAccount");
+    const policies: { EnabledFolders?: string[] }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+      if (url.endsWith("/Library/VirtualFolders")) {
+        return json([
+          { ItemId: "films", CollectionType: "movies" },
+          { ItemId: "series", CollectionType: "tvshows" },
+          { ItemId: "mixte" },
+          { ItemId: "mixte-nul", CollectionType: null },
+          { ItemId: "livres", CollectionType: "books" },
+        ]);
+      }
+      if (url.endsWith("/Users/New")) return json({ Id: "9".repeat(32), Policy: {} });
+      policies.push(JSON.parse(String(init?.body)));
+      return json({});
+    }));
+    try {
+      await createShareAccount("movie", null);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(policies.map((p) => p.EnabledFolders)).toEqual([["films", "mixte", "mixte-nul"]]);
   });
 
   it("n'apparaît dans aucune liste de comptes du foyer", async () => {

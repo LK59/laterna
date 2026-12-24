@@ -22,7 +22,7 @@ vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session", verifySessionToke
 vi.mock("@/lib/db", () => ({ sessionDb: { delete: () => null } }));
 vi.mock("@/lib/activity/presence", () => ({ forgetBeat: () => {} }));
 vi.mock("@/lib/jellyfinRevoke", () => ({ revokeJellyfinDevices: async () => {} }));
-vi.mock("@/lib/config", () => ({ config: { app: { cookieSecure: false } } }));
+vi.mock("@/lib/config", () => ({ config: { app: { cookieSecure: false, language: "de" } } }));
 vi.mock("@/lib/clientAddress", () => ({ forwardedFor: async () => ({}) }));
 const client = vi.hoisted(() => ({ ip: "192.0.2.1" }));
 vi.mock("@/lib/api-helpers", () => ({ getClientIp: () => client.ip }));
@@ -98,6 +98,13 @@ describe("POST /api/share/redeem", () => {
       client.ip = `198.51.100.${i + 1}`;
       expect((await POST(req({ code: "invite2345", password: "bon" }))).status, `entrée ${i + 1}`).toBe(200);
     }
+  });
+
+  it("l'entrée pose la langue de l'installation : le titre traduit suit l'interface (24/12/2026)", async () => {
+    const { POST } = await import("@/app/api/share/redeem/route");
+    client.ip = "198.51.100.230";
+    const res = (await POST(req({ code: "langue2345", password: "bon" }))) as import("next/server").NextResponse;
+    expect(res.cookies.get("cine-lang")?.value).toBe("de");
   });
 
   it("vingt échecs par heure et par lien restent la limite", async () => {

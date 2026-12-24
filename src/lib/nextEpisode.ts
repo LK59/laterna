@@ -40,6 +40,20 @@ export function firstEpisodeOf(seasons: CinemaSeason[]): CinemaSeason["episodes"
   return season?.episodes[0] ?? null;
 }
 
+/**
+ * L'épisode à suivre d'après la liste seule, quand Jellyfin l'a donnée sans répondre pour « à suivre ».
+ *
+ * Une série commencée hors des dix premières d'« À suivre » perdait son bouton Lire le temps de la panne,
+ * alors que la liste dit où l'on en est (24/12/2026). La règle de Jellyfin : après le dernier épisode vu,
+ * celui qui est en cours, sinon le premier qui a un fichier. `null` quand rien ne suit le dernier vu : des
+ * trous plus haut dans la liste ne disent pas où reprendre.
+ */
+export function nextEpisodeFromList(seasons: CinemaSeason[]): CinemaSeason["episodes"][number] | null {
+  const regular = seasons.filter((season) => season.seasonNumber !== 0).flatMap((season) => season.episodes);
+  const ahead = regular.slice(regular.findLastIndex((episode) => episode.watched) + 1).filter((episode) => !episode.fileMissing);
+  return ahead.find((episode) => !!episode.resumeTicks) ?? ahead[0] ?? null;
+}
+
 
 /**
  * Où rouvrir un épisode choisi dans une liste : sa position si Jellyfin en garde une, sinon le début.

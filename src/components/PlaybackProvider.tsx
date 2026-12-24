@@ -11,6 +11,7 @@ import { flushUnsentLines } from "@/lib/unsentLines";
 import { flushUnsentPositions, unsentPositionsPending } from "@/lib/unsentPosition";
 import { carriedLighter } from "@/lib/playbackQuality";
 import { parseReloadIntent, reloadedLighter, type ReloadCarry } from "@/lib/serverReload";
+import { clearSessionSpeed } from "@/lib/sessionSpeed";
 import { sleepTimerStore } from "@/lib/sleepTimer";
 import { playBlockedByOutage } from "@/lib/catalogueOutage";
 import { playBlockedByRetired } from "@/lib/retiredTitle";
@@ -50,6 +51,12 @@ export interface PlaybackSession {
    * d'elle-même — voir `returnsPaused`. Posé par l'aiguillage des lecteurs, jamais par un appelant.
    */
   startPaused?: boolean;
+  /**
+   * L'épisode suivant du lecteur hors ligne : une nouvelle ouverture (un autre fichier, un autre moteur),
+   * mais la même séance pour la personne — la minuterie de veille et la vitesse choisie y passent, comme
+   * par `advance` en ligne (DECISIONS.md §43, 24/12/2026).
+   */
+  continues?: boolean;
   /** Only honored for the very first startPlayback call after opening — an initial audio track
    *  other than the default, used to resume into the right track after a WebKit reload-based
    *  track switch (see PLAYER_RELOAD_INTENT_KEY below). */
@@ -355,7 +362,11 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     // La minuterie de veille appartient à la séance (`sleepTimer.ts`) : une nouvelle ouverture
     // repart sans elle. L'épisode suivant, lui, passe par `advance`, qui la garde — c'est pour lui
     // qu'elle existe.
-    sleepTimerStore.clear();
+    // Sauf quand la séance continue sous une nouvelle ouverture (`continues`).
+    if (!s.continues) {
+      sleepTimerStore.clear();
+      clearSessionSpeed();
+    }
     openCounter += 1;
     const introArt = prepareIntro(s, openCounter);
     // Absent plutôt que nul quand rien n'est trouvé : la séance garde la forme que ses lecteurs connaissent.
@@ -380,6 +391,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   const close = useCallback((openId?: number) => {
     if (openId !== undefined && currentOpenId.current !== openId) return;
     sleepTimerStore.clear();
+    clearSessionSpeed();
     // La croix (ou la fin) rend l'entrée du lecteur : le Retour suivant ferme la fiche, pas l'application.
     releasePlayerEntry();
     setMode("closed");

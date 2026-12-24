@@ -60,6 +60,7 @@ export interface MiniPlayerDrag {
     onPointerDown: (e: React.PointerEvent) => void;
     onPointerMove: (e: React.PointerEvent) => void;
     onPointerUp: (e: React.PointerEvent) => void;
+    onPointerCancel: (e: React.PointerEvent) => void;
   };
 }
 
@@ -73,6 +74,9 @@ export function useMiniPlayerDrag(active: boolean, onTap: () => void): MiniPlaye
   const [pos, setPos] = useState<Point>(() => defaultPosition(size));
   const [isDragging, setIsDragging] = useState(false);
   const dragging = useRef(false);
+  // Le doigt qui a commencé : un second, posé sur le mini-lecteur pendant le geste, déplaçait l'origine et
+  // faisait sauter la vignette, puis son lever l'agrandissait (24/12/2026).
+  const pointer = useRef<number | undefined>(undefined);
   const start = useRef<Point>({ x: 0, y: 0 });
   const origin = useRef<Point>({ x: 0, y: 0 });
   const moved = useRef(0);
@@ -82,6 +86,7 @@ export function useMiniPlayerDrag(active: boolean, onTap: () => void): MiniPlaye
   const [resetForActive, setResetForActive] = useState(active);
   if (active !== resetForActive) {
     setResetForActive(active);
+    setIsDragging(false);
     if (active) {
       const fresh = getMiniSize();
       setSize(fresh);
@@ -111,9 +116,17 @@ export function useMiniPlayerDrag(active: boolean, onTap: () => void): MiniPlaye
   // Voir `usePointerCapture` : rendue à la fin du geste, et au démontage.
   const capture = usePointerCapture();
 
+  // Agrandi ou refermé en plein geste : le lever n'arrive plus ici, et le geste resté ouvert faisait suivre
+  // la souris au mini-lecteur suivant, sans aucun bouton enfoncé.
+  useEffect(() => {
+    dragging.current = false;
+  }, [active]);
+
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (dragging.current && e.pointerId !== pointer.current) return;
     dragging.current = true;
+    pointer.current = e.pointerId;
     moved.current = 0;
     start.current = { x: e.clientX, y: e.clientY };
     origin.current = pos;
@@ -122,22 +135,31 @@ export function useMiniPlayerDrag(active: boolean, onTap: () => void): MiniPlaye
   }, [pos, capture]);
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragging.current) return;
+    if (!dragging.current || e.pointerId !== pointer.current) return;
     const dx = e.clientX - start.current.x;
     const dy = e.clientY - start.current.y;
     moved.current = Math.max(moved.current, Math.hypot(dx, dy));
     setPos(clampPosition({ x: origin.current.x + dx, y: origin.current.y + dy }, size));
   }, [size]);
 
-  const onPointerUp = useCallback(() => {
+  /** Fin du geste du doigt qui l'a commencé ; faux pour un autre doigt. */
+  const endDrag = useCallback((e: React.PointerEvent) => {
+    if (dragging.current && e.pointerId !== pointer.current) return false;
     capture.release();
-    if (!dragging.current) return;
+    if (!dragging.current) return false;
     dragging.current = false;
     setIsDragging(false);
-    if (moved.current < TAP_THRESHOLD) onTap();
-  }, [onTap, capture]);
+    return true;
+  }, [capture]);
 
-  return { pos, size, isDragging, handlers: { onPointerDown, onPointerMove, onPointerUp } };
+  const onPointerUp = useCallback((e: React.PointerEvent) => {
+    if (endDrag(e) && moved.current < TAP_THRESHOLD) onTap();
+  }, [onTap, endDrag]);
+
+  // Repris par le système (appel, geste de bord d'écran, notification) : le geste finit sans être un appui.
+  const onPointerCancel = useCallback((e: React.PointerEvent) => void endDrag(e), [endDrag]);
+
+  return { pos, size, isDragging, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel } };
 }
 
 interface MiniPlayerChromeProps {

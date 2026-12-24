@@ -87,8 +87,10 @@ const DIALOGUE_DELAY_MS = 350;
  * `stale` : la dernière réponse reçue, pour une question précédente, tant que la nouvelle est en
  * route. Sans elle, chaque lettre tapée effaçait les résultats pour « Recherche dans les
  * dialogues… » puis les redessinait 350 ms plus tard — la section clignotait pendant la frappe.
+ *
+ * `attempt` : à avancer pour reposer la même question après un échec, que l'état retient sinon.
  */
-export function useDialogueSearch(url: string | null): {
+export function useDialogueSearch(url: string | null, attempt = 0): {
   data: DialogueResponse | undefined;
   stale: DialogueResponse | undefined;
   loading: boolean;
@@ -96,24 +98,24 @@ export function useDialogueSearch(url: string | null): {
   /** Refusée pour trop de recherches (`429`, `searchLimit.ts`) : l'écran le dit, ce n'est pas une panne. */
   limited: boolean;
 } {
-  const [state, setState] = useState<{ url: string; data?: DialogueResponse; failed?: boolean; limited?: boolean } | null>(null);
+  const [state, setState] = useState<{ url: string; attempt: number; data?: DialogueResponse; failed?: boolean; limited?: boolean } | null>(null);
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       fetch(url, { signal: controller.signal })
         .then((res) => (res.ok ? (res.json() as Promise<DialogueResponse>) : Promise.reject(new Error(String(res.status)))))
-        .then((data) => setState({ url, data }))
+        .then((data) => setState({ url, attempt, data }))
         .catch((error: unknown) => {
-          if (!controller.signal.aborted) setState({ url, failed: true, limited: error instanceof Error && error.message === "429" });
+          if (!controller.signal.aborted) setState({ url, attempt, failed: true, limited: error instanceof Error && error.message === "429" });
         });
     }, DIALOGUE_DELAY_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [url]);
-  const current = url !== null && state?.url === url ? state : null;
+  }, [url, attempt]);
+  const current = url !== null && state?.url === url && state.attempt === attempt ? state : null;
   const loading = url !== null && current === null;
   return { data: current?.data, stale: loading ? state?.data : undefined, loading, failed: !!current?.failed, limited: !!current?.limited };
 }

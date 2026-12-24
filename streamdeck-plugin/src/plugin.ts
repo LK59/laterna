@@ -114,7 +114,10 @@ async function loadPosters(url: string, plays: Plays): Promise<void> {
       .map(async (id) => {
         try {
           const res = await fetch(`${url}/api/streamdeck/image?itemId=${id}`, { headers: { Authorization: `Bearer ${settings.token}` }, signal: AbortSignal.timeout(6_000) });
-          if (!res.ok) return posters.set(id, null);
+          // Seul un 404 dit « pas d'affiche ». Une erreur passagère (Jellyfin lent, application qui redémarre) était
+          // retenue pareil, et la touche restait sans affiche jusqu'à la fin de la lecture (24/12/2026).
+          if (res.status === 404) return posters.set(id, null);
+          if (!res.ok) return;
           const type = res.headers.get("content-type") ?? "image/jpeg";
           posters.set(id, `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`);
         } catch {

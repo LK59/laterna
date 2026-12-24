@@ -19,6 +19,14 @@ export interface OmdbRating {
  * déjà en cache restent affichées, les autres attendent.
  */
 const PAUSE_MS = 3600_000;
+/**
+ * Une minute après un simple raté — délai dépassé, coupure, erreur 5xx (24/12/2026) : un seul coupait
+ * les notes de toute la maison pendant une heure, alors qu'OMDb marchait. Une pause quand même : le
+ * catalogue des séries attend une note par titre, et chacune paierait les huit secondes du délai.
+ */
+const HICCUP_PAUSE_MS = 60_000;
+/** Clé refusée ou quota épuisé : insister ne sert à rien. */
+const REFUSALS = new Set([401, 403, 429]);
 let pausedUntil = 0;
 
 /** Pour les tests. */
@@ -29,11 +37,12 @@ export function resetOmdbPause(): void {
 export const omdb = {
   isEnabled: () => Boolean(cfg.apiKey),
   getRating: async (imdbId: string) => {
-    if (Date.now() < pausedUntil) throw new Error("OMDb en pause après un refus");
+    if (Date.now() < pausedUntil) throw new Error("OMDb en pause après un échec");
     try {
       return await fetchJson<OmdbRating>(`https://www.omdbapi.com/?i=${imdbId}&apikey=${cfg.apiKey}`);
     } catch (err) {
-      pausedUntil = Date.now() + PAUSE_MS;
+      const status = (err as { status?: number } | null)?.status;
+      pausedUntil = Date.now() + (status !== undefined && REFUSALS.has(status) ? PAUSE_MS : HICCUP_PAUSE_MS);
       throw err;
     }
   },

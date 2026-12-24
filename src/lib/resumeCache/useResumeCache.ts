@@ -78,9 +78,9 @@ export function targetsFrom(resume: ResumeFeedItem[] | undefined, nextUp: Cinema
  */
 let chain: Promise<void> = Promise.resolve();
 
-/** Un passage : effacer ce qui n'est plus visé, puis enregistrer ce qui manque, dans l'ordre. */
-export function runResumeCache(targets: ResumeTarget[], signal: AbortSignal, now = Date.now()): Promise<void> {
-  const next = chain.then(() => onePass(targets, signal, now));
+/** Un passage : effacer ce qui n'est plus visé, puis enregistrer ce qui manque, dans l'ordre. `complete` : voir `planResumeCache`. */
+export function runResumeCache(targets: ResumeTarget[], signal: AbortSignal, now = Date.now(), complete = true): Promise<void> {
+  const next = chain.then(() => onePass(targets, signal, now, complete));
   chain = next.catch(() => undefined);
   return next;
 }
@@ -88,7 +88,7 @@ export function runResumeCache(targets: ResumeTarget[], signal: AbortSignal, now
 /** Le balayage (`sweepResumeStore`) une fois par page : ce que les versions d'avant ont laissé. */
 let swept = false;
 
-async function onePass(targets: ResumeTarget[], signal: AbortSignal, now: number): Promise<void> {
+async function onePass(targets: ResumeTarget[], signal: AbortSignal, now: number, complete: boolean): Promise<void> {
   const account = persistedCacheAccount();
   if (!account || mustStop(signal)) return;
   if (!swept) {
@@ -97,7 +97,7 @@ async function onePass(targets: ResumeTarget[], signal: AbortSignal, now: number
   }
   const index = await readResumeIndex(account);
   const budget = await deviceBudget();
-  const plan = planResumeCache(targets, index, now);
+  const plan = planResumeCache(targets, index, now, complete);
   for (const itemId of plan.remove) {
     if (signal.aborted) return;
     await removeResumeEntry(account, itemId);
@@ -186,6 +186,8 @@ export function useResumeCache(): void {
   const filmOpen = session !== null;
   const targets = useMemo(() => targetsFrom(resume?.items, nextUp?.items), [resume, nextUp]);
   const signature = targets.map((target) => `${target.itemId}@${Math.round(target.startSeconds)}`).join(",");
+  // Une liste pas encore reçue n'est pas une liste vide : rien n'est effacé en son nom.
+  const complete = resume !== undefined && nextUp !== undefined;
   const latest = useRef(targets);
   useEffect(() => {
     latest.current = targets;
@@ -196,13 +198,13 @@ export function useResumeCache(): void {
     // Les gestes sont écoutés dès le montage : le premier passage doit savoir si l'on vient de toucher.
     watchUiActivity();
     const control = new AbortController();
-    const cancel = whenIdle(() => void runResumeCache(latest.current, control.signal));
+    const cancel = whenIdle(() => void runResumeCache(latest.current, control.signal, Date.now(), complete));
     // Relancé au retour au premier plan : un passage interrompu par l'arrière-plan reprend.
     const onVisible = () => {
       // Après la question de version (DECISIONS.md §134) : pas d'octets gardés pour une page qui s'en va.
       if (document.visibilityState !== "visible") return;
       afterForegroundCheck(() => {
-        if (!control.signal.aborted) void runResumeCache(latest.current, control.signal);
+        if (!control.signal.aborted) void runResumeCache(latest.current, control.signal, Date.now(), complete);
       });
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -211,5 +213,5 @@ export function useResumeCache(): void {
       cancel();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [signature, filmOpen]);
+  }, [signature, filmOpen, complete]);
 }

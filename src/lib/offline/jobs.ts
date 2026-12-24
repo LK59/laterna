@@ -8,8 +8,9 @@ import { DATA_DIR } from "@/lib/dataDir";
 import { APP_VERSION } from "@/lib/appBuild";
 import { jellyfinAuthHeaders } from "@/lib/jellyfinAuth";
 import { jellyfinIdSegment } from "@/lib/jellyfinPath";
-import { passJellyfinFetch } from "@/lib/jellyfinBreaker";
+import { isTransportFailure, jellyfinIsDown, passJellyfinFetch } from "@/lib/jellyfinBreaker";
 import { logError } from "@/lib/logger";
+import { taskLog } from "@/lib/taskLog";
 import { parseInit, scanFragments } from "./fmp4";
 import { logOfflineEvent, noteOfflineTitle, type JellyfinNaming } from "./events";
 import { expectedBytes, OFFLINE_AUDIO_BPS, OFFLINE_QUALITIES, type OfflineCodec, type OfflineOrigin, type OfflineQuality } from "./quality";
@@ -47,6 +48,14 @@ const FAILED_KEEP_MS = 24 * 3600_000;
 const DISK_MARGIN = 5 * 1024 ** 3;
 const DEVICE_ID = "cine-offline";
 const STALL_MS = 120_000;
+/** Jellyfin absent ou en train de démarrer : la file attend ce temps avant de réessayer (`holdQueue`). */
+export const JELLYFIN_RETRY_MS = 60_000;
+/**
+ * Combien d'essais une préparation reçoit quand Jellyfin répond par ailleurs — dix minutes, de quoi
+ * couvrir un démarrage lent. Sans borne, un fichier qui le ferait toujours échouer tiendrait une des
+ * deux places pour toujours. Une vraie panne (`jellyfinIsDown`) ne compte pas : toute la file attend.
+ */
+export const JELLYFIN_RETRIES = 10;
 /**
  * Combien de versions un compte peut avoir « en vol » sur le serveur : en file, en préparation, ou
  * prêtes mais pas encore récupérées entières par lui (revue de sécurité du 20/10/2026). Chaque
@@ -142,13 +151,18 @@ interface Live {
   indexes: Map<string, IndexEntry>;
   timers: ReturnType<typeof setInterval>[];
   started: boolean;
+  /** La file attend Jellyfin jusqu'à ce minuteur (`holdQueue`). */
+  held?: ReturnType<typeof setTimeout> | null;
+  /** Les préparations remises en file, et leurs essais ratés alors que Jellyfin répondait. */
+  retries: Map<string, number>;
 }
 // Sur `globalThis` : `instrumentation.ts` et les routes sont des points d'entrée séparés, et chacun
 // aurait sa copie du module (CLAUDE.md, server-cache).
 const LIVE_KEY = Symbol.for("cine-app.offlineJobs");
 const shared = globalThis as typeof globalThis & { [LIVE_KEY]?: Live };
-const live: Live = (shared[LIVE_KEY] ??= { running: new Map(), indexes: new Map(), timers: [], started: false });
+const live: Live = (shared[LIVE_KEY] ??= { running: new Map(), indexes: new Map(), timers: [], started: false, retries: new Map() });
 live.indexes ??= new Map();
+live.retries ??= new Map();
 
 const identity = () => ({ client: PLAYBACK_CLIENTS.stable, device: "Téléchargements", deviceId: DEVICE_ID, version: APP_VERSION });
 
@@ -163,6 +177,14 @@ export class OfflineRefusal extends Error {
     super(message);
   }
 }
+
+/**
+ * Jellyfin répond, mais pas pour lui : il démarre (503), ou ce qui est devant lui ne l'atteint pas
+ * (502, 504). Il faut attendre, pas renoncer — un 500, lui, dit que ce titre-là échoue.
+ */
+class JellyfinNotReady extends OfflineRefusal {}
+const jellyfinRefusal = (status: number) =>
+  new (status === 502 || status === 503 || status === 504 ? JellyfinNotReady : OfflineRefusal)(`Jellyfin a répondu ${status}`, 502);
 
 const LIMIT_REACHED = `Déjà ${OFFLINE_MAX_IN_FLIGHT} téléchargements en cours pour ce compte`;
 const limitRefusal = () => new OfflineRefusal(LIMIT_REACHED, 429, "offline-limit", { max: OFFLINE_MAX_IN_FLIGHT });
@@ -206,7 +228,7 @@ async function describeItem(itemId: string): Promise<{ fileVersion: string; medi
     headers: jellyfinAuthHeaders(config.jellyfin.apiKey),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!res.ok) throw new OfflineRefusal(`Jellyfin a répondu ${res.status}`, 502);
+  if (!res.ok) throw jellyfinRefusal(res.status);
   const page = (await res.json()) as {
     Items?: (JellyfinNaming & { RunTimeTicks?: number; MediaSources?: { Id?: string; ETag?: string; MediaStreams?: { Type?: string; Index?: number }[] }[] })[];
   };
@@ -427,6 +449,7 @@ function accountsOf(id: string): string[] {
 
 function dropJob(id: string): void {
   live.indexes.delete(id);
+  live.retries.delete(id);
   const running = live.running.get(id);
   if (running) running.controller.abort();
   getDb().prepare("DELETE FROM offline_requests WHERE job_id = ?").run(id);
@@ -522,7 +545,7 @@ export function deleteOfflineCopy(id: string, admin: string): boolean {
 
 /** Lance les préparations en attente, dans la limite de `MAX_RUNNING`. */
 function pump(): void {
-  if (!config.player.offlineDownloads) return;
+  if (!config.player.offlineDownloads || live.held) return;
   const db = getDb();
   while (live.running.size < MAX_RUNNING) {
     const next = nextQueued();
@@ -539,6 +562,34 @@ function pump(): void {
     }
     void run(fromRow(next));
   }
+}
+
+/**
+ * Jellyfin n'est pas là : la préparation reprend sa place dans la file, et la file entière attend
+ * `JELLYFIN_RETRY_MS`. Chaque échec lançait aussitôt la suivante, qui échouait pareil : un redémarrage de
+ * Jellyfin, ou de l'hôte quand l'application est prête la première, passait une saison entière en
+ * « Échec » en quelques secondes, à relancer épisode par épisode (24/12/2026). Rend faux quand cette
+ * préparation a épuisé ses essais : elle échoue alors pour de bon, et la file continue.
+ */
+function holdQueue(job: OfflineJob, reason: string): boolean {
+  const first = !live.retries.has(job.id);
+  const tries = (live.retries.get(job.id) ?? 0) + (jellyfinIsDown() ? 0 : 1);
+  if (tries >= JELLYFIN_RETRIES) return false;
+  live.retries.set(job.id, tries);
+  getDb().prepare("UPDATE offline_jobs SET status = 'queued', started_at = NULL, bytes = 0 WHERE id = ?").run(job.id);
+  if (first) taskLog("hors ligne", `préparation remise en file, Jellyfin n'est pas prêt — ${reason}`, { version: job.id });
+  if (!live.held) {
+    live.held = setTimeout(() => {
+      live.held = null;
+      try {
+        pump();
+      } catch (error) {
+        logError("offline", error);
+      }
+    }, JELLYFIN_RETRY_MS);
+    live.held.unref?.();
+  }
+  return true;
 }
 
 /**
@@ -572,10 +623,12 @@ async function run(job: OfflineJob): Promise<void> {
   live.running.set(job.id, state);
   const startedAt = Date.now();
   db.prepare("UPDATE offline_jobs SET status = 'running', started_at = ?, bytes = 0, error = NULL WHERE id = ?").run(startedAt, job.id);
-  void logOfflineEvent("started", job, { accounts: accountsOf(job.id), generation: job.generation, expectedBytes: job.expectedBytes });
+  // Une fois par préparation : remise en file faute de Jellyfin, elle « commence » chaque minute.
+  if (!live.retries.has(job.id)) void logOfflineEvent("started", job, { accounts: accountsOf(job.id), generation: job.generation, expectedBytes: job.expectedBytes });
   fs.mkdirSync(offlineDir(), { recursive: true });
   const file = offlineFile(job.id);
   let failure: string | null = null;
+  let notReady = false;
   // Hors du `try` pour être fermé dans `finally` : une annulation ou un calage fait lever
   // `reader.read()`, et le flux d'écriture restait ouvert — `fs.rm` retirait le nom du fichier, mais
   // le descripteur gardait ses gigaoctets alloués sur le disque.
@@ -618,7 +671,7 @@ async function run(job: OfflineJob): Promise<void> {
       headers: jellyfinAuthHeaders(config.jellyfin.apiKey, identity()),
       signal: controller.signal,
     });
-    if (!res.ok || !res.body) throw new Error(`Jellyfin a répondu ${res.status}`);
+    if (!res.ok || !res.body) throw jellyfinRefusal(res.status);
     const stream = fs.createWriteStream(file);
     out = stream;
     const reader = res.body.getReader();
@@ -641,6 +694,8 @@ async function run(job: OfflineJob): Promise<void> {
     }
   } catch (error) {
     failure = stalled ? "Jellyfin ne répond plus" : controller.signal.aborted ? "annulé" : error instanceof Error ? error.message : String(error);
+    // Avant le premier octet seulement : ensuite, c'est cette préparation-là qui s'est arrêtée.
+    notReady = !controller.signal.aborted && state.bytes === 0 && (error instanceof JellyfinNotReady || isTransportFailure(error));
   } finally {
     clearInterval(noteBytes);
     // Sans effet sur un flux déjà fermé par `end` ; libère le descripteur sinon.
@@ -652,6 +707,8 @@ async function run(job: OfflineJob): Promise<void> {
     }).catch(() => {});
   }
   const stillThere = db.prepare("SELECT 1 FROM offline_jobs WHERE id = ?").get(job.id);
+  if (stillThere && failure && notReady && holdQueue(job, failure)) return;
+  live.retries.delete(job.id);
   if (stillThere) {
     const finishedAt = Date.now();
     const durationMs = finishedAt - startedAt;

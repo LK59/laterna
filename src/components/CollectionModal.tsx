@@ -10,6 +10,8 @@ import { useToast } from "@/components/Toast";
 import { apiAction } from "@/lib/apiAction";
 import { useT } from "@/components/TranslationProvider";
 import { PosterCard, type PosterCardItem } from "@/components/PosterCard";
+import { refreshWatchlistViews } from "@/lib/watchlistCache";
+import { ErrorState } from "@/components/StateViews";
 import { useWatchlistStatusMap } from "@/lib/useWatchlistStatusMap";
 import type { WatchlistStatus } from "@/lib/db";
 
@@ -50,7 +52,7 @@ export function CollectionModal({
   const [addedIds, setAddedIds] = useState<Set<number>>(new Set());
   const [bulkAdding, setBulkAdding] = useState(false);
 
-  const { data, isLoading } = useSWR<{ name: string; overview: string; parts: CollectionPart[] }>(
+  const { data, error, isLoading, mutate } = useSWR<{ name: string; overview: string; parts: CollectionPart[] }>(
     `/api/tmdb/collection/${collectionId}`,
     fetcher,
     { revalidateOnFocus: false }
@@ -85,7 +87,12 @@ export function CollectionModal({
         )
       );
       const added = outcomes.filter((o) => o.status === "fulfilled").length;
-      if (added > 0) toast.success(t("collection.bulkAddedToast", { n: added }));
+      if (added > 0) {
+        toast.success(t("collection.bulkAddedToast", { n: added }));
+        // Une seule relecture pour tout le lot : les affiches de la fenêtre et « Ma liste » restaient
+        // « pas dans la liste » après l'annonce de l'ajout (24/12/2026).
+        refreshWatchlistViews();
+      }
       if (added < missing.length) toast.error(t("watchlist.addFailed"));
     } finally {
       setBulkAdding(false);
@@ -100,6 +107,8 @@ export function CollectionModal({
           {t('collection.loading')}
         </div>
       )}
+
+      {error && !data && <ErrorState message={t("collection.loadError")} onRetry={() => void mutate()} />}
 
       {!isLoading && data?.overview && (
         <p className="mb-5 text-sm text-muted leading-relaxed">{data.overview}</p>

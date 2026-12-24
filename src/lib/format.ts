@@ -125,10 +125,32 @@ export function relDate(iso: string | null | undefined, t: TFn): string {
 
 /** L'âge, ou l'âge au décès. Calculé sur la date de fin plutôt que sur « maintenant » quand il y en a une. */
 export function ageAt(birthday: string, deathday: string | null, now: number): number | null {
-  const born = new Date(birthday).getTime();
-  const end = deathday ? new Date(deathday).getTime() : now;
-  if (!Number.isFinite(born) || !Number.isFinite(end)) return null;
-  return Math.floor((end - born) / (365.25 * 24 * 3600 * 1000));
+  const born = calendarDay(birthday);
+  const today = new Date(now);
+  const end = deathday ? calendarDay(deathday) : [today.getFullYear(), today.getMonth() + 1, today.getDate()];
+  if (!born || !end) return null;
+  const reached = end[1] > born[1] || (end[1] === born[1] && end[2] >= born[2]);
+  return end[0] - born[0] - (reached ? 0 : 1);
+}
+
+/**
+ * L'année, le mois et le jour d'une date « 1962-07-03 ». L'âge se compte au calendrier : divisé par des
+ * années de 365,25 jours, il manquait un an le jour même de l'anniversaire — pour toujours, chez une
+ * personne morte ce jour-là (née le 05/03/1920, morte le 05/03/1977 : « 56 ans » ; 24/12/2026).
+ */
+function calendarDay(iso: string): [number, number, number] | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m && Number.isFinite(Date.parse(iso)) ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+/**
+ * Une date de naissance ou de décès, en toutes lettres. Une date seule (« 1962-07-03 ») se lit à minuit
+ * UTC : à l'ouest de Greenwich elle tombait la veille. Prise à midi, aucun fuseau ne la fait changer de
+ * jour. La page personne le savait déjà, la fenêtre d'acteur et la fiche du lecteur non (24/12/2026).
+ */
+export function longDate(iso: string, dateLocale: string): string {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
+  return at.toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric" });
 }
 
 // ─── Bio selection ────────────────────────────────────────────────────────────
@@ -161,10 +183,16 @@ export function stripSimpleMarkdown(text: string): string {
  * Rules (in order):
  *   1. French > non-French, regardless of length
  *   2. Among bios of the same language: longer wins (TMDb wins on tie)
+ *
+ * `langs` : pour un compte qui ne lit pas en français, la langue du compte passe d'abord, puis l'anglais
+ * (24/12/2026). Le français gagnait partout : un compte anglais lisait l'extrait français de Wikipédia alors
+ * que TMDB avait la biographie en anglais, un compte allemand un texte anglais plus long que l'allemand. La
+ * langue de l'extrait est celle de l'adresse de sa page ; sans les deux langues, la règle ci-dessus.
  */
 export function selectBio(
   tmdbBio: string | null | undefined,
-  wikiBio: string | null | undefined
+  wikiBio: string | null | undefined,
+  langs?: { account: string; tmdb: string | null | undefined; wikiUrl: string | null | undefined }
 ): { text: string; source: "tmdb" | "wikipedia" } | null {
   // TMDB écrit parfois en Markdown (10.29.2) : nettoyé ici, où les deux fiches et le panneau du lecteur le lisent.
   const t = (tmdbBio ? stripSimpleMarkdown(tmdbBio) : "").trim() || null;
@@ -172,6 +200,13 @@ export function selectBio(
   if (!t && !w) return null;
   if (!t) return { text: w!, source: "wikipedia" };
   if (!w) return { text: t, source: "tmdb" };
+
+  const wikiLang = langs?.wikiUrl ? /^https:\/\/([a-z]+)\.wikipedia\.org\//.exec(langs.wikiUrl)?.[1] : undefined;
+  if (langs?.tmdb && wikiLang && langs.account !== "fr") {
+    const rank = (lang: string) => (lang === langs.account ? 0 : lang === "en" ? 1 : 2);
+    const gap = rank(langs.tmdb) - rank(wikiLang);
+    return gap < 0 || (gap === 0 && t.length >= w.length) ? { text: t, source: "tmdb" } : { text: w, source: "wikipedia" };
+  }
 
   const tFr = isFrench(t);
   const wFr = isFrench(w);

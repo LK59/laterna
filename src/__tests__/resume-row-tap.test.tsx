@@ -52,3 +52,13 @@ describe("une carte de « Reprendre »", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
+
+// 24/12/2026 : un drapeau d'appui long que seul un doigt ou une souris baissait. Le menu ouvert puis refermé au clavier,
+// Entrée n'ouvrait plus jamais la carte.
+it("après le menu, Entrée ouvre la fiche dès le premier appui", () => {
+  const { el, onClick, onLongPress } = card();
+  fireEvent.contextMenu(el);
+  expect(onLongPress).toHaveBeenCalledTimes(1);
+  fireEvent.click(el);
+  expect(onClick).toHaveBeenCalledTimes(1);
+});

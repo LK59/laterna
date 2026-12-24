@@ -49,12 +49,15 @@ export function RequestFlowModal({
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
 
-  const { data, error, isLoading } = useSWR<{ status: number; seasons?: SeasonInfo[] }>(
+  const { data: answer, error, isLoading, mutate } = useSWR<{ status: number; seasons?: SeasonInfo[]; unavailable?: boolean }>(
     mediaType === "series" ? `/api/jellyseerr/media?tmdbId=${tmdbId}&type=series` : null,
     fetcher,
     { revalidateOnFocus: false }
   );
 
+  // Jellyseerr en panne répond 200 « aucune saison » (`unavailable`) : la fenêtre concluait que la série n'en a
+  // pas. Écartée ici plutôt qu'à l'affichage, pour ne pas décocher les saisons de la relecture suivante (24/12/2026).
+  const data = answer?.unavailable ? undefined : answer;
   const seasons = data?.seasons ?? [];
   const missing = seasons.filter((s) => s.status === null || !COVERED_STATUSES.has(s.status));
   const hasCovered = seasons.some((s) => s.status !== null && COVERED_STATUSES.has(s.status));
@@ -68,6 +71,11 @@ export function RequestFlowModal({
     setInitializedFor(tmdbId);
     setSelected(new Set(missing.map((s) => s.seasonNumber)));
   }
+
+  // Seulement ce qui se voit coché : la sélection est posée sur la première réponse, souvent celle du
+  // cache, et la relecture peut couvrir une saison entre-temps. Elle perdait sa case mais repartait dans
+  // la demande, et le bouton restait actif sans rien de coché (24/12/2026).
+  const chosen = missing.map((s) => s.seasonNumber).filter((n) => selected?.has(n));
 
   async function submit(seasonNumbers?: number[]) {
     setSubmitting(true);
@@ -90,6 +98,8 @@ export function RequestFlowModal({
       // Cache carries availability/request status shown elsewhere (discover, watchlist) — a
       // request made here should be reflected there without waiting out the cache's own TTL.
       fetch("/api/cache/invalidate", { method: "POST" }).catch(() => {});
+      // Et l'état des saisons d'avant la demande est oublié : la prochaine ouverture le redemande.
+      void mutate(undefined);
       onSuccess?.();
       onClose();
     } catch {
@@ -131,7 +141,7 @@ export function RequestFlowModal({
   return (
     <Modal title={title} onClose={onClose}>
       {isLoading && <LoadingState label={t("modals.request.loadingSeasons")} />}
-      {error && <ErrorState message={t("modals.request.loadError")} />}
+      {(error || answer?.unavailable) && <ErrorState message={t("modals.request.loadError")} />}
       {data && seasons.length === 0 && <p className="text-sm text-subtle">{t("modals.request.noSeasons")}</p>}
       {data && seasons.length > 0 && missing.length === 0 && (
         <p className="text-sm text-subtle">{t("modals.request.allCovered")}</p>
@@ -179,8 +189,8 @@ export function RequestFlowModal({
               {t("common.cancel")}
             </button>
             <button
-              onClick={() => submit([...selected])}
-              disabled={submitting || selected.size === 0}
+              onClick={() => submit(chosen)}
+              disabled={submitting || chosen.length === 0}
               className="btn-primary flex-1 justify-center disabled:opacity-40"
             >
               {submitting ? "…" : hasCovered ? t("modals.request.requestMore") : t("common.request")}

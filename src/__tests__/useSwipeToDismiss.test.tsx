@@ -389,3 +389,27 @@ describe("useSwipeToDismiss — un appui venu d'un portail", () => {
     expect(screen.getByTestId("poignee").getAttribute("data-dragging")).toBe("true");
   });
 });
+
+describe("un second doigt sur la bannière (24/12/2026)", () => {
+  const other = (clientY: number) => ({ ...pointer(clientY), pointerId: 2, isPrimary: false }) as unknown as React.PointerEvent;
+
+  it("ne déplace pas la fiche, et sa levée ne finit pas le geste du premier", () => {
+    const onDismiss = vi.fn();
+    const { result } = renderHook(() => useSwipeToDismiss(onDismiss));
+    act(() => result.current.handlers.onPointerDown(pointer(400)));
+    act(() => result.current.handlers.onPointerMove(pointer(405)));
+    act(() => result.current.handlers.onPointerMove(pointer(425)));
+    expect(result.current.offset).toBe(20);
+    // Posé 300 px plus haut : la fiche sautait de l'écart entre les deux doigts, et se fermait.
+    act(() => result.current.handlers.onPointerDown(other(100)));
+    act(() => result.current.handlers.onPointerMove(other(110)));
+    act(() => result.current.handlers.onPointerMove(pointer(430)));
+    expect(result.current.offset).toBe(25);
+    act(() => result.current.handlers.onPointerUp(other(110)));
+    expect(result.current.dragging).toBe(true);
+    act(() => result.current.handlers.onPointerMove(pointer(400)));
+    act(() => result.current.handlers.onPointerUp(pointer(400)));
+    expect(result.current.dragging).toBe(false);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+});

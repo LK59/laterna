@@ -65,6 +65,15 @@ describe("lecture ciblée par l'index", () => {
     ]);
   });
 
+  it("reconnaît une piste forcée à son nom, accent final compris, sans le drapeau (24/12/2026)", async () => {
+    const names = ["Forcé", "Français (Forcé)", "Français forcé", "Forcés", "Forced", "Panneaux", "Renforcé", "Français", "Designs"];
+    const file = write("Noms (2002)/Noms (2002).mkv", subtitleMatroska(SECONDS, names.map((name, i) => ({ number: i + 2, codec: "S_TEXT/UTF8", language: "fre", name, lines: FORCED }))));
+    const source = await FileByteSource.open(file);
+    const text = await openMatroskaText(source);
+    source.close();
+    expect(text.tracks.map((t) => [t.name, t.forced])).toEqual(names.map((name, i) => [name, i < 6]));
+  });
+
   it("lit chaque réplique à sa place, sans lire le film autour", async () => {
     const source = await FileByteSource.open(indexed);
     const text = await openMatroskaText(source);

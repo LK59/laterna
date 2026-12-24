@@ -23,6 +23,7 @@ import { CinemaEpisodeBrowser } from "@/components/cinema/CinemaEpisodeBrowser";
 import { CinemaEpisodeProgress } from "@/components/cinema/CinemaEpisodeProgress";
 import { CinemaTagline, ReservedLine, useLateArrival, useRuntimeLabel } from "@/components/cinema/CinemaDetailExtras";
 import { useSheetPlay } from "@/lib/useSheetPlay";
+import { episodeNumberLabel, episodeTitles } from "@/lib/episodeDisplay";
 import { episodeRowFacts, playEpisodeFrom } from "@/lib/episodeRow";
 import { openingSeason, orderSeasons, seasonName } from "@/lib/seasonOrder";
 import { sheetOverview, sheetRuntimeMinutes, sheetEpisodeRuntime, sheetLeadFacts } from "@/lib/sheetFacts";
@@ -538,7 +539,7 @@ function PhoneEpisodes({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-white">
-                {episode.episodeNumber}. {episode.title}
+                {episodeNumberLabel(episode)}. {episodeTitles(episode).join(" · ")}
                 {row.isNext && (
                   <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-accent-600/25 px-2 py-0.5 text-xs font-medium text-accent-400">
                     {t("cinema.nextUpBadge")}

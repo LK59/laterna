@@ -98,6 +98,9 @@ export async function executeRemoval(input: {
       for (let i = 0; i < 15; i++) {
         await new Promise((r) => setTimeout(r, 2000));
         const after = await dfStatsAsync(MEDIA_ROOT);
+        // Un `df` qui échoue rend -1 : la différence valait alors tout l'espace occupé, inscrit pour toujours au
+        // registre des suppressions (24/12/2026). On garde la dernière mesure valable.
+        if (after.total <= 0) continue;
         freed = Math.max(0, before.used - after.used);
         if (freed >= plan.freedBytesEstimate * 0.95) break;
       }
@@ -115,6 +118,8 @@ export async function executeRemoval(input: {
       steps,
     };
     recordRemoval(entry);
+    // Une collecte partie pendant l'attente du disque n'a pas cette suppression à son registre.
+    forgetTriPayload();
     taskLog("tri", `supprimé « ${plan.title} »`, {
       par: input.by,
       torrents: plan.torrents.length,

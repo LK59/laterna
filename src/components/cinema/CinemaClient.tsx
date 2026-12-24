@@ -64,6 +64,7 @@ import { CinemaHero, HeroBannerControls } from "@/components/cinema/CinemaHero";
 import { CinemaRow } from "@/components/cinema/CinemaRow";
 import { CinemaBrowseSheet } from "@/components/cinema/CinemaBrowseSheet";
 import { BROWSE_ALL, browseSheetKey } from "@/lib/cinemaBrowse";
+import { useBrowseTab } from "@/lib/useBrowseTab";
 import { useExitDelay } from "@/lib/useExitDelay";
 import { useIsTouch } from "@/lib/useIsMobile";
 import { useCentredCard } from "@/lib/useCentredCard";
@@ -365,6 +366,8 @@ export function CinemaClient() {
   // leaving Cinema Mode — see lib/cinemaRoute for why the hash and not query params.
   const route = useCinemaRoute();
   const mediaType = route.tab;
+  // Ce que montre la grille complète : l'onglet, sans suivre une fiche posée dessus — voir `useBrowseTab`.
+  const browseTab = useBrowseTab(route);
   // Les livres (option, §127) : un mode posé sur l'accueil, sans rien changer à `tab`.
   const books = useBooksMode(route.books);
 
@@ -423,7 +426,7 @@ export function CinemaClient() {
   // s'y abonne dès que c'est prêt — sans quoi le cache serait rempli pour personne.
   const seriesWarmed = useWarmSeriesCatalogue(movies !== undefined);
   const { data: series, error: seriesError, isLoading: seriesLoading } = useSWR<CinemaSeriesPayload>(
-    mediaType === "series" || route.serie !== null || seriesWarmed ? SERIES_CATALOGUE_KEY : null,
+    mediaType === "series" || browseTab === "series" || route.serie !== null || seriesWarmed ? SERIES_CATALOGUE_KEY : null,
     cinemaFetcher
   );
   // Jellyfin en panne : le bandeau, la relecture toutes les 30 s, et le bouton Lecture qui le dit (§92).
@@ -468,15 +471,16 @@ export function CinemaClient() {
   // (`useRepairUnresolvedSheet`, plus bas), une fois sa relecture répondue — DECISIONS.md §47.
 
   /**
-   * Toute la bibliothèque de l'onglet courant, une fois chacune — voir la grille complète.
+   * Toute la bibliothèque de la grille complète, une fois chacune.
    *
    * Typée en union plutôt qu'en `CinemaMovie[] | CinemaSeries[]` : la grille ne lit que ce que les
    * deux ont en commun, et deux tableaux distincts obligeraient à la dupliquer pour rien.
    */
   const catalogue = useMemo<(CinemaMovie | CinemaSeries)[]>(
-    () => (mediaType === "series" ? [...seriesById.values()] : [...moviesById.values()]),
-    [mediaType, moviesById, seriesById]
+    () => (browseTab === "series" ? [...seriesById.values()] : [...moviesById.values()]),
+    [browseTab, moviesById, seriesById]
   );
+  const browseGenres = (browseTab === "series" ? series : movies)?.genres;
   // « Voir tout », une seule fonction stable pour toutes les rangées — voir `onSeeAll` dans CinemaRow.
   const openSeeAll = useCallback(
     (key: string) => cinemaNavigate(key === SEE_ALL_LIST ? { list: true } : { browse: key }),
@@ -867,6 +871,13 @@ export function CinemaClient() {
   // a fresh function identity on every render would defeat that entirely — the rows (and every
   // card in them, which on a large library is thousands of nodes) would re-render on every single
   // arrow keypress, since focus changes re-render this component by design.
+  /**
+   * La grille doit reprendre le focus à son retour — servi par l'effet plus bas, une fois redevenue l'écran
+   * du dessus. Demandé au départ de la carte et non seulement par la croix d'une fiche (24/12/2026) : le
+   * retour du navigateur, celui de la touche Retour d'une télécommande, ne passe pas par `closeDetail`, et
+   * la flèche suivante repartait de la première carte de l'accueil, page remontée en haut.
+   */
+  const restoreFocusOnReturn = useRef(false);
   const rememberGridCard = useCallback(() => {
     // Seulement une carte de la grille — voir `gridCardInFocus`. Et rien plutôt qu'une ancienne :
     // Safari ne donne pas le focus à un bouton cliqué, et garder la carte d'un parcours au clavier
@@ -884,6 +895,7 @@ export function CinemaClient() {
   const openDetail = useCallback(
     (item: CinemaMovie) => {
       rememberGridCard();
+      restoreFocusOnReturn.current = true;
       openTitle("movies", item.radarrId);
     },
     [rememberGridCard]
@@ -941,7 +953,12 @@ export function CinemaClient() {
       // La carte d'où l'on part, retenue avant de partir : c'est ce qui rend le focus au bon
       // endroit en revenant, et c'est la seule chose que cet écran ajoute au geste commun.
       rememberGridCard();
-      openResumeTarget(href, play);
+      restoreFocusOnReturn.current = true;
+      openResumeTarget(href, () => {
+        // Pas de fiche : la lecture part d'ici, et la carte garde le focus sous le lecteur.
+        restoreFocusOnReturn.current = false;
+        play();
+      });
     },
     [rememberGridCard]
   );
@@ -991,7 +1008,6 @@ export function CinemaClient() {
    * change un tour plus tard), et tant qu'elle n'a pas changé la grille est `inert` — un
    * `focus()` y est ignoré sans bruit.
    */
-  const restoreFocusOnReturn = useRef(false);
   /** Le retour vient du menu de « Reprendre » : la carte qui l'a ouvert a pu en être retirée. */
   const returnFromResumeMenu = useRef(false);
   // Le menu de « Reprendre » recouvre la grille comme une fiche : le focus y revient à sa fermeture.
@@ -1024,6 +1040,7 @@ export function CinemaClient() {
   const openSeriesDetail = useCallback(
     (item: CinemaSeries) => {
       rememberGridCard();
+      restoreFocusOnReturn.current = true;
       openTitle("series", item.sonarrId);
     },
     [rememberGridCard]
@@ -1156,16 +1173,15 @@ export function CinemaClient() {
     );
   }
 
-  // Aucun titre du tout, et non une sélection vide — voir `catalogueIsEmpty` (13/11/2026).
-  if (movies && catalogueIsEmpty(movies)) {
-    return createPortal(
-      <div className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-ink p-8 text-center" style={{ ...zLayer, paddingLeft: "var(--player-rail, 0px)" }}>
-        <p className="max-w-sm text-sm text-muted">{t("cinema.empty")}</p>
-        {exitButton}
-      </div>,
-      document.body
-    );
-  }
+  /**
+   * Aucun titre du tout, et non une sélection vide — voir `catalogueIsEmpty` (13/11/2026). Dit d'une ligne dans
+   * le volet de l'onglet, films comme séries (24/12/2026) : sans film visible — des tags bloqués, une
+   * bibliothèque de séries seules —, un écran plein remplaçait tout l'accueil, bascule, séries, livres et fiches
+   * compris. Le bouton « Tous les films » du bas s'efface avec ; celui du haut reste, et ouvre une grille qui dit
+   * n'avoir rien à montrer.
+   */
+  const moviesEmpty = movies !== undefined && catalogueIsEmpty(movies);
+  const seriesEmpty = series !== undefined && catalogueIsEmpty(series);
 
   /**
    * « Reprendre », une seule rangée, la même sur les deux onglets.
@@ -1460,6 +1476,8 @@ export function CinemaClient() {
                 <p className="px-8 text-sm text-danger sm:px-12">{errorMessage(moviesError, t, t("errors.loadFailed"), locale)}</p>
               )}
 
+              {moviesEmpty && <p className="px-8 text-sm text-muted sm:px-12">{t("cinema.empty")}</p>}
+
               {/* « Reprendre » n'existe qu'une fois, dans l'onglet affiché : c'est la même rangée
                   des deux côtés — films et épisodes mêlés, le dernier lu d'abord —, et sa piste porte
                   l'unique `continueTrack`. */}
@@ -1561,11 +1579,13 @@ export function CinemaClient() {
 
               {/* Le bout des rangées : toute la bibliothèque, triable et filtrable. C'est la
                   sortie de quelqu'un qui a tout parcouru sans rien trouver. */}
-              <div className="mb-10 mt-4 px-8 sm:px-12">
-                <button type="button" onClick={() => cinemaNavigate({ browse: BROWSE_ALL })} className="btn btn-ghost">
-                  {t("player.browse.all.movies")}
-                </button>
-              </div>
+              {!moviesEmpty && (
+                <div className="mb-10 mt-4 px-8 sm:px-12">
+                  <button type="button" onClick={() => cinemaNavigate({ browse: BROWSE_ALL })} className="btn btn-ghost">
+                    {t("player.browse.all.movies")}
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {keptTabs.includes("series") && (
@@ -1599,7 +1619,7 @@ export function CinemaClient() {
               {catalogueErrorView(seriesError, series) !== null && (
                 <p className="px-8 text-sm text-danger sm:px-12">{errorMessage(seriesError, t, t("errors.loadFailed"), locale)}</p>
               )}
-              {series && catalogueIsEmpty(series) && (
+              {seriesEmpty && (
                 <p className="px-8 text-sm text-muted sm:px-12">{t("cinema.empty")}</p>
               )}
 
@@ -1698,11 +1718,13 @@ export function CinemaClient() {
               ))}
 
               {/* Voir la note jumelle côté films. */}
-              <div className="mb-10 mt-4 px-8 sm:px-12">
-                <button type="button" onClick={() => cinemaNavigate({ browse: BROWSE_ALL })} className="btn btn-ghost">
-                  {t("player.browse.all.series")}
-                </button>
-              </div>
+              {!seriesEmpty && (
+                <div className="mb-10 mt-4 px-8 sm:px-12">
+                  <button type="button" onClick={() => cinemaNavigate({ browse: BROWSE_ALL })} className="btn btn-ghost">
+                    {t("player.browse.all.series")}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1712,18 +1734,20 @@ export function CinemaClient() {
           partagent le même plan, et deux fiches montées ensemble écoutent Échap toutes les deux.
           L'adresse les garde, le retour les rouvre. */}
       {/* La grille complète, sur l'onglet courant. Elle vit au même niveau que les panneaux du
-          rail : le retour ramène aux rangées, à l'endroit où on les avait laissées. */}
-      {browseExit.render && lastBrowse !== null && catalogue.length > 0 && (
+          rail : le retour ramène aux rangées, à l'endroit où on les avait laissées.
+          Dès que le catalogue est là, même vide, comme au téléphone (24/12/2026) : l'adresse seule rend l'accueil
+          inerte (`coversGrid`), et sans grille par-dessus plus rien ne répondait jusqu'au retour du navigateur. */}
+      {browseExit.render && lastBrowse !== null && browseGenres && (
         <CinemaBrowseSheet
           // Une autre grille est un autre écran (règle 1 du cycle de vie des fiches) : sans clé,
           // rouvrir « Voir tout » sur un autre genre pendant la sortie de la précédente gardait
           // son filtre, son tri et sa décennie. Même clé sur le téléphone : `browseSheetKey`.
-          key={browseSheetKey(mediaType, lastBrowse)}
+          key={browseSheetKey(browseTab, lastBrowse)}
           leaving={browseExit.leaving}
           genre={lastBrowse}
-          mediaType={mediaType}
+          mediaType={browseTab}
           items={catalogue}
-          genres={(mediaType === "series" ? series?.genres : movies?.genres) ?? []}
+          genres={browseGenres}
           idOf={titleId}
           posterOf={titlePoster}
           libraryIdOf={titleId}

@@ -11,6 +11,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { sleepFading } from "@/lib/sleepTimer";
 import { VOLUME_STORAGE_KEY } from "@/lib/rememberedVolume";
+import { restoreSessionSpeed } from "@/lib/sessionSpeed";
 
 /** Masqués, les contrôles ne suivent la position qu'à ce rythme — voir `visibleRef`. */
 const HIDDEN_UPDATE_MS = 1000;
@@ -87,6 +88,8 @@ export function useElementMirror(
   useLayoutEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    // Un élément neuf dans la même séance (épisode suivant, relais) reprend la vitesse choisie.
+    restoreSessionSpeed(video);
     setPlaying(!video.paused);
     setCurrentTime(video.currentTime);
     setDuration(video.duration || 0);

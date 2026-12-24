@@ -116,17 +116,22 @@ export interface NewsPayload {
 
 export const EMPTY_CONTENT: NewsContent = { sections: [], fixesSummary: "", fixes: [] };
 
-/** Les bornes : une page se lit en trente secondes, et la base ne reçoit jamais un roman. */
+/**
+ * Les bornes : une page se lit en trente secondes, et la base ne reçoit jamais un roman. Elles coupent
+ * sans rien dire, à chaque lecture : nos propres pages, corrections versées comprises, doivent tenir
+ * dedans (`news-limites.test.ts`). Le groupe « Interface » de la 10.60, onzième sur dix, n'a jamais
+ * paru, et une phrase de la 9.1 s'arrêtait en plein mot (24/12/2026).
+ */
 export const NEWS_LIMITS = {
   version: 20,
   sections: 8,
   entries: 12,
   sectionTitle: 40,
   entryTitle: 90,
-  entryText: 240,
+  entryText: 300,
   badge: 16,
   fixesSummary: 160,
-  fixGroups: 10,
+  fixGroups: 20,
   fixItems: 40,
   fixItem: 240,
 } as const;

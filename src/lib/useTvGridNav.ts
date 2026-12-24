@@ -124,6 +124,8 @@ export function useTvGridNav(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     function onKeyDown(e: KeyboardEvent) {
+      // Alt+← et Cmd+← reviennent en arrière dans le navigateur, comme au lecteur (24/12/2026).
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (isInputFocused()) return;
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
       // Le rail du lecteur navigue à ses propres flèches. Sans cette garde, une flèche vers le

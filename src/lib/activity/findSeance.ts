@@ -6,7 +6,7 @@
 // — sans identifiant — porte sa date dans le sien : on relit à partir de là.
 
 import { generationsNewestFirst, readFullLines, readGenerationRecords, readRecords, type LogRecord } from "@/lib/activity/logReader";
-import { buildSeances, type Seance } from "@/lib/activity/seances";
+import { buildSeances, lineLateByMs, type Seance } from "@/lib/activity/seances";
 
 /**
  * Combien de générations on remonte au plus pour une séance qu'on ne trouve pas. Un identifiant ne
@@ -49,7 +49,8 @@ export function findSeance(id: string): { seance: Seance; lines: Record<string, 
       )
     : records;
   const lines = readFullLines("player", mine.map((r) => ({ file: r._file, line: r._line, at: r._t })));
-  const stamp = (l: Record<string, unknown>) => Date.parse(String(l.timestamp ?? "")) || 0;
+  // À l'instant que la ligne décrit, comme la frise (DECISIONS.md §42) : un bilan renvoyé arrive bien après.
+  const stamp = (l: Record<string, unknown>) => (Date.parse(String(l.timestamp ?? "")) || 0) - (lineLateByMs(l) ?? 0);
   lines.sort((a, b) => stamp(a) - stamp(b));
   return { seance, lines };
 }

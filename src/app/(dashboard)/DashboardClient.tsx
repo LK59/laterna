@@ -110,7 +110,7 @@ function SkeletonPanels() {
 }
 
 /** Les téléchargements en cours — une ligne chacun, quatre au plus, la suite chez qBittorrent. */
-function TorrentsSection({ torrents }: { torrents: TorrentItem[] }) {
+function TorrentsSection({ torrents, staleSince }: { torrents: TorrentItem[]; staleSince: number | null }) {
   const t = useT();
   const { locale } = useLocale();
   const active = torrents.filter((item) => ["downloading", "stalledDL", "metaDL", "forcedDL"].includes(item.state));
@@ -120,10 +120,14 @@ function TorrentsSection({ torrents }: { torrents: TorrentItem[] }) {
       title={t('dashboard.activeDownloads')}
       icon={Download}
       action={
-        <Link prefetch={false} href="/qbittorrent" className="flex items-center gap-0.5 text-xs text-subtle hover:text-muted">
-          {active.length > 4 ? t('dashboard.showMore', { n: String(active.length - 4) }) : t('dashboard.open')}
-          <ChevronRight size={13} />
-        </Link>
+        <span className="flex items-center gap-1.5">
+          {/* qBittorrent ne répond plus : ces vitesses sont les dernières connues, et on le dit (24/12/2026). */}
+          <StaleIndicator updatedAt={staleSince} />
+          <Link prefetch={false} href="/qbittorrent" className="flex items-center gap-0.5 text-xs text-subtle hover:text-muted">
+            {active.length > 4 ? t('dashboard.showMore', { n: String(active.length - 4) }) : t('dashboard.open')}
+            <ChevronRight size={13} />
+          </Link>
+        </span>
       }
     >
       {active.length === 0 ? (
@@ -494,7 +498,7 @@ export function DashboardClient({ initialData }: { initialData?: DashboardPayloa
             {data.torrents.notConfigured ? (
               <TorrentsNotConfigured />
             ) : data.torrents.available && data.torrents.data ? (
-              <TorrentsSection torrents={data.torrents.data} />
+              <TorrentsSection torrents={data.torrents.data} staleSince={data.torrents.stale ? data.torrents.updatedAt : null} />
             ) : (
               <SectionUnavailable label="qBittorrent" error={data.torrents.error} />
             )}

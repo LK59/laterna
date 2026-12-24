@@ -108,6 +108,20 @@ describe("le relais WebKit du service worker", () => {
     expect(network).toHaveBeenCalledTimes(2);
   });
 
+  // 24/12/2026 : un 502 est une promesse tenue — gardée dix secondes, elle répondait aux deux premiers
+  // nouveaux essais d'une affiche, sans requête, alors que le serveur était revenu.
+  it("redemande après un refus du serveur, au lieu de resservir l'erreur", async () => {
+    const network = vi.fn().mockResolvedValueOnce(new Response("", { status: 502 })).mockResolvedValue(new Response("x"));
+    loadWorker(SAFARI_IPHONE, network as unknown as typeof fetch);
+    const url = "https://cine.example/_next/image?url=z&w=640&q=75";
+    expect((await through(request(url, "image")))!.status).toBe(502);
+    await new Promise((x) => setTimeout(x, 0));
+    expect((await through(request(url, "image")))!.status).toBe(200);
+    // La bonne réponse, elle, se partage toujours.
+    await through(request(url, "image"));
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+
   it("relaie aussi sous Chrome pour iOS, qui est WebKit", async () => {
     const network = vi.fn().mockResolvedValue(new Response("x"));
     loadWorker(CHROME_IOS, network as unknown as typeof fetch);

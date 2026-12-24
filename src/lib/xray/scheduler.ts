@@ -100,7 +100,7 @@ const RECHECKS_PER_TICK = 10;
 /** Un échec, ou un écarté qui peut changer (sans fichier, sans distribution, hors des dossiers), revu après une semaine. */
 const REOPEN_AFTER_MS = 7 * 24 * 3600_000;
 const REOPENS_PER_TICK = 50;
-/** Une erreur de réseau sur un élément (Jellyfin, TMDB injoignables) : l'élément est retenté dans l'heure. */
+/** Une erreur de réseau sur un élément (Jellyfin, TMDB injoignables), ou sur un renommage : retenté dans l'heure. */
 const TRANSIENT_RETRY_MS = 3600_000;
 /** Une relecture du plan qui échoue : retentée après 15 min, 1 h, puis toutes les 6 h. */
 const PLAN_BACKOFF_MS = [15 * 60_000, 3600_000, PLAN_EVERY_MS] as const;
@@ -134,6 +134,8 @@ interface Live {
   /** `finishing` : l'image est analysée, le service termine (voix, lecture des lèvres, débuts de scène). */
   current: { itemId: string; title: string | null; progress: number; finishing?: boolean } | null;
   lastBatchTier: ScanTier | null;
+  /** Après une panne passagère du service : pas de renommage avant cette heure. */
+  relabelNotBefore?: number;
 }
 
 const LIVE_KEY = Symbol.for("cine-app.xrayScan");
@@ -557,7 +559,7 @@ async function runTick(now: number): Promise<string | null> {
 
   // Une série dont tout le plan est traité est renommée une fois (10.30) : ses premiers épisodes profitent de la
   // mémoire construite par les suivants. Une panne n'arrête pas le tour.
-  await relabelFinishedSeries().catch((error) => logError("xray/relabel", error));
+  await relabelFinishedSeries(now).catch((error) => logError("xray/relabel", error));
 
   const counts = tierCounts();
   // Un palier forcé et vidé perd son forçage : une file continue (le palier 2) forcée pour toujours
@@ -599,9 +601,11 @@ export const RELABELS_PER_TICK = 3;
 /**
  * Renommer une série dont tout le plan est traité (consigne du propriétaire, 10/11/2026) : une fois, par
  * `POST /series/{id}/relabel` dans l'ordre des épisodes — le service refait regroupement et noms sans relire
- * les fichiers, avec la mémoire de toute la série. Refait si de nouveaux épisodes ont été finis depuis.
+ * les fichiers, avec la mémoire de toute la série. Refait si de nouveaux épisodes ont été finis depuis — ou dans
+ * l'heure si le service n'a pas répondu : un délai dépassé la laissait notée « renommée » pour de bon (24/12/2026).
  */
-async function relabelFinishedSeries(): Promise<number> {
+async function relabelFinishedSeries(now: number): Promise<number> {
+  if (now < (live.relabelNotBefore ?? 0)) return 0;
   const done = readMeta<Record<string, number>>(RELABELED_KEY) ?? {};
   let n = 0;
   for (const s of finishedSeries()) {
@@ -611,7 +615,17 @@ async function relabelFinishedSeries(): Promise<number> {
     done[s.seriesId] = s.done;
     writeMeta(RELABELED_KEY, done);
     n++;
-    await service(() => xray.relabelSeries(s.seriesId, s.itemIds));
+    try {
+      await service(() => xray.relabelSeries(s.seriesId, s.itemIds));
+    } catch (error) {
+      const cause = error instanceof XrayServiceError ? error.cause : error;
+      if (!(cause instanceof HttpError && cause.status >= 400 && cause.status < 500)) {
+        delete done[s.seriesId];
+        writeMeta(RELABELED_KEY, done);
+        live.relabelNotBefore = now + TRANSIENT_RETRY_MS;
+      }
+      throw error;
+    }
     taskLog("xray", "série renommée", { série: s.name, épisodes: s.done });
   }
   return n;
@@ -844,6 +858,6 @@ export const __testing = {
   live,
   reset(): void {
     for (const t of live.timers) clearTimeout(t);
-    Object.assign(live, { ticking: null, started: false, timers: [], phase: "starting", playbackBy: null, lastTickAt: 0, lastError: null, current: null, lastBatchTier: null });
+    Object.assign(live, { ticking: null, started: false, timers: [], phase: "starting", playbackBy: null, lastTickAt: 0, lastError: null, current: null, lastBatchTier: null, relabelNotBefore: 0 });
   },
 };

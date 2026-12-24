@@ -17,17 +17,24 @@ vi.mock("@/lib/reportPlayback", () => ({ reportPlayback: (...args: unknown[]) =>
 vi.mock("@/lib/swr", () => ({ refreshAfterPlayback: vi.fn(async () => {}) }));
 vi.mock("@/lib/resumeRewind", () => ({ noteWatching: vi.fn() }));
 const sessionInfo: unknown[] = [];
+/** La position que le battement enverrait à Jellyfin maintenant. */
+let positionNow: () => number = () => -1;
+const savePaused = vi.fn();
+const noteSeriesLanguage = vi.fn();
+vi.mock("@/lib/noteSeriesLanguage", () => ({ noteSeriesLanguage: (...args: unknown[]) => noteSeriesLanguage(...args) }));
 const stopNow = vi.fn(async () => {});
 vi.mock("@/lib/usePlaybackSession", () => ({
-  usePlaybackSession: (_pos: () => number, info: unknown) => {
+  usePlaybackSession: (pos: () => number, info: unknown) => {
+    positionNow = pos;
     sessionInfo.push(info);
-    return { stop: stopNow, reportNow: () => {}, resume: vi.fn(), savePaused: vi.fn() };
+    return { stop: stopNow, reportNow: () => {}, resume: vi.fn(), savePaused };
   },
   stopOrphanSession: vi.fn(async () => {}),
 }));
 
 import { ChromecastPlayer, CHROMECAST_MAX_BITRATE } from "@/components/player/ChromecastPlayer";
 import { resetChromecastForTests, startChromecastSender } from "@/lib/chromecast/framework";
+import { sleepTimerStore } from "@/lib/sleepTimer";
 
 const ITEM = "a".repeat(32);
 const negotiations: Record<string, unknown>[] = [];
@@ -85,6 +92,7 @@ beforeEach(async () => {
   resetChromecastForTests();
   // Le souvenir des téléviseurs qui veulent l'AAC (`aacMemory.ts`) ne passe pas d'un test à l'autre.
   localStorage.clear();
+  sleepTimerStore.clear();
   vi.stubGlobal("fetch", fetchMock);
   fake = createFakeCast();
   fake.install();
@@ -108,6 +116,36 @@ describe("l'ouverture", () => {
     expect(load.media.contentId).toBe(`https://cine.example/api/jellyfin/stream/${ITEM}/master.m3u8?castToken=t`);
     expect(load.media.contentType).toBe("application/x-mpegurl");
     expect(load.currentTime).toBe(1200);
+  });
+
+  it("sans piste demandée, le menu nomme celle que Jellyfin sert, pas la première par défaut (24/12/2026)", async () => {
+    fetchMock.mockImplementationOnce(async (_url: string, init?: { body?: string }) => {
+      negotiations.push(JSON.parse(init?.body ?? "{}"));
+      return { ok: true, status: 200, json: async () => negotiation({ audioStreamIndex: 2 }) };
+    });
+    render(<ChromecastPlayer session={{ itemId: ITEM, title: "Le Film", openId: 1 }} mode="full" takeover={{ resumeAt: 0, cast: true, castTarget: "chromecast" }} onCastEnded={vi.fn()} />);
+    await waitFor(() => expect(fake.loads.length).toBeGreaterThan(0));
+    await waitFor(() => expect([...document.querySelectorAll("select")].map((s) => s.value)).toContain("2"));
+  });
+
+  it("allume dès le chargement le sous-titre que le lecteur montrait ; absent de ce flux, aucun (24/12/2026)", async () => {
+    const opened = async (index: number) => {
+      const before = fake.loads.length;
+      render(
+        <ChromecastPlayer
+          session={{ itemId: ITEM, title: "Le Film", openId: 1 }}
+          mode="full"
+          takeover={{ resumeAt: 0, cast: true, castTarget: "chromecast", castSubtitle: { index, language: "fra", forced: false } }}
+          onCastEnded={vi.fn()}
+        />
+      );
+      await waitFor(() => expect(fake.loads).toHaveLength(before + 1));
+      cleanup();
+      return (fake.loads[before] as { activeTrackIds: number[] }).activeTrackIds;
+    };
+    expect(await opened(3)).toEqual([4]);
+    expect(await opened(9)).toEqual([]);
+    expect(negotiations[0]).not.toHaveProperty("subtitleStreamIndex");
   });
 
   it("écrit start puis cast, marqués Chromecast, dans la séance du lecteur natif", async () => {
@@ -148,8 +186,123 @@ describe("pendant la diffusion", () => {
     expect(screen.getByText("25:00")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("player.pause"));
     expect(fake.controllerCalls).toContain("playOrPause");
-    fireEvent.change(screen.getByLabelText("player.chromecast.position"), { target: { value: "1800" } });
-    expect(fake.controllerCalls).toContain("seek:1800");
+    const bar = screen.getByLabelText("player.chromecast.position");
+    fireEvent.input(bar, { target: { value: "1800" } });
+    fireEvent.change(bar);
+    await waitFor(() => expect(fake.controllerCalls).toContain("seek:1800"));
+  });
+
+  it("glisser la barre : le curseur suit le doigt, un seul saut part, au relâchement", async () => {
+    await mount();
+    act(() => fake.play(100));
+    const bar = screen.getByLabelText("player.chromecast.position") as HTMLInputElement;
+    for (let at = 200; at <= 3000; at += 100) fireEvent.input(bar, { target: { value: String(at) } });
+    // Le récepteur continue de dire sa position pendant le geste : le curseur ne revient pas dessus.
+    act(() => fake.play(101));
+    expect(bar.value).toBe("3000");
+    expect(fake.controllerCalls.filter((c) => c.startsWith("seek"))).toEqual([]);
+    fireEvent.change(bar);
+    await waitFor(() => expect(fake.controllerCalls.filter((c) => c.startsWith("seek"))).toEqual(["seek:3000"]));
+    expect(bar.value).toBe("3000");
+    // Le geste fini, la barre suit de nouveau le récepteur.
+    act(() => fake.play(3005));
+    expect(bar.value).toBe("3005");
+  });
+
+  it("un geste repris par le navigateur, ou un appui qui ne déplace rien : aucun saut", async () => {
+    await mount();
+    act(() => fake.play(100));
+    const bar = screen.getByLabelText("player.chromecast.position") as HTMLInputElement;
+    fireEvent.change(bar);
+    fireEvent.input(bar, { target: { value: "900" } });
+    fireEvent.pointerCancel(bar);
+    expect(bar.value).toBe("100");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    expect(fake.controllerCalls.filter((c) => c.startsWith("seek"))).toEqual([]);
+  });
+
+  it("une piste son choisie à la main compte pour la langue de la série ; « Réessayer » ne redit rien", async () => {
+    await mount();
+    act(() => fake.play(1500));
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "2" } });
+    await waitFor(() => expect(fake.loads).toHaveLength(2));
+    expect(noteSeriesLanguage.mock.calls).toEqual([[ITEM, "eng"]]);
+    await waitFor(() => expect(screen.getByText(/player.chromecast.playingOn/)).toBeTruthy());
+    act(() => fake.idle("ERROR"));
+    fireEvent.click(screen.getByText("player.chromecast.retry"));
+    await waitFor(() => expect(fake.loads).toHaveLength(3));
+    expect(noteSeriesLanguage).toHaveBeenCalledTimes(1);
+  });
+
+  it("« Réessayer » garde le sous-titre en cours, texte ou en images", async () => {
+    await mount();
+    act(() => fake.play(1500));
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "3" } });
+    act(() => fake.idle("ERROR"));
+    fireEvent.click(screen.getByText("player.chromecast.retry"));
+    await waitFor(() => expect(fake.loads).toHaveLength(2));
+    expect((fake.loads[1] as { activeTrackIds: number[] }).activeTrackIds).toEqual([4]);
+    expect(negotiations[1].subtitleStreamIndex).toBeUndefined();
+    await waitFor(() => expect(screen.getByText(/player.chromecast.playingOn/)).toBeTruthy());
+    act(() => fake.play(1510));
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "4" } });
+    await waitFor(() => expect(fake.loads).toHaveLength(3));
+    await waitFor(() => expect(screen.getByText(/player.chromecast.playingOn/)).toBeTruthy());
+    act(() => fake.idle("ERROR"));
+    fireEvent.click(screen.getByText("player.chromecast.retry"));
+    await waitFor(() => expect(fake.loads).toHaveLength(4));
+    expect(negotiations[3]).toMatchObject({ subtitleStreamIndex: 4 });
+  });
+
+  it("première négociation refusée : « Réessayer » garde le sous-titre et la piste son du relais", async () => {
+    fetchMock.mockImplementationOnce(async (_url: string, init?: { body?: string }) => {
+      negotiations.push(JSON.parse(init?.body ?? "{}"));
+      return { ok: false, status: 502, json: async () => ({ error: "Jellyfin ne répond pas" }) } as never;
+    });
+    render(
+      <ChromecastPlayer
+        session={{ itemId: ITEM, title: "Le Film", openId: 1 }}
+        mode="full"
+        takeover={{ resumeAt: 600, audioStreamIndex: 2, cast: true, castTarget: "chromecast", castSubtitle: { index: 3, language: "fra", forced: false } }}
+        onCastEnded={vi.fn()}
+      />
+    );
+    fireEvent.click(await screen.findByText("player.chromecast.retry"));
+    await waitFor(() => expect(fake.loads).toHaveLength(1));
+    expect(negotiations[1]).toMatchObject({ audioStreamIndex: 2, startTicks: 6_000_000_000 });
+    expect(fake.loads[0]).toMatchObject({ currentTime: 600, activeTrackIds: [4] });
+    // Repris une fois, puis oublié : « Aucun » choisi ensuite reste « Aucun » à la relance.
+    await waitFor(() => expect(screen.getByText(/player.chromecast.playingOn/)).toBeTruthy());
+    act(() => fake.play(610));
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "" } });
+    act(() => fake.idle("ERROR"));
+    fireEvent.click(screen.getByText("player.chromecast.retry"));
+    await waitFor(() => expect(fake.loads).toHaveLength(2));
+    expect((fake.loads[1] as { activeTrackIds: number[] }).activeTrackIds).toEqual([]);
+  });
+
+  it("un sous-titre texte choisi pendant le chargement s'allume une fois le média là", async () => {
+    // Comme un vrai récepteur : aucun média à qui parler avant la fin du chargement.
+    const cast = fake.globals.framework.CastContext.getInstance().getCurrentSession() as unknown as { loadMedia: (r: unknown) => Promise<unknown>; getMediaSession: () => unknown };
+    const { loadMedia, getMediaSession } = cast;
+    let finish = () => {};
+    cast.getMediaSession = () => null;
+    cast.loadMedia = async (request) => {
+      await loadMedia(request);
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      cast.getMediaSession = getMediaSession;
+      return undefined;
+    };
+    render(<ChromecastPlayer session={{ itemId: ITEM, title: "Le Film", openId: 1 }} mode="full" takeover={null} onCastEnded={vi.fn()} />);
+    await waitFor(() => expect(fake.loads).toHaveLength(1));
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "3" } });
+    expect(fake.editedTracks).toEqual([]);
+    await act(async () => finish());
+    await waitFor(() => expect(fake.editedTracks).toEqual([[4]]));
   });
 
   it("une piste son relance le flux à la même position, sur la nouvelle piste", async () => {
@@ -239,6 +392,68 @@ describe("la fin de la diffusion", () => {
     act(() => fake.idle("FINISHED"));
     expect(linesOf("stop")[0]).toMatchObject({ why: "next", ended: true });
     expect(playback.advance).toHaveBeenCalledWith({ itemId: "b".repeat(32), title: "Épisode 2" });
+  });
+
+  // 24/12/2026 : l'épisode 2 gardait la position de fin de l'épisode 1 jusqu'à sa première image.
+  it("l'épisode enchaîné part de sa propre position : battement, « Réessayer », retour sur l'appareil", async () => {
+    const next = { itemId: "b".repeat(32), title: "Épisode 2" };
+    const { view, onCastEnded } = await mount({ next });
+    act(() => fake.play(3590, 3600));
+    act(() => fake.idle("FINISHED"));
+    const cast = fake.globals.framework.CastContext.getInstance().getCurrentSession() as { loadMedia: unknown };
+    let refuse = (_: unknown) => {};
+    cast.loadMedia = () => new Promise((_resolve, reject) => (refuse = reject));
+    view.rerender(
+      <ChromecastPlayer session={{ ...next, openId: 1, resumeAt: 0 }} mode="full" takeover={null} onCastEnded={onCastEnded} />
+    );
+    await waitFor(() => expect(sessionInfo.at(-1)).toMatchObject({ itemId: next.itemId }));
+    expect(positionNow()).toBe(0);
+    // Le kit décrit encore l'ancien média, la page l'entend : ce n'est pas la position de l'épisode 2.
+    act(() => fake.play(3599, 3600));
+    expect(positionNow()).toBe(0);
+    await act(async () => refuse("load_media_failed"));
+    fireEvent.click(screen.getByText("player.chromecast.retry"));
+    await waitFor(() => expect(negotiations).toHaveLength(3));
+    expect(negotiations[2]).toMatchObject({ itemId: next.itemId });
+    expect(negotiations[2].startTicks).toBeUndefined();
+    fireEvent.click(screen.getByText("player.chromecast.resumeHere"));
+    expect(onCastEnded).toHaveBeenCalledWith(0, false);
+  });
+
+  it("« Fin de l'épisode » : rien ne s'enchaîne, le téléviseur s'arrête et la mise en veille est écrite", async () => {
+    await mount({ next: { itemId: "b".repeat(32), title: "Épisode 2" } });
+    act(() => sleepTimerStore.choose("episode"));
+    act(() => fake.play(3590, 3600));
+    act(() => fake.idle("FINISHED"));
+    expect(playback.advance).not.toHaveBeenCalled();
+    expect(linesOf("pause")[0]).toMatchObject({ why: "veille", sleepTimer: "episode", target: "chromecast" });
+    expect(linesOf("stop")[0]).toMatchObject({ why: "close", ended: true, sleepTimer: "episode" });
+    // Pas de battement « en pause » à côté de l'arrêt : arrivé après lui, il rouvrirait la séance.
+    expect(stopNow).toHaveBeenCalledTimes(1);
+    expect(savePaused).not.toHaveBeenCalled();
+    expect(fake.ended).toContain(true);
+  });
+
+  it("une durée de veille met le téléviseur en pause, et ne compte pas pendant une pause", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await mount();
+    act(() => fake.play(100));
+    act(() => sleepTimerStore.choose("15"));
+    fake.player.isPaused = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16 * 60_000);
+    });
+    expect(sleepTimerStore.get().mode).toBe("15");
+    expect(fake.controllerCalls).toEqual([]);
+    fake.player.isPaused = false;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15 * 60_000 + 1000);
+    });
+    // Une seule bascule, et le volume du téléviseur intact.
+    expect(fake.controllerCalls).toEqual(["playOrPause"]);
+    expect(linesOf("pause")[0]).toMatchObject({ why: "veille", sleepTimer: "15" });
+    expect(savePaused).toHaveBeenCalled();
+    expect(sleepTimerStore.get().mode).toBe("off");
   });
 
   it("la fin du film sans épisode suivant : fermé, téléviseur arrêté", async () => {

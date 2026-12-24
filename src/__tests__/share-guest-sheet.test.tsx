@@ -219,6 +219,21 @@ describe("fiche d'un lien de partage — téléphone", () => {
     everyRequestAllowed();
   });
 
+  // 24/12/2026 : un fichier de deux épisodes se lisait « 1. A / B », comme si le 2 manquait.
+  it("un fichier de plusieurs épisodes montre tous ses numéros", async () => {
+    mobile = true;
+    const [first] = episodes.seasons[0].episodes;
+    const before = { ...first };
+    Object.assign(first, { episodeNumberEnd: 2, title: "Pilote / Suite" });
+    try {
+      show(seriesPayload());
+      expect(await screen.findByText(/^1–2\. Pilote · Suite/)).toBeTruthy();
+    } finally {
+      Object.assign(first, before);
+      delete (first as { episodeNumberEnd?: number }).episodeNumberEnd;
+    }
+  });
+
   it("le lien plein : ni Lire, ni épisode qui se lance", async () => {
     mobile = true;
     show(seriesPayload({ playingElsewhere: 5 }));

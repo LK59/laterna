@@ -1,6 +1,7 @@
 "use client";
 
 import useSWR, { mutate as globalMutate } from "swr";
+import { writeAccountPreference } from "@/lib/accountPreferenceWrite";
 import { fetcher, followOnlyOptions, playerBootstrapOptions } from "@/lib/swr";
 import { RECAPS_KEY } from "@/lib/useSeriesRecap";
 
@@ -20,15 +21,7 @@ export function useShowRecapSetting(): { available: boolean; on: boolean } {
 }
 
 export async function setShowRecap(on: boolean): Promise<void> {
-  await globalMutate(
-    PREFS,
-    async (current?: Record<string, unknown>) => {
-      const res = await fetch(PREFS, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ showRecap: on }) });
-      if (!res.ok) throw new Error(String(res.status));
-      return { ...(current ?? {}), showRecap: on };
-    },
-    { optimisticData: (current?: Record<string, unknown>) => ({ ...(current ?? {}), showRecap: on }), rollbackOnError: true, revalidate: false }
-  );
+  await writeAccountPreference("showRecap", () => on, { showRecap: on });
   // Les fiches relisent tout de suite : coupé, le synopsis revient sans attendre dix minutes.
   await globalMutate(RECAPS_KEY);
 }

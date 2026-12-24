@@ -100,12 +100,30 @@ describe("useSheetPlay — une série", () => {
     expect(result.current.getNextEpisode?.(EP1)?.itemId).toBe(EP2);
   });
 
-  it("liste en panne : la supposition part au lieu d'attendre pour toujours", async () => {
+  // Jusqu'au 24/12/2026 la supposition partait : une série entamée s'ouvrait alors sur S1·É1.
+  it("liste en panne : ni attente sans fin, ni S1·É1 supposé", async () => {
     S.errors.add(episodesKey);
     const { result } = renderHook(() => useSheetPlay(series), { wrapper });
+    expect(result.current.facts.targetId).toBe(EP1);
     await waitFor(() => expect(result.current.episodesError).toBeDefined());
-    expect(result.current.facts.guessed).toBe(true);
+    expect(result.current.facts.targetId).toBeNull();
     expect(result.current.waitForServer).toBe(false);
     expect(result.current.playPending).toBe(false);
+  });
+
+  // 24/12/2026 : « À suivre » en panne se lisait « rien à lire », et la fiche perdait son bouton.
+  it("la liste sans l'épisode à suivre : la supposition d'une série jamais entamée part, sans attendre", async () => {
+    const row = (id: string, n: number, watched: boolean) => ({ jellyfinItemId: id, seasonNumber: 1, episodeNumber: n, title: `${n}`, overview: null, thumbnailUrl: null, runtimeMinutes: 47, runtimeTicks: 1, watched, resumeTicks: null });
+    S.data[episodesKey] = { seasons: [{ seasonNumber: 1, episodes: [row(EP1, 1, false), row(EP2, 2, false)] }], nextEpisode: null, nextUnknown: true };
+    const { result } = renderHook(() => useSheetPlay(series), { wrapper });
+    await waitFor(() => expect(result.current.episodesData).toBeDefined());
+    expect(result.current.facts).toMatchObject({ targetId: EP1, resumeKnown: false });
+    expect(result.current.waitForServer).toBe(false);
+    cleanup();
+    // Entamée, sans rien après le dernier vu : on ne sait pas où, et on ne la relance pas au début.
+    S.data[episodesKey] = { seasons: [{ seasonNumber: 1, episodes: [row(EP1, 1, false), row(EP2, 2, true)] }], nextEpisode: null, nextUnknown: true };
+    const started = renderHook(() => useSheetPlay(series), { wrapper });
+    await waitFor(() => expect(started.result.current.episodesData).toBeDefined());
+    expect(started.result.current.facts.targetId).toBeNull();
   });
 });

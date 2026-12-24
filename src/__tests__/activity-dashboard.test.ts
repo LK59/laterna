@@ -157,10 +157,11 @@ describe("le taux depuis une version (07/11/2026)", () => {
           ...(i < bad ? [rec(`${version}-${i}`, 2000 + i, { kind: "error", reason: "x", version })] : []),
         ]).flat()
       );
-    const seances = [...make(12, "10.16.0", 1), ...make(4, "10.17.0")];
-    const releases = [{ version: "10.16.0" }, { version: "10.17.0" }];
+    const seances = [...make(6, "10.16.0", 1), ...make(6, "10.16.3"), ...make(4, "10.17.0"), ...make(3, "10.15.9")];
+    // Deux chiffres : ce que `releasesSince` rend, quand les séances en portent trois (24/12/2026).
+    const releases = [{ version: "10.16" }, { version: "10.17" }];
     // 10.17 seule n'a que 4 séances : on remonte à 10.16, qui compte avec ses suivantes.
-    expect(sinceVersionOf(seances, releases)).toEqual({ version: "10.16.0", seances: 16, clean: 15 });
-    expect(sinceVersionOf(make(3, "10.18.0"), [{ version: "10.18.0" }])).toBeNull();
+    expect(sinceVersionOf(seances, releases)).toEqual({ version: "10.16", seances: 16, clean: 15 });
+    expect(sinceVersionOf(make(3, "10.18.0"), [{ version: "10.18" }])).toBeNull();
   });
 });

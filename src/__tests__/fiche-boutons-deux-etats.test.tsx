@@ -25,7 +25,7 @@ vi.mock("@/lib/useTitleWatched", () => ({ useTitleWatched: () => ({ watched: fal
 vi.mock("@/lib/useJellyfinItemState", () => ({
   useJellyfinItemState: () => ({ progress: undefined, watched: false, known: true, busy: false, toggleWatched: vi.fn() }),
 }));
-vi.mock("@/components/PlaybackProvider", () => ({ usePlayback: () => ({ mode: "idle", play: vi.fn() }) }));
+vi.mock("@/components/PlaybackProvider", () => ({ usePlayback: () => ({ mode: "idle", play: vi.fn() }), usePlaybackMode: () => "closed" }));
 vi.mock("@/lib/usePlayerEnabled", () => ({ usePlayerEnabled: () => true, usePlayerEnabledState: () => true, usePlayerServerFallback: () => true }));
 vi.mock("@/lib/useWatchlistStatusMap", () => ({ useWatchlistStatusMap: () => ({}) }));
 vi.mock("@/lib/cinemaRoute", async (importOriginal) => ({

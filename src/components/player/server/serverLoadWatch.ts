@@ -14,6 +14,16 @@ import type { SlowLinkRunner } from "@/lib/slowLinkRunner";
  * `linkWatch`), arrêtés aux mêmes endroits qu'avant.
  */
 
+/** Le renoncement d'un chargement sans image, page visible. */
+export const FIRST_PICTURE_LIMIT_MS = 20_000;
+/**
+ * Le même, pour une diffusion dont le sous-titre est incrusté (AirPlay) : Jellyfin extrait d'abord le
+ * sous-titre en lisant le fichier entier — 11 s mesurées pour un épisode de 2,3 Go, donc bien plus d'une
+ * minute pour un film de 20 à 60 Go, au premier passage. À 20 s, l'écran d'échec tombait avant que la télé
+ * soit proposée, à chaque essai (24/12/2026). Le relais laisse le même temps (`burnsSubtitle`).
+ */
+export const BURNED_SUBTITLE_LIMIT_MS = 120_000;
+
 /** Les adresses du flux du lecteur serveur, pour les entrées de ressources de Safari (§77). */
 export const STREAM_PREFIX = "/api/jellyfin/stream/";
 
@@ -70,6 +80,7 @@ export function makeFireWatchdog({
   haltLoading,
   setReconnecting,
   setLoading,
+  limitMs,
 }: {
   linkWatch: RefObject<ReturnType<typeof setInterval> | null>;
   setLinkSignal: Dispatch<SetStateAction<LinkSignal>>;
@@ -94,6 +105,8 @@ export function makeFireWatchdog({
   haltLoading: () => void;
   setReconnecting: Dispatch<SetStateAction<boolean>>;
   setLoading: Dispatch<SetStateAction<boolean>>;
+  /** Le délai qui vient de s'écouler, pour la ligne d'échec. */
+  limitMs: number;
 }): () => void {
   return () => {
     if (linkWatch.current) clearInterval(linkWatch.current);
@@ -139,7 +152,7 @@ export function makeFireWatchdog({
       // « Lecture impossible : la connexion est trop lente. » — sans chiffres (§78).
       setError(t("player.slowLink.failed"));
     } else {
-      reportPlayback("error", serverFailureFields(logContext.current, "pas de première image en 20 s", { ...stages, ...slowLogRef.current.fields() }));
+      reportPlayback("error", serverFailureFields(logContext.current, `pas de première image en ${limitMs / 1000} s`, { ...stages, ...slowLogRef.current.fields() }));
       setError(t('player.loadingTooLong'));
     }
     // Après la ligne `error`, qui lit encore le démarrage tel qu'il était.

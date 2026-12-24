@@ -237,6 +237,16 @@ interface Primed {
 }
 
 /**
+ * Un bloc sans une image — la piste se tait ici (`silentUntil`, audioDemux.ts) — vaut huit trames AAC de
+ * silence pour l'amorçage (24/12/2026) : ouvert dans la fin muette d'une piste, l'encodeur n'aurait
+ * rien reçu et n'aurait jamais décrit son flux. Tout autre bloc est rendu tel quel.
+ */
+function primingBlock(decoded: DecodedAudio): DecodedAudio {
+  if ((decoded.planes[0]?.length ?? 0) > 0) return decoded;
+  return { ...decoded, planes: decoded.planes.map(() => new Float32Array(8 * 1024)) };
+}
+
+/**
  * Configure un encodeur et lui fait encoder assez de son pour qu'il se décrive — ou dit pourquoi
  * il ne l'a pas fait. L'encodeur d'une tentative ratée est fermé ici.
  */
@@ -305,13 +315,14 @@ async function primeEncoder(
       for (let i = 0; i < 8; i++) {
         const next = await primer.next();
         if (next.done) return;
-        firstSeconds ??= next.value.timestampSeconds;
+        const block = primingBlock(next.value);
+        if (block === next.value) firstSeconds ??= block.timestampSeconds;
         // L'erreur de l'encodeur arrive pendant l'attente du décodeur, et l'a fermé : l'`encode` suivant
         // levait « closed codec », que le `catch` plus bas prenait pour une panne du décodeur — la
         // tentative entière échouait sans essayer le débit suivant, et sous un autre motif que le vrai
         // (chasse du 18/11/2026). Rendue ici, l'erreur passe par `encoderError` comme prévu.
         if (encoderError) return;
-        encode(encoder, next.value, outChannels, config.codec);
+        encode(encoder, block, outChannels, config.codec);
       }
       for (let i = 0; i < 200 && encoder.encodeQueueSize > 0; i++) {
         await new Promise((resolve) => setTimeout(resolve, 5));
@@ -465,8 +476,9 @@ export async function canEncodeAac(sampleRate: number, numberOfChannels: number)
  * leur donne, et un saut repart d'un encodeur neuf. Ce qu'on mesure ici, en microsecondes :
  *
  * - `source` : l'écart entre les instants que le fichier donne au son décodé et la quantité de
- *   son effectivement décodée depuis le début du flux. Il grandit si le fichier a des trous — et
- *   un encodeur qui compte ses échantillons sans voir ces trous prendrait alors de l'avance ;
+ *   son effectivement donnée à l'encodeur depuis le début du flux. Un trou du fichier ne s'y voit
+ *   plus depuis le 24/12/2026 : il est comblé avant (`withLeadSilence`). Ce qui reste est ce
+ *   qu'aucun silence ne rattrape, un son plus long que ses instants ;
  * - `encoder` : l'écart entre les instants que l'encodeur rend et la quantité de son qu'il a
  *   rendue. Nul si l'encodeur compte ; il suit `source` si l'encodeur recale sur ses entrées.
  *
@@ -484,6 +496,7 @@ export class AudioTranscoder {
   private timingWorst: AudioTimingStats = { sourceUs: 0, encoderUs: 0 };
   private pending: TranscodedFrame[] = [];
   private lastDecodedSeconds = 0;
+  private holeTraced = false;
   private exhausted = false;
   private failure: string | null = null;
   /** Le vidage de fin de piste est en cours, ou déjà fait (une fois par flux) — voir `flushTail`. */
@@ -800,7 +813,13 @@ export class AudioTranscoder {
     // l'image du segment (DECISIONS.md §148). Sans trou, le flux du décodeur passe tel quel.
     const from = Math.max(0, seconds);
     this.generator = withLeadSilence(this.decoder.samples(from), from, (gap) =>
-      trace(`transcodage audio : le son commence ${gap.toFixed(2)} s après l'image (${from.toFixed(1)} s) — comblé par du silence`)
+      trace(`transcodage audio : le son commence ${gap.toFixed(2)} s après l'image (${from.toFixed(1)} s) — comblé par du silence`),
+      // Le premier seulement : un fichier abîmé en a parfois un par minute.
+      (at, hole) => {
+        if (this.holeTraced) return;
+        this.holeTraced = true;
+        trace(`transcodage audio : trou de ${Math.round(hole * 1000)} ms dans la piste à ${at.toFixed(1)} s — comblé par du silence`);
+      }
     );
     // Un flux neuf, un encodeur neuf : les deux horloges repartent d'ici.
     this.timing = { firstInUs: null, inFrames: 0, firstOutUs: null, outFrames: 0 };

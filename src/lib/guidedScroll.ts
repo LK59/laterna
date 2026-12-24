@@ -1,6 +1,7 @@
 "use client";
 
-import useSWR, { mutate as globalMutate } from "swr";
+import useSWR from "swr";
+import { writeAccountPreference } from "@/lib/accountPreferenceWrite";
 import { fetcher, followOnlyOptions } from "@/lib/swr";
 
 /**
@@ -54,15 +55,7 @@ export function useGuidedScroll(): boolean {
 /** Change la préférence du compte ; l'affichage suit tout de suite, le serveur confirme. */
 export async function setGuidedScroll(on: boolean): Promise<void> {
   remember(on);
-  await globalMutate(
-    KEY,
-    async (current?: Record<string, unknown>) => {
-      const res = await fetch(KEY, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guidedScroll: on }) });
-      if (!res.ok) throw new Error(String(res.status));
-      return { ...(current ?? {}), guidedScroll: on };
-    },
-    { optimisticData: (current?: Record<string, unknown>) => ({ ...(current ?? {}), guidedScroll: on }), rollbackOnError: true, revalidate: false },
-  );
+  await writeAccountPreference("guidedScroll", () => on, { guidedScroll: on });
 }
 
 /** Les classes du conteneur qui défile — la seule façon de les écrire, pour les trois écrans. */

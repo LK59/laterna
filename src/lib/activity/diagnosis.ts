@@ -70,6 +70,15 @@ export interface TitleDiagnosis {
 
 const REAL_KINDS = new Set(["stall", "rebuild", "fallback", "error"]);
 
+/**
+ * L'instant du dernier échec d'une séance, et non celui où elle s'est ouverte (24/12/2026) : comparé aux dates
+ * d'effacement, un film ouvert avant et tombé en panne une heure après restait caché.
+ */
+function lastFailureOf(s: Seance): number {
+  const at = [...s.incidents.filter((i) => REAL_KINDS.has(i.kind)), ...(s.restarts ?? []).filter((r) => r.failure)].map((x) => x.t);
+  return at.length ? Math.max(...at) : s.end;
+}
+
 /** Une part d'échec au-delà de laquelle un appareil « peine partout » plutôt que sur ce titre. */
 const EVERYWHERE_SHARE = 0.3;
 
@@ -172,7 +181,7 @@ export function diagnoseTitles(all: Seance[], limit = 12): TitleDiagnosis[] {
       seances: list.length,
       failed: failedList.length,
       failures: failedList.reduce((n, s) => n + failuresOf(s), 0),
-      lastFailure: Math.max(...failedList.map((s) => s.start)),
+      lastFailure: Math.max(...failedList.map(lastFailureOf)),
       reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 3),
       viewers: sortedViewers,
       verdict: verdictOf(sortedViewers, failedList.some((s) => (s.fileDefects ?? 0) > 0)),

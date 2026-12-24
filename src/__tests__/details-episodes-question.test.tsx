@@ -124,8 +124,21 @@ describe("le « i » d'une ligne d'épisode", () => {
     const dialog = screen.getByRole("dialog");
     // En tête le titre de la série (pas de logo ici), puis « S1 · É2 — Épisode 2 ».
     expect(within(dialog).getByRole("heading", { name: "Une série" })).toBeTruthy();
-    expect(dialog.querySelector("[data-details-episode]")!.textContent).toBe('cinema.episodeShort:{"season":1,"episode":2} — Épisode 2');
+    expect(dialog.querySelector("[data-details-episode]")!.textContent).toBe('cinema.episodeShort:{"season":1,"episode":"2"} — Épisode 2');
     expect(fetched).toContain("/api/jellyfin/streams/ep102");
+  });
+
+  // 24/12/2026 : la ligne disait « 1–4 », le bouton et la fenêtre « 1 » avec les titres joints par « / ».
+  it("un fichier de plusieurs épisodes : le même numéro et les mêmes titres que sa ligne", () => {
+    const season = { ...S1, episodes: [{ ...S1.episodes[0], episodeNumber: 1, episodeNumberEnd: 4, title: "A / B / C / D" }] };
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <CinemaEpisodeBrowser title="Une série" seasons={[season]} episodeDetails={{ logoUrl: null }} onClose={vi.fn()} onPlayEpisode={vi.fn()} />
+      </SWRConfig>
+    );
+    expect(detailsButtons()[0].getAttribute("aria-label")).toContain("1–4. A · B · C · D");
+    fireEvent.click(detailsButtons()[0]);
+    expect(document.body.querySelector("[data-details-episode]")!.textContent).toBe('cinema.episodeShort:{"season":1,"episode":"1–4"} — A · B · C · D');
   });
 
   it("absent sans `episodeDetails` — le cas du lien de partage, qui ne le passe pas", () => {

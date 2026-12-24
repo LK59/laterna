@@ -36,8 +36,9 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   }
 
   // Resolve TMDB TV id from TVDB first (needed for videos too) — une correspondance gardée, voir
-  // `titleInfoCache.ts`, comme les détails, les vidéos, la note et la file.
-  const tmdbTvId = tmdb.isEnabled() ? await cachedTmdbIdForTvdb(tmdb, series.tvdbId).catch(() => null) : null;
+  // `titleInfoCache.ts`, comme les détails, les vidéos, la note et la file. Le TMDB que Sonarr donne
+  // d'abord (§89) : une série récente que TMDB ne relie pas encore à TVDB restait sans fiche (24/12/2026).
+  const tmdbTvId = tmdb.isEnabled() ? series.tmdbId || (await cachedTmdbIdForTvdb(tmdb, series.tvdbId).catch(() => null)) : null;
 
   // Les sous-titres de Bazarr et la file de Sonarr : pour la page de gestion seule — voir `callerManages`.
   const manages = await callerManages(req);
@@ -45,14 +46,14 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     tmdbTvId ? cachedTmdbTvInfo(tmdb, lang, tmdbTvId).catch(() => null) : Promise.resolve(null),
     series.imdbId ? cachedOmdbRating(series.imdbId).catch(() => null) : Promise.resolve(null),
     manages ? bazarr.getEpisodesDetails(id).catch(() => []) : Promise.resolve([]),
-    manages ? cachedSonarrQueue().catch(() => ({ records: [] as any[] })) : Promise.resolve({ records: [] as any[] }),
+    manages ? cachedSonarrQueue(id).catch(() => []) : Promise.resolve([]),
     // Voir la route des films : le même logo, la même mise en cache, la même raison.
     tmdbTvId ? getTitleLogoFor(tmdbTvId, "series", localeOf(req)) : Promise.resolve(null),
   ]);
 
   const tmdbInfo = tmdbPart?.details ?? null;
   const tmdbVideos = tmdbPart?.videos ?? { results: [] };
-  const activeDownloads = queue.records.filter((r: any) => r.seriesId === id);
+  const activeDownloads = queue.filter((r) => r.seriesId === id);
 
   const trailer = pickTrailer(tmdbVideos.results);
 
@@ -65,7 +66,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     imdbRating: rating && rating.Response === "True" ? rating.imdbRating : null,
     imdbVotes: rating && rating.Response === "True" ? rating.imdbVotes : null,
     episodeSubtitles,
-    activeDownloads: activeDownloads.map((r: any) => ({
+    activeDownloads: activeDownloads.map((r) => ({
       episodeId: r.episodeId,
       title: r.title,
       status: r.status,

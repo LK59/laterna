@@ -77,6 +77,17 @@ describe("le rapprochement par dossier", () => {
     expect(findJellyfinSeriesByTvdb([arenaJf, twin], 1, "Sans rapport", 1990, arena.path)).toBeNull();
   });
 
+  // 24/12/2026 : le remake que Jellyfin n'a pas encore analysé prenait l'élément de l'ancien film.
+  it("ne prend pas un remake pour l'ancien titre du même nom", () => {
+    const old = { Id: "h78", Name: "Halloween", ProductionYear: 1978, ProviderIds: { Tmdb: "948" } } as JellyfinItem;
+    expect(findJellyfinMovieByTmdb([old], 424139, "Halloween", 2018, null, "/movies/Halloween (2018)")).toBeNull();
+    expect(findJellyfinSeriesByTvdb([{ ...old, Name: "Battlestar Galactica" }], 73545, "Battlestar Galactica", 2004, "/tv/Battlestar Galactica (2003)")).toBeNull();
+    // Une année à un près, ou inconnue d'un des deux côtés : rapproché comme avant.
+    expect(findJellyfinMovieByTmdb([old], 1, "Halloween", 1979)?.Id).toBe("h78");
+    expect(findJellyfinMovieByTmdb([{ ...old, ProductionYear: undefined }], 1, "Halloween", 2018)?.Id).toBe("h78");
+    expect(findJellyfinSeriesByTvdb([old], 1, "Halloween", null)?.Id).toBe("h78");
+  });
+
   it("prend le dossier qui contient le fichier d'un film", () => {
     const film = { Id: "m1", Name: "Autre chose", Path: "/media/movies/Heat (1995)/Heat.mkv" } as JellyfinItem;
     expect(findJellyfinMovieByTmdb([film], 949, "Heat", 1995, null, "/movies/Heat (1995)")?.Id).toBe("m1");

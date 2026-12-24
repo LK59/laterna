@@ -7,7 +7,7 @@ import { fetchDirectInfo } from "@/lib/directInfo";
 import { displayTitle } from "@/lib/displayTitle";
 import { nextEpisodeIn } from "@/lib/nextEpisode";
 import { labelAudioTracks } from "@/lib/trackLabel";
-import { trackLanguage } from "@/lib/trackPreferences";
+import { chooseAudioTrack, trackLanguage } from "@/lib/trackPreferences";
 import { offlineDownloadById, offlineEpisodesOf, startOfflineDownload, type OfflineDownload } from "./downloads";
 import { expectedBytes, type OfflineCodec, type OfflineOrigin, type OfflineQuality } from "./quality";
 import { applyResumeRules } from "./resumeRules";
@@ -59,16 +59,25 @@ export function audioTrackLanguage(track: Pick<DirectPlayAudioTrack, "language" 
 }
 
 /**
- * La piste gardée pour une langue : la première dans cette langue, sinon celle que le fichier marque
- * par défaut, sinon la première. La même règle pour la piste préchoisie d'un film (la langue du compte)
- * et pour chaque épisode d'une saison (la langue choisie une fois pour toutes).
+ * La piste gardée pour une langue : celle que le lecteur en ligne prendrait (`chooseAudioTrack`), sinon
+ * celle que le fichier marque par défaut, sinon la première. La même règle pour la piste préchoisie d'un
+ * film (la langue du compte) et pour chaque épisode d'une saison (la langue choisie une fois pour toutes).
+ *
+ * C'était la première piste de la langue, quelle qu'elle soit : une saison entière partait en
+ * audiodescription, avec un commentaire, ou en VFQ rangée devant la VFF par défaut (24/12/2026). Les
+ * canaux ne départagent pas (deux pour toutes) : la version téléchargée est toujours en stéréo.
  */
 export function trackForLanguage<T extends { track: Pick<DirectPlayAudioTrack, "language" | "displayTitle" | "isDefault"> }>(
   tracks: T[],
   language: string | null
 ): T | null {
-  const inLanguage = language ? tracks.find((x) => audioTrackLanguage(x.track) === language) : undefined;
-  return inLanguage ?? tracks.find((x) => x.track.isDefault) ?? tracks[0] ?? null;
+  const inLanguage = chooseAudioTrack(
+    tracks.map((x) => ({ language: x.track.language, name: x.track.displayTitle, isDefault: x.track.isDefault, isForced: false, kept: x })),
+    { audioLanguage: language, subtitleLanguage: null, subtitleMode: null, playDefaultAudioTrack: false },
+    undefined,
+    () => ({ channels: 2, copied: false })
+  );
+  return inLanguage?.kept ?? tracks.find((x) => x.track.isDefault) ?? tracks[0] ?? null;
 }
 
 /**

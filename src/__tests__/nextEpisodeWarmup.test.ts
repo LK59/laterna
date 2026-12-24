@@ -83,4 +83,15 @@ describe("warmNextEpisode", () => {
     h.open.mockRejectedValueOnce(new Error("réseau"));
     await expect(warmNextEpisode("ep-4")).resolves.toBeUndefined();
   });
+
+  it("économie de données : le film n'est pas gardé d'avance, l'en-tête reste préparé (24/12/2026)", async () => {
+    vi.stubGlobal("navigator", { connection: { saveData: true } });
+    try {
+      await warmNextEpisode("ep-éco");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(h.recordTitle).not.toHaveBeenCalled();
+    expect(h.openMediaFile).toHaveBeenCalledTimes(1);
+  });
 });

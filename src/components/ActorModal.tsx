@@ -16,11 +16,13 @@ import {
 import { InstagramIcon } from "@/components/BrandIcons";
 import { TMDB_IMAGE_BASE } from "@/lib/tmdbImageBase";
 import { useToast } from "@/components/Toast";
+import { ReleaseSearchModal } from "@/components/ReleaseSearchModal";
+import { apiAction } from "@/lib/apiAction";
 import { createPortal } from "react-dom";
 import type { EnrichedPersonData } from "@/app/api/tmdb/person/[id]/enriched/route";
-import { selectBio } from "@/lib/format";
+import { ageAt, longDate, selectBio } from "@/lib/format";
 import { useT, useLocale } from "@/components/TranslationProvider";
-import { characterLabel } from "@/lib/characterLabel";
+import { creditLabel } from "@/lib/characterLabel";
 import { getDateLocale } from "@/lib/i18n";
 
 interface Credit {
@@ -29,7 +31,8 @@ interface Credit {
   year: number | null;
   posterPath: string | null;
   mediaType: "movie" | "tv";
-  character: string;
+  character?: string;
+  department?: string;
   voteAverage: number;
   inLibrary: boolean;
   libraryHref: string | null;
@@ -38,14 +41,11 @@ interface Credit {
 interface PersonData {
   credits: Credit[];
   biography: string | null;
+  biographyLang?: string;
   birthday: string | null;
   deathday: string | null;
   placeOfBirth: string | null;
   knownFor: string | null;
-}
-
-function formatDate(iso: string, dateLocale: string): string {
-  return new Date(iso).toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric" });
 }
 
 // ─── Lightbox ─────────────────────────────────────────────────────────────────
@@ -115,21 +115,34 @@ function CreditCard({ credit, onAdded }: { credit: Credit; onAdded: (tmdbId: num
   const t = useT();
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
+  const [searchingId, setSearchingId] = useState<number | null>(null);
   const isInLib = credit.inLibrary || added;
 
+  function noteAdded() {
+    setAdded(true);
+    onAdded(credit.tmdbId);
+  }
+
+  /**
+   * Un film s'ajoute sans surveillance ni recherche (`/api/discover/add`) : la route suppose que la
+   * recherche interactive suit aussitôt. Elle ne suivait pas ici — « ajouté », et jamais téléchargé
+   * (24/12/2026). Même geste que `PosterCard`, et la même précaution : `onAdded` reclasse la carte dans
+   * une autre grille et la démonte, donc seulement une fois la fenêtre refermée.
+   */
   async function handleAdd(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
     setAdding(true);
     try {
-      const res = await fetch("/api/discover/add", {
+      const data = (await apiAction("/api/discover/add", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tmdbId: credit.tmdbId, type: credit.mediaType === "movie" ? "movie" : "series" }),
-      });
-      if (!res.ok) throw new Error();
-      setAdded(true);
-      onAdded(credit.tmdbId);
+      })) as { radarrId?: number } | null;
+      if (data?.radarrId) {
+        setSearchingId(data.radarrId);
+        return;
+      }
+      noteAdded();
       toast.success(t('modals.actor.addedToast', { title: credit.title }));
     } catch {
       toast.error(t('modals.actor.addErrorToast'));
@@ -156,7 +169,7 @@ function CreditCard({ credit, onAdded }: { credit: Credit; onAdded: (tmdbId: num
       <div className="flex flex-1 flex-col gap-1.5 p-2">
         <p className="line-clamp-2 text-xs font-medium leading-snug text-white">{credit.title}</p>
         {credit.year && <p className="text-[11px] text-subtle">{credit.year}</p>}
-        {credit.character && <p className="line-clamp-1 text-[11px] italic text-subtle">{characterLabel(credit.character, t)}</p>}
+        {creditLabel(credit, t) && <p className="line-clamp-1 text-[11px] italic text-subtle">{creditLabel(credit, t)}</p>}
         {!isInLib && (
           <button onClick={handleAdd} disabled={adding}
             className="btn btn-ghost btn-sm btn-on mt-auto w-full">
@@ -171,7 +184,23 @@ function CreditCard({ credit, onAdded }: { credit: Credit; onAdded: (tmdbId: num
   if (isInLib && credit.libraryHref) {
     return <Link prefetch={false} href={credit.libraryHref} onClick={(e) => e.stopPropagation()}>{inner}</Link>;
   }
-  return inner;
+  return (
+    <>
+      {inner}
+      {searchingId !== null && (
+        <ReleaseSearchModal
+          title={credit.title}
+          searchEndpoint={`/api/radarr/movies/${searchingId}/releases`}
+          grabEndpoint="/api/radarr/releases"
+          mediaId={searchingId}
+          onClose={() => {
+            setSearchingId(null);
+            noteAdded();
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 // ─── Main modal ───────────────────────────────────────────────────────────────
@@ -208,17 +237,12 @@ export function ActorModal({
   const library = credits.filter((c) => c.inLibrary || addedIds.has(c.tmdbId));
   const discover = credits.filter((c) => !c.inLibrary && !addedIds.has(c.tmdbId));
   const photos = enriched?.photos ?? [];
-  const bio = selectBio(data?.biography, enriched?.wikiBio);
+  const bio = selectBio(data?.biography, enriched?.wikiBio, { account: locale, tmdb: data?.biographyLang, wikiUrl: enriched?.wikipedia });
   const bioText = bio?.text ?? null;
   const bioSource = bio?.source ?? "tmdb";
 
   const [now] = useState(() => Date.now());
-  const age = data?.birthday
-    ? Math.floor(
-        (new Date(data.deathday ?? now).getTime() - new Date(data.birthday).getTime()) /
-          (365.25 * 24 * 3600 * 1000)
-      )
-    : null;
+  const age = data?.birthday ? ageAt(data.birthday, data.deathday, now) : null;
 
   return (
     <>
@@ -237,10 +261,10 @@ export function ActorModal({
               {data?.birthday && (
                 <span className="flex items-center gap-1.5 text-xs text-muted">
                   <Calendar size={11} className="shrink-0 text-subtle" />
-                  {formatDate(data.birthday, dateLocale)}
+                  {longDate(data.birthday, dateLocale)}
                   {age !== null && (
                     <span className="text-subtle">
-                      {data.deathday ? `— ${t('modals.actor.died', { date: formatDate(data.deathday, dateLocale), n: age })}` : `(${t('modals.actor.age', { n: age })})`}
+                      {data.deathday ? `— ${t('modals.actor.died', { date: longDate(data.deathday, dateLocale), n: age })}` : `(${t('modals.actor.age', { n: age })})`}
                     </span>
                   )}
                 </span>
@@ -274,7 +298,7 @@ export function ActorModal({
             {enriched.wikipedia && (
               <a href={enriched.wikipedia} target="_blank" rel="noopener noreferrer"
                 className="flex items-center gap-1.5 rounded-lg border border-sky-500/20 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20">
-                <Globe size={12} /> Wikipédia
+                <Globe size={12} /> {t("person.wikipedia")}
               </a>
             )}
           </div>

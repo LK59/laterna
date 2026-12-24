@@ -230,7 +230,8 @@ export default function SetupPage() {
           <p className="mb-8 text-sm text-muted">{t("setup.done.text")}</p>
           <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
             <a href="/gestion" data-liquid-pan="wide" className="btn btn-primary justify-center rounded-full">{t("setup.done.manage")}</a>
-            <a href="/login" data-liquid-pan="wide" className="btn settings-glass-btn justify-center rounded-full">{t("setup.done.cinema")}</a>
+            {/* `?jellyfin` : sans lui, le compte local que l'assistant vient d'ouvrir renvoie à la gestion (`signedInElsewhere`). */}
+            <a href="/login?jellyfin" data-liquid-pan="wide" className="btn settings-glass-btn justify-center rounded-full">{t("setup.done.cinema")}</a>
           </div>
         </div>
       </Shell>
@@ -492,6 +493,8 @@ function AdminStep({
         return;
       }
       await onCreated();
+    } catch {
+      setError(t("errors.codes.network"));
     } finally {
       setBusy(false);
     }

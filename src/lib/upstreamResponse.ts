@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
-import { UpstreamUnreachableError, UPSTREAM_UNREACHABLE } from "@/lib/http";
-import { logError } from "@/lib/logger";
+import type { NextResponse } from "next/server";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 
 /**
  * L'échec d'une route qui ne peut pas se rabattre sur autre chose.
@@ -14,12 +13,11 @@ import { logError } from "@/lib/logger";
  * Observé pendant la migration : la gestion encaissait la panne service par service et restait
  * lisible, le cinéma tombait en entier. Ici, la réponse porte le même code que partout ailleurs,
  * pour que l'écran dise ce qui manque plutôt que le numéro de son échec.
+ *
+ * Le texte passe par `upstreamErrorResponse` (24/12/2026, DECISIONS.md §203.3) : recopié ici, il donnait
+ * l'adresse interne de Jellyfin et le début de ses erreurs à un compte ordinaire et à l'invité d'un lien.
+ * Toujours 502, quel que soit le statut de l'amont : c'est ce que ces écrans et le lecteur lisent.
  */
-export function upstreamFailure(err: unknown, scope: string): NextResponse {
-  const message = err instanceof Error ? err.message : "Unknown error";
-  logError(scope, err);
-  if (err instanceof UpstreamUnreachableError) {
-    return NextResponse.json({ error: message, code: UPSTREAM_UNREACHABLE }, { status: 502 });
-  }
-  return NextResponse.json({ error: message }, { status: 502 });
+export function upstreamFailure(err: unknown, scope: string): Promise<NextResponse> {
+  return upstreamErrorResponse(err, scope, { status: 502 });
 }

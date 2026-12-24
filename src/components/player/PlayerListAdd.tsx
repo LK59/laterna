@@ -121,6 +121,14 @@ function AddRow({ result, already }: { result: UnifiedSearchResult; already: boo
     rating: result.rating,
   });
   const [added, setAdded] = useState(false);
+  // Le titre vient de quitter la liste (sa fiche, ouverte par-dessus) : la coche posée ici s'en va avec (24/12/2026).
+  // Elle restait, bouton désactivé, et on ne pouvait plus le remettre. Seulement en quittant la liste : entre la
+  // réponse de l'ajout et la relecture, `already` est encore faux et la coche doit tenir.
+  const [listed, setListed] = useState(already);
+  if (listed !== already) {
+    setListed(already);
+    if (!already) setAdded(false);
+  }
   const done = already || added;
 
   /**

@@ -8,6 +8,7 @@ import { isJellyfinId } from "@/lib/jellyfinPath";
 import { dynamicRangeOf, type DynamicRange } from "@/lib/titleDetails";
 import { generatedForDirect } from "@/lib/subtitleGen/direct";
 import { cachedMovies } from "@/lib/server-cache";
+import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
 import { originalLanguageCode } from "@/lib/originalLanguage";
 
 /**
@@ -115,7 +116,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ itemId: str
         name: subtitleStreams[i].Title ?? null,
         ...(generated.ours.has(subtitleStreams[i].Index) ? { generated: true } : {}),
       })),
-      ...(await originalLanguageParam(req)),
+      ...(await originalLanguageParam(req, session)),
     } satisfies FileStreamsResponse);
   } catch (error) {
     // Le message de Jellyfin reste au journal, jamais dans la réponse (13/11/2026) : ouverte à tous les comptes
@@ -129,14 +130,20 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ itemId: str
  * La langue de tournage d'un film nommé par `?tmdb=` — une recherche dans le catalogue déjà en mémoire
  * (`cachedMovies`), comme la route du lecteur natif. Sans paramètre, rien n'est ajouté : la réponse de la
  * page de gestion reste celle d'avant. Toute incertitude rend `null`, et « (VO) » disparaît simplement.
+ *
+ * Le `tmdb` vient du navigateur et n'est relié à rien : un titre que la vue du compte lui cache répond
+ * comme un titre absent, `null` (DECISIONS.md §203.1). Sa langue disait sinon qu'il est ici (24/12/2026).
  */
-async function originalLanguageParam(req: NextRequest): Promise<{ originalLanguage?: string | null }> {
+async function originalLanguageParam(req: NextRequest, session: { role: string; jfId?: string | null }): Promise<{ originalLanguage?: string | null }> {
   const raw = req.nextUrl.searchParams.get("tmdb");
   if (raw === null) return {};
   const tmdbId = Number(raw);
   if (!Number.isInteger(tmdbId) || tmdbId <= 0) return { originalLanguage: null };
-  const originalLanguage = await cachedMovies()
-    .then((films) => originalLanguageCode(films.find((f) => f.tmdbId === tmdbId)?.originalLanguage?.name))
-    .catch(() => null);
-  return { originalLanguage };
+  try {
+    if (session.role !== "admin" && (await hiddenTmdbKeysFor(session.jfId)).has(`movie:${tmdbId}`)) return { originalLanguage: null };
+    const films = await cachedMovies();
+    return { originalLanguage: originalLanguageCode(films.find((f) => f.tmdbId === tmdbId)?.originalLanguage?.name) };
+  } catch {
+    return { originalLanguage: null };
+  }
 }

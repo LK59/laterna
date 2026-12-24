@@ -137,6 +137,22 @@ describe("useRepairUnresolvedSheet relit le catalogue avant de conclure", () => 
     expect(cinemaNavigate).toHaveBeenCalledTimes(2);
   });
 
+  // 24/12/2026 : seule la dernière réponse était retenue — au retour sur le premier titre, ni fiche ni message, l'adresse gardée.
+  it("un titre absent, un autre, puis le premier de nouveau : conclu à chaque fois", async () => {
+    const { ui } = setup([[1, 2]]);
+    const { rerender } = render(ui(null));
+    await tick(50);
+    for (const [film, times] of [[X, 1], [X + 1, 2], [X, 3]] as const) {
+      rerender(ui(film));
+      await tick(50);
+      await tick(3000);
+      expect(info).toHaveBeenCalledTimes(times);
+      expect(cinemaNavigate).toHaveBeenCalledTimes(times);
+      rerender(ui(null));
+      await tick(50);
+    }
+  });
+
   it("n'efface rien tant que la relecture n'a pas répondu", async () => {
     let release: (v: { ids: number[] }) => void = () => {};
     let call = 0;

@@ -124,10 +124,10 @@ export function diskChunksFor(
     read: (index) => (disabled ? Promise.resolve(null) : readChecked(index)),
 
     verify(total, lastModified) {
-      if (disabled) return;
+      if (disabled) return false;
       const sizeDiffers = total !== manifest.size;
       const dateDiffers = lastModified !== null && manifest.lastModified !== null && lastModified !== manifest.lastModified;
-      if (!sizeDiffers && !dateDiffers) return;
+      if (!sizeDiffers && !dateDiffers) return true;
       disabled = true;
       trace(
         `reprise sur l'appareil : le serveur annonce un autre fichier (` +
@@ -135,6 +135,7 @@ export function diskChunksFor(
           `) — morceaux gardés jetés`
       );
       void remove();
+      return false;
     },
   };
 }

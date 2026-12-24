@@ -733,6 +733,11 @@ export function openLibraryTitle(
   );
 }
 
+/** L'adresse de la fiche d'un titre de la bibliothèque, pour y aller depuis une autre page (la gestion). */
+export function libraryTitleHref(type: "movie" | "series", libraryId: number): string {
+  return `/${serialize({ ...EMPTY, ...(type === "series" ? { tab: "series" as const, serie: libraryId } : { film: libraryId }) })}`;
+}
+
 // Closing a layer. Stepping back is what keeps Forward meaningful and avoids piling up an entry
 // per open/close; but with nothing of ours behind (a deep link straight into a title), back would
 // leave the app, so that case rewrites the current entry instead.

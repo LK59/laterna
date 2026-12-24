@@ -333,19 +333,21 @@ function ToHandle({ data, week, now }: { data: Overview; week: PeriodStats | nul
   const toast = useToast();
   const { mutate } = useSWRConfig();
   const { data: reports } = useSWR<{ reports: ReportSummary[]; unread: number }>(ADMIN_REPORTS_KEY, fetcher, { refreshInterval: 30_000 });
-  // Effacée à l'appui, sans attendre le serveur : la ligne part tout de suite, la relecture confirme.
-  const [gone, setGone] = useState<Set<string>>(() => new Set());
+  // Effacée à l'appui, sans attendre le serveur : la ligne part tout de suite, la relecture confirme. Avec la
+  // date de son événement (24/12/2026) : retenue par sa seule clé, elle ne revenait pas avec le suivant tant
+  // que le panneau restait ouvert.
+  const [gone, setGone] = useState<ReadonlyMap<string, number>>(() => new Map());
   const pending = reports ? pendingReports(reports.reports) : [];
-  const issues = issuesOf(data, pending, t, now).filter((i) => !gone.has(i.key));
+  const issues = issuesOf(data, pending, t, now).filter((i) => i.at > (gone.get(i.key) ?? Number.NEGATIVE_INFINITY));
   const handledTotal = week ? handledSum(week.handled) : 0;
-  const dismiss = async (key: string) => {
-    setGone((prev) => new Set(prev).add(key));
+  const dismiss = async ({ key, at }: Issue) => {
+    setGone((prev) => new Map(prev).set(key, at));
     try {
       await apiAction("/api/admin/activity/alerts", { method: "POST", body: JSON.stringify({ action: "dismiss", key }) });
       await mutate("/api/admin/activity");
     } catch (error) {
       setGone((prev) => {
-        const next = new Set(prev);
+        const next = new Map(prev);
         next.delete(key);
         return next;
       });
@@ -367,7 +369,7 @@ function ToHandle({ data, week, now }: { data: Overview; week: PeriodStats | nul
               </ActivityLink>
               <button
                 type="button"
-                onClick={() => void dismiss(i.key)}
+                onClick={() => void dismiss(i)}
                 aria-label={t("activity.dash.dismiss")}
                 title={t("activity.dash.dismiss")}
                 className="mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-subtle transition-colors hover:bg-white/5 hover:text-white"

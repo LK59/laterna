@@ -6,6 +6,17 @@ chaque rapport de décision (`service.version`) et dans la ligne de démarrage d
 Les versions des résultats (`RESULT_VERSION`, `VOICE_VERSION`, `ASD_VERSION`) suivent leur propre règle
 (`app/config.py`) : elles ne bougent que quand un résultat ancien devient incomparable.
 
+## 1.8.1
+
+- Un fichier dont le son ou les sous-titres durent plus longtemps que l'image n'échoue plus sur son dernier morceau.
+- Un fichier remplacé pendant son analyse : la nouvelle commande n'est plus marquée faite, ni laissée en cours, par la
+  fin de l'ancienne. Un élément « fait » sans aucun tronçon ne tourne plus en boucle à l'étape des voix.
+- Lecture des lèvres : le plafond ne compte plus le calcul de l'autre voie.
+- Mémoire : les visages gardés pour les voix sont oubliés à la fin de chaque élément ; une erreur d'inférence ne laisse
+  plus de ffmpeg ni de fil bloqués.
+- Synchro des sous-titres : une demande arrivée pendant la mesure est servie après elle.
+- Aucun résultat existant ne change ; `RESULT_VERSION`, `VOICE_VERSION` et `ASD_VERSION` ne bougent pas.
+
 ## 1.8.0
 
 - Image sous Debian 13 (trixie), même Python 3.12 et même ffmpeg de Jellyfin : les alertes de sécurité des paquets du

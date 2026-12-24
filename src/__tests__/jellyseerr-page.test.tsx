@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { SWRConfig } from "swr";
 
@@ -66,6 +66,23 @@ describe("Jellyseerr page — approve/decline guest gating", () => {
 
     expect(await screen.findByTitle("jellyseerr.approve")).toBeInTheDocument();
     expect(screen.getByTitle("jellyseerr.deny")).toBeInTheDocument();
+  });
+
+  // 24/12/2026 : la ligne d'un titre déjà en bibliothèque est un lien, et le clic y remontait.
+  it("répondre à une demande n'ouvre pas la fiche du titre", async () => {
+    mockUseRole.mockReturnValue({ isReadOnly: false, role: "admin", jfId: null, jfUser: null });
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ results: [{ ...oneRequest, cinemaHref: "/radarr/9" }] }) });
+    vi.stubGlobal("fetch", fetchSpy);
+    renderPage();
+    const reached = vi.fn();
+    document.body.addEventListener("click", reached);
+    for (const title of ["jellyseerr.approve", "jellyseerr.deny"]) {
+      // `false` : l'action par défaut du lien est annulée.
+      expect(fireEvent.click(await screen.findByTitle(title))).toBe(false);
+    }
+    document.body.removeEventListener("click", reached);
+    expect(reached).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchSpy.mock.calls.filter(([url]) => url === "/api/jellyseerr/requests/42")).toHaveLength(2));
   });
 
   it("guest never sees approve/decline, even on the 'all requests' tab they're limited to", async () => {

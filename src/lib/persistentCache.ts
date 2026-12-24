@@ -35,7 +35,7 @@ import { budgetFor } from "@/lib/resumeCache/budget";
  */
 
 /** À changer avec les types des réponses gardées — le test de format le rappelle. */
-export const PERSISTED_CACHE_SCHEMA = 16;
+export const PERSISTED_CACHE_SCHEMA = 17;
 
 /**
  * Ce qui se garde. Rien d'autre : ce sont les flux de l'écran d'accueil, et eux seuls — plus la
@@ -91,6 +91,9 @@ function idb(): IDBFactory | null {
 }
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
+const forgetDb = () => {
+  dbPromise = null;
+};
 
 function openDb(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
@@ -103,9 +106,20 @@ function openDb(): Promise<IDBDatabase | null> {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: ["account", "key"] });
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-      request.onblocked = () => resolve(null);
+      request.onsuccess = () => {
+        // Coupée par le navigateur (WebKit le fait à une application laissée en arrière-plan) : la
+        // prochaine lecture ou écriture la rouvre, au lieu de tenir une connexion morte (24/12/2026).
+        request.result.onclose = forgetDb;
+        resolve(request.result);
+      };
+      request.onerror = () => {
+        forgetDb();
+        resolve(null);
+      };
+      request.onblocked = () => {
+        forgetDb();
+        resolve(null);
+      };
     } catch {
       resolve(null);
     }
@@ -121,20 +135,43 @@ function done(tx: IDBTransaction): Promise<boolean> {
   });
 }
 
-async function allEntries(): Promise<PersistedEntry[]> {
-  const db = await openDb();
-  if (!db) return [];
-  try {
-    const tx = db.transaction(STORE, "readonly");
-    const request = tx.objectStore(STORE).getAll();
-    const entries = await new Promise<PersistedEntry[]>((resolve) => {
-      request.onsuccess = () => resolve((request.result as PersistedEntry[]) ?? []);
-      request.onerror = () => resolve([]);
-    });
-    return entries;
-  } catch {
-    return [];
+/**
+ * Une transaction, ou `failed` — jamais une exception. Une connexion fermée ne le dit pas toujours
+ * (`onclose`) : elle lève à la transaction suivante. Rouverte et réessayée une fois, sans quoi plus rien
+ * n'était écrit de la vie de la page, et la déconnexion n'effaçait plus rien (24/12/2026).
+ */
+async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, tx: IDBTransaction) => Promise<T>, failed: T): Promise<T> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const db = await openDb();
+    if (!db) return failed;
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(STORE, mode);
+    } catch {
+      forgetDb();
+      continue;
+    }
+    try {
+      return await run(tx.objectStore(STORE), tx);
+    } catch {
+      return failed;
+    }
   }
+  return failed;
+}
+
+function allEntries(): Promise<PersistedEntry[]> {
+  return withStore<PersistedEntry[]>(
+    "readonly",
+    (store) => {
+      const request = store.getAll();
+      return new Promise((resolve) => {
+        request.onsuccess = () => resolve((request.result as PersistedEntry[]) ?? []);
+        request.onerror = () => resolve([]);
+      });
+    },
+    []
+  );
 }
 
 /**
@@ -155,55 +192,55 @@ export async function readAccountCache(account: string, now = Date.now()): Promi
 }
 
 async function removeEntries(entries: PersistedEntry[]): Promise<void> {
-  const db = await openDb();
-  if (!db) return;
-  try {
-    const tx = db.transaction(STORE, "readwrite");
-    const store = tx.objectStore(STORE);
-    for (const entry of entries) store.delete([entry.account, entry.key]);
-    await done(tx);
-  } catch {
-    /* le prochain passage réessaiera */
-  }
+  // En échec, le prochain passage réessaiera.
+  await withStore(
+    "readwrite",
+    (store, tx) => {
+      for (const entry of entries) store.delete([entry.account, entry.key]);
+      return done(tx);
+    },
+    false
+  );
 }
 
 export async function writeEntries(entries: PersistedEntry[]): Promise<boolean> {
   if (entries.length === 0) return true;
-  const db = await openDb();
-  if (!db) return false;
-  try {
-    const tx = db.transaction(STORE, "readwrite");
-    const store = tx.objectStore(STORE);
-    for (const entry of entries) store.put(entry);
-    return await done(tx);
-  } catch {
-    // Quota plein, objet que le clonage refuse : on garde l'ancien, rien de plus.
-    return false;
-  }
+  // Quota plein, objet que le clonage refuse : on garde l'ancien, rien de plus.
+  return withStore(
+    "readwrite",
+    (store, tx) => {
+      for (const entry of entries) store.put(entry);
+      return done(tx);
+    },
+    false
+  );
 }
 
 /**
  * Tout effacer — à la déconnexion. Tous les comptes, et non seulement celui qui part : la page de
  * connexion ne sait pas encore qui viendra, et un appareil qu'on quitte n'a pas à garder la
  * bibliothèque de qui que ce soit.
+ *
+ * `keepAccount` : la personne reste (« Vider le cache », `clearDeviceCache`). Le bouton oubliait aussi le
+ * compte de la page, jusqu'au rechargement : plus rien de gardé pour la reprise, la qualité choisie
+ * introuvable, les positions d'une coupure rangées sous personne (24/12/2026).
  */
-export async function clearPersistedCache(): Promise<void> {
+export async function clearPersistedCache({ keepAccount = false }: { keepAccount?: boolean } = {}): Promise<void> {
   pendingWrites.clear();
   // La page n'a plus de compte : une réponse encore en vol pendant que la déconnexion attend le
   // serveur (plus d'une seconde sur un réseau lent) se réécrivait sinon sous le compte qui part,
   // une seconde après cet effacement — sa reprise restait sur l'appareil (13/10/2026).
-  currentAccount = null;
+  if (!keepAccount) currentAccount = null;
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;
-  const db = await openDb();
-  if (!db) return;
-  try {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).clear();
-    await done(tx);
-  } catch {
-    /* rien à faire de plus */
-  }
+  await withStore(
+    "readwrite",
+    (store, tx) => {
+      store.clear();
+      return done(tx);
+    },
+    false
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -217,6 +254,8 @@ const awaitingFresh = new Set<string>();
 const pendingWrites = new Map<string, unknown>();
 /** La dernière réponse notée par clé — voir `noteResponse`. */
 const lastNoted = new Map<string, unknown>();
+/** Combien de fois l'écran a corrigé une clé lui-même — voir `noteOptimisticWrite`. */
+const optimisticWrites = new Map<string, number>();
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 
 let resolveReady: (() => void) | null = null;
@@ -389,6 +428,17 @@ export function noteResponse(key: string, data: unknown): void {
 }
 
 /**
+ * L'écran corrige une liste avant le serveur (une carte retirée de « Reprendre ») : ce n'est pas une
+ * réponse (24/12/2026). Prise pour telle, la liste relue du disque passait pour fraîche, et « Lire » sur
+ * une autre carte partait à la position du cache (DECISIONS.md §86). Une requête partie avant ce geste ne
+ * compte pas non plus : SWR jette sa réponse. La clé attend donc la relecture qui suit le geste.
+ */
+export function noteOptimisticWrite(key: string, data: unknown): void {
+  optimisticWrites.set(key, (optimisticWrites.get(key) ?? 0) + 1);
+  if (awaitingFresh.has(key) && data && typeof data === "object") hydratedObjects.add(data);
+}
+
+/**
  * Le réseau vient de confirmer la donnée tenue (un 304 de la relecture au premier plan, §96) : elle
  * est réécrite telle quelle, pour que l'appareil la date d'aujourd'hui — comme le lancement réécrit
  * une réponse identique. Sans ceci, un catalogue confirmé chaque jour pendant une semaine sortait du
@@ -404,8 +454,9 @@ export function renewPersisted(key: string, data: unknown): void {
 
 function outageMarked(data: unknown): boolean {
   if (!data || typeof data !== "object") return false;
-  const marks = data as { stale?: unknown; jellyfinDown?: unknown };
-  return marks.stale === true || marks.jellyfinDown === true;
+  const marks = data as { stale?: unknown; jellyfinDown?: unknown; requestsUnavailable?: unknown };
+  // « Ma liste » sans les demandes (Jellyseerr en panne) : l'appareil garde celle qui les avait.
+  return marks.stale === true || marks.jellyfinDown === true || marks.requestsUnavailable === true;
 }
 
 function flushWrites(): void {
@@ -433,11 +484,12 @@ export const persistMiddleware: Middleware = (useSWRNext) => (key, fetcher, conf
   const wrapped =
     persisted && fetcher
       ? (...args: unknown[]) => {
+          const writes = optimisticWrites.get(persisted);
           const result = (fetcher as (...a: unknown[]) => unknown)(...args);
           if (result && typeof (result as Promise<unknown>).then === "function") {
             return (result as Promise<unknown>).then(
               (data) => {
-                noteResponse(persisted, data);
+                if (optimisticWrites.get(persisted) === writes) noteResponse(persisted, data);
                 return data;
               },
               (error: unknown) => {
@@ -832,6 +884,7 @@ export function resetPersistentCacheForTests(): void {
   awaitingFresh.clear();
   settleListeners.clear();
   lastNoted.clear();
+  optimisticWrites.clear();
   pendingWrites.clear();
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;

@@ -449,12 +449,25 @@ export function PlayerSeekBar({
         onMouseDown={(e) => {
           // L'écho d'un toucher que le conteneur a déjà validé (voir lastTouchEndRef).
           if (isTouchEcho()) return;
+          // Le bouton principal seulement (24/12/2026) : un clic droit commençait un glissement — le film
+          // sautait au `mouseup`, ou la barre restait collée au curseur quand le menu contextuel l'avalait.
+          if (e.button !== 0) return;
           seekingRef.current = true;
           mouseDragRef.current = true;
           holdControls();
           // Un simple clic, sans mouvement : le même calcul que la vignette.
           const fraction = fractionAt(e.clientX);
           if (fraction !== null) previewSeek(fraction * duration);
+        }}
+        // Ctrl+clic sur Mac ouvre aussi le menu contextuel, avec le bouton principal : le `mouseup` peut ne
+        // jamais venir. Le menu qui s'ouvre abandonne donc le glissement, et la barre revient au film.
+        onContextMenu={() => {
+          if (!mouseDragRef.current) return;
+          mouseDragRef.current = false;
+          seekingRef.current = false;
+          previewSeek(videoRef.current?.currentTime ?? currentTime);
+          setPreviewTime(null);
+          showControls(5000);
         }}
         onTouchStart={() => {
           seekingRef.current = true;
@@ -468,6 +481,8 @@ export function PlayerSeekBar({
         // makes 5s the one that actually wins, per what was asked for here specifically.
         onMouseUp={(e) => {
           if (isTouchEcho()) return;
+          // Un bouton relâché sans glissement en cours (clic droit, glissement abandonné) ne valide rien.
+          if (e.button !== 0 || !mouseDragRef.current) return;
           seekingRef.current = false;
           mouseDragRef.current = false;
           const fraction = fractionAt(e.clientX);

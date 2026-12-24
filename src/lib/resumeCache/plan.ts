@@ -91,13 +91,17 @@ export function covers(entry: ResumeIndex[string], startSeconds: number): boolea
  * qui garde plus que son minimum de démarrage — ce que l'arrêt a gardé autour de la position, ou la
  * réserve sur l'appareil d'avant le 28/09/2026 (`budget.ts`). L'ordre de `record` est celui de la
  * priorité.
+ *
+ * @param complete les deux listes sont arrivées. Sinon, un titre absent des cibles n'est peut-être que
+ *   dans celle qui manque : seul l'âge l'efface (24/12/2026 — « À suivre » arrivé le premier effaçait
+ *   tout « Reprendre », retéléchargé quelques secondes plus tard).
  */
-export function planResumeCache(targets: ResumeTarget[], index: ResumeIndex, now = Date.now()): ResumeCachePlan {
+export function planResumeCache(targets: ResumeTarget[], index: ResumeIndex, now = Date.now(), complete = true): ResumeCachePlan {
   const wanted = new Set(targets.map((target) => target.itemId));
   const remove: string[] = [];
   for (const [itemId, entry] of Object.entries(index)) {
     const age = now - entry.savedAt;
-    if (age > RESUME_CACHE_MAX_AGE_MS || (!wanted.has(itemId) && age > RECENT_GRACE_MS)) remove.push(itemId);
+    if (age > RESUME_CACHE_MAX_AGE_MS || (complete && !wanted.has(itemId) && age > RECENT_GRACE_MS)) remove.push(itemId);
   }
   const record = targets.filter((target) => {
     const entry = index[target.itemId];

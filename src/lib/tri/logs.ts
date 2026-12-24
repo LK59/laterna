@@ -74,7 +74,9 @@ export async function readLogFacts(): Promise<LogFacts> {
   const opened: OpenedItem[] = [];
   const sessions = new Map<string, LogSession>();
   const pushEvent = (o: Record<string, unknown>) => {
-    const user = typeof o.user === "string" ? o.user : null;
+    // En minuscules, comme les demandeurs et les spectateurs (`collect.ts`) : le journal garde la casse de
+    // Jellyfin, et « Marie » n'était jamais reliée à ses propres séances (24/12/2026).
+    const user = typeof o.user === "string" ? o.user.trim().toLowerCase() : null;
     const at = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
     const device = deviceOf(typeof o.device === "string" ? o.device : undefined, typeof o.agent === "string" ? o.agent : undefined);
     if (!user || !device || !Number.isFinite(at)) return null;

@@ -169,6 +169,44 @@ describe("la file", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("une clé refusée (400) arrête la file sans rien noter ; corrigée, elle repart aussitôt (24/12/2026)", async () => {
+    __testing.state().targets = async () => [target(), target({ id: "b".repeat(32), name: "Autre" })];
+    google(() => new Response(JSON.stringify({ error: { code: 400, message: "API key not valid. Please pass a valid API key.", errors: [{ reason: "badRequest" }], details: [{ reason: "API_KEY_INVALID" }] } }), { status: 400 }));
+    await __testing.run("essai");
+    expect(calls).toHaveLength(1);
+    expect(enrichOf("a".repeat(32))).toBeNull();
+    // Le jour n'est pas bloqué : c'est la clé qui ne va pas, pas le quota.
+    expect(__testing.quota().blocked).toBe(false);
+    google(() => new Response(JSON.stringify({ items: [vol("Dans les bois", ["Harlan Coben"])] })));
+    await __testing.run("réglages");
+    expect(enrichOf("a".repeat(32))?.status).toBe("filled");
+  });
+
+  it("une recherche que Google refuse seule (400 sans parler de la clé) n'arrête pas les autres livres", async () => {
+    __testing.state().targets = async () => [target(), target({ id: "b".repeat(32), name: "Autre" })];
+    google(() => new Response(JSON.stringify({ error: { code: 400, message: "Invalid value", errors: [{ reason: "invalid" }] } }), { status: 400 }));
+    await __testing.run("essai");
+    expect(enrichOf("a".repeat(32))?.status).toBe("nomatch");
+    expect(enrichOf("b".repeat(32))?.status).toBe("nomatch");
+  });
+
+  it("une réponse coupée est retentée, et le livre n'est jamais noté « sans correspondance » pour elle (24/12/2026)", async () => {
+    __testing.state().targets = async () => [target()];
+    google(() => new Response('{"items":[{"id":"x'));
+    await __testing.run("essai");
+    expect(calls).toHaveLength(3);
+    expect(enrichOf("a".repeat(32))).toBeNull();
+    expect(__testing.state().wake).not.toBeNull();
+  });
+
+  it("la bibliothèque injoignable au moment de partir : une reprise est programmée (24/12/2026)", async () => {
+    __testing.state().targets = async () => {
+      throw new Error("Jellyfin a répondu 503");
+    };
+    await __testing.run("essai");
+    expect(__testing.state().wake).not.toBeNull();
+  });
+
   it("le plafond du jour", async () => {
     getDb().prepare("INSERT INTO book_enrich_quota (day, requests) VALUES (?, ?)").run((await import("@/lib/books/googleBooks")).quotaDay(), __testing.DAILY_CAP - 1);
     google(() => new Response(JSON.stringify({ items: [] })));

@@ -101,8 +101,10 @@ export async function fetchJson<T>(
       // on top of it) just because it landed in the same second as hundreds of others.
       if (res.status === 429 && attempt < retries) {
         const retryAfter = Number(res.headers.get("retry-after"));
-        const delayMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 400 * 2 ** attempt;
-        await new Promise((r) => setTimeout(r, delayMs));
+        // Jamais plus que le délai de l'appel (24/12/2026) : un `Retry-After: 60` suspendait la requête, et
+        // tout ce qui l'attendait, deux minutes durant. Et l'appelant qui renonce est entendu pendant l'attente.
+        const delayMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, timeoutMs) : 400 * 2 ** attempt;
+        await pause(delayMs, externalSignal);
         continue;
       }
       if (!res.ok) {
@@ -110,14 +112,44 @@ export async function fetchJson<T>(
         throw new HttpError(`${res.status} ${res.statusText}: ${body.slice(0, 300)}`, res.status);
       }
       const contentType = res.headers.get("content-type") || "";
-      if (contentType.includes("application/json")) {
-        return (await res.json()) as T;
+      try {
+        if (contentType.includes("application/json")) {
+          return (await res.json()) as T;
+        }
+        return (await res.text()) as unknown as T;
+      } catch (err) {
+        // Un corps figé ou coupé en route est la même panne qu'une absence de réponse (24/12/2026) : il
+        // remontait en « This operation was aborted » ou « terminated », que ni la copie de secours du
+        // catalogue, ni le coupe-circuit, ni `playback-state` ne reconnaissaient — celui-ci répondait alors
+        // « jamais commencé ». Un corps reçu en entier mais illisible (`SyntaxError`) n'en est pas une.
+        if (controller.signal.aborted || isBrokenBody(err)) throw unreachable(url, err, controller.signal, externalSignal);
+        throw err;
       }
-      return (await res.text()) as unknown as T;
     } finally {
       clearTimeout(timer);
     }
   }
+}
+
+/** Attendre, mais pas au-delà de l'annulation de l'appelant : elle remonte telle quelle, comme celle de `fetch`. */
+function pause(ms: number, external?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (external?.aborted) return reject(external.reason);
+    const cancelled = () => {
+      clearTimeout(timer);
+      reject(external?.reason);
+    };
+    const timer = setTimeout(() => {
+      external?.removeEventListener("abort", cancelled);
+      resolve();
+    }, ms);
+    external?.addEventListener("abort", cancelled, { once: true });
+  });
+}
+
+/** Une connexion rompue au milieu du corps : undici lève « TypeError: terminated », la cause portant le code. */
+function isBrokenBody(err: unknown): boolean {
+  return err instanceof TypeError && (err.message === "terminated" || (err as { cause?: { code?: string } }).cause?.code !== undefined);
 }
 
 /**
@@ -139,16 +171,21 @@ async function fetchOrExplain(
   try {
     return await fetch(url, init);
   } catch (err) {
-    if (external?.aborted) throw err;
-    const host = ((): string => {
-      try {
-        return new URL(url).host;
-      } catch {
-        return "le service";
-      }
-    })();
-    const cause = (err as { cause?: { code?: string } })?.cause?.code;
-    const detail = ours.aborted ? "délai dépassé" : cause || (err instanceof Error ? err.message : String(err));
-    throw new UpstreamUnreachableError(`${host} ne répond pas (${detail})`, detail, host);
+    throw unreachable(url, err, ours, external);
   }
+}
+
+/** La panne nommée d'un appel qui a échoué en route — ou l'erreur telle quelle quand l'appelant a annulé. */
+function unreachable(url: string, err: unknown, ours: AbortSignal, external?: AbortSignal): unknown {
+  if (external?.aborted) return err;
+  const host = ((): string => {
+    try {
+      return new URL(url).host;
+    } catch {
+      return "le service";
+    }
+  })();
+  const cause = (err as { cause?: { code?: string } })?.cause?.code;
+  const detail = ours.aborted ? "délai dépassé" : cause || (err instanceof Error ? err.message : String(err));
+  return new UpstreamUnreachableError(`${host} ne répond pas (${detail})`, detail, host);
 }

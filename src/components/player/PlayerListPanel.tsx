@@ -76,6 +76,8 @@ export function PlayerListPanel({ leaving, replaced, fromTab }: { leaving?: bool
    * liste déjà là laisse la liste.
    */
   const unreadable = error !== undefined && data === undefined;
+  /** Jellyseerr en panne : l'onglet des demandes le dit, au lieu d'« aucune demande » (24/12/2026). */
+  const requestsUnreadable = data?.requestsUnavailable === true;
   const { busy, cancelRequest } = usePlayerTitleActions(null);
   // Aucun onglet n'est choisi d'avance : on ouvre sur le premier qui a quelque chose à montrer,
   // en commençant par « À voir ». Atterrir sur un écran vide alors que trois onglets plus loin il
@@ -138,6 +140,7 @@ export function PlayerListPanel({ leaving, replaced, fromTab }: { leaving?: bool
   // voir », qui est aussi celui qu'on trouve en premier quand il y a quelque chose.
   // « À lire » choisi puis les livres masqués (Compte → Interface) : retour à la règle d'avant.
   const segment: Segment = (chosen !== "toRead" || books.shown ? chosen : null) ?? SEGMENTS.find((key) => counts[key] > 0) ?? SEGMENTS[0];
+  const segmentUnreadable = unreadable || (segment === "requests" && requestsUnreadable);
 
   // Une fiche s'ouvre *par-dessus* Ma liste, sans la refermer : le retour du navigateur ramène
   // alors sur la liste, à son onglet, au lieu de sauter à l'accueil.
@@ -286,9 +289,11 @@ export function PlayerListPanel({ leaving, replaced, fromTab }: { leaving?: bool
                 {/* Défile quand on ajoute ou retire un titre ; change d'un coup quand on filtre — un
                     nombre qui défile à chaque lettre tapée distrairait — et à l'arrivée des
                     données, où le zéro d'avant n'était pas un compte. D'où la clé. */}
-                <span className="tabular-nums opacity-60">
-                  <AnimatedNumber key={`${query}:${data ? 1 : 0}`} value={counts[key]} />
-                </span>
+                {!(key === "requests" && requestsUnreadable) && (
+                  <span className="tabular-nums opacity-60">
+                    <AnimatedNumber key={`${query}:${data ? 1 : 0}`} value={counts[key]} />
+                  </span>
+                )}
                 {/* Un point, plus un second nombre. « Demandes 47 · 1 » posait deux chiffres côte à
                     côte sans dire lequel était quoi ; le point ne dit qu'une chose — il y a du
                     nouveau — et laisse le compte être le seul nombre de l'onglet. Combien de
@@ -319,7 +324,7 @@ export function PlayerListPanel({ leaving, replaced, fromTab }: { leaving?: bool
           </div>
         )}
 
-        {segment !== "toRead" && unreadable && !nothingToShowYet(isLoading, data) && (
+        {segment !== "toRead" && segmentUnreadable && !nothingToShowYet(isLoading, data) && (
           <PlayerEmptyState
             icon={CloudOff}
             message={t("player.lists.failed")}
@@ -327,7 +332,7 @@ export function PlayerListPanel({ leaving, replaced, fromTab }: { leaving?: bool
           />
         )}
 
-        {segment !== "toRead" && !nothingToShowYet(isLoading, data) && !unreadable && counts[segment] === 0 && (
+        {segment !== "toRead" && !nothingToShowYet(isLoading, data) && !segmentUnreadable && counts[segment] === 0 && (
           <PlayerEmptyState
             icon={EMPTY_ICON[segment]}
             message={t(`player.lists.empty.${segment}`)}

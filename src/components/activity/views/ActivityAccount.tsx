@@ -88,7 +88,13 @@ function MediaRow({
 }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
-  const [minutes, setMinutes] = useState(() => String(Math.round((m.positionSeconds ?? 0) / 60)));
+  // Rempli à l'ouverture du crayon (24/12/2026) : la page se relit toutes les 30 s sans se remonter, et le champ
+  // proposait encore la position du premier affichage — « Enregistrer » ramenait le spectateur en arrière.
+  const [minutes, setMinutes] = useState("");
+  const edit = () => {
+    setMinutes(String(Math.round((m.positionSeconds ?? 0) / 60)));
+    setEditing(true);
+  };
   return (
     <li className="flex items-center gap-3 px-4 py-2.5">
       <Poster itemId={m.itemId} tag={m.imageTag} kind={m.kind} className="h-14 w-10" />
@@ -119,6 +125,8 @@ function MediaRow({
             <button
               type="button"
               className="btn-primary px-2.5 py-1 text-xs"
+              // Vide n'est pas zéro : zéro retire le titre de « Reprendre ».
+              disabled={!minutes.trim()}
               onClick={async () => {
                 await onAction("setPosition", m.itemId, Math.max(0, Number(minutes) || 0) * 60);
                 setEditing(false);
@@ -134,7 +142,7 @@ function MediaRow({
       </span>
       <span className="flex shrink-0 flex-wrap justify-end gap-1">
         {actions.includes("position") && !editing && (
-          <button type="button" title={t("activity.media.setPosition")} onClick={() => setEditing(true)} className="btn-ghost p-1.5">
+          <button type="button" title={t("activity.media.setPosition")} onClick={edit} className="btn-ghost p-1.5">
             <Pencil size={14} />
           </button>
         )}

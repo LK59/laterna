@@ -15,6 +15,7 @@ import { jellyfin } from "@/lib/clients/jellyfin";
 import { withCache } from "@/lib/server-cache";
 import { HttpError } from "@/lib/http";
 import { logError } from "@/lib/logger";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 import { markJellyfinTokenDead } from "@/lib/jellyfinToken";
 import type { SessionPayload } from "@/lib/auth";
 
@@ -89,7 +90,9 @@ export async function reportPlayback(
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (!(err instanceof HttpError && err.status === 401)) {
-      return NextResponse.json({ error: err instanceof Error ? err.message : "Erreur Jellyfin" }, { status: 502 });
+      // Au journal, où cet échec ne laissait rien, et sans recopier l'adresse de Jellyfin à un compte
+      // ordinaire (§203.3, 24/12/2026). Une panne franche n'y fait qu'une ligne par minute (`logError`).
+      return upstreamErrorResponse(err, "playback-report", { status: 502, context: { kind, itemId } });
     }
     markJellyfinTokenDead(session, `rapport de lecture (${kind})`);
     try {

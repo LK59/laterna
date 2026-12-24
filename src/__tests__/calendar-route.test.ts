@@ -116,6 +116,41 @@ describe("GET /api/calendar", () => {
   });
 });
 
+// 24/12/2026 : tout en panne, la route rendait un mois vide en 200, gardé et affiché comme « rien ne sort ».
+describe("GET /api/calendar — en panne", () => {
+  const ep = { id: 5, seriesId: 10, airDate: "2024-02-01", seasonNumber: 1, episodeNumber: 1, title: "x", series: { title: "Show" } };
+
+  it("aucune source ne répond : une erreur, pas un mois vide", async () => {
+    mockRadarr.getCalendar.mockRejectedValue(new Error("radarr down"));
+    mockSonarr.getCalendar.mockRejectedValue(new Error("sonarr down"));
+    // TMDB répond, mais par une erreur : ce n'est pas une liste vide non plus.
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+    const { GET } = await import("@/app/api/calendar/route");
+    expect((await GET(fakeReq())).status).toBe(502);
+  });
+
+  it("une seule source répond : son calendrier s'affiche", async () => {
+    mockRadarr.getCalendar.mockRejectedValue(new Error("radarr down"));
+    mockSonarr.getCalendar.mockResolvedValue([ep]);
+    global.fetch = vi.fn().mockRejectedValue(new Error("tmdb down"));
+    const { GET } = await import("@/app/api/calendar/route");
+    const res = await GET(fakeReq());
+    expect(res.status).toBe(200);
+    expect((await res.json()).events).toHaveLength(1);
+  });
+
+  it("une page de TMDB sur deux vaut mieux que rien", async () => {
+    mockRadarr.getCalendar.mockResolvedValue([]);
+    mockSonarr.getCalendar.mockResolvedValue([]);
+    global.fetch = vi.fn(async (url: string) =>
+      url.includes("page=2") ? { ok: false, status: 429 } : { ok: true, json: async () => ({ results: [{ id: 9, title: "Seul", release_date: "2024-01-06" }] }) }
+    ) as unknown as typeof fetch;
+    const { GET } = await import("@/app/api/calendar/route");
+    const ids = ((await (await GET(fakeReq())).json()).events as { id: string }[]).map((e) => e.id);
+    expect(ids).toContain("tmdb-now_playing-9");
+  });
+});
+
 /**
  * Les bornes forment la clé du cache (08/10/2026) : n'importe quel texte en faisait une entrée de
  * plus, et une plage sans limite était demandée telle quelle à Radarr et Sonarr.

@@ -24,10 +24,12 @@ import { useToast } from "@/components/Toast";
 import { usePlayerBackClose } from "@/lib/playerHistory";
 import { usePlayerFocus } from "@/lib/usePlayerFocus";
 import { deviceStore } from "@/lib/offline/deviceStore";
-import { markOfflineWatched, offlineAccount, offlineDownloadById, saveOfflinePosition, useOfflineDownloads } from "@/lib/offline/downloads";
-import { OFFLINE_OPEN_GUARD_MS, OfflineEngine } from "@/lib/offline/offlineEngine";
+import { holdOfflinePlayback, markOfflineWatched, offlineAccount, offlineDownloadById, saveOfflinePosition, useOfflineDownloads } from "@/lib/offline/downloads";
+import { OFFLINE_OPEN_GUARD_MS, OfflineEngine, OfflineNotReady, OfflineVersionChanged } from "@/lib/offline/offlineEngine";
 import { reportClientError } from "@/lib/reportClientError";
 import { usePlaybackSession } from "@/lib/usePlaybackSession";
+import type { SleepMode } from "@/lib/sleepTimer";
+import { useSleepTimer } from "@/lib/useSleepTimer";
 import { PLAYBACK_CLIENTS } from "@/lib/playbackClients";
 import { claimOnce, closePlayerSession } from "@/components/player/playerClose";
 import { refreshResumeThresholds } from "@/lib/offline/resumeRules";
@@ -53,8 +55,19 @@ import { EASE_SHEET } from "@/lib/motion";
  * téléchargement, avec du réseau, la suite depuis la copie du serveur — les mêmes octets
  * (`/api/offline/jobs/<id>/file`, bornés à ce qui est écrit). Demandé par Victor le 19/10/2026 : lire
  * le fichier téléchargé avant qu'il soit fini. Sans réseau, seulement ce qui est arrivé.
+ *
+ * D'**une** préparation, celle de l'ouverture : après un redémarrage du serveur, le fichier est refait de
+ * zéro et ses octets ne sont plus aux mêmes places. Lus quand même, aux positions de l'ancien index, ils
+ * figeaient l'image ou finissaient sur « n'a pas pu être lu » (24/12/2026) : refusés et dits
+ * (`OfflineVersionChanged`), le lecteur repart sur la nouvelle version (`relaunch`).
  */
-function offlineSourceFor(account: string, id: string, counts: { device: number; server: number }) {
+export function offlineSourceFor(account: string, id: string, counts: { device: number; server: number }) {
+  const generation = offlineDownloadById(id)?.generation;
+  let replacedOnServer = false;
+  const checkVersion = () => {
+    const d = offlineDownloadById(id);
+    if (replacedOnServer || (d && d.generation !== generation)) throw new OfflineVersionChanged();
+  };
   const local = () => offlineDownloadById(id)?.bytes ?? 0;
   const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
   return {
@@ -68,14 +81,18 @@ function offlineSourceFor(account: string, id: string, counts: { device: number;
     // Pendant le téléchargement, avec du réseau : l'index d'un coup, lu sur le disque du serveur.
     // Fini, ou sans réseau : sur l'appareil.
     scan: async (from: number) => {
+      checkVersion();
       const d = offlineDownloadById(id);
       if (!d || d.state === "done" || !online()) return null;
       const res = await fetch(`/api/offline/jobs/${id}/index?from=${from}`, { cache: "no-store" });
       if (!res.ok) return null;
-      const body = (await res.json()) as { fragments: { offset: number; size: number; time: number }[]; next: number; generation: number };
-      return body.generation === d.generation ? { fragments: body.fragments, next: body.next } : null;
+      const body = (await res.json()) as { fragments: { offset: number; size: number; time: number }[]; next: number; generation: number; done?: boolean };
+      // `done` : l'index du film entier. Une copie finie du serveur se lit jusqu'au bout même si l'appareil
+      // n'a pas tout — sans lui, la fin n'était jamais déclarée quand le téléchargement était en pause.
+      return body.generation === generation ? { fragments: body.fragments, next: body.next, done: body.done === true } : null;
     },
     read: async (offset: number, length: number): Promise<Uint8Array> => {
+      checkVersion();
       const have = local();
       const fromDevice = async () => {
         const bytes = await deviceStore.readVideo(account, id, offset, length);
@@ -85,7 +102,9 @@ function offlineSourceFor(account: string, id: string, counts: { device: number;
       if (offset + length <= have || !online()) return fromDevice();
       try {
         const res = await fetch(`/api/offline/jobs/${id}/file`, { headers: { Range: `bytes=${offset}-${offset + length - 1}` }, cache: "no-store" });
-        if (res.status === 206) {
+        const served = res.headers.get("X-Offline-Generation");
+        if (res.status === 206 && served !== null && Number(served) !== generation) replacedOnServer = true;
+        else if (res.status === 206) {
           const bytes = new Uint8Array(await res.arrayBuffer());
           counts.server += bytes.byteLength;
           return bytes;
@@ -93,6 +112,7 @@ function offlineSourceFor(account: string, id: string, counts: { device: number;
       } catch {
         /* réseau perdu en route : ce que l'appareil a */
       }
+      checkVersion();
       return fromDevice();
     },
   };
@@ -147,7 +167,13 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
   // Avec un filet (10.29.2, `useRevealAfterFrame`) : sans image sous 400 ms, il se montre quand même.
   const revealed = useRevealAfterFrame();
 
-  // Le moteur, ouvert une fois pour cette séance.
+  // Où en est la lecture — jamais ce que l'élément dit pendant qu'on le rebranche sur un moteur neuf
+  // (`relaunch`) : vidé, il annonce zéro, et ce zéro serait parti à Jellyfin à la place de la reprise.
+  const positionRef = useRef(session.resumeAt ?? 0);
+  const relaunchingRef = useRef(false);
+  const holdAtEndRef = useRef<() => boolean>(() => false);
+
+  // Le moteur, ouvert une fois pour cette séance — et rouvert à la même position quand il est perdu.
   useEffect(() => {
     const video = videoRef.current;
     const watched = watchedRef.current;
@@ -157,69 +183,133 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
       setError(t("player.downloads.playFailed", { error: "téléchargement introuvable sur cet appareil" }));
       return;
     }
-    const engine = new OfflineEngine(
-      video,
-      offlineSourceFor(account, id, countsRef.current),
-      meta.runtimeSeconds || null,
-      {
-        // Supprimé pendant la lecture : la fermeture s'en charge (plus bas), sans écran d'erreur.
-        onError: (message) => offlineDownloadById(id) && setError(t("player.downloads.playFailed", { error: message })),
-        onBeyond: () => toast.error(t("player.downloads.notReadyYet")),
-      }
-    );
-    engineRef.current = engine;
+    // Le ménage automatique laisse ce fichier tant que ce lecteur le tient.
+    const releaseFile = holdOfflinePlayback(id);
+    let engine: OfflineEngine | null = null;
     let cancelled = false;
+    let openTimer: ReturnType<typeof setTimeout> | null = null;
+    let pictureTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearTimers = () => {
+      if (openTimer) clearTimeout(openTimer);
+      if (pictureTimer) clearTimeout(pictureTimer);
+    };
     // Un échec dit où il s'est produit, à l'écran et au journal (`server.log`, scope client) : les
     // premiers essais sur iPhone et sur Chrome se sont arrêtés sur un écran noir sans rien dire.
     const fail = (message: string) => {
       if (cancelled || !offlineDownloadById(id)) return;
       setError(t("player.downloads.playFailed", { error: message }));
       reportClientError(new Error(`lecture hors ligne : ${message}`), "component:lecteur-hors-ligne", {
-        stage: engine.stage,
-        mime: engine.describe().mime ?? meta.codec,
+        stage: engine?.stage ?? "?",
+        mime: engine?.describe().mime ?? meta.codec,
         state: offlineDownloadById(id)?.state ?? "?",
         bytes: String(offlineDownloadById(id)?.bytes ?? 0),
       });
     };
+    /**
+     * Un moteur neuf à la position où l'on était (24/12/2026). iOS reprend la source d'une page restée
+     * derrière : au retour, l'écran disait « n'a pas pu être lu » et ne proposait que « Fermer », quand le
+     * lecteur en ligne se reconstruit seul. Un essai par passage en arrière-plan, et seulement page
+     * visible : cachée, la source neuve serait reprise aussi. Une version repréparée ne compte pas :
+     * chacune ne change qu'une fois.
+     */
+    let spare = true;
+    let behind = false;
+    let whenVisible = false;
+    const relaunch = (why: "closed" | "version") => {
+      if (cancelled || !offlineDownloadById(id)) return;
+      // Avant même d'attendre le retour à l'écran : une page cachée reçoit aussi le zéro de l'élément vidé,
+      // et il remplaçait la position gardée, celle où le moteur neuf allait s'ouvrir.
+      relaunchingRef.current = true;
+      if (!watched.marked && positionRef.current > 0) saveOfflinePosition(id, positionRef.current);
+      if (why === "closed") {
+        if (document.visibilityState === "hidden") {
+          whenVisible = true;
+          return;
+        }
+        if (!spare) return fail("le navigateur a repris la source vidéo");
+        spare = false;
+      }
+      const resumes = !video.paused;
+      engine?.close();
+      setError(null);
+      launch(positionRef.current, resumes);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        spare = true;
+        behind = true;
+      } else if (whenVisible || engine?.lost) {
+        whenVisible = false;
+        relaunch("closed");
+      }
+    };
     const onMediaError = () => {
       const err = video.error;
-      if (err) fail(`le navigateur n'a pas pu décoder la vidéo (${err.code}${err.message ? ` : ${err.message}` : ""})`);
+      if (!err) return;
+      // La même perte, dite par l'élément : la première erreur d'après un passage derrière.
+      if (engine?.lost || (behind && spare)) {
+        behind = false;
+        relaunch("closed");
+      } else fail(`le navigateur n'a pas pu décoder la vidéo (${err.code}${err.message ? ` : ${err.message}` : ""})`);
     };
     video.addEventListener("error", onMediaError);
-    // Ouvert mais sans image au bout de quinze secondes : ce n'est pas une attente, c'est une panne.
-    let pictureTimer: ReturnType<typeof setTimeout> | null = null;
-    const start = session.resumeAt ?? meta.positionSeconds ?? 0;
-    engine
-      .open(start)
-      .then(() => {
-        if (cancelled) return;
-        setReady(true);
-        if (!session.startPaused)
-          void video.play().catch(() => {
-            // Lecture automatique refusée : l'ouverture s'efface sur l'image arrêtée (`playbackRefused`).
-            startingRef.current = false;
-          });
-        else startingRef.current = false;
-        pictureTimer = setTimeout(() => {
-          if (video.readyState < 2 && !video.error) fail(`aucune image après 15 s (étape « ${engine.stage} »)`);
-        }, 15_000);
-      })
-      .catch((cause: unknown) => fail(cause instanceof Error ? cause.message : String(cause)));
-    // Ni ouvert ni en erreur à temps : l'ouverture elle-même est bloquée. Le délai laisse passer
-    // l'unique nouvel essai de l'en-tête (`OfflineEngine.open`) — vingt secondes l'auraient coupé.
-    const openTimer = setTimeout(() => {
-      if (!cancelled && engine.stage !== "premier fragment") fail(`ouverture bloquée à l'étape « ${engine.stage} »`);
-    }, OFFLINE_OPEN_GUARD_MS);
+    document.addEventListener("visibilitychange", onVisibility);
+    const launch = (start: number, plays: boolean) => {
+      clearTimers();
+      positionRef.current = start;
+      const own = new OfflineEngine(video, offlineSourceFor(account, id, countsRef.current), meta.runtimeSeconds || null, {
+        // Supprimé pendant la lecture : la fermeture s'en charge (plus bas), sans écran d'erreur.
+        onError: (message) => offlineDownloadById(id) && setError(t("player.downloads.playFailed", { error: message })),
+        onBeyond: () => toast.error(t("player.downloads.notReadyYet")),
+        onLost: relaunch,
+      });
+      engine = own;
+      engineRef.current = own;
+      own
+        .open(start)
+        .then(() => {
+          if (cancelled || engine !== own) return;
+          relaunchingRef.current = false;
+          setReady(true);
+          if (plays)
+            void video.play().catch(() => {
+              // Lecture automatique refusée : l'ouverture s'efface sur l'image arrêtée (`playbackRefused`).
+              startingRef.current = false;
+            });
+          else startingRef.current = false;
+          // Ouvert mais sans image au bout de quinze secondes : ce n'est pas une attente, c'est une panne.
+          pictureTimer = setTimeout(() => {
+            if (video.readyState < 2 && !video.error) fail(`aucune image après 15 s (étape « ${own.stage} »)`);
+          }, 15_000);
+        })
+        .catch((cause: unknown) => {
+          if (engine !== own) return;
+          // Le refus est la réponse : la garde d'ouverture, restée armée, le remplaçait quarante secondes plus
+          // tard par « ouverture bloquée » et l'écrivait au journal (24/12/2026).
+          clearTimers();
+          // Pas une panne : ce passage n'est pas (ou plus) préparé. La reprise reste où elle était.
+          if (cause instanceof OfflineNotReady || cause instanceof OfflineVersionChanged) {
+            if (!cancelled) setError(t("player.downloads.notReadyYet"));
+          } else fail(cause instanceof Error ? cause.message : String(cause));
+        });
+      // Ni ouvert ni en erreur à temps : l'ouverture elle-même est bloquée. Le délai laisse passer
+      // l'unique nouvel essai de l'en-tête (`OfflineEngine.open`) — vingt secondes l'auraient coupé.
+      openTimer = setTimeout(() => {
+        if (!cancelled && own.stage !== "premier fragment") fail(`ouverture bloquée à l'étape « ${own.stage} »`);
+      }, OFFLINE_OPEN_GUARD_MS);
+    };
+    launch(session.resumeAt ?? meta.positionSeconds ?? 0, !session.startPaused);
     return () => {
       cancelled = true;
-      clearTimeout(openTimer);
-      if (pictureTimer) clearTimeout(pictureTimer);
+      clearTimers();
       video.removeEventListener("error", onMediaError);
-      if (!watched.marked && video.currentTime > 0) saveOfflinePosition(id, video.currentTime);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (!watched.marked && !relaunchingRef.current && video.currentTime > 0) saveOfflinePosition(id, video.currentTime);
       // Vu au-delà de 95 % : noté vu en partant — le téléchargement automatique l'efface si la suite
       // est déjà là (`markOfflineWatched`).
       if (watched.reached && !watched.marked) void markOfflineWatched(id);
-      engine.close();
+      engine?.close();
+      releaseFile();
     };
     // Une seule ouverture par séance : la clé de l'hôte change avec elle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -232,6 +322,7 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
     let last = 0;
     let askedNext = false;
     const onTime = () => {
+      if (relaunchingRef.current) return;
       if (Math.abs(video.currentTime - last) >= 10) {
         last = video.currentTime;
         saveOfflinePosition(id, video.currentTime);
@@ -252,12 +343,13 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
     };
     const onPause = () => {
       setPlaying(false);
-      saveOfflinePosition(id, video.currentTime);
+      if (!relaunchingRef.current) saveOfflinePosition(id, video.currentTime);
     };
     // Vu jusqu'au bout : noté avec le téléchargement (le téléchargement automatique en efface
     // l'épisode quand le suivant est là — `markOfflineWatched`).
     const onEnded = () => {
       watchedRef.current.marked = true;
+      holdAtEndRef.current();
       void markOfflineWatched(id);
     };
     video.addEventListener("timeupdate", onTime);
@@ -276,7 +368,6 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
   // annonce, battements, arrêt — Jellyfin applique lui-même ses seuils de reprise, et la position est
   // la même des deux côtés, à la seconde (Victor, 19/10/2026). Sans réseau, chaque rapport manqué garde
   // la position sur l'appareil et part au retour du réseau (`unsentPosition.ts`).
-  const positionRef = useRef(session.resumeAt ?? 0);
   const getPosition = useCallback(() => positionRef.current, []);
   const getPaused = useCallback(() => videoRef.current?.paused ?? true, []);
   const itemId = session.itemId;
@@ -284,14 +375,31 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
     () => (ready ? { itemId, playSessionId: `cine-offline-${id}`, mediaSourceId: itemId, playMethod: "DirectPlay" as const, client: PLAYBACK_CLIENTS.engine, announce: true } : null),
     [ready, itemId, id]
   );
-  const { stop: stopReporting } = usePlaybackSession(getPosition, reporting, getPaused);
+  const { stop: stopReporting, savePaused } = usePlaybackSession(getPosition, reporting, getPaused);
   const sessionLog = useOfflineSessionLog(videoRef, ready, opened, countsRef);
+  /**
+   * La minuterie de veille, comme dans les deux autres lecteurs (§43) : le menu la proposait ici aussi,
+   * mais rien ne la faisait avancer, et le film jouait jusqu'au bout (24/12/2026). La pause garde déjà la
+   * position sur l'appareil (`onPause`).
+   */
+  const { slept } = sessionLog;
+  const onSlept = useCallback(
+    (mode: SleepMode) => {
+      slept(mode, positionRef.current);
+      savePaused();
+    },
+    [slept, savePaused]
+  );
+  const { holdAtEnd } = useSleepTimer(videoRef, onSlept);
+  useEffect(() => {
+    holdAtEndRef.current = holdAtEnd;
+  }, [holdAtEnd]);
   useEffect(() => {
     void refreshResumeThresholds();
     const video = videoRef.current;
     if (!video) return;
     const onTime = () => {
-      if (!video.seeking) positionRef.current = video.currentTime;
+      if (!video.seeking && !relaunchingRef.current) positionRef.current = video.currentTime;
     };
     video.addEventListener("timeupdate", onTime);
     return () => video.removeEventListener("timeupdate", onTime);
@@ -376,10 +484,10 @@ export function OfflinePlayerHost({ session, mode }: { session: PlaybackSession;
     sessionLog.endAs("next");
     if (nextTarget.offlineId) {
       // Depuis le début, comme `advance` en ligne : c'est la suite qu'on enchaîne.
-      playback.play({ itemId: nextTarget.itemId, title: nextTarget.title, resumeAt: 0, offline: { id: nextTarget.offlineId } });
+      playback.play({ itemId: nextTarget.itemId, title: nextTarget.title, resumeAt: 0, continues: true, offline: { id: nextTarget.offlineId } });
       return;
     }
-    playback.play({ itemId: nextTarget.itemId, title: nextTarget.title, resumeAt: 0, ...(seriesItemId ? { getNextEpisode: getNextOnline } : {}) });
+    playback.play({ itemId: nextTarget.itemId, title: nextTarget.title, resumeAt: 0, continues: true, ...(seriesItemId ? { getNextEpisode: getNextOnline } : {}) });
   };
   const { pos, size, isDragging, handlers } = useMiniPlayerDrag(isMini, handleExpand);
   usePlayerFocus(containerRef, !isMini);

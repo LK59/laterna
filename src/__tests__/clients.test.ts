@@ -3,6 +3,8 @@ import { config } from "@/lib/config";
 import { radarr } from "@/lib/clients/radarr";
 import { sonarr } from "@/lib/clients/sonarr";
 import { jellyfin } from "@/lib/clients/jellyfin";
+import { jackett } from "@/lib/clients/jackett";
+import { jellyseerr } from "@/lib/clients/jellyseerr";
 
 const originalFetch = global.fetch;
 
@@ -108,5 +110,63 @@ describe("jellyfin client", () => {
       `${config.jellyfin.url}/Library/Refresh`,
       expect.objectContaining({ method: "POST" })
     );
+  });
+});
+
+// 24/12/2026 : l'indexeur met parfois plus de 8 s à livrer le torrent, que Radarr et Sonarr attendent pour répondre.
+describe("grabRelease — un indexeur lent", () => {
+  it.each([
+    ["radarr", () => radarr.grabRelease("g", 1)],
+    ["sonarr", () => sonarr.grabRelease("g", 1)],
+  ])("%s attend 30 s sans annoncer d'échec", async (_name, grab) => {
+    vi.useFakeTimers();
+    try {
+      global.fetch = vi.fn((_u: string, init?: RequestInit) => new Promise((ok, no) => {
+        setTimeout(() => ok(okJson({ guid: "g" })), 30_000);
+        init?.signal?.addEventListener("abort", () => no(new DOMException("aborted", "AbortError")));
+      })) as unknown as typeof fetch;
+      const pending = grab().then(() => "pris", () => "échec");
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await pending).toBe("pris");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("jackett.testIndexer (24/12/2026)", () => {
+  const xml = (body: string, status = 200) => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: status < 300, status, statusText: "", text: async () => body } as unknown as Response);
+  };
+
+  it("fait une vraie recherche, et une réponse sans résultat reste bonne", async () => {
+    xml('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>x &lt;error</title></channel></rss>');
+    expect(await jackett.testIndexer("idx")).toBe(true);
+    expect(String(vi.mocked(global.fetch).mock.calls[0][0])).toMatch(/\/idx\/results\/torznab\/api\?.*&t=search&q=$/);
+  });
+
+  it("dit l'échec, même rendu en 200", async () => {
+    xml('<?xml version="1.0" encoding="UTF-8"?>\n<error code="900" description="Login failed" />');
+    expect(await jackett.testIndexer("idx")).toBe(false);
+    xml("panne", 500);
+    expect(await jackett.testIndexer("idx")).toBe(false);
+  });
+});
+
+describe("jellyseerr client (24/12/2026)", () => {
+  it("createRequest : une réponse sans demande créée est un refus « déjà demandé »", async () => {
+    // Le 202 de Jellyseerr quand toutes les saisons envoyées sont déjà demandées ou disponibles.
+    global.fetch = vi.fn().mockResolvedValue({ ...okJson({ message: "No seasons available to request" }), status: 202 });
+    await expect(jellyseerr.createRequest("tv", 7, 5, undefined, [1])).rejects.toMatchObject({ status: 409 });
+    global.fetch = vi.fn().mockResolvedValue({ ...okJson({ id: 12, status: 2 }), status: 201 });
+    expect(await jellyseerr.createRequest("tv", 7, 5, undefined, [2])).toEqual({ id: 12, status: 2 });
+  });
+
+  it("getRequests : 25 par défaut, davantage sur demande", async () => {
+    await jellyseerr.getRequests("all");
+    await jellyseerr.getRequests("pending", 100);
+    const urls = vi.mocked(global.fetch).mock.calls.map((c) => String(c[0]));
+    expect(urls[0]).toContain("filter=all&take=25&");
+    expect(urls[1]).toContain("filter=pending&take=100&");
   });
 });

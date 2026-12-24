@@ -49,3 +49,42 @@ describe("MobileNav — le voile", () => {
     expect(veil().style.opacity).toBe("");
   });
 });
+
+/** 24/12/2026 : un geste interrompu laissait la feuille à moitié descendue, le voile à demi effacé. */
+describe("MobileNav — le geste de la feuille", () => {
+  const sheet = () => document.querySelector<HTMLElement>("[data-sheet-content]")!.parentElement!;
+  type Finger = [identifier: number, clientY: number];
+  const touch = (type: string, changed: Finger, still: Finger[] = []) => {
+    const point = ([identifier, clientY]: Finger) => ({ identifier, clientY });
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "changedTouches", { value: [point(changed)] });
+    Object.defineProperty(event, "touches", { value: (type === "touchend" || type === "touchcancel" ? still : [...still, changed]).map(point) });
+    act(() => void document.querySelector("[data-sheet-content]")!.dispatchEvent(event));
+  };
+  const pull = () => {
+    render(<MobileNav />);
+    act(() => void fireEvent.click(screen.getByText("nav.mobile.more")));
+    touch("touchstart", [1, 100]);
+    touch("touchmove", [1, 200]);
+    expect(sheet().style.transform).toBe("translateY(100px)");
+  };
+
+  it("un toucher repris par le système la ramène", () => {
+    pull();
+    touch("touchcancel", [1, 200]);
+    expect(sheet().style.transform).toBe("translateY(0px)");
+    expect(veil().style.opacity).toBe("1");
+  });
+
+  it("un second doigt ne la fait ni sauter ni rester en plan", () => {
+    pull();
+    touch("touchstart", [2, 400], [[1, 200]]);
+    touch("touchmove", [1, 210], [[2, 400]]);
+    expect(sheet().style.transform).toBe("translateY(110px)");
+    touch("touchend", [2, 400], [[1, 210]]);
+    expect(sheet().style.transform).toBe("translateY(110px)");
+    touch("touchmove", [1, 105]);
+    touch("touchend", [1, 105]);
+    expect(sheet().style.transform).toBe("translateY(0px)");
+  });
+});

@@ -20,7 +20,7 @@ import { choosePlaybackPath, NATIVE_PATH, type ChosenPath } from "./pathSelector
 import type { AudioLeadGap } from "./audioLeadGap";
 import type { SeekServed } from "./mseTypes";
 import { Remuxer, playableAudio, deliveredAudio, primeAudioDelivery, audioDelivery, dialogueCanShape, type TrackedCue } from "./remuxer";
-import { chooseAudioTrack, type TrackPreferences } from "@/lib/trackPreferences";
+import { chooseAudioTrack, isAudioDescription, isCommentary, type TrackPreferences } from "@/lib/trackPreferences";
 import { trace, traceReset } from "./trace";
 import { diagMedia } from "./playbackDiagnosis";
 import { simultaneousText } from "./subtitleMarkup";
@@ -202,10 +202,19 @@ export function preferredAudio(file: MatroskaFile, preferences?: TrackPreference
   // « La plus riche » au sens de `rank` : les canaux livrés, puis la copie (29/09/2026, audit P5).
   const sameLanguage = playable.filter((t) => t.language === language);
   const pool = sameLanguage.length > 0 ? sameLanguage : playable;
-  return pool.reduce((best, t) => {
+  // Ni commentaire ni audiodescription tant qu'il reste autre chose dans cette langue (24/12/2026) :
+  // `rank` les pénalise, ce repli ne le faisait pas, et un film mono ou stéréo s'ouvrait sur le
+  // commentaire du réalisateur dès que celui-ci avait plus de canaux, ou se copiait quand la piste
+  // du film se ré-encodait. À richesse et copie égales, le drapeau du fichier, puis son ordre —
+  // l'ordre de `rank` (DECISIONS §3).
+  const film = pool.filter((t) => !isCommentary(t) && !isAudioDescription(t));
+  const candidates = film.length > 0 ? film : pool;
+  return candidates.reduce((best, t) => {
     const [a, b] = [deliveredAudio(t), deliveredAudio(best)];
-    return a.channels > b.channels || (a.channels === b.channels && a.copied && !b.copied) ? t : best;
-  }, pool[0]);
+    if (a.channels !== b.channels) return a.channels > b.channels ? t : best;
+    if (a.copied !== b.copied) return a.copied ? t : best;
+    return t.isDefault && !best.isDefault ? t : best;
+  }, candidates[0]);
 }
 
 /**
@@ -263,6 +272,16 @@ export async function probePlaybackPath(options: RemuxPlaybackOptions): Promise<
     // L'erreur, elle, remonte telle quelle : un en-tête illisible part au lecteur serveur par
     // l'appelant (`fallToStable`), une panne réseau à l'écran « connexion perdue ».
     source.close();
+    if (!source.fileReplaced) throw error;
+  }
+  // Le début lu sur l'appareil était celui d'un fichier remplacé depuis (24/12/2026) : le nouveau se
+  // lit normalement, il suffit de le reprendre sans l'appareil. Une fois : sans lui, plus rien ne le dit.
+  trace("fichier remplacé depuis sa copie sur l'appareil — rouvert par le réseau");
+  const fresh = await HttpByteSource.open(options.streamUrl, options.knownSize);
+  try {
+    return await probeOpened(fresh, options, lightCap);
+  } catch (error) {
+    fresh.close();
     throw error;
   }
 }
@@ -496,7 +515,10 @@ export class RemuxPlayback {
   }
 
   get subtitleTracks(): PlayerTrack[] {
-    return this.remuxer.subtitleTracks().map(fromMatroskaTrack);
+    // Avec leur rang dans le fichier entier : un PGS à côté d'un SRT décalait le compte, et l'index
+    // Jellyfin du sous-titre choisi restait introuvable (24/12/2026, `jellyfinSubtitleIndex`).
+    const all = this.file.tracks.filter((t) => t.type === "subtitle");
+    return this.remuxer.subtitleTracks().map((t) => ({ ...fromMatroskaTrack(t), containerRank: { rank: all.indexOf(t), of: all.length } }));
   }
 
   get currentAudioTrack(): number | null {

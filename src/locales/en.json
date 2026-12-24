@@ -1290,6 +1290,7 @@
     "pageTitle": "System health",
     "subtitle": "Real-time status of all services",
     "checking": "Checking services…",
+    "unavailable": "The status of the services could not be read",
     "overall": {
       "ok": "All services are operational",
       "degraded": "Degraded — some services have issues",
@@ -1583,6 +1584,7 @@
       "sun": "Sun"
     },
     "moreItems": "+{n} more",
+    "lessItems": "Show less",
     "todaySuffix": "today",
     "filters": {
       "all": "All",
@@ -1829,6 +1831,7 @@
     "collapse": "Collapse",
     "readMore": "Read more",
     "sourceWikipedia": "Source: Wikipedia",
+    "wikipedia": "Wikipedia",
     "sourceTmdb": "Source: TMDb",
     "photos": "Photos",
     "moviesSection": "Movies ({n})",
@@ -1988,6 +1991,7 @@
     "inLibrary": "In library ({n}/{total})",
     "toAdd": "Missing ({n})",
     "addAllToWatchlist": "Add all to watchlist",
+    "loadError": "Unable to load the collection.",
     "bulkAddedToast": "{n} movies added to watchlist"
   },
   "mediaInfo": {
@@ -2152,7 +2156,7 @@
     "offline": "You're offline",
     "stillLoading": "Still loading, don't close the player…",
     "compatPrep": "Preparing a version this device can play…",
-    "castSubtitlePrep": "Preparing subtitles for the TV… this can take up to twenty seconds.",
+    "castSubtitlePrep": "Preparing subtitles for the TV… this can take a minute or two the first time.",
     "reconnecting": "Reconnecting…",
     "loadingTooLong": "This is taking too long. Try again.",
     "slowLink": {
@@ -2791,6 +2795,7 @@
       "pauseShort": "Pause",
       "resumeShort": "Resume",
       "paused": "Paused · {pct}%",
+      "deviceFull": "Paused · check this device's storage",
       "offlineStarved": "Offline: the rest isn't downloaded yet. Playback will resume when the network is back.",
       "removedWhilePlaying": "This download was removed from the device.",
       "signOutTitle": "Downloads on this device",

@@ -284,6 +284,10 @@ class JobStore:
             self.cancel_event(lane).clear()
         self._wake.set()
 
+    def others_analysing(self, lane: str) -> bool:
+        """Une autre voie que `lane` analyse-t-elle un élément en ce moment ?"""
+        return any(ln != lane for ln in list(self.analysing))
+
     # --- dépôt -----------------------------------------------------------------------------
 
     def submit(self, spec: JobSpec) -> tuple[int, dict]:
@@ -425,14 +429,22 @@ class JobStore:
         )
         return better is not None
 
-    def set_status(self, item_id: str, status: str, error: str | None = None, **extra) -> None:
+    def set_status(self, item_id: str, status: str, error: str | None = None, etag: str | None = None, **extra) -> bool:
+        """`etag` : le fichier que l'appelant analysait. Un ordre remplacé entre-temps (autre fichier) n'est pas
+        touché, et la réponse est `False` : sans ce contrôle, la fin de l'ancien passage marquait `done` la nouvelle
+        commande, qui n'avait aucun résultat, ou son début la laissait `running` sans personne (24/12/2026)."""
         sets = ["status=?", "error=?", "updated=?"]
         args: list = [status, error, time.time()]
         for k, v in extra.items():
             sets.append(f"{k}=?")
             args.append(v)
         args.append(item_id)
-        self.db.run(f"UPDATE items SET {', '.join(sets)} WHERE item_id=?", tuple(args))
+        where = "item_id=?"
+        if etag is not None:
+            where += " AND etag=?"
+            args.append(etag)
+        with self.db.tx() as c:
+            return c.execute(f"UPDATE items SET {', '.join(sets)} WHERE {where}", tuple(args)).rowcount > 0
 
     def wait_for_work(self, timeout: float) -> None:
         self._wake.wait(timeout)

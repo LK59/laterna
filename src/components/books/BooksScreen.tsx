@@ -14,7 +14,7 @@ import { preloadBookFile } from "@/lib/books/readerPreload";
 import { BOOKS_PROGRESS_EVENT, acceptFromParent, insetValue, isFramedReader, tellCinema } from "@/lib/books/readerFrame";
 import { BOOK_SORTS, NO_SERIES, type BookSort } from "@/lib/books/grouping";
 import { displayTitle } from "@/lib/books/displayTitle";
-import type { BookSummary } from "@/lib/books/types";
+import { readPercent, type BookSummary } from "@/lib/books/types";
 import { BookCover } from "./BookCover";
 import { BookSheetHost, type ReadIntent } from "./BookSheet";
 import { BooksGrid, GRID_CHUNK } from "./BooksGrid";
@@ -380,9 +380,9 @@ export function BooksScreen({ embedded }: { embedded?: { filter: string; onRead:
                       </p>
                     )}
                     <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/15">
-                      <div className="h-full rounded-full bg-white" style={{ width: `${Math.round((book.progress?.fraction ?? 0) * 100)}%` }} />
+                      <div className="h-full rounded-full bg-white" style={{ width: `${readPercent(book.progress?.fraction ?? 0)}%` }} />
                     </div>
-                    <p className="mt-1.5 text-xs text-subtle">{t("books.percentRead", { pct: Math.round((book.progress?.fraction ?? 0) * 100) })}</p>
+                    <p className="mt-1.5 text-xs text-subtle">{t("books.percentRead", { pct: readPercent(book.progress?.fraction ?? 0) })}</p>
                   </div>
                 </button>
               ))}

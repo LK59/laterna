@@ -7,11 +7,12 @@ import { clearResumeStore } from "./store";
  * visite (IndexedDB). Rien n'est perdu : tout se relit au réseau, le catalogue à la prochaine
  * ouverture, les octets au prochain passage d'arrière-plan. Le code de l'application (le cache du
  * service worker) reste : le vider ne libérerait presque rien et coûterait un téléchargement complet.
+ * Le compte de la page aussi : personne ne s'en va.
  *
  * Ne lève jamais.
  */
 export async function clearDeviceCache(): Promise<void> {
-  await Promise.all([clearResumeStore().catch(() => {}), clearPersistedCache().catch(() => {})]);
+  await Promise.all([clearResumeStore().catch(() => {}), clearPersistedCache({ keepAccount: true }).catch(() => {})]);
 }
 
 /** L'espace que le site occupe sur l'appareil, selon le navigateur — ou null s'il ne le dit pas. */

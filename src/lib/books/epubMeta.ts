@@ -1,5 +1,6 @@
 import { inflateRawSync } from "node:zlib";
 import { config } from "@/lib/config";
+import { decodeNumericReferences } from "@/lib/books/entities";
 import { primaryLanguage } from "@/lib/books/metadata";
 import { getDb } from "@/lib/db";
 import { jellyfinAuthHeaders } from "@/lib/jellyfinAuth";
@@ -205,25 +206,14 @@ async function readEntry(id: string, entry: ZipEntry, max = MAX_ENTRY): Promise<
   return raw;
 }
 
-/**
- * Le caractère d'une référence numérique. Hors d'Unicode (`&#99999999;`), `fromCodePoint` levait une
- * RangeError : le livre passait pour un échec passager, relu et noté au journal à chaque analyse, sans
- * jamais de métadonnées (audit de sécurité du 11/12/2026, N4). Un navigateur, en HTML, met U+FFFD à la
- * place — et de même pour `&#0;` et une moitié de paire (U+D800 à U+DFFF), que XML interdit aussi ;
- * une moitié seule serait de toute façon devenue U+FFFD à l'écriture en UTF-8.
- */
-const characterReference = (digits: string) => {
-  const code = Number(digits);
-  return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? "\ufffd" : String.fromCodePoint(code);
-};
-
 const decodeXml = (s: string) =>
-  s
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;|&#0*39;/g, "'")
-    .replace(/&#(\d+);/g, (_, n: string) => characterReference(n))
+  decodeNumericReferences(
+    s
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+  )
     .replace(/&amp;/g, "&")
     .trim();
 
@@ -353,10 +343,23 @@ const LANGUAGE = /<(?:dc:)?language\b/iy;
 const LANGUAGE_END = /<\/(?:dc:)?language>/iy;
 const COLLECTION = /property\s*=\s*["']belongs-to-collection["']/i;
 
+/**
+ * Un « % » littéral (`images/100%.jpg`) n'est pas un encodage : `decodeURIComponent` levait, et la couverture seule
+ * emportait la série, le tome, les auteurs et les genres du livre, relu chaque jour pour rien (24/12/2026). Le
+ * chemin est alors gardé tel quel, comme le fait le lecteur (`decodeHref`, `foliate/epub.js`).
+ */
+function decodedPath(href: string): string {
+  try {
+    return decodeURIComponent(href);
+  } catch {
+    return href;
+  }
+}
+
 /** Un chemin du zip, relatif au dossier de l'OPF, ramené à sa forme absolue (`OEBPS/images/cover.jpg`). */
 function resolvePath(base: string, href: string): string {
   const parts = (base.includes("/") ? base.slice(0, base.lastIndexOf("/") + 1) : "").split("/").filter(Boolean);
-  for (const seg of decodeURIComponent(href.split("#")[0]).split("/")) {
+  for (const seg of decodedPath(href.split("#")[0]).split("/")) {
     if (seg === "..") parts.pop();
     else if (seg && seg !== ".") parts.push(seg);
   }

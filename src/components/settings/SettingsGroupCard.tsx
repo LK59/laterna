@@ -209,6 +209,9 @@ function ChoiceOrText({ id, choices, value, onChange }: { id: string; choices: r
   const t = useT();
   const listed = choices.includes(value);
   const [other, setOther] = useState(!listed && value !== "");
+  // Ce qui vient d'être tapé reste affiché, même quand c'est aussi un nom de la liste : le champ se
+  // vidait à « claude-haiku-4-5 », et la suite du nom remplaçait tout (24/12/2026).
+  const [typed, setTyped] = useState<string | null>(null);
   const free = other || (!listed && value !== "");
   return (
     <>
@@ -218,6 +221,7 @@ function ChoiceOrText({ id, choices, value, onChange }: { id: string; choices: r
           return;
         }
         setOther(false);
+        setTyped(null);
         onChange(e.target.value);
       }}>
         {choices.map((c) => (
@@ -234,8 +238,11 @@ function ChoiceOrText({ id, choices, value, onChange }: { id: string; choices: r
           type="text"
           autoComplete="off"
           spellCheck={false}
-          value={listed ? "" : value}
-          onChange={(e) => onChange(e.target.value)}
+          value={listed && value !== typed ? "" : value}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            onChange(e.target.value);
+          }}
         />
       )}
     </>

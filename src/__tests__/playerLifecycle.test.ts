@@ -153,6 +153,22 @@ describe("le retour d'arrière-plan sur une source fermée", () => {
     expect(lifecycle.consumeKeepPaused()).toBe(true);
   });
 
+  // Quatre allers-retours rapprochés : le quatrième laissait un lecteur figé sur une source morte (24/12/2026).
+  it("reconstruit même budget épuisé, en gardant la pause ; une perte à l'écran passe alors la main", () => {
+    const lifecycle = new PlayerLifecycle();
+    for (let i = 0; i < 4; i++) {
+      expect(lifecycle.backgroundLost({ position: 1200, hold: { at: 1197 } }, i * 30_000)).toBe(1197);
+      expect(lifecycle.consumeKeepPaused()).toBe(true);
+    }
+    expect(lifecycle.sourceLost(1200, 100_000)).toEqual({ kind: "giveUp" });
+  });
+
+  it("garde en pause une lecture qui attendait déjà", () => {
+    const lifecycle = new PlayerLifecycle();
+    lifecycle.restart(300, { viewerPausedAt: null, hiddenAt: null, waitingPaused: true });
+    expect(lifecycle.consumeKeepPaused()).toBe(true);
+  });
+
   it("en pause sur l'écran de fin", () => {
     const lifecycle = new PlayerLifecycle();
     lifecycle.noteEnded();

@@ -76,13 +76,19 @@ export const jackett = {
     );
     return parseIndexersXml(xml);
   },
+  /**
+   * Une vraie recherche, vide — ce que fait le bouton « Test » de Jackett (24/12/2026). `t=caps` rend les
+   * capacités que Jackett connaît déjà, sans contacter le site : « OK » s'affichait pour un indexeur en panne
+   * ou déconnecté. Trente secondes, le temps d'un site lent ou protégé. Aucun résultat n'est pas un échec ;
+   * une erreur torznab, elle, arrive parfois en 200, avec `<error …>` pour racine.
+   */
   testIndexer: async (id: string): Promise<boolean> => {
     try {
-      await fetchXml(
-        `${cfg.url}/api/v2.0/indexers/${encodeURIComponent(id)}/results/torznab/api?apikey=${encodeURIComponent(cfg.apiKey)}&t=caps`,
-        5000
+      const xml = await fetchXml(
+        `${cfg.url}/api/v2.0/indexers/${encodeURIComponent(id)}/results/torznab/api?apikey=${encodeURIComponent(cfg.apiKey)}&t=search&q=`,
+        30_000
       );
-      return true;
+      return !/^\s*(?:<\?xml[^>]*>\s*)?<error\b/.test(xml);
     } catch {
       return false;
     }

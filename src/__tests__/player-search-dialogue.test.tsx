@@ -182,6 +182,23 @@ describe("ce que la section dit", () => {
     expect(await screen.findByText("player.search.dialogue.failed", undefined, { timeout: 2000 })).toBeTruthy();
   });
 
+  // 24/12/2026 : l'échec de « voir plus » ne disait rien, et le bouton avait disparu.
+  it("« voir plus » en échec : le dit, rend le bouton, et un nouvel appui repose la question", async () => {
+    state.dialogue = { ...DIALOGUE, films: [{ ...DIALOGUE.films[0], more: 2 }] };
+    type("tu choisis la pilule");
+    const more = () => screen.findByRole("button", { name: /player.search.dialogue.more/ }, { timeout: 2000 });
+    const first = await more();
+    state.status = 500;
+    fireEvent.click(first);
+    expect(await screen.findByText("player.search.dialogue.failed", undefined, { timeout: 2000 })).toBeTruthy();
+    state.status = 200;
+    state.dialogue = { ...DIALOGUE, films: [{ ...DIALOGUE.films[0], lines: [...DIALOGUE.films[0].lines, { startMs: 61_000, endMs: 62_000, lang: "fr", text: "La pilule rouge." }] }] };
+    fireEvent.click(await more());
+    await waitFor(() => expect(screen.getByText("0:01:01")).toBeTruthy(), { timeout: 2000 });
+    expect(screen.queryByText("player.search.dialogue.failed")).toBeNull();
+    expect(screen.queryByRole("button", { name: /player.search.dialogue.more/ })).toBeNull();
+  });
+
   it("annonce des répliques approchantes", async () => {
     state.dialogue = { ...DIALOGUE, approximate: true };
     type("tu choisis la pilule rouge");

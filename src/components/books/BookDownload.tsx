@@ -6,7 +6,7 @@ import { ActionSheet } from "@/components/ActionSheet";
 import { useT } from "@/components/TranslationProvider";
 import type { BookSummary } from "@/lib/books/types";
 import { displayTitle } from "@/lib/books/displayTitle";
-import { NoRoomError, ensureOfflineBooks, offlineBooksSupported, removeOfflineBook, saveOfflineBook, useOfflineBooks } from "@/lib/books/offlineBooks";
+import { NoRoomError, ensureOfflineBooks, offlineBooksSupported, offlineBooksWritable, removeOfflineBook, saveOfflineBook, useOfflineBooks } from "@/lib/books/offlineBooks";
 import { coverUrl } from "./BookCover";
 
 const noop = () => () => {};
@@ -45,6 +45,7 @@ export function useBookRemoval(id: string, title: string, poster: string | null 
 export function BookDownloadButton({ book, className = "" }: { book: BookSummary; className?: string }) {
   const t = useT();
   const supported = useSyncExternalStore(noop, offlineBooksSupported, () => false);
+  const writable = useSyncExternalStore(noop, offlineBooksWritable, () => false);
   const { books, progress } = useOfflineBooks();
   const [problem, setProblem] = useState<null | "room" | "failed">(null);
   const removal = useBookRemoval(book.id, displayTitle(book), coverUrl(book));
@@ -53,6 +54,8 @@ export function BookDownloadButton({ book, className = "" }: { book: BookSummary
   }, [supported]);
   if (!supported) return null;
   const kept = books.some((b) => b.id === book.id);
+  // Rien à proposer à un navigateur qui ne sait pas écrire de livre ; celui qu'il garderait déjà se retire encore.
+  if (!writable && !kept) return null;
   const arriving = progress.get(book.id);
 
   const start = async () => {

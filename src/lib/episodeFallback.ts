@@ -181,10 +181,15 @@ export async function translateEpisodeText<T extends EpisodeText>(
  * Le titre et le résumé d'un épisode précis chez TMDB — dans la langue de qui regarde, puis en
  * anglais. Rien si TMDB n'a pas la saison, ni l'épisode dans la saison.
  */
-async function tmdbEpisodeText(tmdbTvId: number, seasonNumber: number, episodeNumber: number, locale: Locale): Promise<{ name?: string; overview?: string }> {
+async function tmdbEpisodeText(
+  readSeason: (seasonNumber: number, lang: string) => Promise<SeasonText | null>,
+  seasonNumber: number,
+  episodeNumber: number,
+  locale: Locale
+): Promise<{ name?: string; overview?: string }> {
   const out: { name?: string; overview?: string } = {};
   for (const lang of [...new Set([getTmdbLocale(locale), "en-US"])]) {
-    const found = (await seasonText(tmdbTvId, seasonNumber, lang).catch(() => null))?.get(episodeNumber);
+    const found = (await readSeason(seasonNumber, lang))?.get(episodeNumber);
     out.name ??= found?.name;
     out.overview ??= found?.overview;
   }
@@ -220,6 +225,15 @@ export async function applyAttachedEpisodeText<T extends EpisodeText & { path?: 
   if (attached.length === 0) return resolved;
   const byFile = new Map<string, SonarrEpisodeText[]>();
   for (const a of attached) byFile.set(a.file, [...(byFile.get(a.file) ?? []), a]);
+  // Chaque saison demandée une fois par appel, échec compris (24/12/2026) : `seasonText` ne garde pas un
+  // échec, et TMDB muet était redemandé pour chaque épisode — huit secondes à chaque fois.
+  const seasons = new Map<string, Promise<SeasonText | null>>();
+  const readSeason = (seasonNumber: number, lang: string) => {
+    const key = `${lang}:${seasonNumber}`;
+    const known = seasons.get(key) ?? seasonText(sonarrTmdbId!, seasonNumber, lang).catch(() => null);
+    seasons.set(key, known);
+    return known;
+  };
   for (const ep of episodes) {
     const key = fileKey(ep.path);
     const candidates = key ? byFile.get(key) : undefined;
@@ -227,7 +241,7 @@ export async function applyAttachedEpisodeText<T extends EpisodeText & { path?: 
     const same = candidates.find((a) => a.season === ep.seasonNumber && a.episode === ep.episodeNumber);
     if (same && jellyfinAgrees) continue;
     const target = same ?? candidates[0];
-    const fromTmdb = sonarrTmdbId ? await tmdbEpisodeText(sonarrTmdbId, target.season, target.episode, locale) : {};
+    const fromTmdb = sonarrTmdbId ? await tmdbEpisodeText(readSeason, target.season, target.episode, locale) : {};
     const sonarrTitle = target.title && !isSonarrPending(target.title) && !isPlaceholderTitle(target.title) ? target.title : undefined;
     ep.title = fromTmdb.name ?? sonarrTitle ?? ep.title;
     ep.overview = fromTmdb.overview ?? target.overview ?? null;

@@ -14,11 +14,16 @@ import { labelAudioTracks, labelSubtitleTracks } from "@/lib/trackLabel";
 import { SessionTally, WatchedClock, newPlayerSessionId } from "@/lib/playerSessionTally";
 import { useWatchedClockRun } from "@/components/player/session/useWatchedClockRun";
 import { noteWatching } from "@/lib/resumeRewind";
+import { noteSeriesLanguage } from "@/lib/noteSeriesLanguage";
+import { toJellyfinLanguage } from "@/lib/trackPreferences";
+import { sleepTimerLogFields, sleepTimerStore, type SleepMode } from "@/lib/sleepTimer";
+import { useSleepTimer, type SleepTarget } from "@/lib/useSleepTimer";
 import type { StableTakeover } from "@/lib/useStableFallback";
 import {
   castEndedFields,
   castEstablishedFields,
   serverFailureFields,
+  serverSleepFields,
   serverStartFields,
   serverStopFields,
   type ServerPlayerContext,
@@ -163,7 +168,11 @@ export function ChromecastPlayer({
   const establishedRef = useRef(false);
   const currentAudioRef = useRef<number | null>(null);
   const currentSubtitleRef = useRef<number | null>(null);
+  /** Le sous-titre que montrait le lecteur natif au relais, tant qu'aucune liste de pistes n'est arrivée. */
+  const carriedSubtitleRef = useRef<number | null>(null);
   const subtitlesRef = useRef<ChromecastSubtitleFacts[]>([]);
+  /** L'index Jellyfin d'une piste son → sa langue, d'après la dernière négociation. */
+  const audioLanguagesRef = useRef<Map<number, string | null>>(new Map());
   /** Le récepteur a lu ou mis en pause le média chargé : il a une image. */
   const pictureRef = useRef(false);
   /**
@@ -213,7 +222,7 @@ export function ChromecastPlayer({
   const playing = phase === "playing" && !remote.paused && !remote.waiting;
   useWatchedClockRun(watched, playing);
 
-  const { stop: stopPlaybackNow } = usePlaybackSession(
+  const { stop: stopPlaybackNow, savePaused } = usePlaybackSession(
     useCallback(() => lastKnownTime.current, []),
     // Rien pour un banc d'essai, comme les deux autres lecteurs.
     playSession && !bench ? { ...playSession, client: PLAYBACK_CLIENTS.stable } : null,
@@ -223,6 +232,7 @@ export function ChromecastPlayer({
   const stopFields = useCallback(
     (why: ServerStopWhy, ended = false) =>
       serverStopFields(logContext.current, why, lastKnownTime.current, watched.take(Date.now()), {
+        ...sleepTimerLogFields(sleepTimerStore.get()),
         duration: remote.duration || null,
         ended,
         tally: tallyRef.current.summary(Date.now()),
@@ -232,6 +242,24 @@ export function ChromecastPlayer({
       }),
     [watched, remote.duration, error]
   );
+
+  /**
+   * La minuterie de veille (DECISIONS.md §43) : choisie dans le lecteur natif, elle survit au relais.
+   * La télécommande l'ignorait — le téléviseur jouait toute la nuit, et l'épisode suivant partait malgré
+   * « Fin de l'épisode » (24/12/2026). Le même moteur que les lecteurs, sur le récepteur au lieu d'un
+   * élément (`sleepTargetRef`, posé avec le contrôleur du kit).
+   */
+  const sleepTargetRef = useRef<SleepTarget | null>(null);
+  const onSlept = useCallback(
+    (sleptMode: SleepMode) => {
+      reportPlayback("pause", serverSleepFields(logContext.current, sleptMode, lastKnownTime.current));
+      // « Fin de l'épisode » ferme aussitôt, et l'arrêt porte déjà la position : un battement « en pause »
+      // parti en même temps pouvait arriver après lui et rouvrir la séance chez Jellyfin (24/12/2026).
+      if (sleptMode !== "episode") savePaused();
+    },
+    [savePaused]
+  );
+  const { holdAtEnd } = useSleepTimer(sleepTargetRef, onSlept);
 
   /** Rend la main au lecteur natif, à la dernière position connue. */
   const handBack = useCallback(
@@ -336,7 +364,10 @@ export function ChromecastPlayer({
           }
         ).map((e) => ({ id: e.number, label: e.label }))
       );
-      const audio = opts.audioStreamIndex ?? audioFacts.find((a) => a.isDefault)?.index ?? null;
+      audioLanguagesRef.current = new Map(audioFacts.map((a) => [a.index, a.language]));
+      // Sans piste demandée, celle que Jellyfin sert — comme le lecteur de la page (`PlayerHost`).
+      const servedAudio = typeof data.audioStreamIndex === "number" ? data.audioStreamIndex : undefined;
+      const audio = opts.audioStreamIndex ?? servedAudio ?? audioFacts.find((a) => a.isDefault)?.index ?? null;
       currentAudioRef.current = audio;
       setCurrentAudio(audio);
 
@@ -381,7 +412,13 @@ export function ChromecastPlayer({
       }));
       subtitlesRef.current = facts;
       setSubtitles(facts);
-      const subtitle = opts.burnedSubtitle ?? opts.textSubtitle ?? null;
+      // Le sous-titre du lecteur natif, allumé dès le chargement s'il est dans ce flux : il se perdait en
+      // passant au téléviseur, alors qu'AirPlay le garde (24/12/2026).
+      // Gardé jusqu'à une négociation réussie : la première refusée, « Réessayer » le perdait.
+      const carried = facts.find((st) => st.index === carriedSubtitleRef.current && isSideLoadable(st));
+      carriedSubtitleRef.current = null;
+      const textSubtitle = opts.textSubtitle ?? carried?.index ?? null;
+      const subtitle = opts.burnedSubtitle ?? textSubtitle;
       currentSubtitleRef.current = subtitle;
       setCurrentSubtitle(subtitle);
 
@@ -414,7 +451,7 @@ export function ChromecastPlayer({
         title: typeof data.title === "string" ? data.title : session.title,
         startSeconds: opts.resumeAt,
         subtitles: facts,
-        selectedSubtitle: opts.textSubtitle ?? null,
+        selectedSubtitle: textSubtitle,
         origin: window.location.origin,
       });
       try {
@@ -440,6 +477,10 @@ export function ChromecastPlayer({
       ownMediaRef.current = true;
       if (mine !== generation.current) return;
       setPhase("playing");
+      // Un sous-titre texte choisi pendant le chargement n'avait pas encore de média où s'allumer : le
+      // menu le cochait et le téléviseur n'en montrait aucun (24/12/2026).
+      const chosen = currentSubtitleRef.current;
+      if (chosen !== subtitle) editTracks(cast, chosen === null ? [] : [subtitleTrackId(chosen)]);
       // Accepté n'est pas lu : sans image au bout du délai, une relance avec le son en AAC stéréo —
       // ce que tous les récepteurs décodent —, puis une erreur dite plutôt qu'une attente sans fin.
       watchdogRef.current = setTimeout(() => {
@@ -448,7 +489,8 @@ export function ChromecastPlayer({
         if (!aacAudioRef.current && !isDirectPlay) {
           aacAudioRef.current = true;
           aacLearnRef.current = true;
-          void startRef.current({ ...opts, why: "ladder", trigger: `aucune image en ${CAST_NO_PICTURE_MS / 1000} s → son en AAC` });
+          // Le sous-titre du moment, pas celui du chargement : il a pu changer entre-temps.
+          void startRef.current({ ...opts, ...subtitleOptions(currentSubtitleRef.current, subtitlesRef.current), why: "ladder", trigger: `aucune image en ${CAST_NO_PICTURE_MS / 1000} s → son en AAC` });
           return;
         }
         reportPlayback("error", serverFailureFields(logContext.current, "chromecast : le téléviseur n'a pas démarré la lecture", device ? { device } : {}));
@@ -471,14 +513,33 @@ export function ChromecastPlayer({
   useEffect(() => {
     const first = takeoverRef.current;
     takeoverRef.current = null;
+    const resumeAt = first?.resumeAt ?? session.resumeAt ?? 0;
+    const audioStreamIndex = first?.audioStreamIndex ?? session.initialAudioStreamIndex;
+    // Rien de l'épisode d'avant ne vaut pour celui-ci, et `start` attend une réponse avant de le savoir.
+    // La position de fin de l'épisode 1 restait celle de l'épisode 2 jusqu'à sa première image : elle
+    // partait à Jellyfin dès la première seconde (de quoi le marquer vu), et servait à « Réessayer » et à
+    // « Reprendre sur cet appareil » (24/12/2026). Le média que décrit encore le récepteur n'est plus le
+    // nôtre non plus, et les index de pistes ne désignent rien dans un autre fichier.
+    lastKnownTime.current = resumeAt;
+    ownMediaRef.current = false;
+    currentAudioRef.current = audioStreamIndex ?? null;
+    currentSubtitleRef.current = null;
+    carriedSubtitleRef.current = first?.castSubtitle?.index ?? null;
+    subtitlesRef.current = [];
     void start({
-      resumeAt: first?.resumeAt ?? session.resumeAt ?? 0,
-      audioStreamIndex: first?.audioStreamIndex ?? session.initialAudioStreamIndex,
+      resumeAt,
+      audioStreamIndex,
       why: first ? "handover" : "open",
     });
     // Une nouvelle séance par épisode, rien d'autre.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId]);
+
+  // La télécommande n'est pas un film : elle quitte le plein écran que le lecteur de la page laisse, celui de
+  // la page entière depuis le 24/12/2026 (`toggleFullscreen`, PlayerControls) — il partait avec son conteneur.
+  useEffect(() => {
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+  }, []);
 
   // Le récepteur, tel que le kit le décrit : position, pause, volume, état — et sa fin.
   const controllerRef = useRef<{ player: RemotePlayerState; controller: RemotePlayerController } | null>(null);
@@ -495,6 +556,23 @@ export function ChromecastPlayer({
       return;
     }
     controllerRef.current = { player, controller };
+    sleepTargetRef.current = {
+      // Le temps ne compte que quand notre média joue vraiment : ni pause, ni attente, ni chargement.
+      get paused() {
+        return !ownMediaRef.current || loadingRef.current || player.isPaused || player.playerState !== "PLAYING";
+      },
+      ended: false,
+      // Pas de descente du son : ce volume est celui du téléviseur, pas du film. Comme sur iPhone, la
+      // pause a lieu, la descente non.
+      get volume() {
+        return 1;
+      },
+      set volume(_level) {},
+      // Le kit n'a qu'une bascule : jamais sur un récepteur déjà en pause, elle le relancerait.
+      pause: () => {
+        if (!player.isPaused) controller.playOrPause();
+      },
+    };
     const events = globals.framework.RemotePlayerEventType;
     const read = () => {
       // Le média d'une diffusion précédente n'est pas le nôtre : ni sa position ni son image.
@@ -543,6 +621,7 @@ export function ChromecastPlayer({
       controller.removeEventListener(events.IS_CONNECTED_CHANGED, onConnected);
       controller.removeEventListener(events.PLAYER_STATE_CHANGED, onState);
       controllerRef.current = null;
+      sleepTargetRef.current = null;
     };
   }, [handBack]);
 
@@ -582,8 +661,10 @@ export function ChromecastPlayer({
     finishRef.current = () => {
       if (closedRef.current || handedBackRef.current) return;
       lastKnownTime.current = Math.max(lastKnownTime.current, remote.duration || 0);
+      // « Fin de l'épisode » : rien ne suit, et le téléviseur s'arrête comme à la fin d'un film.
+      const held = holdAtEnd();
       // La garde de la séance close est juste au-dessus, avant la position de fin.
-      const advanced = advanceTo(nextEpisode, {
+      const advanced = advanceTo(held ? null : nextEpisode, {
         over: false,
         reportStop: () => reportPlayback("stop", stopFields("next", true)),
         stopReporting: stopPlaybackNow,
@@ -591,7 +672,7 @@ export function ChromecastPlayer({
       });
       if (!advanced) close(true);
     };
-  }, [nextEpisode, stopFields, stopPlaybackNow, playback, close, remote.duration]);
+  }, [nextEpisode, stopFields, stopPlaybackNow, playback, close, remote.duration, holdAtEnd]);
 
   // Démonté sans fermeture ni retour (un autre film lancé, la page qui s'en va) : le téléviseur est
   // arrêté et le bilan écrit. Différé d'un tour : le double montage du mode strict de React ne
@@ -627,6 +708,8 @@ export function ChromecastPlayer({
     const opts: StartOptions = {
       resumeAt: lastKnownTime.current,
       ...(currentAudioRef.current !== null ? { audioStreamIndex: currentAudioRef.current } : {}),
+      // Le sous-titre aussi : oublié, « Réessayer » relançait sans lui et le menu retombait à « Aucun ».
+      ...subtitleOptions(currentSubtitleRef.current, subtitlesRef.current),
       why: "retry",
     };
     if (!freshSessionRef.current) {
@@ -663,6 +746,8 @@ export function ChromecastPlayer({
     c.player.currentTime = seconds;
     c.controller.seek();
     lastKnownTime.current = seconds;
+    // Montrée sans attendre le récepteur, sinon la barre revient un instant à l'ancienne position.
+    setRemote((r) => ({ ...r, currentTime: seconds }));
   };
   const setVolume = (level: number) => {
     const c = controllerRef.current;
@@ -675,11 +760,12 @@ export function ChromecastPlayer({
   const changeAudio = (id: number) => {
     if (id === currentAudioRef.current) return;
     tallyRef.current.audioSwitched();
-    const burned = burnedOf(currentSubtitleRef.current, subtitlesRef.current);
+    // Un choix à la main compte pour la langue retenue par série (§110), comme dans les deux lecteurs.
+    if (!bench) noteSeriesLanguage(itemId, toJellyfinLanguage(audioLanguagesRef.current.get(id) ?? null));
     void start({
       resumeAt: lastKnownTime.current,
       audioStreamIndex: id,
-      ...(burned !== null ? { burnedSubtitle: burned } : { textSubtitle: currentSubtitleRef.current }),
+      ...subtitleOptions(currentSubtitleRef.current, subtitlesRef.current),
       why: "audio",
     });
   };
@@ -722,6 +808,7 @@ export function ChromecastPlayer({
     );
   }
 
+  const seekable = phase === "playing" && remote.duration > 0;
   const busy = phase === "negotiating" || phase === "loading" || (phase === "playing" && remote.waiting);
   return (
     <div className="player-liquid fixed inset-0 z-[60] flex flex-col bg-black text-white" data-chromecast="full" role="dialog" aria-label={title}>
@@ -777,21 +864,8 @@ export function ChromecastPlayer({
       </div>
 
       <div className="flex flex-col gap-3 p-4" style={{ paddingBottom: "max(1rem, calc(env(safe-area-inset-bottom) + 1rem))" }}>
-        <div className="flex items-center gap-3 text-xs tabular-nums text-muted">
-          <span className="w-14 shrink-0 text-left">{formatTime(remote.currentTime)}</span>
-          <input
-            type="range"
-            aria-label={t("player.chromecast.position")}
-            className="h-5 min-w-0 flex-1 accent-white"
-            min={0}
-            max={Math.max(remote.duration, 1)}
-            step={1}
-            value={Math.min(remote.currentTime, Math.max(remote.duration, 1))}
-            disabled={phase !== "playing" || !remote.duration}
-            onChange={(e) => seekTo(Number(e.target.value))}
-          />
-          <span className="w-14 shrink-0 text-right">{formatTime(remote.duration)}</span>
-        </div>
+        {/* Remontée quand elle se désactive : un glissement interrompu par une relance ne doit rien laisser. */}
+        <CastSeekBar key={seekable ? "active" : "inactive"} label={t("player.chromecast.position")} position={remote.currentTime} duration={remote.duration} disabled={!seekable} onSeek={seekTo} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {/* Les options prennent le fond sombre et le texte blanc de `globals.css` (`select option`) :
@@ -859,6 +933,89 @@ export function ChromecastPlayer({
   );
 }
 
+/** Le délai qui réunit en un seul saut les crans d'une flèche du clavier tenue. */
+const SEEK_COMMIT_MS = 200;
+
+/**
+ * La barre de position : le curseur suit le doigt, le téléviseur ne reçoit qu'un saut, au relâchement.
+ *
+ * `onChange` de React part à chaque cran d'un `range` : un seul glissement envoyait des dizaines de
+ * sauts au récepteur, et le curseur, piloté par sa position, revenait en arrière sous le doigt
+ * (24/12/2026). L'événement `change` du navigateur, lui, ne part qu'une fois la valeur posée — doigt ou
+ * souris relâchés, cran de clavier, lecteur d'écran : tous les gestes, sans les énumérer.
+ */
+function CastSeekBar({
+  label,
+  position,
+  duration,
+  disabled,
+  onSeek,
+}: {
+  label: string;
+  position: number;
+  duration: number;
+  disabled: boolean;
+  onSeek: (seconds: number) => void;
+}) {
+  const [dragged, setDragged] = useState<number | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const onSeekRef = useRef(onSeek);
+  useEffect(() => {
+    onSeekRef.current = onSeek;
+  }, [onSeek]);
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    /** La valeur a bougé depuis le dernier saut : un appui qui ne déplace rien n'en est pas un. */
+    let moved = false;
+    const onMove = () => {
+      moved = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const onCommit = () => {
+      if (!moved) return;
+      moved = false;
+      const target = Number(input.value);
+      timer = setTimeout(() => {
+        timer = null;
+        onSeekRef.current(target);
+        setDragged(null);
+      }, SEEK_COMMIT_MS);
+    };
+    input.addEventListener("input", onMove);
+    input.addEventListener("change", onCommit);
+    return () => {
+      input.removeEventListener("input", onMove);
+      input.removeEventListener("change", onCommit);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+  const max = Math.max(duration, 1);
+  const shown = dragged ?? position;
+  return (
+    <div className="flex items-center gap-3 text-xs tabular-nums text-muted">
+      <span className="w-14 shrink-0 text-left">{formatTime(shown)}</span>
+      <input
+        ref={inputRef}
+        type="range"
+        aria-label={label}
+        className="h-5 min-w-0 flex-1 accent-white"
+        min={0}
+        max={max}
+        step={1}
+        value={Math.min(shown, max)}
+        disabled={disabled}
+        onChange={(e) => setDragged(Number(e.target.value))}
+        // Un geste que le navigateur reprend (défilement) n'est pas un choix : la vraie position revient.
+        onPointerCancel={() => setDragged(null)}
+      />
+      <span className="w-14 shrink-0 text-right">{formatTime(duration)}</span>
+    </div>
+  );
+}
+
 /** Le nom du récepteur, tel qu'il se présente. */
 function deviceOf(session: CastSession | null): string | null {
   try {
@@ -873,6 +1030,12 @@ function burnedOf(current: number | null, subtitles: ChromecastSubtitleFacts[]):
   if (current === null) return null;
   const track = subtitles.find((s) => s.index === current);
   return track && !isSideLoadable(track) ? current : null;
+}
+
+/** Le sous-titre en cours, dans les termes d'une relance : incrusté s'il est en images, allumé sinon. */
+function subtitleOptions(current: number | null, subtitles: ChromecastSubtitleFacts[]): Pick<StartOptions, "burnedSubtitle" | "textSubtitle"> {
+  const burned = burnedOf(current, subtitles);
+  return burned !== null ? { burnedSubtitle: burned } : { textSubtitle: current };
 }
 
 /** Allume une piste texte sur le récepteur, sans relancer le flux. Un refus ne casse rien. */

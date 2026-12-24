@@ -1,5 +1,6 @@
 import { PLAYBACK_CLIENTS } from "@/lib/playbackClients";
 import { revokeJellyfinDevices } from "@/lib/jellyfinRevoke";
+import { closeReplacedSession } from "@/lib/sessionRevocation";
 import { NextRequest, NextResponse } from "next/server";
 import { jellyfinDeviceName, requestDeviceLabel } from "@/lib/deviceLabel";
 import { jellyfinIdentityAuth } from "@/lib/jellyfinAuth";
@@ -182,6 +183,7 @@ export async function POST(req: NextRequest) {
   const expired = sessionDb.create(jti, userId, device, deviceId);
   // Les sessions expirées que ce passage vient d'effacer : leurs jetons ne serviront plus.
   void revokeJellyfinDevices(expired, "session expirée");
+  await closeReplacedSession(req, "remplacée par une connexion");
   logAuthEvent("login", { user: jellyfinUsername, ip, device, role });
   if (expired.length) logAuthEvent("expired", { user: jellyfinUsername, count: expired.length });
   const lang = userPrefsDb.getLang(userId, config.app.language);

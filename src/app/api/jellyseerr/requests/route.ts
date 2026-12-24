@@ -17,15 +17,19 @@ export async function GET(req: NextRequest) {
   if (session && session.role !== "admin" && session.jfUser) {
     return withErrorHandling(async () => {
       // Who "mine" is — see `jellyseerrIdentity.ts`.
-      const { userId, cookie } = await resolveJellyseerrIdentity(session);
+      const { userId, cookie, unreachable } = await resolveJellyseerrIdentity(session);
+      if (unreachable) throw unreachable;
       if (userId == null) return { results: [], pageInfo: { results: 0 } };
       const data = await jellyseerr.getRequestsByUser(userId, cookie);
       return { ...data, results: await enrichRequests(data.results) };
     });
   }
 
+  // L'administrateur : la clé d'API, pas le cookie de sa session (`jellyseerr-scope.ts`).
   return withErrorHandling(async () => {
-    const data = await jellyseerr.getRequests(filter, session?.jsCookie);
+    // Cent pour « en attente » (24/12/2026) : c'est une liste à traiter, et au-delà de 25 les plus anciennes
+    // n'y étaient pas, sans que rien le dise.
+    const data = filter === "pending" ? await jellyseerr.getRequests(filter, 100) : await jellyseerr.getRequests(filter);
     return { ...data, results: await enrichRequests(data.results) };
   });
 }

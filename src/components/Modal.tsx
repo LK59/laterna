@@ -6,6 +6,14 @@ import { X } from "lucide-react";
 import { MIN_FLICK_PX } from "@/lib/useSwipeToDismiss";
 import { EASE_IN, EASE_OUT } from "@/lib/motion";
 
+/**
+ * Les fenêtres ouvertes, la dernière au-dessus. Une affiche de la saga ouvre sa propre fenêtre
+ * (« Demander », recherche interactive) : chacune écoutant Échap de son côté, une seule touche fermait
+ * les deux (24/12/2026). Une fenêtre y reste pendant sa sortie : une seconde touche ne ferme pas celle
+ * du dessous avant qu'on l'ait revue.
+ */
+const openModals: symbol[] = [];
+
 export function Modal({
   title,
   onClose,
@@ -50,11 +58,16 @@ export function Modal({
   }, []);
 
   useEffect(() => {
+    const self = Symbol();
+    openModals.push(self);
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") closeAnimated();
+      if (e.key === "Escape" && openModals.at(-1) === self) closeAnimated();
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      openModals.splice(openModals.indexOf(self), 1);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [closeAnimated]);
 
   // Native drag-to-close: card follows finger from the handle area
@@ -84,9 +97,15 @@ export function Modal({
     let startY = 0;
     let startTime = 0;
     let dragging = false;
+    // Le doigt qui tire, suivi par son identifiant : un second posé dessus faisait sauter la carte.
+    let finger = -1;
+    const touchOf = (list: TouchList) => Array.from(list).find((touch) => touch.identifier === finger);
 
     const onStart = (e: TouchEvent) => {
-      startY = e.touches[0].clientY;
+      if (closingRef.current || (dragging && touchOf(e.touches))) return;
+      const touch = e.changedTouches[0];
+      finger = touch.identifier;
+      startY = touch.clientY;
       startTime = Date.now();
       dragging = true;
       card.style.transition = "none";
@@ -94,17 +113,38 @@ export function Modal({
     };
 
     const onMove = (e: TouchEvent) => {
-      if (!dragging) return;
+      const touch = dragging && touchOf(e.touches);
+      if (!touch || closingRef.current) return;
       e.preventDefault(); // block pull-to-refresh while on handle
-      const delta = Math.max(0, e.touches[0].clientY - startY);
+      const delta = Math.max(0, touch.clientY - startY);
       card.style.transform = `translateY(${delta}px)`;
       if (backdrop) backdrop.style.opacity = String(Math.max(0, 1 - delta / 320));
     };
 
-    const onEnd = (e: TouchEvent) => {
-      if (!dragging) return;
+    // Smooth spring-back — iOS-feel without overshoot
+    const springBack = () => {
+      card.style.transition = `transform 0.42s ${EASE_OUT}`;
+      card.style.transform = "translateY(0)";
+      if (backdrop) {
+        backdrop.style.transition = `opacity 0.42s ${EASE_OUT}`;
+        backdrop.style.opacity = "1";
+      }
+    };
+
+    // Le toucher repris par le système (geste de l'accueil, appel) : la carte revient, sans jamais se
+    // fermer — elle restait à mi-hauteur, le fond à demi effacé (24/12/2026).
+    const onCancel = (e: TouchEvent) => {
+      if (!dragging || !touchOf(e.changedTouches)) return;
       dragging = false;
-      const dy = e.changedTouches[0].clientY - startY;
+      if (!closingRef.current) springBack();
+    };
+
+    const onEnd = (e: TouchEvent) => {
+      const touch = dragging && touchOf(e.changedTouches);
+      if (!touch) return;
+      dragging = false;
+      if (closingRef.current) return;
+      const dy = touch.clientY - startY;
       const velocity = dy / Math.max(1, Date.now() - startTime); // px/ms
 
       // Close on quick flick OR large drag. Un coup de doigt doit d'abord avoir bougé : un appui
@@ -120,24 +160,20 @@ export function Modal({
         }
         setTimeout(() => onCloseRef.current(), 240);
       } else {
-        // Smooth spring-back — iOS-feel without overshoot
-        card.style.transition = `transform 0.42s ${EASE_OUT}`;
-        card.style.transform = "translateY(0)";
-        if (backdrop) {
-          backdrop.style.transition = `opacity 0.42s ${EASE_OUT}`;
-          backdrop.style.opacity = "1";
-        }
+        springBack();
       }
     };
 
     handle.addEventListener("touchstart", onStart, { passive: true });
     handle.addEventListener("touchmove", onMove, { passive: false });
     handle.addEventListener("touchend", onEnd, { passive: true });
+    handle.addEventListener("touchcancel", onCancel, { passive: true });
     return () => {
       dropListeners();
       handle.removeEventListener("touchstart", onStart);
       handle.removeEventListener("touchmove", onMove);
       handle.removeEventListener("touchend", onEnd);
+      handle.removeEventListener("touchcancel", onCancel);
     };
   }, []);
 
@@ -150,6 +186,10 @@ export function Modal({
     >
       <div
         ref={cardRef}
+        role="dialog"
+        // Ce que lisent les écrans dessous pour se taire (`PlayerPanelFrame`, `usePageShortcuts`…).
+        aria-modal="true"
+        aria-label={title}
         className={`glass-window scrollbar-thin w-full animate-fade-in-scale overflow-y-auto p-5 overscroll-contain rounded-t-2xl sm:rounded-2xl
           max-h-[80dvh] sm:max-h-[85vh] ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}
         onClick={(e) => e.stopPropagation()}

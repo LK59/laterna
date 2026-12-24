@@ -72,19 +72,25 @@ export interface StableTakeover {
    */
   lighter?: LighterStep;
   /**
-   * Le sous-titre choisi, en index Jellyfin, que le lecteur serveur rallume (§78) ; `null` : aucun.
-   * Absent : le lecteur serveur garde son défaut, comme avant.
+   * Le sous-titre choisi, en index Jellyfin, que le lecteur serveur rallume — version allégée (§78) et,
+   * depuis le 24/12/2026, tout relais en cours de film ; `null` : aucun. Jamais sur une diffusion : elle a
+   * le sien (`castSubtitle`). Absent : le lecteur serveur garde son défaut, comme avant.
    */
   subtitleStreamIndex?: number | null;
   /**
-   * Le sous-titre à incruster dans l'image envoyée au téléviseur (AirPlay, `castSubtitle.ts`) : celui
-   * que le téléphone montrait au moment de diffuser. Absent : aucun, le flux est celui d'avant.
+   * Le sous-titre de la diffusion : celui que le lecteur montrait au moment de diffuser. Incrusté dans
+   * l'image pour AirPlay (`castSubtitle.ts`), allumé sur le récepteur pour un Chromecast (§64). Absent : aucun, le flux est celui d'avant.
    */
   castSubtitle?: CastSubtitle;
   /** Une génération de sous-titres était en cours au passage : le lecteur serveur le dit, brièvement. */
   subtitleGenerating?: boolean;
   /** L'instant de la bascule (`Date.now()`) : le lecteur serveur mesure l'interruption jusqu'à son image. */
   switchedAt?: number;
+  /**
+   * Le film était en pause au passage : le lecteur serveur montre l'image et attend. Une piste que le natif
+   * porte garde la pause ; une piste qu'il ne porte pas relançait le film avec le son (24/12/2026).
+   */
+  paused?: boolean;
 }
 
 /**

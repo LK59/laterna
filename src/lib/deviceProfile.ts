@@ -15,7 +15,8 @@ export interface JellyfinDeviceProfile {
   }[];
   CodecProfiles: {
     Type: "Video" | "VideoAudio";
-    Codec: string;
+    /** Absent : tous les codecs. */
+    Codec?: string;
     Conditions: { Condition: string; Property: string; Value: string; IsRequired: boolean }[];
   }[];
   SubtitleProfiles: { Format: string; Method: string }[];
@@ -105,6 +106,13 @@ export interface DeviceProfileOptions {
    */
   reencodeAudio?: "stereo" | "surround";
   /**
+   * La lecture directe refusée pour une autre piste son que la première du fichier : une balise `<video>` ne
+   * joue que celle-là. La condition est celle de jellyfin-web (`IsSecondaryAudio`). Posée seulement quand
+   * Jellyfin vient d'accorder cette lecture directe-là (route `playback/start`) : absente, le profil est celui
+   * d'avant, à l'octet.
+   */
+  onlyFirstAudioDirect?: boolean;
+  /**
    * La « version allégée » (DECISIONS.md §78) : HEVC si l'appareil le lit jusqu'en 10 bits, sinon
    * H.264 ; SDR seulement (Jellyfin ramène le HDR par mappage de tons) ; une largeur maximale
    * (`lighterMaxWidth`) par une condition `Width` du profil de chaque codec vidéo — Jellyfin écrit
@@ -117,6 +125,12 @@ export interface DeviceProfileOptions {
    */
   lighter?: { targetBps: number };
 }
+
+/** Voir `onlyFirstAudioDirect`. */
+const ONLY_FIRST_AUDIO: JellyfinDeviceProfile["CodecProfiles"][number] = {
+  Type: "VideoAudio",
+  Conditions: [{ Condition: "Equals", Property: "IsSecondaryAudio", Value: "false", IsRequired: false }],
+};
 
 export function buildDeviceProfile(
   support: CodecSupport,
@@ -206,6 +220,7 @@ export function buildDeviceProfile(
             ],
           }))
         : []),
+      ...(options.onlyFirstAudioDirect ? [ONLY_FIRST_AUDIO] : []),
     ],
     // "External" is what makes Jellyfin extract embedded subtitle tracks (e.g. from an mkv
     // being direct-played, where the browser has no way to read them itself) as sidecar VTT,
@@ -262,7 +277,7 @@ const CHROMECAST_IMAGE_SUBTITLES = ["pgssub", "dvdsub", "dvbsub", "xsub"];
  * Conteneur fMP4, comme pour la page : c'est ce que Jellyfin produit le plus sûrement en HLS. Le
  * récepteur en est prévenu par la requête de chargement (`hlsSegmentFormat`, `chromecast/media.ts`).
  */
-export function buildChromecastProfile(maxBitrate: number, options: Pick<DeviceProfileOptions, "reencodeAudio"> = {}): JellyfinDeviceProfile {
+export function buildChromecastProfile(maxBitrate: number, options: Pick<DeviceProfileOptions, "reencodeAudio" | "onlyFirstAudioDirect"> = {}): JellyfinDeviceProfile {
   const audio = options.reencodeAudio ? "aac" : CHROMECAST_AUDIO;
   return {
     MaxStreamingBitrate: maxBitrate,
@@ -301,6 +316,7 @@ export function buildChromecastProfile(maxBitrate: number, options: Pick<DeviceP
             ],
           }))
         : []),
+      ...(options.onlyFirstAudioDirect ? [ONLY_FIRST_AUDIO] : []),
     ],
     SubtitleProfiles: [
       { Format: "vtt", Method: "External" },

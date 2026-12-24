@@ -35,6 +35,7 @@ const svc = vi.hoisted(() => ({
   /** Appelé à chaque lecture d'état — un geste de l'administrateur pendant le tour. */
   onItemStatus: null as ((itemId: string) => void) | null,
   relabeled: [] as { seriesId: string; itemIds: readonly string[] }[],
+  relabelError: null as Error | null,
 }));
 vi.mock("@/lib/clients/xray", () => ({
   xrayConfigured: () => svc.configured,
@@ -49,6 +50,7 @@ vi.mock("@/lib/clients/xray", () => ({
     },
     relabelSeries: async (seriesId: string, itemIds: readonly string[]) => {
       svc.relabeled.push({ seriesId, itemIds });
+      if (svc.relabelError) throw svc.relabelError;
       return { queued: itemIds.length };
     },
     enqueue: async (job: Record<string, unknown>) => {
@@ -144,7 +146,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   __testing.reset();
   wipeScanStore();
-  Object.assign(svc, { configured: true, pending: 0, statuses: new Map(), enqueued: [], enqueueStatus: "queued", rebindError: null, healthError: null, rebindAnswer: "done", enqueueError: null, onItemStatus: null, relabeled: [] });
+  Object.assign(svc, { configured: true, pending: 0, statuses: new Map(), enqueued: [], enqueueStatus: "queued", rebindError: null, healthError: null, rebindAnswer: "done", enqueueError: null, onItemStatus: null, relabeled: [], relabelError: null });
   // Palier 1 : « 1 » ; palier 2 : « 2 » (arrivé hier) ; palier 3 : « 3 », « 4 », « 5 » du plus récent au plus ancien.
   lib.library = [movie("1", 300), movie("2", 1), movie("3", 30), movie("4", 60), movie("5", 90), movie("6", 2, { animation: true })];
   lib.watching = new Map([[id("1"), 1]]);
@@ -700,6 +702,33 @@ describe("une série dans l'ordre de ses épisodes, puis renommée une fois (10.
     await scanTick(NOW + 180_000);
     expect(svc.relabeled).toEqual([{ seriesId: id("s"), itemIds: [id("b"), id("c"), id("a")] }]);
     expect(mockTaskLog).toHaveBeenCalledWith("xray", "série renommée", { série: "Show", épisodes: 3 });
+  });
+
+  it("une panne passagère du renommage est retentée dans l'heure ; un refus du service ne l'est pas (24/12/2026)", async () => {
+    const HOUR = 3600_000;
+    const finishAll = async () => {
+      lib.library = [ep("a", 1, 30)];
+      lib.watching = new Map();
+      await scanTick(NOW);
+      done("a");
+    };
+    await finishAll();
+    svc.relabelError = new Error("délai dépassé");
+    await scanTick(NOW + 60_000);
+    await scanTick(NOW + 120_000);
+    expect(svc.relabeled).toHaveLength(1); // pas à chaque tour
+    svc.relabelError = null;
+    await scanTick(NOW + 60_000 + HOUR);
+    await scanTick(NOW + 120_000 + HOUR);
+    expect(svc.relabeled).toHaveLength(2);
+
+    __testing.reset();
+    wipeScanStore();
+    Object.assign(svc, { relabeled: [], statuses: new Map(), relabelError: new HttpError("laterna-xray relabel : 404", 404) });
+    await finishAll();
+    await scanTick(NOW + 60_000);
+    await scanTick(NOW + 60_000 + 2 * HOUR);
+    expect(svc.relabeled).toHaveLength(1);
   });
 });
 

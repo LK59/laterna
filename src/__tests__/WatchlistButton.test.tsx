@@ -85,6 +85,25 @@ describe("WatchlistButton", () => {
     await waitFor(() => expect(screen.getByText("common.add")).toBeInTheDocument());
   });
 
+  // 24/12/2026 : hors ligne, la relecture échoue comme l'envoi. L'état optimiste restait affiché, et l'appui suivant
+  // demandait le contraire de ce que le bouton disait.
+  it("rend l'état d'avant même quand la relecture échoue aussi", async () => {
+    let offline = false;
+    const fetchMock = vi.fn().mockImplementation(() => (offline ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve({ ok: true, json: async () => ({ item: null }) })));
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderButton();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await screen.findByText("common.add");
+    offline = true;
+    await user.click(screen.getByRole("button"));
+    await waitFor(() => expect(screen.getByRole("button")).toBeEnabled());
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.getByText("common.add")).toBeInTheDocument();
+    await user.click(screen.getByRole("button"));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([u]) => u === "/api/watchlist").map(([, i]) => i.method)).toEqual(["POST", "POST"]));
+  });
+
   it("ignores a second click while a toggle is already in flight", async () => {
     // The POST is held open for the whole test rather than resolving on a timer: with a timer,
     // a slow machine can complete the first request before the second click lands, the guard is

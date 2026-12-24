@@ -17,6 +17,8 @@ const mockGetSources = vi.fn();
 vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: { getItemMediaSources: (...a: unknown[]) => mockGetSources(...a) } }));
 const mockFilms = vi.fn(async () => [] as { tmdbId: number; originalLanguage?: { id: number; name: string } }[]);
 vi.mock("@/lib/server-cache", () => ({ cachedMovies: () => mockFilms() }));
+const mockHidden = vi.fn(async (_jfId?: string | null) => new Set<string>());
+vi.mock("@/lib/blockedTags", () => ({ hiddenTmdbKeysFor: (jfId?: string | null) => mockHidden(jfId) }));
 // Les sous-titres générés (§69) : doublés, la base des tâches a sa propre suite.
 const mockGenerated = vi.fn(() => ({ ours: new Set<number>(), fallbacks: [] as { language: string; url: string }[] }));
 vi.mock("@/lib/subtitleGen/direct", () => ({ generatedForDirect: () => mockGenerated() }));
@@ -64,6 +66,7 @@ beforeEach(() => {
   mockGetSources.mockReset();
   mockGenerated.mockImplementation(() => ({ ours: new Set<number>(), fallbacks: [] }));
   mockFilms.mockResolvedValue([]);
+  mockHidden.mockResolvedValue(new Set());
 });
 
 describe("GET /api/jellyfin/streams/[itemId] — la fenêtre « Détails » (§152)", () => {
@@ -121,6 +124,15 @@ describe("GET /api/jellyfin/streams/[itemId] — la fenêtre « Détails » (§1
       const body = (await (await call()).json()) as FileStreamsResponse;
       expect([rangeType, body.video?.dynamicRange]).toEqual([rangeType, expected]);
     }
+  });
+
+  it("un titre caché au compte répond comme un titre absent ; l'administrateur garde la réponse (24/12/2026)", async () => {
+    mockGetSources.mockResolvedValue(richFile());
+    mockFilms.mockResolvedValue([{ tmdbId: 530915, originalLanguage: { id: 1, name: "English" } }]);
+    mockHidden.mockResolvedValue(new Set(["movie:530915"]));
+    expect(((await (await call("?tmdb=530915")).json()) as FileStreamsResponse).originalLanguage).toBeNull();
+    mockVerify.mockResolvedValue({ u: "victor", role: "admin", jfId: "jf-0" });
+    expect(((await (await call("?tmdb=530915")).json()) as FileStreamsResponse).originalLanguage).toBe("en");
   });
 
   it("ajoute la langue de tournage seulement quand l'appel nomme le film (?tmdb=)", async () => {

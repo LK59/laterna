@@ -100,7 +100,9 @@ export interface MatroskaText {
   cues: TextCue[];
 }
 
-const FORCED_NAME = /\b(forced|forc[ée]s?|foreign|panneaux|signs?)\b/i;
+// Pas de `\b` : il ne connaît que l'ASCII, et ne voyait pas la fin de « Forcé » ou de « Français (Forcé) » — les
+// quelques panneaux traduits passaient pour les dialogues du film dans la recherche (24/12/2026).
+const FORCED_NAME = /(?<![\p{L}\p{N}])(forced|forc[ée]s?|foreign|panneaux|signs?)(?![\p{L}\p{N}])/iu;
 const SDH_NAME = /\b(sdh|cc|malentendants?|hearing|hi)\b/i;
 
 function describe(track: MatroskaTrack, indexed: number): TextTrack {

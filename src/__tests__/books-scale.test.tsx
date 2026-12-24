@@ -26,7 +26,7 @@ vi.mock("@/lib/blockedTags", () => ({ blockedTagsOf: async () => [], carriesBloc
 import { LIST_PAGE, fetchLibrary, type LibraryItem } from "@/lib/books/library";
 import { buildIndex, pageOf, searchIndex } from "@/lib/books/bookIndex";
 import { __testing as metaTesting } from "@/lib/books/epubMeta";
-import { NO_SERIES, filterBooks, homeRows } from "@/lib/books/grouping";
+import { NO_SERIES, filterBooks, homeRows, seriesKey } from "@/lib/books/grouping";
 import { BooksGrid } from "@/components/books/BooksGrid";
 import type { BookSummary } from "@/lib/books/types";
 
@@ -136,6 +136,15 @@ describe("l'index d'un compte", () => {
     expect(found.length).toBeLessThanOrEqual(12);
     expect(found[0].name).toBe("Livre 123");
   });
+  it("le nombre de tomes d'une série ne dépend ni de sa casse ni de ses accents (24/12/2026)", () => {
+    const named = (id: string, seriesName: string | null) => ({ id, name: id, seriesName, authors: [], genres: [] }) as unknown as BookSummary;
+    const books = [named("1", "CHERUB"), named("2", "Cherub"), named("3", "Chérub"), named("4", "constructor"), named("5", null)];
+    const page = pageOf({ books, hay: [] } as unknown as Parameters<typeof pageOf>[0], { limit: 4 });
+    expect(page.seriesCounts).toEqual({ cherub: 3, constructor: 1 });
+    const { container } = render(<BooksGrid books={books.slice(0, 1)} onOpen={() => {}} seriesCounts={page.seriesCounts} />);
+    expect(container.textContent).toContain("books.volumes");
+    expect(container.textContent).not.toContain("books.volumesOne");
+  });
 
   it("la file des OPF : 5 000 livres lus sans tenir la boucle, écrits par lots", async () => {
     const q = metaTesting.queue();
@@ -208,7 +217,7 @@ describe("la grille complète", () => {
     );
     const page = library().slice(0, 120);
     const onMore = vi.fn();
-    const { container, rerender } = render(<BooksGrid books={page} onOpen={() => {}} more onMore={onMore} seriesCounts={{ "Série 000": 10 }} />);
+    const { container, rerender } = render(<BooksGrid books={page} onOpen={() => {}} more onMore={onMore} seriesCounts={{ [seriesKey("Série 000")]: 10 }} />);
     expect(container.querySelectorAll("[data-book-id]")).toHaveLength(120);
     expect(container.querySelector("[data-grid-more]")).not.toBeNull();
     act(() => trigger?.());

@@ -274,7 +274,9 @@ export function capitalsRuleApplies(locale: Locale | null | undefined): boolean 
 export function unknownNames(text: string, sources: string, declared: readonly string[] = [], locale?: Locale | null): string[] {
   const low = sources.toLowerCase();
   const capitals = capitalsRuleApplies(locale);
-  const inner: string[] = capitals ? (text.match(/(?<![.!?]\s|^)\b\p{Lu}[\p{L}'’-]{2,}/gu) ?? []) : [];
+  // La limite du mot est écrite en Unicode : `\b` n'en voit pas entre une espace et « É », et « Émilie » ou « Éowyn »
+  // n'étaient jamais vérifiés, là où « Paul » l'était (24/12/2026).
+  const inner: string[] = capitals ? (text.match(/(?<![.!?]\s|^)(?<![\p{L}\p{N}])\p{Lu}[\p{L}'’-]{2,}/gu) ?? []) : [];
   // Le nom qui suit une abréviation de titre (« M. Kurtz ») : la règle ci-dessus le croit en tête de phrase.
   if (capitals) {
     for (const m of text.matchAll(/(?<![\p{L}\p{N}])(\p{Lu}\p{L}{0,5})\.\s(?=(\p{Lu}[\p{L}'’-]{2,}))/gu)) {

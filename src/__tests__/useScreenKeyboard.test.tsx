@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { useScreenKeyboard } from "@/lib/useScreenKeyboard";
 
@@ -14,6 +14,10 @@ class FakeViewport extends EventTarget {
   width = 400;
   scale = 1;
   offsetTop = 0;
+  turn(width: number, height: number) {
+    this.width = width;
+    this.set(height);
+  }
   set(height: number, scale = 1) {
     this.height = height;
     this.scale = scale;
@@ -92,5 +96,45 @@ describe("useScreenKeyboard", () => {
     expect(state()).toBe("fermé");
     act(() => vv.set(740));
     expect(state()).toBe("fermé");
+  });
+});
+
+/** 24/12/2026 : tourner le téléphone, champ encore actif, faisait disparaître la barre du bas sans clavier. */
+describe("la rotation", () => {
+  it("clavier fermé : la vue raccourcie n'est pas un clavier, et le clavier du paysage en est un", () => {
+    vi.useFakeTimers();
+    setup('<input id="f" />');
+    act(() => (document.getElementById("f") as HTMLElement).focus());
+    act(() => vv.turn(800, 380));
+    expect(state()).toBe("fermé");
+    act(() => void vi.advanceTimersByTime(3000));
+    act(() => vv.set(180));
+    expect(state()).toBe("ouvert");
+    act(() => vv.set(380));
+    expect(state()).toBe("fermé");
+    vi.useRealTimers();
+  });
+
+  it("largeur et hauteur en deux fois : pas de clavier non plus", () => {
+    setup('<input id="f" />');
+    act(() => (document.getElementById("f") as HTMLElement).focus());
+    act(() => vv.turn(800, 800));
+    act(() => vv.set(380));
+    expect(state()).toBe("fermé");
+  });
+
+  it("clavier ouvert : il le reste, jusqu'à ce que la vue regrandisse", () => {
+    vi.useFakeTimers();
+    setup('<input id="f" />');
+    act(() => (document.getElementById("f") as HTMLElement).focus());
+    act(() => vv.set(450));
+    act(() => vv.turn(800, 200));
+    expect(state()).toBe("ouvert");
+    act(() => void vi.advanceTimersByTime(3000));
+    act(() => vv.set(200));
+    expect(state()).toBe("ouvert");
+    act(() => vv.set(380));
+    expect(state()).toBe("fermé");
+    vi.useRealTimers();
   });
 });

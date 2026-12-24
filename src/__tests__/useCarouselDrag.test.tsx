@@ -250,3 +250,23 @@ describe("la capture du carrousel", () => {
     expect(track().style.transform).toBe(cssSerialized("transform", carouselTransform(1, -50)));
   });
 });
+
+describe("un second doigt (24/12/2026)", () => {
+  /** L'axe repartait à « indécis » : la levée ne rendait ni la piste ni la rotation. */
+  it("ne reprend pas le geste : la levée du premier rend la piste et la rotation", () => {
+    const onDragStateChange = vi.fn();
+    const onIndexChange = vi.fn();
+    render(<Harness index={1} count={5} onIndexChange={onIndexChange} onDragStateChange={onDragStateChange} />);
+    down();
+    move(170);
+    fireEvent.pointerDown(frame(), { clientX: 300, clientY: 200, pointerType: "touch", pointerId: 2, isPrimary: false });
+    fireEvent.pointerMove(frame(), { clientX: 390, clientY: 200, pointerType: "touch", pointerId: 2 });
+    expect(track().style.transform).toBe(cssSerialized("transform", carouselTransform(1, -30)));
+    fireEvent.pointerUp(frame(), { clientX: 390, clientY: 200, pointerType: "touch", pointerId: 2 });
+    expect(onDragStateChange).toHaveBeenLastCalledWith(true);
+    move(60);
+    up(60);
+    expect(onDragStateChange).toHaveBeenLastCalledWith(false);
+    expect(onIndexChange).toHaveBeenCalledWith(2);
+  });
+});

@@ -20,7 +20,6 @@ import {
   pauseOfflineDownload,
   removeOfflineDownload,
   resumeOfflineDownload,
-  retryOfflineDownload,
   useOfflineDownloadFor,
   useOfflineDownloads,
   type OfflineDownload,
@@ -47,6 +46,7 @@ import {
   sharedResumeSeconds,
   useAccountAudioLanguage,
   useFreeBytes,
+  useRetryOfflineDownload,
   useTrackLabeller,
 } from "./OfflineDownloadControl";
 
@@ -127,12 +127,14 @@ function OfflineEpisodeButtonOn({
   const label = t("player.downloads.downloadEpisode");
   const box = size === "desktop" ? "h-11 w-11" : "h-10 w-10";
   const poster = episode.thumbnailUrl ?? posterUrl ?? null;
+  // Comme la ligne d'où l'on vient : « 1–4. A · B » pour un fichier de plusieurs épisodes.
+  const name = `${episodeNumberLabel(episode)}. ${episodeTitles(episode).join(" · ")}`;
   return (
     <>
       {download ? (
         <DownloadStateButton
           download={download}
-          name={`${episodeNumberLabel(episode)}. ${episodeTitles(episode).join(" · ")}`}
+          name={name}
           poster={poster}
           onlineResumeTicks={episode.resumeTicks}
           size={size}
@@ -145,7 +147,7 @@ function OfflineEpisodeButtonOn({
           type="button"
           data-episode-download="true"
           data-download-state="none"
-          aria-label={`${label} — ${episode.episodeNumber}. ${episode.title}`}
+          aria-label={`${label} — ${name}`}
           title={label}
           onClick={() => setChoosing(true)}
           className={`${box} ${className} ${STATE_BUTTON}`}
@@ -161,7 +163,7 @@ function OfflineEpisodeButtonOn({
         }}
         itemId={episode.jellyfinItemId}
         radarrId={null}
-        title={`${episode.episodeNumber}. ${episode.title}`}
+        title={name}
         year={null}
         posterUrl={poster}
         runtimeMinutes={episode.runtimeMinutes}
@@ -198,11 +200,12 @@ export function DownloadStateButton({
   onlineResumeTicks?: number | null;
   size: "desktop" | "phone";
   className?: string;
-  /** Un échec se retente par la fenêtre de choix de l'appelant ; sans elle, aux mêmes choix (`retryOfflineDownload`). */
+  /** Un échec se retente par la fenêtre de choix de l'appelant ; sans elle, aux mêmes choix (`useRetryOfflineDownload`). */
   onRetry?: () => void;
 }) {
   const t = useT();
   const playback = usePlayback();
+  const retry = useRetryOfflineDownload();
   const [managing, setManaging] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -230,7 +233,9 @@ export function DownloadStateButton({
             label: t("player.downloads.retry"),
             icon: <RotateCcw size={18} />,
             // Par la fenêtre de choix de l'appelant s'il en a une (fiche en ligne), sinon aux mêmes choix.
-            onClick: () => void (onRetry ? removeOfflineDownload(download.id).then(onRetry) : retryOfflineDownload(download.id)),
+            // Rien n'est retiré avant : une fenêtre refermée ou une demande refusée effaçait l'échec
+            // (`startOfflineDownload` le remplace).
+            onClick: () => (onRetry ? onRetry() : retry(download.id)),
           },
           { label: t("player.downloads.remove"), icon: <Trash2 size={18} />, variant: "danger", onClick: () => void removeOfflineDownload(download.id) },
           { label: t("player.downloads.close"), icon: <X size={18} />, onClick: () => {} },

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { CHUNK_SIZE, HttpByteSource, MemoryByteSource, forgetHandover, openingBytes, type ByteSource, type DiskChunks } from "@/lib/webcodecs/byteSource";
+import { isFileReplaced, CHUNK_SIZE, HttpByteSource, MemoryByteSource, forgetHandover, openingBytes, type ByteSource, type DiskChunks } from "@/lib/webcodecs/byteSource";
 import { clusterOffsetForTime } from "@/lib/webcodecs/matroska";
 import { createSampleReader, openMediaFile } from "@/lib/webcodecs/mediaFile";
 import { diskChunksFor, openingFacts, sameFile, type FileIdentity } from "@/lib/resumeCache/diskChunks";
@@ -77,6 +77,8 @@ describe("quels titres garder", () => {
   });
 
   it("efface et refait ce qui est trop ancien", () => {
+    // Même quand une des deux listes manque encore : l'âge, lui, se sait.
+    expect(planResumeCache([], { a: entry({ savedAt: 0 }) }, 15 * 24 * 3600_000, false).remove).toEqual(["a"]);
     const plan = planResumeCache([t("a")], { a: entry({ savedAt: 0 }) }, 15 * 24 * 3600_000);
     expect(plan.remove).toEqual(["a"]);
     expect(plan.record.map((x) => x.itemId)).toEqual(["a"]);
@@ -139,9 +141,9 @@ describe("un morceau n'est servi que pour ce fichier-là", () => {
   it("se tait et se jette dès que le serveur annonce un autre fichier", () => {
     const remove = vi.fn(async () => {});
     const disk = diskChunksFor("victor", manifest, async () => new Uint8Array(CHUNK_SIZE), remove);
-    disk.verify(manifest.size, manifest.lastModified);
+    expect(disk.verify(manifest.size, manifest.lastModified)).toBe(true);
     expect(disk.has(0)).toBe(true);
-    disk.verify(manifest.size, "Wed, 11 Mar 2026 09:00:00 GMT");
+    expect(disk.verify(manifest.size, "Wed, 11 Mar 2026 09:00:00 GMT")).toBe(false);
     expect(disk.has(0)).toBe(false);
     expect(remove).toHaveBeenCalledTimes(1);
 
@@ -189,6 +191,7 @@ describe("HttpByteSource avec des morceaux gardés", () => {
       },
       verify: (t, lm) => {
         if (onVerify && !onVerify(t, lm)) off = true;
+        return !off;
       },
     };
   }
@@ -225,8 +228,55 @@ describe("HttpByteSource avec des morceaux gardés", () => {
     source.close(false);
   });
 
+  /** L'ancien fichier sur l'appareil, le nouveau au serveur : autre taille, ou seulement autre date. */
+  const OLD = new Uint8Array(CHUNK_SIZE).fill(0xee);
+  function oldDisk(serverIsSame: () => boolean): DiskChunks {
+    let off = false;
+    return { has: (i) => !off && i === 0, read: async () => OLD, verify: () => (off ||= !serverIsSame(), !off) };
+  }
+
+  it.each(["taille", "date"])("fichier remplacé (%s) : une source qui a lu l'ancien ne rend plus rien, et la suivante lit le nouveau (24/12/2026)", async (what) => {
+    if (what === "taille") total = FILE.length - 7;
+    // Le réseau se tait d'abord : l'ouverture lit l'appareil avant que le serveur ait rien dit.
+    const answer = globalThis.fetch;
+    let speak = () => {};
+    const spoken = new Promise<void>((resolve) => (speak = resolve));
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => (await spoken, answer(...args)));
+    const corrected = vi.fn();
+    const source = (await HttpByteSource.open(`/r-${what}`, FILE.length, oldDisk(() => false))).withoutReadahead();
+    source.whenSizeCorrected(corrected);
+    expect((await source.read(0, 8))[0]).toBe(0xee);
+    speak();
+    const after = await source.read(CHUNK_SIZE, 8).catch((error: unknown) => error);
+    expect(isFileReplaced(after)).toBe(true);
+    expect(corrected).toHaveBeenCalledTimes(1);
+    source.close();
+    // Le relais ne garde rien de l'ancien.
+    const reopened = (await HttpByteSource.open(`/r-${what}`, FILE.length)).withoutReadahead();
+    expect(await reopened.read(0, 8)).toEqual(FILE.slice(0, 8));
+    reopened.close(false);
+  });
+
+  it("le relais dit d'où viennent les morceaux que le serveur n'a pas confirmés", async () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    const first = (await HttpByteSource.open("/r-relais", FILE.length, oldDisk(() => true))).withoutReadahead();
+    expect((await first.read(0, 8))[0]).toBe(0xee);
+    first.close();
+    total = FILE.length - 7;
+    vi.stubGlobal("fetch", async (_url: string, init?: { headers?: Record<string, string> }) => {
+      const [, from, to] = /bytes=(\d+)-(\d+)/.exec(init?.headers?.Range ?? "")!.map(Number);
+      return { status: 206, headers: { get: (n: string) => (n === "Content-Range" ? `bytes ${from}-${to}/${total}` : null) }, arrayBuffer: async () => FILE.slice(from, to + 1).buffer };
+    });
+    const second = (await HttpByteSource.open("/r-relais", FILE.length)).withoutReadahead();
+    expect(isFileReplaced(await second.read(CHUNK_SIZE, 8).catch((error: unknown) => error))).toBe(true);
+    second.close();
+    const third = (await HttpByteSource.open("/r-relais", FILE.length)).withoutReadahead();
+    expect(await third.read(0, 8)).toEqual(FILE.slice(0, 8));
+    third.close(false);
+  });
+
   it("prend le réseau quand l'appareil rend une longueur inattendue", async () => {
-    const d: DiskChunks = { has: (i) => i === 1, read: async () => new Uint8Array(10), verify: () => {} };
+    const d: DiskChunks = { has: (i) => i === 1, read: async () => new Uint8Array(10), verify: () => true };
     const source = await HttpByteSource.open("/h", FILE.length, d);
     expect(await source.read(CHUNK_SIZE, 20)).toEqual(FILE.slice(CHUNK_SIZE, CHUNK_SIZE + 20));
     expect(served.some(([from]) => from === CHUNK_SIZE)).toBe(true);

@@ -6,12 +6,17 @@ import { createTmdbClient, tmdb, TMDB_IMAGE_BASE, type TmdbMovie, type TmdbTv, t
 import { cachedMovies, cachedSeries, withCache, withPersistentCache, TTL } from "@/lib/server-cache";
 import { SESSION_COOKIE } from "@/lib/auth"
 import { verifySessionFull } from "@/lib/session";
+import { residualTitle } from "@/lib/cinemaSearch";
+import { isDirection } from "@/lib/filmographyOrder";
+import { mapInBatches } from "@/lib/inBatches";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 import { createRateLimiter } from "@/lib/rateLimiter";
 import { LOCALE_COOKIE, getTmdbLocale, type Locale } from "@/lib/i18n";
 import {
   normalize,
   correctPersonName,
   bestTitleMatchScore,
+  titleHoldsQuery,
   GENRE_ALIASES,
   parseNaturalQuery,
   parseNaturalQueryEN,
@@ -83,6 +88,8 @@ export interface SearchDebug {
  */
 export const MAX_PERSON_NAMES = 4;
 export const MAX_QUERY_LENGTH = 200;
+/** Les fiches TMDB vérifiées ensemble (générique, genre) : la clé est partagée par toute la maison. */
+const CREDITS_BATCH = 8;
 
 async function resolvePersonIds(names: string[]): Promise<number[]> {
   const found = await Promise.all(
@@ -160,18 +167,24 @@ async function matchesNaturalPeople(mediaType: "movie" | "series", tmdbId: numbe
  * la plus grosse —, relue et analysée de façon synchrone, puis tenue en mémoire. Seuls l'identifiant,
  * la sorte, le titre et la popularité de chaque rôle servent. Nouvelle clé `v2` : les anciennes
  * entrées ne sont plus lues, et le ménage du cache les efface.
+ *
+ * `v3` (24/12/2026) : ce que la personne a **réalisé**, à part — la carte d'un réalisateur ne comptait
+ * que ses apparitions à l'écran. À part, parce que `findSharedSeriesByCast` croise des distributions.
  */
+interface PersonCreditLite { id: number; media_type: string; title?: string; name?: string; popularity: number }
 interface PersonCreditsLite {
-  cast: { id: number; media_type: string; title?: string; name?: string; popularity: number }[];
+  cast: PersonCreditLite[];
+  directed: PersonCreditLite[];
+}
+function liteCredit(c: { id: number; media_type: string; title?: string; name?: string; popularity?: number }): PersonCreditLite {
+  return { id: c.id, media_type: c.media_type, ...(c.title ? { title: c.title } : {}), ...(c.name ? { name: c.name } : {}), popularity: c.popularity ?? 0 };
 }
 function personCredits(id: number): Promise<PersonCreditsLite> {
-  return withPersistentCache<PersonCreditsLite>(`search:person-credits:v2:${id}`, 7 * 24 * 3600_000, async () => {
+  return withPersistentCache<PersonCreditsLite>(`search:person-credits:v3:${id}`, 7 * 24 * 3600_000, async () => {
     const full = await tmdb.getPersonCredits(id);
     return {
-      cast: (full.cast ?? []).map((c) => {
-        const named = c as { title?: string; name?: string };
-        return { id: c.id, media_type: c.media_type, ...(named.title ? { title: named.title } : {}), ...(named.name ? { name: named.name } : {}), popularity: c.popularity ?? 0 };
-      }),
+      cast: (full.cast ?? []).map(liteCredit),
+      directed: (full.crew ?? []).filter((c) => isDirection(c.job)).map(liteCredit),
     };
   });
 }
@@ -184,7 +197,7 @@ async function findSharedSeriesByCast(castIds: number[]) {
   // too, so it survives a redeploy instead of refetching every actor again from scratch.
   const creditLists = await Promise.all(
     castIds.map((id) =>
-      personCredits(id).catch((): PersonCreditsLite => ({ cast: [] }))
+      personCredits(id).catch((): PersonCreditsLite => ({ cast: [], directed: [] }))
     )
   );
 
@@ -242,7 +255,7 @@ export async function GET(req: NextRequest) {
   // (DECISIONS.md §99) — une entrée v11 pour « horreur des années 80 » gardait les films de 2026.
   const cacheKey = `search:v12:${includeDebug ? "debug" : "normal"}:${locale}:${type}:${q}`;
 
-  const cached = await withCache<CachedSearch>(cacheKey, TTL.MEDIUM, async () => {
+  const search = async (): Promise<CachedSearch> => {
     const searchMovie = type === "all" || type === "movie";
     const searchSeries = type === "all" || type === "series";
     const natural = locale === "en" ? parseNaturalQueryEN(q, type)
@@ -253,14 +266,20 @@ export async function GET(req: NextRequest) {
     const allowSeriesResults = searchSeries && natural.mediaType !== "movie";
 
     const personQuery = correctPersonName(q);
+    const titleSearches = tmdbEn === tmdbPrimary ? 1 : 2;
+    const titleFailures: unknown[] = [];
+    const titleSearchFailed = (err: unknown): { results: TmdbMultiResult[] } => {
+      titleFailures.push(err);
+      return { results: [] };
+    };
 
     const [movies, series, members, multiResults, multiResultsEn, personResults] = await Promise.all([
       cachedMovies().catch(() => []),
       cachedSeries().catch(() => []),
       // Sans attendre plus d'une seconde et demie un Jellyfin qui ne répond pas (§92).
       catalogueMembers({ jellyfinWaitMs: SEARCH_JELLYFIN_WAIT_MS }),
-      tmdbPrimary.searchMulti(q).catch(() => ({ results: [] })),
-      tmdbEn === tmdbPrimary ? Promise.resolve({ results: [] }) : tmdbEn.searchMulti(q).catch(() => ({ results: [] })),
+      tmdbPrimary.searchMulti(q).catch(titleSearchFailed),
+      tmdbEn === tmdbPrimary ? Promise.resolve({ results: [] }) : tmdbEn.searchMulti(q).catch(titleSearchFailed),
       tmdbPrimary.searchPerson(personQuery).catch(() => ({ results: [] })),
     ]);
 
@@ -293,6 +312,50 @@ export async function GET(req: NextRequest) {
     let directorIds: number[] = [];
     let genreIds: { movie: number | null; tv: number | null } | null = null;
 
+    // Merge the site-locale and English searchMulti results so a query typed
+    // in either language can match (e.g. "the hunt" ~ "La Chasse"), then rank
+    // by best title match across locales/original title, TMDb popularity as tiebreak.
+    const enResultKey = (item: TmdbMultiResult) => `${item.media_type}:${item.id}`;
+    const enTitleByKey = new Map(
+      multiResultsEn.results.map((item) => [enResultKey(item), item.title ?? item.name])
+    );
+    const mergedMulti = new Map<string, TmdbMultiResult>();
+    for (const item of [...multiResults.results, ...multiResultsEn.results]) {
+      if (item.media_type === "person") continue;
+      const key = enResultKey(item);
+      if (!mergedMulti.has(key)) mergedMulti.set(key, item);
+    }
+
+    const rankedMulti = [...mergedMulti.values()]
+      .map((item) => {
+        const titles = [item.title ?? item.name, item.original_title ?? item.original_name, enTitleByKey.get(enResultKey(item))];
+        return { item, titles, score: bestTitleMatchScore(titles, q) };
+      })
+      .sort((a, b) => b.score - a.score || (b.item.popularity ?? 0) - (a.item.popularity ?? 0))
+      .slice(0, 30);
+
+    function addTitleMatch({ item, titles, score }: (typeof rankedMulti)[number]) {
+      const isMovie = item.media_type === "movie";
+      if (!(isMovie ? searchMovie : searchSeries)) return;
+      // « The Truman Show » se lit « une série » : le mot de type n'écarte pas un titre qui porte
+      // toute la requête, sinon ce film ne pouvait plus être trouvé ni demandé (24/12/2026).
+      if (!(isMovie ? allowMovieResults : allowSeriesResults) && !titleHoldsQuery(titles, q)) return;
+
+      const entry = makeEntry(item, isMovie ? "movie" : "series", radarrByTmdb, sonarrByTmdb, "tmdb", playable);
+      if (score < 55) {
+        addDebug(entry, `tmdb: rejected searchMulti title score ${score}`);
+        return;
+      }
+      addResult(entry, `tmdb: searchMulti fallback; title score ${score}`);
+    }
+
+    // Les titres qui commencent par la requête passent avant les découvertes du genre : « La Guerre
+    // des étoiles » arrivait après une page de films de guerre populaires (24/12/2026). Sauf quand la
+    // requête n'est qu'un genre ou un type (« horreur ») : c'est alors bien le genre qu'on demande.
+    if (natural.enabled && residualTitle(q, natural.genreName, null, natural.decade !== null)) {
+      for (const match of rankedMulti) if (match.score >= 90) addTitleMatch(match);
+    }
+
     if (natural.enabled) {
       const [resolvedCastIds, resolvedDirectorIds, movieGenres, tvGenres] = await Promise.all([
         resolvePersonIds(natural.castNames),
@@ -306,8 +369,13 @@ export async function GET(req: NextRequest) {
       const discoverCalls: Promise<{ results: any[] }>[] = [];
       const missingCast = natural.castNames.length > 0 && castIds.length === 0;
       const missingDirector = natural.directorNames.length > 0 && directorIds.length === 0;
+      // Un genre demandé que TMDB n'a pas pour ce type — ni horreur, ni thriller, ni romance chez les
+      // séries — ne se découvre pas : sans son identifiant, la requête partait sans filtre et ramenait
+      // les séries populaires de tous les genres (24/12/2026).
+      const noMovieGenre = natural.genreName !== null && !genreIds?.movie;
+      const noTvGenre = natural.genreName !== null && !genreIds?.tv;
 
-      if (!missingCast && !missingDirector && allowMovieResults) {
+      if (!missingCast && !missingDirector && !noMovieGenre && allowMovieResults) {
         discoverCalls.push(tmdbPrimary.discover({
           mediaType: "movie",
           genreId: genreIds?.movie ?? undefined,
@@ -316,7 +384,7 @@ export async function GET(req: NextRequest) {
           decade: natural.decade ?? undefined,
         }));
       }
-      if (!missingCast && !missingDirector && allowSeriesResults) {
+      if (!missingCast && !missingDirector && !noTvGenre && allowSeriesResults) {
         discoverCalls.push(tmdbPrimary.discover({
           mediaType: "tv",
           genreId: genreIds?.tv ?? undefined,
@@ -329,9 +397,12 @@ export async function GET(req: NextRequest) {
       const discovered = await Promise.allSettled(discoverCalls);
       for (const batch of discovered) {
         if (batch.status !== "fulfilled") continue;
-        for (const item of batch.value.results.slice(0, 30)) {
-          const mediaType = "title" in item ? "movie" : "series";
-          const personMatch = await matchesNaturalPeople(mediaType, item.id, castIds, directorIds);
+        const items = batch.value.results.slice(0, 30).map((item) => ({ item, mediaType: "title" in item ? ("movie" as const) : ("series" as const) }));
+        // Les génériques à vérifier par lots de huit, et non l'un après l'autre : une vingtaine
+        // d'appels successifs à la première recherche d'un acteur (24/12/2026). L'ordre reste celui de TMDB.
+        const personMatches = await mapInBatches(items, CREDITS_BATCH, ({ item, mediaType }) => matchesNaturalPeople(mediaType, item.id, castIds, directorIds));
+        for (const [index, { item, mediaType }] of items.entries()) {
+          const personMatch = personMatches[index];
           const entry = makeEntry(item, mediaType, radarrByTmdb, sonarrByTmdb, "tmdb", playable);
           if (!personMatch) {
             addDebug(
@@ -347,19 +418,21 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      if (!missingCast && castIds.length > 0 && directorIds.length === 0 && allowSeriesResults) {
-        const sharedSeries = await findSharedSeriesByCast(castIds);
-        for (const item of sharedSeries.slice(0, 30)) {
-          if (genreIds?.tv) {
-            // Same rule as matchesNaturalPeople above: don't let a transient TMDB failure get
-            // cached as "wrong genre" for 7 days.
-            const details = await withPersistentCache<TmdbTv>(
-              `search:genre-check:series:${item.id}`,
-              7 * 24 * 3600_000,
-              () => tmdb.getTv(item.id)
-            ).catch(() => null);
-            if (!details?.genres?.some((g) => g.id === genreIds?.tv)) continue;
-          }
+      if (!missingCast && castIds.length > 0 && directorIds.length === 0 && !noTvGenre && allowSeriesResults) {
+        const sharedSeries = (await findSharedSeriesByCast(castIds)).slice(0, 30);
+        const genreMatches = await mapInBatches(sharedSeries, CREDITS_BATCH, async (item) => {
+          if (!genreIds?.tv) return true;
+          // Same rule as matchesNaturalPeople above: don't let a transient TMDB failure get
+          // cached as "wrong genre" for 7 days.
+          const details = await withPersistentCache<TmdbTv>(
+            `search:genre-check:series:${item.id}`,
+            7 * 24 * 3600_000,
+            () => tmdb.getTv(item.id)
+          ).catch(() => null);
+          return details?.genres?.some((g) => g.id === genreIds?.tv) ?? false;
+        });
+        for (const [index, item] of sharedSeries.entries()) {
+          if (!genreMatches[index]) continue;
           const entry = makePersonCreditEntry(item, "series", radarrByTmdb, sonarrByTmdb, playable);
           addResult(
             entry,
@@ -369,43 +442,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Merge the site-locale and English searchMulti results so a query typed
-    // in either language can match (e.g. "the hunt" ~ "La Chasse"), then rank
-    // by best title match across locales/original title, TMDb popularity as tiebreak.
-    const enResultKey = (item: TmdbMultiResult) => `${item.media_type}:${item.id}`;
-    const enTitleByKey = new Map(
-      multiResultsEn.results.map((item) => [enResultKey(item), item.title ?? item.name])
-    );
-    const mergedMulti = new Map<string, TmdbMultiResult>();
-    for (const item of [...multiResults.results, ...multiResultsEn.results]) {
-      if (item.media_type === "person") continue;
-      const key = enResultKey(item);
-      if (!mergedMulti.has(key)) mergedMulti.set(key, item);
-    }
-
-    const rankedMulti = [...mergedMulti.values()].sort((a, b) => {
-      const diff =
-        bestTitleMatchScore([b.title ?? b.name, b.original_title ?? b.original_name, enTitleByKey.get(enResultKey(b))], q) -
-        bestTitleMatchScore([a.title ?? a.name, a.original_title ?? a.original_name, enTitleByKey.get(enResultKey(a))], q);
-      return diff !== 0 ? diff : (b.popularity ?? 0) - (a.popularity ?? 0);
-    });
-
-    for (const item of rankedMulti.slice(0, 30)) {
-      const isMovie = item.media_type === "movie";
-      if (isMovie && !allowMovieResults) continue;
-      if (!isMovie && !allowSeriesResults) continue;
-
-      const entry = makeEntry(item, isMovie ? "movie" : "series", radarrByTmdb, sonarrByTmdb, "tmdb", playable);
-      const score = bestTitleMatchScore(
-        [item.title ?? item.name, item.original_title ?? item.original_name, enTitleByKey.get(enResultKey(item))],
-        q
-      );
-      if (score < 55) {
-        addDebug(entry, `tmdb: rejected searchMulti title score ${score}`);
-        continue;
-      }
-      addResult(entry, `tmdb: searchMulti fallback; title score ${score}`);
-    }
+    for (const match of rankedMulti) addTitleMatch(match);
 
     /**
      * Les personnes — et d'abord celles qui veulent dire quelque chose ici.
@@ -440,7 +477,7 @@ export async function GET(req: NextRequest) {
 
     const scored = candidates.map((p, i) => {
       const knownForItems = p.known_for?.slice(0, 5) ?? [];
-      const owned = (credits[i]?.cast ?? []).filter((c) =>
+      const owned = [...(credits[i]?.cast ?? []), ...(credits[i]?.directed ?? [])].filter((c) =>
         c.media_type === "tv" ? sonarrByTmdb.has(c.id) : radarrByTmdb.has(c.id)
       );
       // Le repli quand TMDB n'a pas répondu : l'ancien décompte, sous-évalué mais jamais faux
@@ -470,6 +507,12 @@ export async function GET(req: NextRequest) {
       } satisfies CachedPerson;
     });
 
+    // TMDB injoignable et rien à montrer : un échec, jamais « aucun résultat » (DECISIONS.md §7
+    // cinquies, 24/12/2026). Levé dans le cache : il n'est pas gardé, la prochaine frappe redemande.
+    if (titleFailures.length === titleSearches && !library.length && !tmdbNotInLib.length && !personsFor(scored, new Set()).length) {
+      throw titleFailures[0];
+    }
+
     const debug = includeDebug
       ? {
           query: q,
@@ -488,7 +531,13 @@ export async function GET(req: NextRequest) {
       : undefined;
 
     return { library, tmdb: tmdbNotInLib, persons: scored, debug };
-  });
+  };
+  let cached: CachedSearch;
+  try {
+    cached = await withCache<CachedSearch>(cacheKey, TTL.MEDIUM, search);
+  } catch (err) {
+    return upstreamErrorResponse(err, "search", { status: 502 });
+  }
 
   // Ce que les tags bloqués du compte lui cachent n'apparaît pas non plus ici (DECISIONS.md §54) —
   // et le filtre passe **après** le cache. Il était appliqué dedans, sous une clé sans compte : le

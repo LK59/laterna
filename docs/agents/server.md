@@ -30,6 +30,10 @@ token » lives in `src/lib/sessionRevocation.ts` (`apiSessionVerdict`), called b
 never a second copy. GETs that make a service act (interactive searches, `/api/health`, `/api/stats/storage`) are
 refused when another page sends them (`UPSTREAM_TRIGGER_READS`, `sentFromAnotherPage`; DECISIONS §203.2, §203.5).
 
+**The language cookie lasts a year and follows the session** (`keepLocaleCookie` in `src/proxy.ts`, since
+24/12/2026): the proxy extends it with the session, and sets it again from the account's preference on a page
+requested without it — its absence means French to everything the server translates.
+
 **The only accesses without a session are a television's** (`castToken.ts`): a `GET` on the stream
 or subtitle routes carrying a valid cast pass for that title (`castPassFor`), and since 2026-10-11 the
 CORS `OPTIONS` preflight a Chromecast receiver sends for the same address (`castPreflightFor`, answered
@@ -171,7 +175,7 @@ checks every file the manifest, `layout.tsx`, `sw.js` and the push code name exi
   `jellyfinBreaker.ts`) — and so must one written by a route and read by `src/proxy.ts`, which the build
   compiles with its own copy of every module it imports (`jellyfinToken.ts`, 29/10/2026). `withPersistentCache` values are not copied into
   the stale store; the disk is their fallback. Cache *projections* of TMDB answers (versioned keys:
-  `search:person-credits:v2:`, `credits:v2:`), never whole responses — 75 MB of `kv_cache` was
+  `search:person-credits:v3:`, `credits:v2:`), never whole responses — 75 MB of `kv_cache` was
   filmographies and credits nobody read past five fields. Consultation caches are pruned after 14
   days, the rest after 30 (`tmdb:titles` lives 14 days, spread). A process-lifetime memory keyed per title
   (`titleNames.ts`, `title-art.ts`) is an `LruMap` / `LruSet` (`src/lib/lruMap.ts`) — routes accept any TMDB id.

@@ -42,6 +42,8 @@ stays drawn under the one above it.
   `null` fetcher, mounted before the cinema, and every refresh after playback became a no-op —
   the home row kept the old time remaining while the sheet was right.
 - **Only `/api/jellyfin/resume` and `/api/cinema/next-up` revalidate on focus** (`liveFeedOptions`).
+  Apart from SWR's focus, a return to the foreground also re-reads the open sheet's state
+  (`revalidateWatchState`, `freshLists.ts`, 24/12/2026, DECISIONS §27); a tab change does not.
   The rest of the catalogue is deliberately frozen — but **not because it is heavy**. Measured on
   2026-09-20 over 720 films: 623 KB raw, **118 KB gzipped**, of which the synopses alone are 76%
   of the compressed size (without them it is 28 KB, since URLs and repeated structure compress to

@@ -1,6 +1,7 @@
 import { genSettings, providerFor, ProviderError, type GenSettings } from "@/lib/subtitleGen/providers";
 import { costOf } from "@/lib/subtitleGen/pricing";
 import { spendDb } from "@/lib/subtitleGen/store";
+import { aiBudgetReached } from "@/lib/aiFeatures";
 import { sanitizeContent, type NewsContent, type NewsLang } from "./content";
 
 /**
@@ -9,12 +10,14 @@ import { sanitizeContent, type NewsContent, type NewsLang } from "./content";
  * (`subtitleGen/providers`) — mêmes réglages, même clé, rien de la clé côté navigateur.
  *
  * Sortie structurée : un schéma qui ne contient que les textes, dans la forme exacte du français.
- * Les icônes ne passent pas par le modèle — elles sont reprises du français, position par position —,
+ * Les icônes et les liens ne passent pas par le modèle — ils sont repris du français, position par position —,
  * et une réponse qui ne garde pas la forme (une entrée en moins, une section en plus) est refusée
  * plutôt que recollée au hasard. L'administrateur relit et retouche chaque langue avant de publier.
  *
  * Le coût est ajouté à la dépense du mois des sous-titres générés : c'est le même compte chez le
- * même fournisseur, et le budget doit le voir.
+ * même fournisseur, et le budget doit le voir. La même règle que les autres fonctions payantes aussi
+ * (§140) : plafond atteint, ou prix du modèle inconnu, rien ne part (24/12/2026) — l'appel partait quand
+ * même, et sans prix il n'était compté nulle part. La saisie à la main reste.
  */
 
 export const TRANSLATED_LANGS = ["en", "es", "de"] as const satisfies readonly NewsLang[];
@@ -64,7 +67,7 @@ const SYSTEM = [
 
 export class NewsTranslationError extends Error {
   constructor(
-    readonly kind: "unavailable" | "provider" | "shape",
+    readonly kind: "unavailable" | "price" | "budget" | "provider" | "shape",
     message: string
   ) {
     super(message);
@@ -72,7 +75,7 @@ export class NewsTranslationError extends Error {
   }
 }
 
-/** Le texte traduit remis dans la forme du français — icônes comprises —, ou `null` si la forme diffère. */
+/** Le texte traduit remis dans la forme du français — icônes et liens compris —, ou `null` si la forme diffère. */
 export function rebuild(fr: NewsContent, raw: unknown): NewsContent | null {
   const t = raw as Texts | null;
   if (!t || !Array.isArray(t.sections) || !Array.isArray(t.fixes)) return null;
@@ -86,7 +89,7 @@ export function rebuild(fr: NewsContent, raw: unknown): NewsContent | null {
   return sanitizeContent({
     sections: fr.sections.map((s, i) => ({
       title: t.sections[i].title,
-      entries: s.entries.map((e, j) => ({ ...t.sections[i].entries[j], icon: e.icon })),
+      entries: s.entries.map((e, j) => ({ ...t.sections[i].entries[j], icon: e.icon, link: e.link })),
     })),
     fixesSummary: t.fixesSummary,
     fixes: fr.fixes.map((_, i) => ({ title: t.fixes[i].title, items: t.fixes[i].items })),
@@ -96,6 +99,9 @@ export function rebuild(fr: NewsContent, raw: unknown): NewsContent | null {
 export async function translateNews(fr: NewsContent, signal?: AbortSignal): Promise<Record<Target, NewsContent>> {
   const settings = genSettings();
   if (!translationAvailable(settings)) throw new NewsTranslationError("unavailable", "aucune clé de fournisseur enregistrée");
+  const price = settings.price;
+  if (!price) throw new NewsTranslationError("price", "prix du modèle inconnu");
+  if (aiBudgetReached()) throw new NewsTranslationError("budget", "plafond mensuel atteint");
   const provider = providerFor(settings);
   let reply;
   try {
@@ -111,10 +117,10 @@ export async function translateNews(fr: NewsContent, signal?: AbortSignal): Prom
     });
   } catch (error) {
     // Une réponse refusée ou coupée se paie aussi : comptée avant de remonter.
-    if (error instanceof ProviderError && error.usage && settings.price) spendDb.add(costOf(error.usage, settings.price), error.usage, Date.now(), "news");
+    if (error instanceof ProviderError && error.usage) spendDb.add(costOf(error.usage, price), error.usage, Date.now(), "news");
     throw new NewsTranslationError("provider", error instanceof ProviderError ? `${error.kind} : ${error.message}` : "appel impossible");
   }
-  if (settings.price) spendDb.add(costOf(reply.usage, settings.price), reply.usage, Date.now(), "news");
+  spendDb.add(costOf(reply.usage, price), reply.usage, Date.now(), "news");
   const json = (reply.json ?? null) as Record<string, unknown> | null;
   const out = {} as Record<Target, NewsContent>;
   for (const lang of TRANSLATED_LANGS) {

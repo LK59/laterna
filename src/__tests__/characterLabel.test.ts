@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { characterLabel } from "@/lib/characterLabel";
+import { characterLabel, creditLabel } from "@/lib/characterLabel";
 import { createT } from "@/lib/i18n";
 import fr from "@/locales/fr.json";
 import en from "@/locales/en.json";
@@ -45,5 +45,14 @@ describe("characterLabel", () => {
     expect(characterLabel("Herself", tEs)).toBe("Ella misma");
     expect(characterLabel("Rex (voice) (uncredited)", tDe)).toBe("Rex (Stimme) (nicht im Abspann)");
     expect(characterLabel("Narrator", tDe)).toBe("Erzähler");
+  });
+});
+
+describe("creditLabel", () => {
+  it("le personnage, sinon le métier, sinon rien", () => {
+    expect(creditLabel({ character: "Woody (voice)", department: "Directing" }, tFr)).toBe("Woody (voix)");
+    expect(creditLabel({ department: "Directing" }, tFr)).toBe("Réalisation");
+    expect(creditLabel({ department: "Creator" }, tEn)).toBe(en.person.department.creator);
+    expect(creditLabel({ character: "" }, tDe)).toBe("");
   });
 });

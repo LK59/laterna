@@ -8,7 +8,7 @@ vi.mock("@/lib/serviceConfigured", async (importOriginal) => ({
 const mockAvailabilityNotifDb = {
   hasBeenNotified: vi.fn(),
   markNotified: vi.fn(),
-  cleanup: vi.fn(),
+  cleanupEpisodes: vi.fn(),
 };
 const mockKvCacheDb = { cleanup: vi.fn() };
 const mockDb = { prepare: vi.fn() };
@@ -20,6 +20,7 @@ vi.mock("@/lib/db", () => ({
   getDb: () => mockDb,
 }));
 
+const mockFindSeries = vi.fn();
 const mockCachedMovies = vi.fn();
 const mockCachedSeries = vi.fn();
 const mockCachedJellyfinSeries = vi.fn(async () => [] as unknown[]);
@@ -28,7 +29,10 @@ vi.mock("@/lib/server-cache", () => ({
   cachedSeries: (...args: unknown[]) => mockCachedSeries(...args),
   cachedJellyfinSeriesAdmin: (...args: unknown[]) => mockCachedJellyfinSeries(...(args as [])),
   // L'appariement TVDB→Jellyfin est testé chez lui : ici on lui fait rendre la série qu'on veut.
-  findJellyfinSeriesByTvdb: (items: { Id: string }[]) => items[0] ?? null,
+  findJellyfinSeriesByTvdb: (items: { Id: string }[], ...rest: unknown[]) => {
+    mockFindSeries(...rest);
+    return items[0] ?? null;
+  },
 }));
 
 const mockGetUsers = vi.fn();
@@ -165,6 +169,39 @@ describe("checkWatchlistAvailability", () => {
     await checkWatchlistAvailability();
 
     expect(mockSendPushToUser).not.toHaveBeenCalled();
+  });
+
+  // 24/12/2026 : la date du fichier change quand Radarr le remplace. Le film déjà là est noté « déjà dit »
+  // dès le premier passage, sans rien envoyer : son remplacement ne l'annonce plus.
+  it("un film déjà là, remplacé plus tard par une meilleure version, n'est jamais annoncé", async () => {
+    prepareReturning([dune]);
+    mockCachedSeries.mockResolvedValue([]);
+    const marks = new Map<string, number>();
+    mockAvailabilityNotifDb.hasBeenNotified.mockImplementation((k: string, id: number, since = 0) => (marks.get(`${k}:${id}`) ?? -1) >= since);
+    mockAvailabilityNotifDb.markNotified.mockImplementation((k: string, id: number) => void marks.set(`${k}:${id}`, Date.now()));
+    const { checkWatchlistAvailability } = await import("@/lib/notificationJobs");
+
+    mockCachedMovies.mockResolvedValue([{ tmdbId: 42, hasFile: true, movieFile: { dateAdded: "2026-08-01T00:00:00Z" } }]);
+    await checkWatchlistAvailability();
+    await checkWatchlistAvailability();
+    // Une écriture, pas une par passage.
+    expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledTimes(1);
+
+    mockCachedMovies.mockResolvedValue([{ tmdbId: 42, hasFile: true, movieFile: arrived }]);
+    await checkWatchlistAvailability();
+    expect(mockSendPushToUser).not.toHaveBeenCalled();
+    mockAvailabilityNotifDb.markNotified.mockReset();
+    mockAvailabilityNotifDb.hasBeenNotified.mockReset();
+  });
+
+  it("une marque ne vaut que pour le rangement en cours", async () => {
+    prepareReturning([dune]);
+    mockCachedMovies.mockResolvedValue([{ tmdbId: 42, hasFile: true, movieFile: arrived }]);
+    mockCachedSeries.mockResolvedValue([]);
+    mockAvailabilityNotifDb.hasBeenNotified.mockReturnValue(false);
+    const { checkWatchlistAvailability } = await import("@/lib/notificationJobs");
+    await checkWatchlistAvailability();
+    expect(mockAvailabilityNotifDb.hasBeenNotified).toHaveBeenCalledWith("watchlist:victor:movie", 42, listedAt);
   });
 
   it("se tait aussi quand la date d'arrivée est inconnue", async () => {
@@ -336,6 +373,65 @@ describe("checkNewEpisodes", () => {
     expect(mockAvailabilityNotifDb.markNotified).toHaveBeenCalledWith("episode-id:victor", 3514);
   });
 
+  // 24/12/2026 : Sonarr remplace le fichier d'un vieil épisode — il note la suppression de l'ancien, puis
+  // l'import du nouveau. Rien n'est arrivé.
+  it("n'annonce pas un vieil épisode dont Sonarr remplace le fichier", async () => {
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    importsInSonarr([
+      severanceImport({ id: 402, episodeId: 9, date: at(10) }),
+      severanceImport({ id: 401, episodeId: 9, date: at(11), eventType: "episodeFileDeleted", data: { reason: "Upgrade" } }),
+      // Un fichier effacé à la main, puis importé : c'est un retour, il s'annonce.
+      severanceImport({ id: 400, episodeId: 8, date: at(12) }),
+      severanceImport({ id: 399, episodeId: 8, date: at(13), eventType: "episodeFileDeleted", data: { reason: "Manual" } }),
+    ]);
+    const { recentEpisodeImports } = await import("@/lib/notificationJobs");
+    expect((await recentEpisodeImports(Date.now() - 2 * 3600_000)).map((i) => i.id)).toEqual([400]);
+  });
+
+  it("garde l'arrivée d'un épisode nouveau, même remplacé dans la même fenêtre", async () => {
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    importsInSonarr([
+      severanceImport({ id: 503, episodeId: 9, date: at(5) }),
+      severanceImport({ id: 502, episodeId: 9, date: at(6), eventType: "episodeFileDeleted", data: { reason: "Upgrade" } }),
+      severanceImport({ id: 501, episodeId: 9, date: at(60) }),
+    ]);
+    const { recentEpisodeImports } = await import("@/lib/notificationJobs");
+    expect((await recentEpisodeImports(Date.now() - 2 * 3600_000)).map((i) => i.id)).toEqual([501]);
+  });
+
+  it("une suppression notée juste avant la fenêtre compte encore", async () => {
+    const since = Date.now() - 2 * 3600_000;
+    importsInSonarr([
+      severanceImport({ id: 602, episodeId: 9, date: new Date(since + 5_000).toISOString() }),
+      severanceImport({ id: 601, episodeId: 9, date: new Date(since - 5_000).toISOString(), eventType: "episodeFileDeleted", data: { reason: "Upgrade" } }),
+    ]);
+    const { recentEpisodeImports } = await import("@/lib/notificationJobs");
+    expect(await recentEpisodeImports(since)).toEqual([]);
+  });
+
+  // 24/12/2026 : une grosse série récupérée après l'import de l'épisode suivi remplissait les cent lignes.
+  it("lit l'historique au-delà de la première page, et s'arrête une fois la fenêtre couverte", async () => {
+    const noise = (from: number, min: number) =>
+      Array.from({ length: 100 }, (_, i) => severanceImport({ id: from - i, eventType: "grabbed", date: new Date(Date.now() - min * 60_000).toISOString() }));
+    const pages = [noise(900, 5), [severanceImport({ id: 700, episodeId: 9, date: new Date(Date.now() - 50 * 60_000).toISOString() }), ...noise(699, 60 * 5).slice(1)], noise(500, 60 * 9)];
+    mockSonarrHistory.mockImplementation(async (_size: number, page: number) => ({ records: pages[page - 1] ?? [] }));
+    const { recentEpisodeImports } = await import("@/lib/notificationJobs");
+    expect((await recentEpisodeImports(Date.now() - 2 * 3600_000)).map((i) => i.id)).toEqual([700]);
+    expect(mockSonarrHistory).toHaveBeenCalledTimes(2);
+  });
+
+  // 24/12/2026 : une série que Jellyfin a mal identifiée ne se retrouve que par son dossier.
+  it("cherche la série avec son dossier, comme le catalogue", async () => {
+    importsInSonarr([severanceImport()]);
+    aSeriesEveryoneCouldFollow();
+    mockCachedSeries.mockResolvedValue([{ tmdbId: 7, tvdbId: 700, title: "Severance", year: 2022, path: "/tv/Severance" }]);
+    mockGetUsers.mockResolvedValue([{ Id: "u1", Name: "victor" }]);
+    mockNextUp.mockResolvedValue([]);
+    const { checkNewEpisodes } = await import("@/lib/notificationJobs");
+    await checkNewEpisodes();
+    expect(mockFindSeries).toHaveBeenCalledWith(700, "Severance", 2022, "/tv/Severance");
+  });
+
   it("dit l'épisode dans la notification", async () => {
     importsInSonarr([severanceImport()]);
     aSeriesEveryoneCouldFollow();
@@ -489,5 +585,29 @@ describe("les annonces respectent la vue de chaque destinataire", () => {
     await checkRequestAvailability();
     expect(mockSendPushToUser).not.toHaveBeenCalled();
     expect(mockPendingRequestDb.remove).not.toHaveBeenCalled();
+  });
+});
+
+// 24/12/2026 : la mesure du cadre de l'image, prévue pour six mois, partait après deux semaines.
+describe("le ménage du cache sur disque", () => {
+  it("garde le cadre de l'image six mois", async () => {
+    vi.useFakeTimers();
+    try {
+      const cleanupGlob = vi.fn();
+      Object.assign(mockKvCacheDb, { cleanupGlob });
+      prepareReturning([]);
+      importsInSonarr([]);
+      mockPendingRequestDb.getAll.mockReturnValue([]);
+      const { startNotificationCron } = await import("@/lib/notificationJobs");
+      startNotificationCron();
+      await vi.advanceTimersByTimeAsync(60_000);
+      const day = 24 * 3600_000;
+      expect(cleanupGlob.mock.calls.filter(([pattern]) => pattern === "frame:*")).toEqual([["frame:*", 180 * day]]);
+      expect(cleanupGlob).toHaveBeenCalledWith("search:*", 14 * day);
+      expect(mockKvCacheDb.cleanup).toHaveBeenCalledWith(30 * day, "frame:*");
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 });

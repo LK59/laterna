@@ -38,6 +38,7 @@ import { useOnScreenPlacement } from "@/components/playerControls/useOnScreenPla
 import { onScreenPeople, sceneAt, useXrayAvailable, useXrayScenes } from "@/lib/xray/client";
 import type { XrayPlayerPerson } from "@/lib/xray/scenes";
 import { noteAutoAdvance, noteViewerPresent, autoAdvanceStore, STILL_THERE_AFTER } from "@/lib/autoAdvance";
+import { chooseSessionSpeed } from "@/lib/sessionSpeed";
 import {
   subtitleStyleStore,
   cueCss,
@@ -295,6 +296,16 @@ const SKIP_BURST_GAP_MS = 500;
 /** L'heure d'un appui — lue dans le gestionnaire d'un geste, jamais au rendu. */
 const skipClock = () => Date.now();
 
+/**
+ * La page est-elle en plein écran ? Lu du document et non retenu ici : les commandes sont remontées à chaque
+ * épisode, et le bouton affichait « Plein écran » dans une page qui y était déjà.
+ */
+const inFullscreen = () => !!document.fullscreenElement;
+function subscribeFullscreen(changed: () => void): () => void {
+  document.addEventListener("fullscreenchange", changed);
+  return () => document.removeEventListener("fullscreenchange", changed);
+}
+
 /** La position est-elle déjà dans ce que l'élément a chargé (à une demi-seconde près de la fin d'une plage) ? */
 function isBuffered(video: HTMLVideoElement, time: number): boolean {
   const ranges = video.buffered;
@@ -471,7 +482,7 @@ export function PlayerControls({
   // « Qualité » (§78) : Automatique ou Originale, par compte et par appareil.
   const quality = usePlaybackQuality();
   const menuRef = useRef<HTMLDivElement>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const isFullscreen = useSyncExternalStore(subscribeFullscreen, inFullscreen, () => false);
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
   // Le verre liquide (DECISIONS.md §45) : la pilule des réglages, d'où naissent les menus.
   const settingsPillRef = useRef<HTMLDivElement>(null);
@@ -583,6 +594,8 @@ export function PlayerControls({
   const secondId = secondSubtitle?.currentId ?? null;
   const secondOffset = secondSubtitle?.offset?.seconds ?? (secondId === null ? 0 : (cueOffsets[secondId] ?? 0));
   const [nextUpDismissed, setNextUpDismissed] = useState(false);
+  /** Refusée alors que l'épisode est déjà à sa fin — voir `showNextUp`. */
+  const [nextUpDismissedAtEnd, setNextUpDismissedAtEnd] = useState(false);
   const [nextUpCountdown, setNextUpCountdown] = useState(NEXT_UP_COUNTDOWN_S);
   // True while a pointer/touch is actively down on the seek bar. Read (not state — nothing
   // needs to re-render off it directly) by the 'timeupdate' handler to stop the real playback
@@ -596,6 +609,7 @@ export function PlayerControls({
   if (nextUpKey !== resetForNextUpKey) {
     setResetForNextUpKey(nextUpKey);
     setNextUpDismissed(false);
+    setNextUpDismissedAtEnd(false);
     setNextUpCountdown(NEXT_UP_COUNTDOWN_S);
   }
 
@@ -621,9 +635,16 @@ export function PlayerControls({
   // « Regarder le générique » écarte l'écran jusqu'à la fin de l'épisode, où il revient avec son
   // décompte : le générique regardé jusqu'au bout enchaîne quand même (26/10/2026).
   const inCredits = nextUpFrom != null && currentTime >= nextUpFrom && !!nextEpisode && !sleepBlocksAdvance;
-  const showNextUp = inCredits && (!nextUpDismissed || atEnd);
-  // Pendant le générique regardé : un bouton discret pour passer quand même à la suite.
-  const creditsNextPill = inCredits && nextUpDismissed && !atEnd && !castActive;
+  // Un refus fait À la fin, lui, vaut (24/12/2026) : sans repère de générique la carte ne vient que dans la dernière
+  // seconde, où le premier refus était ignoré — la carte restait et l'épisode suivant partait quand même.
+  const showNextUp = inCredits && !(atEnd ? nextUpDismissedAtEnd : nextUpDismissed);
+  if (nextUpDismissedAtEnd && !atEnd) setNextUpDismissedAtEnd(false);
+  const dismissNextUp = () => {
+    setNextUpDismissed(true);
+    if (atEnd) setNextUpDismissedAtEnd(true);
+  };
+  // Pendant le générique regardé, ou après un refus à la fin : un bouton discret pour passer quand même à la suite.
+  const creditsNextPill = inCredits && nextUpDismissed && !showNextUp && !castActive;
 
   // Le décompte repart de zéro quand la carte s'en va — un retour en arrière avant le générique —,
   // sans quoi il reprenait là où il en était, à trois secondes au lieu de dix.
@@ -724,14 +745,6 @@ export function PlayerControls({
 
   const { castSupported, castKind } = useCastAvailability(videoRef);
   const { pipSupported, pipActive, togglePip } = useSystemPip(videoRef);
-
-  useEffect(() => {
-    function onFsChange() {
-      setIsFullscreen(document.fullscreenElement === containerRef.current);
-    }
-    document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
-  }, [containerRef]);
 
   /**
    * Le passage en incrustation quitte le plein écran qu'il laissait derrière lui.
@@ -1028,6 +1041,11 @@ export function PlayerControls({
     sceneRestart.noteSeek();
     // Tout autre saut que le recul d'un passage rejoué ferme son aide (§150) ; `skip` dit lui-même lequel il est.
     if (!replayRewind) replay.end();
+    // La cible d'une rafale encore en attente s'efface devant ce saut (24/12/2026) : un clic sur la barre dans le
+    // quart de seconde suivant la rafale partait au bon endroit, puis repartait vers la cible des ±10 s.
+    if (pendingSkipTimer.current) clearTimeout(pendingSkipTimer.current);
+    pendingSkipTimer.current = null;
+    pendingSkipTarget.current = null;
     onSeekRequest?.(time);
     video.currentTime = time;
   }
@@ -1132,7 +1150,11 @@ export function PlayerControls({
   );
 
   async function toggleFullscreen() {
-    const el = containerRef.current;
+    // La page, pas le conteneur du lecteur : le lecteur natif est remonté à chaque épisode, et un élément plein
+    // écran retiré du document en fait sortir le navigateur — il fallait y revenir à la main à chaque épisode,
+    // l'enchaînement automatique n'ayant pas de geste pour le redemander (24/12/2026). Le lecteur couvre déjà
+    // toute la fenêtre.
+    const el = containerRef.current?.ownerDocument.documentElement;
     if (!el) return;
     if (document.fullscreenElement) {
       await document.exitFullscreen().catch(() => {});
@@ -1165,7 +1187,7 @@ export function PlayerControls({
 
   function changeSpeed(rate: number) {
     const video = videoRef.current;
-    if (video) video.playbackRate = rate;
+    chooseSessionSpeed(video, rate);
     setMenu(null);
   }
 
@@ -1303,7 +1325,7 @@ export function PlayerControls({
             requestAdvance();
           }}
           onWatchCredits={() => {
-            setNextUpDismissed(true);
+            dismissNextUp();
             // Les commandes, le temps de voir où l'on en est : revenir au générique les montrait cachées.
             showControls();
           }}
@@ -1344,7 +1366,7 @@ export function PlayerControls({
         nextEpisode={nextEpisode}
         nextUpCountdown={nextUpCountdown}
         requestAdvance={requestAdvance}
-        onDismissNextUp={() => setNextUpDismissed(true)}
+        onDismissNextUp={dismissNextUp}
       />
 
       {/* Cachées, les commandes ne prennent plus les appuis : l'opacité ne change rien à ce qu'on

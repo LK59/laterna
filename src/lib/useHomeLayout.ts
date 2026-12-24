@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import useSWR, { mutate as globalMutate } from "swr";
+import useSWR from "swr";
+import { writeAccountPreference } from "@/lib/accountPreferenceWrite";
 import { fetcher, followOnlyOptions } from "@/lib/swr";
 import { useServerHomeLayout } from "@/lib/usePlayerEnabled";
 
@@ -82,17 +83,5 @@ export function useHomeLayoutChoice(): { own: HomeLayoutChoice; defaults: HomeLa
 
 /** Choisit une variante pour ce compte, ou rend la main au serveur (`null`). L'accueil suit tout de suite. */
 export async function setHomeLayoutChoice(key: keyof HomeLayout, value: boolean | null): Promise<void> {
-  const apply = (current?: Prefs): Prefs => ({
-    ...(current ?? {}),
-    homeOwn: { ...(current?.homeOwn ?? { continueHero: null }), [key]: value },
-  });
-  await globalMutate(
-    KEY,
-    async (current?: Prefs) => {
-      const res = await fetch(KEY, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ home: { [key]: value } }) });
-      if (!res.ok) throw new Error(String(res.status));
-      return apply(current);
-    },
-    { optimisticData: apply, rollbackOnError: true, revalidate: false },
-  );
+  await writeAccountPreference("homeOwn", (own) => ({ ...((own as Prefs["homeOwn"]) ?? { continueHero: null }), [key]: value }), { home: { [key]: value } });
 }

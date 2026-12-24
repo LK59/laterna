@@ -1150,6 +1150,13 @@ them structural:
   entries; past it, the value read is that of the earliest requests, which for one origin is the
   same answer. Absent when the browser does not say; never thrown.
 
+- **Chunks kept on the device are believed until the server's first answer** (24/12/2026,
+  `DiskChunks.verify` returns a boolean). A different size or date drops from memory and from the handover
+  everything that came from the device; a source that has already handed such a chunk to a read throws
+  `FileReplaced` and must be reopened (`probePlaybackPath` does it once, over the network; `MseSource`
+  through the host). At opening, ask the source (`HttpByteSource.fileReplaced`), not the error received:
+  path selection and the decoders rename it.
+
 **Before the stream is even opened**, the player needs two JSON answers: the file description
 (`/api/jellyfin/direct/…`) and the viewer's state (`/api/jellyfin/playback-state/…`, resume position
 and track preferences). A detail sheet asks for both when it opens, for the title its main button
@@ -1242,6 +1249,9 @@ identical, and every sample's presentation time, size, file offset and sync flag
   demuxer since §197) lands on
   the same instants as the samples copied beside it (verified to the microsecond on library files).
   Only the first media edit is followed; a longer list is traced.
+- **A cut made without re-encoding is refused** (24/12/2026): pictures more than 100 ms before zero have no
+  decode time an fMP4 can write. The refusal is named and the server player takes over; shifting the
+  whole file would skew subtitles and the resume position.
 - **The sample index** (`stsz`/`stz2`, `stco`/`co64`, `stsc`, `stss`, `stts`, `ctts`) is expanded into
   typed arrays — about 25 bytes per sample, some 20 MB for a three-hour film with three quarters
   of a million samples across its tracks.
@@ -1289,6 +1299,10 @@ are easy to get wrong and silent when wrong:
   `0x40000000`.
 
 Timescale is 1 000 000 (microseconds).
+
+**Pixel aspect ratio** (24/12/2026): `pixelAspectOf` (`mp4SampleEntries.ts`) is the only place that decides it.
+`pasp` and the `tkhd` width are written only beyond 4 % off square; an "unknown" or cropped display size is
+ignored.
 
 ### `remuxer` — segmentation and delivery
 
@@ -1792,6 +1806,10 @@ the head on the first sound and skipped the opening pictures.
   *WALL·E*): the only way to know where the silence ends. AC-3/E-AC-3 already paid it for their
   description. A gap track is re-encoded for the whole page session (second lossy generation, a
   decoder on the device), never a file without a gap: `audio-gap-bench.spec.ts` checks those bytes.
+- **Holes and short tracks** (24/12/2026). On a re-encoded track, silence also fills holes over 8 ms and the end
+  of a track shorter than the picture; a copied track that stops before the picture is rebuilt once to be
+  re-encoded with its silence (`copiedSoundMissing`, `handSilentTrack`), or goes to the server player when that
+  would not help. DECISIONS §148.
 - **Not covered.** A first pipeline of the page opened *past* the gap (a resume) does not know the
   head: a seek back into the gap behaves as before. The `start` line carries `audioLeadGapS` and
   `audioGap` only for a gap file.
@@ -1939,7 +1957,8 @@ that was measured.
   scale 1. The `start` line carries `subSync` when a correction exists.
 - **Server player, televisions, downloads.** `playback/start` and `/api/offline/subtitles` add
   `&sync=<decision time>` to a realigned track's address (a new decision changes the address, which the
-  browser caches for an hour); the subtitle route then rewrites the WebVTT's cue times (`a + s·t`,
+  browser caches for an hour for a container track; a file beside the film carries `&external=1` and is
+  revalidated, since 24/12/2026); the subtitle route then rewrites the WebVTT's cue times (`a + s·t`,
   clamped at 0), after re-reading the stream and the file's `ETag` from Jellyfin. Without `&sync=` the
   WebVTT is served untouched — the native player never asks for it, or the correction would apply
   twice. Casting with subtitles in the stream or burnt into the picture is not corrected. The server
@@ -2037,6 +2056,9 @@ Rules:
 - An account with **no subtitle language** gets only what the file's flags designate — a forced
   track *in the audio's language*, else a default one, else none — except in `Always` mode. Reading the empty language as
   "any language" switched on the first full track, whatever its language (24/09).
+- **Automatic subtitles** (`chooseSubtitleTrack`, 24/12/2026): in the wanted language, the ordinary track,
+  then hearing-impaired, then commentary, then the file's flag, then its order. `OnlyForced` with no account
+  language: the forced track of the language being heard, else none.
 - A track is **never** selected on the grounds that it is the only one left. Without the requested
   language, nothing is touched.
 - **Audio descriptions and commentaries are excluded** — `French (France) AD` is a real-world

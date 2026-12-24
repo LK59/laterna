@@ -1845,6 +1845,75 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.72.0 : la chasse aux bugs du 24/12/2026, la part des livres — le reste est dans la page 10.72 (`page1072.ts`).
+  {
+    version: "10.72.0",
+    page: "10.7",
+    onlyOnPage: true,
+    group: { fr: "Livres", en: "Books", es: "Libros", de: "Bücher" },
+    items: [
+      {
+        fr: "En défilement continu, tirer au-delà du début ou de la fin d'un livre ne bloque plus la lecture.",
+        en: "In continuous scrolling, pulling past the start or end of a book no longer freezes the reader.",
+        es: "En desplazamiento continuo, tirar más allá del principio o del final de un libro ya no bloquea la lectura.",
+        de: "Beim fortlaufenden Scrollen bleibt das Buch nicht mehr hängen, wenn Sie über den Anfang oder das Ende hinausziehen.",
+      },
+      {
+        fr: "Un livre marqué comme non lu rouvre bien au début, sur tous vos appareils.",
+        en: "A book marked as unread now reopens at the beginning on all your devices.",
+        es: "Un libro marcado como no leído vuelve a abrirse por el principio en todos sus dispositivos.",
+        de: "Ein als ungelesen markiertes Buch öffnet sich auf allen Ihren Geräten wieder am Anfang.",
+      },
+      {
+        fr: "Un signet retiré ne revient plus, et un signet reposé n'est plus effacé après une coupure de réseau.",
+        en: "A removed bookmark no longer comes back, and one you add again is no longer erased after a network drop.",
+        es: "Un marcador eliminado ya no reaparece, y uno que vuelve a poner ya no se borra tras un corte de red.",
+        de: "Ein entferntes Lesezeichen kehrt nicht mehr zurück, und ein neu gesetztes geht nach einer Netzunterbrechung nicht mehr verloren.",
+      },
+      {
+        fr: "Vous pouvez ouvrir un livre pendant son téléchargement.",
+        en: "You can open a book while it is still downloading.",
+        es: "Puede abrir un libro mientras se está descargando.",
+        de: "Sie können ein Buch öffnen, während es noch heruntergeladen wird.",
+      },
+      {
+        fr: "Après un clic sur la barre de position, les touches du clavier tournent une seule page à la fois.",
+        en: "After clicking the position bar, the keyboard turns one page at a time again.",
+        es: "Tras hacer clic en la barra de posición, el teclado vuelve a pasar una sola página cada vez.",
+        de: "Nach einem Klick auf die Positionsleiste blättert die Tastatur wieder nur eine Seite weiter.",
+      },
+      {
+        fr: "Dans la catégorie Livres, les flèches du clavier n'agissent plus sur les couvertures cachées derrière la recherche ou une fiche.",
+        en: "In the Books category, the arrow keys no longer act on covers hidden behind the search or a title page.",
+        es: "En la categoría Libros, las flechas del teclado ya no actúan sobre las portadas ocultas tras la búsqueda o una ficha.",
+        de: "In der Kategorie Bücher wirken die Pfeiltasten nicht mehr auf Cover, die hinter der Suche oder einer Detailseite verborgen sind.",
+      },
+      {
+        fr: "Un livre est marqué comme terminé quand vous arrivez vraiment à la fin, y compris pour les albums en double page.",
+        en: "A book is marked as finished when you actually reach the end, including double-page picture books.",
+        es: "Un libro se marca como terminado cuando llega realmente al final, también en los álbumes a doble página.",
+        de: "Ein Buch gilt erst als beendet, wenn Sie wirklich am Ende angekommen sind, auch bei doppelseitigen Bildbänden.",
+      },
+      {
+        fr: "Chercher « coeur » dans un livre trouve aussi « cœur », et inversement.",
+        en: "Searching a book for \"coeur\" also finds \"cœur\", and the other way round.",
+        es: "Al buscar «coeur» en un libro también se encuentra «cœur», y viceversa.",
+        de: "Die Suche nach „coeur“ in einem Buch findet auch „cœur“ und umgekehrt.",
+      },
+      {
+        fr: "Sur un appareil partagé, chacun retrouve sa propre page et ses propres signets.",
+        en: "On a shared device, each person gets their own page and bookmarks back.",
+        es: "En un dispositivo compartido, cada persona recupera su propia página y sus marcadores.",
+        de: "Auf einem gemeinsam genutzten Gerät findet jede Person ihre eigene Seite und ihre eigenen Lesezeichen wieder.",
+      },
+      {
+        fr: "Les fiches des livres sont plus complètes : séries, auteurs et résumés s'affichent correctement, même pour les livres ajoutés récemment.",
+        en: "Book pages are more complete: series, authors and summaries show correctly, even for recently added books.",
+        es: "Las fichas de los libros son más completas: series, autores y resúmenes se muestran bien, incluso en los libros añadidos hace poco.",
+        de: "Die Buchseiten sind vollständiger: Reihen, Autoren und Zusammenfassungen werden richtig angezeigt, auch bei kürzlich hinzugefügten Büchern.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

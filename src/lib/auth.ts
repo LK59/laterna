@@ -223,11 +223,9 @@ function buildPayload(
     ...(jellyfinUser ? { jfUser: jellyfinUser } : {}),
     ...(jellyfinId ? { jfId: jellyfinId } : {}),
     ...(jellyfinToken ? { jfToken: jellyfinToken } : {}),
-    // cine-app's own session (7 days, MAX_AGE_SECONDS above) is deliberately shorter than
-    // Jellyseerr's own cookie lifetime (30 days, confirmed in seerr's own session middleware
-    // config) — a cine-app session can never legitimately outlive the Jellyseerr cookie it
-    // carries, so there's no expiry-mismatch case to handle: by the time this cookie could
-    // expire, the user will already have had to sign into cine-app (and thus Jellyseerr) again.
+    // Peut vivre moins longtemps que la session qui le porte : `refreshSessionToken` prolonge celle-ci à
+    // chaque visite en gardant le même cookie, que Jellyseerr finit par oublier. Ne jamais l'employer sans
+    // `resolveJellyseerrIdentity`, qui demande s'il est encore accepté (24/12/2026).
     ...(jellyseerrCookie ? { jsCookie: jellyseerrCookie } : {}),
   };
 }

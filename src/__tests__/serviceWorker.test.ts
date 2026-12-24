@@ -99,6 +99,25 @@ describe("le service worker", () => {
     expect(await through(new Request("https://cine.example/api/dashboard"))).toBeNull();
   });
 
+  // 24/12/2026 : le compte partait en même temps que l'affichage, et pouvait l'oublier.
+  it("la pastille compte la notification qui vient de s'afficher", async () => {
+    const scope = loadWorker(vi.fn() as unknown as typeof fetch) as unknown as Record<string, unknown>;
+    const shown: string[] = [];
+    const setAppBadge = vi.fn();
+    scope.navigator = { setAppBadge };
+    scope.registration = {
+      showNotification: async (title: string) => {
+        await new Promise((r) => setTimeout(r, 5));
+        shown.push(title);
+      },
+      getNotifications: async () => [...shown],
+    };
+    let pending: Promise<unknown> = Promise.resolve();
+    (listeners.push as unknown as (e: unknown) => void)({ data: { json: () => ({ title: "Dune" }) }, waitUntil: (p: Promise<unknown>) => { pending = p; } });
+    await pending;
+    expect(setAppBadge).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
   // Revue de sécurité du 20/10/2026 : l'adresse portée par la notification s'ouvrait telle quelle
   // dans l'application installée — une autre origine comprise.
   it("n'ouvre depuis une notification qu'une adresse de ce site", async () => {

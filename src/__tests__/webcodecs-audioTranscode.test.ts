@@ -580,29 +580,45 @@ describe("AudioTranscoder — horloges du son", () => {
     };
   }
 
-  it("voit un trou du fichier qu'un encodeur qui compte ses échantillons ne voit pas", async () => {
-    // Cet encodeur compte : ses instants ne sautent pas le trou. C'est précisément le cas où le
-    // son prend de l'avance sur l'image, sans que rien ne le voie.
+  it("un trou du fichier est comblé : l'encodeur qui compte ses échantillons reste sur l'image (24/12/2026)", async () => {
+    // Cet encodeur compte : ses instants ne sautaient pas le trou, et le son prenait 40 ms d'avance.
     vi.stubGlobal("AudioEncoder", countingEncoderClass());
     samples.mockImplementation(() => withGap(400, 200, 0.04));
     const { AudioTranscoder } = await load();
     const transcoder = await AudioTranscoder.open(source as never, track as never);
-    await transcoder.framesUpTo(5);
+    const frames = await transcoder.framesUpTo(Infinity);
     const stats = transcoder.timingStats;
-    expect(Math.abs(stats.sourceUs - 40_000)).toBeLessThan(1_000);
+    expect(Math.abs(stats.sourceUs)).toBeLessThan(1_000);
     expect(Math.abs(stats.encoderUs)).toBeLessThan(1_000);
+    // 400 blocs de 512 images et 40 ms de silence.
+    expect(frames).toHaveLength(Math.floor((400 * 512 + 0.04 * 48000) / 1024));
   });
 
-  it("montre aussi l'encodeur qui se recale sur ses entrées : les deux écarts se suivent", async () => {
-    // Le trou tombe entre deux images : le double repart de l'instant de son entrée.
+  it("s'ouvre dans la fin muette d'une piste : le silence suffit à amorcer l'encodeur (24/12/2026)", async () => {
+    vi.stubGlobal("AudioEncoder", countingEncoderClass());
+    samples.mockImplementation(() =>
+      (async function* () {
+        for (const s of [12, 14]) yield { planes: Array.from({ length: 6 }, () => new Float32Array(0)), sampleRate: 48000, timestampSeconds: s };
+      })()
+    );
+    const { AudioTranscoder } = await load();
+    const transcoder = await AudioTranscoder.open(source as never, track as never, 10);
+    expect(transcoder.firstPrimedSeconds).toBeNull();
+    const frames = await transcoder.framesUpTo(Infinity);
+    expect(frames[0].timestampUs).toBe(10_000_000);
+    expect(frames).toHaveLength(Math.floor((4 * 48000) / 1024));
+  });
+
+  it("montre l'encodeur qui se recale sur ses entrées : un son plus long que ses instants, qu'aucun silence ne rattrape", async () => {
+    // L'instant recule entre deux images : le double repart de l'instant de son entrée.
     vi.stubGlobal("AudioEncoder", fakeEncoderClass());
-    samples.mockImplementation(() => withGap(400, 200, 0.04));
+    samples.mockImplementation(() => withGap(400, 200, -0.04));
     const { AudioTranscoder } = await load();
     const transcoder = await AudioTranscoder.open(source as never, track as never);
     await transcoder.framesUpTo(5);
     const stats = transcoder.timingStats;
-    expect(Math.abs(stats.sourceUs - 40_000)).toBeLessThan(1_000);
-    expect(Math.abs(stats.encoderUs - 40_000)).toBeLessThan(1_000);
+    expect(Math.abs(stats.sourceUs + 40_000)).toBeLessThan(1_000);
+    expect(Math.abs(stats.encoderUs + 40_000)).toBeLessThan(1_000);
   });
 
   it("ne voit rien sur un flux continu, même sur des milliers d'images (pas d'arrondi qui s'additionne)", async () => {

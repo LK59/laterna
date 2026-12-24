@@ -3,7 +3,7 @@
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr";
 import { PageHeader } from "@/components/PageHeader";
-import { LoadingState } from "@/components/StateViews";
+import { ErrorState, LoadingState } from "@/components/StateViews";
 import type { ServiceHealth, StoragePathHealth, ServiceLatencyStat } from "@/app/api/health/route";
 import { CircleCheckBig, CircleX, RefreshCw, Loader2, Wrench, HardDrive, Activity, ChevronRight, CircleDashed } from "lucide-react";
 import Link from "next/link";
@@ -353,13 +353,14 @@ function LatencyHistorySection({ stats }: { stats: ServiceLatencyStat[] }) {
 
 function TechnicalDetail() {
   const t = useT();
-  const { data, isLoading, mutate, isValidating } = useSWR<HealthResponse>(
+  const { data, error, mutate, isValidating } = useSWR<HealthResponse>(
     "/api/health",
     fetcher,
     { refreshInterval: INTERVALS.FAST }
   );
 
-  const overall = data?.overall ?? "ok";
+  // Pas de « ok » par défaut : un relevé qui échoue affichait le bandeau vert (24/12/2026).
+  const overall = data?.overall;
   // Un service non configuré n'est pas une carte « hors ligne » (13/10/2026) : il est nommé à part,
   // sous la grille, avec le chemin vers Connexions — comme sur la vue d'ensemble.
   const services = (data?.services ?? []).filter((s) => s.configured !== false);
@@ -380,9 +381,9 @@ function TechnicalDetail() {
         <h2 className="text-base font-semibold text-white">{t('health.technicalTitle')}</h2>
       </div>
 
-      {isLoading && <LoadingState label={t('health.checking')} />}
+      {!overall && (error ? <ErrorState message={t('health.unavailable')} onRetry={() => mutate()} /> : <LoadingState label={t('health.checking')} />)}
 
-      {!isLoading && (
+      {overall && (
         <>
           {/* Overall status banner */}
           <div className={`mb-6 flex items-center justify-between rounded-xl border px-4 py-3 ${OVERALL_STYLE[overall]}`}>

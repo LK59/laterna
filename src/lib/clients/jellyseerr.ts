@@ -1,5 +1,5 @@
 import { config } from "@/lib/config";
-import { fetchJson, upstreamSignal, UPSTREAM_TIMEOUT_MS } from "@/lib/http";
+import { fetchJson, HttpError, upstreamSignal, UPSTREAM_TIMEOUT_MS } from "@/lib/http";
 
 // Lu à chaque appel, et non recopié au chargement : réglable dans l'application (DECISIONS.md §48).
 const cfg = config.jellyseerr;
@@ -101,10 +101,14 @@ export const jellyseerr = {
   getMe: (cookie: string) =>
     fetchJson<JellyseerrUser>(`${cfg.url}/api/v1/auth/me`, { headers: authHeaders(cookie) }),
   getStatus: () => fetchJson<{ version: string }>(`${cfg.url}/api/v1/status`, { headers }),
-  getRequests: (filter: "pending" | "approved" | "all" = "pending", cookie?: string) =>
+  /**
+   * Avec la clé seulement : c'est une lecture d'administrateur (DECISIONS.md §16). `take` : 25 par défaut, ce
+   * qui suffit au compteur et à l'activité.
+   */
+  getRequests: (filter: "pending" | "approved" | "all" = "pending", take = 25) =>
     fetchJson<{ results: JellyseerrRequest[]; pageInfo: { results: number } }>(
-      `${cfg.url}/api/v1/request?filter=${filter}&take=25&sort=added`,
-      { headers: authHeaders(cookie) }
+      `${cfg.url}/api/v1/request?filter=${filter}&take=${take}&sort=added`,
+      { headers }
     ),
   /** Les dernières demandes, tous comptes et tous états — le bilan de l'Activité (07/11/2026). */
   getRecentRequests: (take = 100) =>
@@ -164,14 +168,18 @@ export const jellyseerr = {
   // properties of undefined (reading 'filter')" crash reported live) — Jellyseerr's own request
   // handler processes it as an array of season numbers for a `mediaType: "tv"` request; omitted
   // entirely for movies, which have no such concept.
-  createRequest: (
+  //
+  // Une réponse sans `id` n'a rien créé (24/12/2026) : quand toutes les saisons envoyées sont déjà demandées ou
+  // disponibles, Jellyseerr répond 202 avec un simple `message`. Prise pour un succès, elle affichait « Demande
+  // envoyée » et inscrivait un avis d'arrivée. C'est un refus « déjà demandé » — `withRequestRefusalCode` le nomme.
+  createRequest: async (
     mediaType: "movie" | "tv",
     mediaId: number,
     userId?: number,
     cookie?: string,
     seasons?: number[]
-  ) =>
-    fetchJson<{ id: number }>(`${cfg.url}/api/v1/request`, {
+  ): Promise<{ id: number }> => {
+    const created = await fetchJson<{ id?: number; message?: string } | null>(`${cfg.url}/api/v1/request`, {
       method: "POST",
       headers: authHeaders(cookie),
       body: JSON.stringify({
@@ -180,7 +188,10 @@ export const jellyseerr = {
         ...(seasons ? { seasons } : {}),
         ...(cookie ? {} : userId != null ? { userId } : {}),
       }),
-    }),
+    });
+    if (created?.id == null) throw new HttpError(`409 Conflict: ${created?.message ?? "aucune demande créée"}`, 409);
+    return { ...created, id: created.id };
+  },
   // `releaseDate` (ISO `YYYY-MM-DD`) est bien présent dans la réponse — vérifié en direct. C'est
   // lui qui permet de distinguer « en cours de récupération » de « pas encore sorti », que rien
   // d'autre ne dit : un film demandé six mois avant sa sortie reste sinon « en cours » tout ce

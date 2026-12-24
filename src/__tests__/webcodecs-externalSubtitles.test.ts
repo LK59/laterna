@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { parseSubtitles, ExternalSubtitleTrack, isExternalTrack, toPlayerTrack } from "@/lib/webcodecs/externalSubtitles";
+import { parseSubtitles, ExternalSubtitleTrack, followExternal, isExternalTrack, toPlayerTrack } from "@/lib/webcodecs/externalSubtitles";
 
 // Subtitles that came from beside the film. What matters is that the parser survives the shapes
 // real files come in, and that a jump backwards still finds its line.
@@ -124,5 +124,34 @@ describe("numérotation", () => {
       name: "Français",
       isForced: false,
     });
+  });
+});
+
+describe("parseSubtitles, formes tolérées (24/12/2026)", () => {
+  it("sépare des répliques dont la ligne vide porte des espaces", () => {
+    const cues = parseSubtitles("1\r\n00:00:01,000 --> 00:00:02,000\r\nBonjour.\r\n \r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nSalut.\r\n\t \r\n \r\n3\r\n00:00:05,000 --> 00:00:06,000\r\nAdieu.\r\n");
+    expect(cues.map((c) => [c.startSeconds, c.text])).toEqual([[1, "Bonjour."], [3, "Salut."], [5, "Adieu."]]);
+  });
+  it("garde entière une réplique dont le texte contient une ligne d'espaces", () => {
+    expect(parseSubtitles("1\n00:00:01,000 --> 00:00:02,000\nUn\n \n2 deux\n")).toEqual([{ startSeconds: 1, endSeconds: 2, text: "Un\n \n2 deux" }]);
+  });
+  it("lit un WebVTT sans heures, puis avec", () => {
+    const cues = parseSubtitles("WEBVTT\n\n00:01.500 --> 00:04.000\nTôt\n\n59:59.000 --> 01:00:01.000 line:0\nTard\n\n01:00:02.000 --> 01:00:03.000\nAprès\n");
+    expect(cues.map((c) => [c.startSeconds, c.endSeconds, c.text])).toEqual([[1.5, 4, "Tôt"], [3599, 3601, "Tard"], [3602, 3603, "Après"]]);
+  });
+});
+
+// Un fichier généré rangé avant les autres décale leur numéro (24/12/2026).
+describe("followExternal", () => {
+  const file = (id: number, language: string, title: string | null = null, generated = false) => ({ id, language, title, url: `/s?index=${-1 - id}`, ...(generated ? { generated } : {}) });
+  it("retrouve un fichier déjà choisi sous son nouveau numéro", () => {
+    const after = [file(-4, "eng", null, true), file(-5, "fre")];
+    expect(followExternal(-4, [file(-4, "fre")], after)).toBe(-5);
+  });
+  it("garde le rang de deux fichiers semblables, et ne devine rien quand leur nombre a changé", () => {
+    const before = [file(-4, "fre"), file(-5, "fre")];
+    expect(followExternal(-5, before, [file(-4, "eng", null, true), file(-5, "fre"), file(-6, "fre")])).toBe(-6);
+    expect(followExternal(-5, before, [file(-4, "fre")])).toBe(-5);
+    expect(followExternal(-9, before, before)).toBe(-9);
   });
 });

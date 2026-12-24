@@ -233,8 +233,8 @@ export async function checkFile(file: LibraryFile, gate: Pick<Gate, "before">): 
   }
 }
 
-/** Ce qui est à relire : nouveau, modifié (taille ou date), ou en erreur. Et ce qui a disparu. */
-export function planFiles(files: LibraryFile[], known: Map<string, { size: number; mtimeMs: number; status: string }>): { todo: LibraryFile[]; removed: string[] } {
+/** Ce qui est à relire : nouveau, modifié (taille ou date), ou en erreur. Et ce qui a disparu — hors de `unread`, que personne n'a pu lire. */
+export function planFiles(files: LibraryFile[], known: Map<string, { size: number; mtimeMs: number; status: string }>, unread: readonly string[] = []): { todo: LibraryFile[]; removed: string[] } {
   const present = new Set<string>();
   const todo: LibraryFile[] = [];
   for (const file of files) {
@@ -243,15 +243,15 @@ export function planFiles(files: LibraryFile[], known: Map<string, { size: numbe
     if (seen && seen.size === file.size && seen.mtimeMs === Math.round(file.mtimeMs) && seen.status !== "error") continue;
     todo.push(file);
   }
-  const removed = [...known.keys()].filter((p) => !present.has(p));
+  const removed = [...known.keys()].filter((p) => !present.has(p) && !unread.some((u) => p === u || p.startsWith(u.endsWith("/") ? u : `${u}/`)));
   return { todo, removed };
 }
 
 async function runPass(kind: IntegrityRunKind): Promise<void> {
   live.phase = "planning";
   live.stopWhy = null;
-  const { files, settling } = await libraryFiles();
-  const { todo, removed } = planFiles(files, integrityDb.signatures());
+  const { files, settling, unread } = await libraryFiles();
+  const { todo, removed } = planFiles(files, integrityDb.signatures(), unread);
   for (const p of removed) integrityDb.forget(p);
   const previous = readRun();
   const resuming = !!previous && previous.finishedAt === null && previous.kind === kind;
@@ -261,7 +261,7 @@ async function runPass(kind: IntegrityRunKind): Promise<void> {
     : { kind, startedAt: Date.now(), finishedAt: null, total: todo.length, done: 0, damaged: 0, errors: 0, removed: removed.length, bytesRead: 0, bytesTotal, activeMs: 0, lastFile: null, userPaused: false };
   live.run = run;
   integrityDb.writeMeta(RUN_KEY, run);
-  info(resuming ? "reprise de la passe" : "début de la passe", { kind, files: todo.length, bytes: bytesTotal, removed: removed.length, settling });
+  info(resuming ? "reprise de la passe" : "début de la passe", { kind, files: todo.length, bytes: bytesTotal, removed: removed.length, settling, unread: unread.length });
 
   const gate = new Gate(kind);
   live.phase = "running";

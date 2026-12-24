@@ -104,8 +104,8 @@ describe("/api/radarr/movies/[id]", () => {
     mockJellyseerr.getMovieMedia.mockResolvedValue({ mediaInfo: { id: 321, status: 5 } });
     const { DELETE } = await import("@/app/api/radarr/movies/[id]/route");
     const res = await DELETE(fakeReq(), params("7"));
-    expect(mockJellyseerr.getMovieMedia).toHaveBeenCalledWith(99, undefined);
-    expect(mockJellyseerr.deleteMedia).toHaveBeenCalledWith(321, undefined);
+    expect(mockJellyseerr.getMovieMedia).toHaveBeenCalledWith(99);
+    expect(mockJellyseerr.deleteMedia).toHaveBeenCalledWith(321);
     expect((await res.json()).ok).toBe(true);
   });
 
@@ -151,5 +151,25 @@ describe("DELETE /api/radarr/movies/[id]/file", () => {
     expect(mockRadarr.deleteMovieFile).toHaveBeenCalledWith(99);
     expect(mockInvalidateLibrary).toHaveBeenCalled();
     expect((await res.json()).ok).toBe(true);
+  });
+});
+
+// 24/12/2026 : la page relit la liste juste après l'ajout, et recevait l'ancienne — le titre ajouté n'y était pas.
+describe("une écriture périme la liste gardée", () => {
+  it("après un ajout réussi, et pas après un refus", async () => {
+    const { POST } = await import("@/app/api/radarr/movies/route");
+    mockRadarr.addMovie.mockRejectedValueOnce(new Error("refus"));
+    await POST(fakeReq({ body: { tmdbId: 42 } }));
+    expect(mockInvalidateLibrary).not.toHaveBeenCalled();
+    mockRadarr.addMovie.mockResolvedValueOnce({ id: 5 });
+    await POST(fakeReq({ body: { tmdbId: 42 } }));
+    expect(mockInvalidateLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it("après une modification", async () => {
+    mockRadarr.updateMovie.mockResolvedValueOnce({ id: 7 });
+    const { PUT } = await import("@/app/api/radarr/movies/[id]/route");
+    await PUT(fakeReq({ body: { monitored: false } }), params("7"));
+    expect(mockInvalidateLibrary).toHaveBeenCalledTimes(1);
   });
 });

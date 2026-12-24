@@ -68,6 +68,9 @@ describe("la tuile d'Activité", () => {
       rec(6, { kind: "jusquici", user: "odile", status: "ok" }),
       rec(7, { kind: "jusquici", user: "zoe", status: "vide" }),
       rec(7, { kind: "description", user: "zoe", status: "ok" }),
+      // Préparés au survol : personne n'a rien demandé, mais une panne reste une panne (24/12/2026).
+      rec(8, { kind: "jusquici", user: "lea", status: "ok", prewarm: true }),
+      rec(8, { kind: "jusquici", user: "lea", status: "erreur", prewarm: true }),
     ];
     expect(aiUsageStats(player, search, 2)).toEqual({
       xraySeances: 2,
@@ -79,7 +82,7 @@ describe("la tuile d'Activité", () => {
       sofar: 2,
       sofarEmpty: 1,
       sofarAccounts: 2,
-      failures: 1,
+      failures: 2,
     });
   });
 });

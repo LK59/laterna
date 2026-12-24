@@ -107,6 +107,23 @@ describe("openPanel", () => {
     expect(mockNavigate.mock.calls[0][0]).toMatchObject({ downloads: false, list: true });
   });
 
+  // 24/12/2026 : une fiche de livre ou « Tous les livres » restait dessus — l'onglet s'allumait, et rien ne changeait.
+  it("tient un livre ouvert et « Tous les livres » pour des écrans que tout onglet referme", async () => {
+    const { isOnPanel, openPanel } = await import("@/components/player/playerNav");
+    expect(isOnPanel("home", EMPTY)).toBe(true);
+    for (const books of [{ ...EMPTY, books: true, book: "b1", reading: true }, { ...EMPTY, books: true, booksAll: "*" }]) {
+      expect(isOnPanel("home", books)).toBe(false);
+      mockNavigate.mockClear();
+      openPanel("home", books);
+      expect(mockNavigate.mock.calls[0]).toEqual([expect.objectContaining({ book: null, booksAll: null, reading: false }), "home"]);
+      // Le mode Livres de l'accueil, lui, n'est pas touché.
+      expect(mockNavigate.mock.calls[0][0]).not.toHaveProperty("books");
+      mockNavigate.mockClear();
+      openPanel("search", books);
+      expect(mockNavigate.mock.calls[0][0]).toMatchObject({ book: null, booksAll: null, search: true });
+    }
+  });
+
   // ROBUSTESSE-14 : un onglet passe par la porte des onglets, qui remplace au lieu d'empiler ; le
   // glisser de la lentille réécrit toujours l'entrée que l'appui vient d'écrire.
   it("opens a tab through the tab door, and the lens drag still replaces", async () => {

@@ -18,6 +18,9 @@ import { forgetOfflineAccount } from "@/lib/offline/offlineEntry";
 import { forgetAskClient } from "@/lib/ask/client";
 import { forgetPersonFacts } from "@/lib/xray/client";
 
+/** Le plus long que prévenir le serveur puisse retenir la sortie. */
+const LOGOUT_WAIT_MS = 4000;
+
 /**
  * Se déconnecter : prévenir le serveur, puis aller à la page de connexion — **quoi qu'il arrive**.
  *
@@ -34,11 +37,13 @@ export async function signOut(go: (path: string) => void): Promise<void> {
   // des téléchargements n'est posée qu'à qui se déconnecte lui-même (20/10/2026).
   forgetOfflineAccount();
   await forgetAccountOnDevice(500);
-  try {
-    await fetch("/api/auth/logout", { method: "POST", headers: touchHintHeaders() });
-  } catch {
-    // Hors ligne ou serveur absent : la page de connexion reste la destination demandée.
-  }
+  // Hors ligne ou serveur absent : la page de connexion reste la destination demandée. Et un réseau
+  // accroché mais muet ne lève pas, il attend : la page restait figée une minute (24/12/2026). On part
+  // sans annuler l'appel — `keepalive` le laisse aboutir après la page, sinon la session resterait ouverte.
+  await Promise.race([
+    fetch("/api/auth/logout", { method: "POST", keepalive: true, headers: touchHintHeaders() }).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, LOGOUT_WAIT_MS)),
+  ]);
   go("/login");
 }
 

@@ -38,6 +38,11 @@ export interface JellyseerrIdentity {
   cookie?: string;
   /** Le compte Jellyseerr de la personne, ou `null` quand il reste introuvable. */
   userId: number | null;
+  /**
+   * L'échec, quand ce `null` ne dit pas « aucun compte » mais « la liste des comptes n'a pas pu être lue »
+   * (24/12/2026) : une liste de demandes le lève, au lieu d'afficher « aucune demande » pendant une panne.
+   */
+  unreachable?: unknown;
 }
 
 /** La liste des comptes change à chaque import, rarement autrement. */
@@ -74,15 +79,17 @@ export function findJellyseerrUser(
   return undefined;
 }
 
-async function listUsers(fresh: boolean): Promise<JellyseerrUser[] | null> {
-  if (!fresh && usersCache && Date.now() - usersCache.at < USERS_TTL_MS) return usersCache.users;
+type UserList = { users: JellyseerrUser[]; error?: undefined } | { users?: undefined; error: unknown };
+
+async function listUsers(fresh: boolean): Promise<UserList> {
+  if (!fresh && usersCache && Date.now() - usersCache.at < USERS_TTL_MS) return { users: usersCache.users };
   try {
     const data = await jellyseerr.getUsers();
     usersCache = { at: Date.now(), users: data.results };
-    return data.results;
+    return { users: data.results };
   } catch (err) {
     logError("jellyseerr-identity", err, { step: "users" });
-    return null;
+    return { error: err };
   }
 }
 
@@ -94,37 +101,42 @@ async function listUsers(fresh: boolean): Promise<JellyseerrUser[] | null> {
  * aller-retour vers Jellyfin.
  */
 export async function ensureJellyseerrUserId(jfId: string | undefined, jfUser: string | undefined): Promise<number | null> {
-  if (!jfId && !jfUser) return null;
+  return (await findOrImport(jfId, jfUser)).userId;
+}
+
+async function findOrImport(jfId: string | undefined, jfUser: string | undefined): Promise<JellyseerrIdentity> {
+  if (!jfId && !jfUser) return { userId: null };
 
   const cached = await listUsers(false);
   // Jellyseerr injoignable : le redemander aussitôt doublait l'attente (huit secondes par appel),
   // et la liste « Ma liste » l'attendait (23/09/2026).
-  if (!cached) return null;
-  const known = findJellyseerrUser(cached, jfId, jfUser);
-  if (known) return known.id;
+  if (!cached.users) return { userId: null, unreachable: cached.error };
+  const known = findJellyseerrUser(cached.users, jfId, jfUser);
+  if (known) return { userId: known.id };
 
   const fresh = await listUsers(true);
-  const found = fresh && findJellyseerrUser(fresh, jfId, jfUser);
-  if (found) return found.id;
   // Sans liste, on ne sait pas s'il existe : importer à l'aveugle ne dirait rien de plus.
-  if (!fresh || !jfId) return null;
+  if (!fresh.users) return { userId: null, unreachable: fresh.error };
+  const found = findJellyseerrUser(fresh.users, jfId, jfUser);
+  if (found) return { userId: found.id };
+  if (!jfId) return { userId: null };
 
   const failedAt = failedImports.get(guid(jfId));
-  if (failedAt !== undefined && Date.now() - failedAt < IMPORT_RETRY_MS) return null;
+  if (failedAt !== undefined && Date.now() - failedAt < IMPORT_RETRY_MS) return { userId: null };
 
   try {
     await jellyseerr.importFromJellyfin([jfId]);
   } catch (err) {
     failedImports.set(guid(jfId), Date.now());
     logError("jellyseerr-identity", err, { step: "import", jfUser });
-    return null;
+    return { userId: null };
   }
   const after = await listUsers(true);
-  const imported = after && findJellyseerrUser(after, jfId, jfUser);
-  if (imported) return imported.id;
+  const imported = after.users && findJellyseerrUser(after.users, jfId, jfUser);
+  if (imported) return { userId: imported.id };
   failedImports.set(guid(jfId), Date.now());
   logError("jellyseerr-identity", new Error("compte absent après l'import"), { step: "import", jfUser });
-  return null;
+  return { userId: null };
 }
 
 export async function resolveJellyseerrIdentity(session: SessionPayload): Promise<JellyseerrIdentity> {
@@ -142,7 +154,7 @@ export async function resolveJellyseerrIdentity(session: SessionPayload): Promis
     }
     if (me?.id) return { cookie: session.jsCookie, userId: me.id };
   }
-  return { userId: await ensureJellyseerrUserId(session.jfId, session.jfUser) };
+  return findOrImport(session.jfId, session.jfUser);
 }
 
 /**

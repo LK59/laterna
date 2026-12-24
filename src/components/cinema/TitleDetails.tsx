@@ -8,6 +8,7 @@ import { CinemaLogo } from "@/components/cinema/CinemaLogo";
 import { ROUND_ACTION } from "@/components/cinema/roundAction";
 import { useLocale, useT } from "@/components/TranslationProvider";
 import { fetcher } from "@/lib/swr";
+import { episodeNumberLabel, episodeTitles } from "@/lib/episodeDisplay";
 import { labelAudioTracks, languageName, subtitleKind } from "@/lib/trackLabel";
 import { isAudioDescription, trackLanguage } from "@/lib/trackPreferences";
 import { advisedConnectionMbps, bitrateMbps, definitionLabel, openingAudioIndex, videoCodecLabel } from "@/lib/titleDetails";
@@ -53,7 +54,7 @@ export function TitleDetailsSheet({
   /** Le logo du film — ou de la série, pour un épisode. */
   logoUrl?: string | null;
   /** Un épisode : « S1 · É3 — Son titre » sous le logo de la série. */
-  episode?: { season: number; number: number; title: string };
+  episode?: { season: number; number: number | string; title: string };
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -427,7 +428,7 @@ export function EpisodeDetailsButton({
   size,
   className = "",
 }: {
-  episode: Pick<CinemaEpisode, "jellyfinItemId" | "seasonNumber" | "episodeNumber" | "title" | "fileMissing">;
+  episode: Pick<CinemaEpisode, "jellyfinItemId" | "seasonNumber" | "episodeNumber" | "episodeNumberEnd" | "title" | "fileMissing">;
   seriesTitle: string;
   seriesLogoUrl?: string | null;
   size: "desktop" | "phone";
@@ -439,12 +440,15 @@ export function EpisodeDetailsButton({
   if (episode.fileMissing) return null;
   const box = size === "desktop" ? "h-11 w-11" : "h-10 w-10";
   const label = t("cinema.details.title");
+  // Comme la ligne d'où l'on vient : « 1–4 » et « A · B » pour un fichier de plusieurs épisodes (24/12/2026).
+  const number = episodeNumberLabel(episode);
+  const name = episodeTitles(episode).join(" · ");
   return (
     <>
       <button
         type="button"
         data-episode-details=""
-        aria-label={`${label} — ${episode.episodeNumber}. ${episode.title}`}
+        aria-label={`${label} — ${number}. ${name}`}
         title={label}
         onClick={() => {
           setAsked(true);
@@ -461,7 +465,7 @@ export function EpisodeDetailsButton({
           itemId={episode.jellyfinItemId}
           title={seriesTitle}
           logoUrl={seriesLogoUrl}
-          episode={{ season: episode.seasonNumber, number: episode.episodeNumber, title: episode.title }}
+          episode={{ season: episode.seasonNumber, number, title: name }}
         />
       )}
     </>

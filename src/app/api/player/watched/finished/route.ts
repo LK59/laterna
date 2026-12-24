@@ -36,8 +36,15 @@ export async function POST(req: NextRequest) {
 
     if (item.Type === "Movie") {
       type = "movie";
+      // Le titre du catalogue d'abord (le dossier, DECISIONS.md §89), celui que Jellyfin a compris sinon —
+      // comme `syncWatched`. Lu chez Jellyfin seul, *Aliens* pris pour *Alien³* entrait dans « Vus » sous
+      // Alien³, et l'écran de fin proposait de retirer Alien³ d'« À voir » (24/12/2026).
+      const index = await libraryIndex();
+      // Liens incomplets (Radarr ou Sonarr muet) : ce TMDB n'est pas sûr, la synchronisation s'en chargera.
+      if (index?.complete === false) return NextResponse.json({ finished: false });
+      const film = index?.byJellyfinId.get(item.Id);
       const raw = getProviderIdCI(item.ProviderIds as Record<string, string> | undefined, "tmdb");
-      tmdbId = raw ? Number.parseInt(raw, 10) || null : null;
+      tmdbId = film?.type === "movie" ? film.tmdbId : raw ? Number.parseInt(raw, 10) || null : null;
     } else if (item.Type === "Episode" && item.SeriesId) {
       type = "series";
       // Fini seulement si plus aucun autre épisode ne reste à voir : celui qui s'achève compte comme
@@ -45,7 +52,9 @@ export async function POST(req: NextRequest) {
       const episodes = await jellyfin.getSeriesEpisodes(session.jfId, item.SeriesId);
       const remaining = episodes.filter((e) => e.Id !== item.Id && !e.UserData?.Played);
       if (remaining.length > 0) return NextResponse.json({ finished: false });
-      const series = (await libraryIndex())?.byJellyfinId.get(item.SeriesId);
+      const index = await libraryIndex();
+      if (index?.complete === false) return NextResponse.json({ finished: false }); // comme pour un film
+      const series = index?.byJellyfinId.get(item.SeriesId);
       tmdbId = series?.type === "series" ? series.tmdbId : null;
       title = item.SeriesName ?? title;
       year = null;

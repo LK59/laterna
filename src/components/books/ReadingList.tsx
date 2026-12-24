@@ -9,6 +9,7 @@ import { fetcher } from "@/lib/swr";
 import { cinemaNavigate } from "@/lib/cinemaRoute";
 import { NOT_THE_HANDLE } from "@/lib/useSwipeToDismiss";
 import { filterByTitle, sortList, type ListSort } from "@/lib/playerListSort";
+import { forgetPosition } from "@/lib/books/bookSync";
 import type { BookSummary } from "@/lib/books/types";
 import { PlayerEmptyState } from "@/components/player/PlayerEmptyState";
 import { BookCard } from "./BooksGrid";
@@ -100,6 +101,8 @@ export function MarkReadButton({ book, read, onChanged }: { book: BookSummary; r
     void fetch(`/api/books/${book.id}/read`, { method: next ? "POST" : "DELETE" })
       .then((res) => {
         if (!res.ok) throw new Error(String(res.status));
+        // Non lu : la copie gardée ici rouvrait le livre à l'ancienne page (24/12/2026).
+        if (!next) forgetPosition(book.id);
         onChanged();
         void globalMutate(READING_LIST_KEY);
       })

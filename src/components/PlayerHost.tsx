@@ -117,7 +117,7 @@ import { useElementErrorLadder } from "@/components/player/server/useElementErro
 import type { StartOpts } from "@/components/player/server/startOpts";
 import { negotiationBody } from "@/components/player/server/negotiationBody";
 import { wireServerHls } from "@/components/player/server/wireServerHls";
-import { NO_LINK_SIGNAL, STREAM_PREFIX, makeFireWatchdog, startLinkWatch, type LinkSignal } from "@/components/player/server/serverLoadWatch";
+import { BURNED_SUBTITLE_LIMIT_MS, FIRST_PICTURE_LIMIT_MS, NO_LINK_SIGNAL, STREAM_PREFIX, makeFireWatchdog, startLinkWatch, type LinkSignal } from "@/components/player/server/serverLoadWatch";
 import { useServerPositionWatch } from "@/components/player/server/useServerPositionWatch";
 import {
   CastAudioWarning,
@@ -458,6 +458,19 @@ function ActivePlayer({
   // oubliait la position, le film quittait « Reprendre », et cliquer sur « Reprendre » pour se
   // raviser aussitôt effaçait donc précisément ce qu'on venait de vouloir reprendre.
   const lastKnownTime = useRef(initialResumeAt ?? 0);
+  /** Le titre que ce lecteur a commencé à négocier : `startPlayback` y voit l'épisode suivant enchaîné en place. */
+  const negotiatedItemRef = useRef(itemId);
+  /**
+   * L'ouverture que Jellyfin muet a empêchée avant toute négociation (position inconnue, §92) : « Réessayer »
+   * la refait en entier. Sans elle il négociait sans position ni piste — le film repartait de zéro, et nos
+   * rapports effaçaient la reprise que cet écran devait protéger (24/12/2026).
+   */
+  const reopenRef = useRef<(() => void) | null>(null);
+  /**
+   * Le natif a passé la main film en pause (une piste qu'il ne porte pas, choisie à l'arrêt) : la première
+   * image reste à l'arrêt, comme pour une piste qu'il porte. Une fois seulement (24/12/2026).
+   */
+  const arrivesPausedRef = useRef(mine?.paused === true);
   /**
    * La position du bilan `stop` et du rapport à Jellyfin : pendant un saut qui charge, sa cible —
    * `lastKnownTime` ne bouge plus tant que l'élément n'a pas d'image, et fermer à ce moment rapportait
@@ -468,6 +481,8 @@ function ActivePlayer({
   /** La reprise que l'élément n'a pas encore prise — reposée sur le téléviseur s'il la manque. */
   const [castResume] = useState(() => new CastResume());
   const loadWatchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Le délai de ce chien de garde, pour le chargement en cours — voir `BURNED_SUBTITLE_LIMIT_MS`. */
+  const loadWatchdogMs = useRef(FIRST_PICTURE_LIMIT_MS);
   /**
    * Le lien lu chaque seconde pendant le chargement (hls.js seulement, §77) : l'indice « Connexion
    * lente… » et le verdict anticipé. Arrêté partout où le chien de garde l'est.
@@ -677,6 +692,8 @@ function ActivePlayer({
    * négocié, et s'il vient d'une vraie bascule — un palier seulement hérité, ou dont le lien s'est
    * rétabli (`lighterCleared`), ne réarmera pas la mémoire des deux minutes de l'autre côté.
    */
+  /** Le sous-titre principal, lu au moment du geste (deux sous-titres, §87) et porté par chaque renégociation. */
+  const currentSubtitleRef = useRef<number | null>(null);
   const reloadCarryNow = useCallback(() => {
     const origin = lighterOriginRef.current;
     const at = origin?.kind === "switch" ? origin.at : null;
@@ -688,6 +705,9 @@ function ActivePlayer({
       ...(fallbackReasonRef.current ? { reason: fallbackReasonRef.current } : {}),
       // Une scène reste une scène dans la page rechargée, avec ce qu'elle a déjà joué (§91).
       ...(sceneCarryOf(sceneSessionRef.current) ? { scene: sceneCarryOf(sceneSessionRef.current) } : {}),
+      // Le sous-titre choisi passe le rechargement, quel qu'il soit : la fin de l'échelle l'oubliait (24/12/2026).
+      // Sans sous-titre, rien d'écrit : la page rechargée n'en rallume aucun, comme avant.
+      ...(currentSubtitleRef.current !== null ? { subtitleStreamIndex: currentSubtitleRef.current } : {}),
     };
   }, []);
   /** La version allégée est-elle permise à ce compte (réponse de la négociation, §78) ? */
@@ -713,11 +733,13 @@ function ActivePlayer({
    * dont les dépendances sont figées. Tenu à jour avant l'effet qui négocie (déclaré plus bas).
    */
   const sessionLighterRef = useRef(session.lighter);
-  /** Le sous-titre du relais allégé, à rallumer une fois (`takeSubtitleCarry`). */
+  /** Le sous-titre du relais, à rallumer une fois (`takeSubtitleCarry`). */
   const subtitleCarryRef = useRef<number | null>(
     (() => {
       const handover = takeoverFor(takeover, session);
-      if (handover?.lighter && typeof handover.subtitleStreamIndex === "number") return handover.subtitleStreamIndex;
+      // Tout relais en cours de film, plus seulement la version allégée : une piste son que le lecteur natif
+      // ne porte pas faisait perdre les sous-titres au même instant (24/12/2026).
+      if (typeof handover?.subtitleStreamIndex === "number") return handover.subtitleStreamIndex;
       // Le même relais, emporté par un rechargement direct.
       const carried = session.reloadCarry?.subtitleStreamIndex;
       return typeof carried === "number" ? carried : null;
@@ -732,8 +754,11 @@ function ActivePlayer({
   useEffect(() => {
     castSubtitleRef.current = castSession ? mine?.castSubtitle : undefined;
   }, [castSession, mine]);
+  // À défaut, celui qui est affiché : chaque négociation repose ses `<track>`, et seul le changement de piste
+  // le rapportait — « Réessayer », une marche de l'échelle, la bascule allégée éteignaient les sous-titres, menu
+  // compris (24/12/2026). Oublié au changement de titre (`startPlayback`) : ces index sont ceux d'un fichier.
   const takeSubtitleCarry = useCallback(() => {
-    const value = subtitleCarryRef.current;
+    const value = subtitleCarryRef.current ?? currentSubtitleRef.current;
     subtitleCarryRef.current = null;
     return value;
   }, []);
@@ -832,6 +857,8 @@ function ActivePlayer({
   );
   useEffect(() => {
     if (logSession.current.itemId !== itemId) {
+      // Avant que le fil du journal change : l'annulation s'écrit dans la séance qui a préparé.
+      runner.titleChanged();
       startServerTitleSession(itemId, logSession, titleRefs);
       // La main rendue reste à part : elle appartient à la garde « un seul `stop` par séance »
       // (`useServerSessionRecord`), dont la fusion avec le natif n'est pas tranchée (audit F1-4).
@@ -840,7 +867,7 @@ function ActivePlayer({
     // `cast` ne se lit plus « séance ouverte pour diffuser » seulement : une route établie depuis
     // les commandes de la vidéo compte aussi, pour les lignes qui suivent (arrêt compris).
     logContext.current = { itemId, title, cast: castSession || castActive, bench: session.bench, scene: scene.logFields, session: logSession.current.id, agent };
-  }, [itemId, title, castSession, castActive, session.bench, agent, scene.logFields, titleRefs]);
+  }, [itemId, title, castSession, castActive, session.bench, agent, scene.logFields, titleRefs, runner]);
   const [introSkip, setIntroSkip] = useState<{ start: number; end: number } | null>(null);
   const [recapSkip, setRecapSkip] = useState<{ start: number; end: number } | null>(null);
   const [creditsStart, setCreditsStart] = useState<number | null>(null);
@@ -858,7 +885,6 @@ function ActivePlayer({
    */
   const [secondSubtitleId, setSecondSubtitleId] = useState<number | null>(null);
   const secondSubtitleRef = useRef<number | null>(null);
-  const currentSubtitleRef = useRef<number | null>(null);
   const subtitleTrackIds = useMemo(() => externalSubtitleTracks.map((st) => st.index), [externalSubtitleTracks]);
   const subtitleStyle = useSyncExternalStore(subtitleStyleStore.subscribe, subtitleStyleStore.snapshot, subtitleStyleStore.serverSnapshot);
   const [playbackInfo, setPlaybackInfo] = useState<PlaybackInfoSummary | null>(null);
@@ -1084,6 +1110,19 @@ function ActivePlayer({
 
       hlsRef.current?.destroy();
       hlsRef.current = null;
+      // L'épisode suivant, enchaîné sans remonter ce lecteur : rien de l'ancien ne doit servir au nouveau. Sa
+      // négociation refusée, « Réessayer » demandait le nouvel épisode à la minute où l'ancien s'était arrêté
+      // (24/12/2026). Une lecture directe gardait aussi l'ancien fichier en marche pendant toute la négociation,
+      // et ses `timeupdate` réécrivaient la position : l'élément est vidé, comme hls.js vient de le faire.
+      if (negotiatedItemRef.current !== itemId) {
+        negotiatedItemRef.current = itemId;
+        lastKnownTime.current = opts?.resumeAt ?? 0;
+        currentSubtitleRef.current = null;
+        if (video.hasAttribute("src")) {
+          video.removeAttribute("src");
+          video.load();
+        }
+      }
       if (networkRetryTimer.current) clearTimeout(networkRetryTimer.current);
       networkRetryTimer.current = null;
       if (outageTimer.current) clearTimeout(outageTimer.current);
@@ -1204,6 +1243,23 @@ function ActivePlayer({
           return;
         }
       }
+      // Une négociation du même titre (piste audio, « Réessayer ») laisse tourner une lecture directe : si elle
+      // échoue, le film continuait avec le son derrière l'écran d'erreur (24/12/2026). Même arrêt que `haltLoading` ;
+      // à l'ouverture, l'élément est vide et n'a rien à arrêter.
+      const stopBehindScreen = () => {
+        const current = videoRef.current;
+        if (current?.hasAttribute("src")) current.pause();
+      };
+      // Le réseau tombe pendant la négociation : le dire. Sans cela rien n'était armé (le chien de garde vient
+      // après) et la roue tournait sans fin, sans bouton (24/12/2026). Une négociation remplacée se tait.
+      const negotiationLost = () => {
+        if (generation !== playbackGeneration.current) return;
+        stopBehindScreen();
+        reportPlayback("error", serverFailureFields(logContext.current, "négociation : réseau injoignable"));
+        setError(t("player.playbackInterruptedCheckConnection"));
+        setReconnecting(false);
+        setLoading(false);
+      };
       const res = warmed
         ? new Response(JSON.stringify(warmed.data), { status: 200, headers: { "Content-Type": "application/json" } })
         : await fetch("/api/jellyfin/playback/start", {
@@ -1225,7 +1281,8 @@ function ActivePlayer({
             scene: isSceneRef.current(),
           })
         ),
-      });
+      }).catch(() => null);
+      if (!res) return negotiationLost();
       // Avant la lecture du corps, donc avant setNeedsReauth / setError : l'échec d'une
       // négociation déjà remplacée n'a rien à afficher, c'est la nouvelle qui décide. Sa réussite
       // non plus — mais Jellyfin a ouvert une séance pour elle, qu'il faut lui refermer.
@@ -1239,6 +1296,7 @@ function ActivePlayer({
         // négociation remplacée pendant qu'on la lisait n'a rien à afficher non plus.
         if (generation !== playbackGeneration.current) return;
         if (body?.code === "jellyfin_reauth_required") {
+          stopBehindScreen();
           reportPlayback("error", serverFailureFields(logContext.current, "reconnexion à Jellyfin demandée", { status: 401 }));
           setNeedsReauth(true);
           setLoading(false);
@@ -1248,6 +1306,7 @@ function ActivePlayer({
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         if (generation !== playbackGeneration.current) return;
+        stopBehindScreen();
         reportPlayback(
           "error",
           serverFailureFields(logContext.current, "négociation refusée", { status: res.status, code: body?.code ?? body?.error ?? "" })
@@ -1265,7 +1324,8 @@ function ActivePlayer({
         setLoading(false);
         return;
       }
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!data) return negotiationLost();
       /**
        * Remplacée — ou le lecteur fermé — pendant qu'on lisait la réponse.
        *
@@ -1333,7 +1393,9 @@ function ActivePlayer({
       setAudioTracks(serverAudioTracks(faitsAudio, data.originalLanguage ?? null, locale, t));
       // La langue de chaque piste, pour dire au serveur celle choisie à la main (`changeAudio`).
       audioLanguagesRef.current = new Map(faitsAudio.map((t) => [t.index, t.language]));
-      setCurrentAudioId(opts?.audioStreamIndex ?? data.audioTracks?.find((t: { isDefault: boolean }) => t.isDefault)?.index ?? null);
+      // Sans piste demandée, celle que Jellyfin sert — pas la première dite « par défaut » : le menu cochait une
+      // autre langue que celle qu'on entendait (24/12/2026).
+      setCurrentAudioId(opts?.audioStreamIndex ?? data.audioStreamIndex ?? data.audioTracks?.find((t: { isDefault: boolean }) => t.isDefault)?.index ?? null);
       setServerTitle(data.title ?? null);
       setIntroSkip(data.introSkip ?? null);
       setRecapSkip(data.recapSkip ?? null);
@@ -1406,6 +1468,9 @@ function ActivePlayer({
             resumeSeekPendingRef.current = true;
             video.currentTime = resumeAt;
           }
+          // Ici et non en se passant de `play()` : la balise est en `autoPlay`, et hls.js n'appelle pas `play()`.
+          if (arrivesPausedRef.current) video.pause();
+          arrivesPausedRef.current = false;
           // Seeded here rather than waiting for the first 'timeupdate' — otherwise a progress
           // heartbeat firing in the gap right after a resume would still report the pre-seek 0.
           lastKnownTime.current = resumeAt ?? 0;
@@ -1454,7 +1519,10 @@ function ActivePlayer({
           video.pause();
         }
       };
+      const limitMs = castSession && typeof data.burnedSubtitle === "number" ? BURNED_SUBTITLE_LIMIT_MS : FIRST_PICTURE_LIMIT_MS;
+      loadWatchdogMs.current = limitMs;
       const fireWatchdog = makeFireWatchdog({
+        limitMs,
         linkWatch,
         setLinkSignal,
         unstableRef,
@@ -1495,7 +1563,7 @@ function ActivePlayer({
         fireWatchdog();
       };
       watchdogFireRef.current = fireWhenShown;
-      loadWatchdog.current = setTimeout(fireWhenShown, 20_000);
+      loadWatchdog.current = setTimeout(fireWhenShown, loadWatchdogMs.current);
       // Chaque seconde du chargement, le lien mesuré (§78 — hls.js seulement : Safari lit son HLS
       // lui-même et la lecture directe n'est pas comptée ; rien n'y change). L'indice ; en
       // « Automatique », le préchauffage du palier suivant dès 8 s et la bascule à 10 s (très lente) ou
@@ -1771,10 +1839,10 @@ function ActivePlayer({
         // still actively playing can bring the new page up before the old session is gone.
         // Starting teardown explicitly here buys that release as much head start as possible.
         // (`reloadServerPage` : intention, coupure, rechargement, sous une seule garde.)
-        // Le sous-titre choisi passe le rechargement, comme le relais du natif (voir plus bas, 13/11/2026).
-        // Sans sous-titre, rien d'écrit : la page rechargée n'en rallume aucun, comme avant.
-        const subtitle = currentSubtitleRef.current;
-        const carry = { ...reloadCarryNow(), ...(subtitle !== null ? { subtitleStreamIndex: subtitle } : {}) };
+        // La marche H.264 passe le rechargement, comme elle suit la piste dans la page (plus bas) : la page neuve
+        // redemandait l'image que l'appareil venait de refuser, et rejouait toute l'échelle (24/12/2026). Ici
+        // seulement : le dernier recours de l'échelle l'a déjà vue échouer, et un téléviseur a son décodeur.
+        const carry = { ...reloadCarryNow(), ...(lastPlaybackOpts.current?.videoH264Only ? { videoH264Only: true as const } : {}) };
         if (reloadServerPage(() => audioReloadIntent({ itemId, title, audioStreamIndex: id, resumeAt, carry }), video)) return;
         // Storage unavailable (private browsing, quota): falls through to the in-place switch
         // below, which will most likely fail on WebKit and show the error screen with « Réessayer ».
@@ -1786,10 +1854,6 @@ function ActivePlayer({
       // une langue. Sans elle, le changement repartait en HEVC copié, retombait en erreurs média sur une marche
       // déjà tentée, et finissait sur « Lecture interrompue » — que « Réessayer » rejouait à l'identique (13/11/2026).
       const h264 = lastPlaybackOpts.current?.videoH264Only ? { videoH264Only: true, forceAudioTranscode: true } : {};
-      // Le sous-titre choisi, rallumé par la négociation (`takeSubtitleCarry`) : chaque négociation repose ses
-      // `<track>`, et seul le relais du natif était rallumé — changer de langue éteignait les sous-titres,
-      // menu compris (13/11/2026). Le même titre, donc les mêmes index Jellyfin.
-      subtitleCarryRef.current = currentSubtitleRef.current;
       startPlayback({ audioStreamIndex: id, resumeAt, ...h264, cause: { why: "audio" } });
     },
     [startPlayback, itemId, title, reloadCarryNow, reportPositionNow, bench]
@@ -1836,6 +1900,14 @@ function ActivePlayer({
     nativeErrorRetryCount.current = 0;
     if (!slowLogRef.current.empty) slowLogRef.current.choose("réessayer", Date.now() - sessionStartedAtRef.current);
     runner.seekDone();
+    const reopen = reopenRef.current;
+    if (reopen) {
+      reopenRef.current = null;
+      setError(null);
+      setLoading(true);
+      reopen();
+      return;
+    }
     startPlayback({
       ...lastPlaybackOpts.current,
       resumeAt: lastKnownTime.current || lastPlaybackOpts.current?.resumeAt,
@@ -1975,7 +2047,8 @@ function ActivePlayer({
     // du suivant — sans cela, l'épisode repartait dans le codec d'origine, la marche était notée déjà tentée, et la
     // séance finissait sur « Lecture interrompue », que « Réessayer » rejouait à l'identique. Lu ici, avant que la
     // négociation de l'épisode ne remplace `lastPlaybackOpts` ; une ouverture neuve (autre `openId`) repart de rien.
-    const inheritedH264 = lastPlaybackOpts.current?.videoH264Only === true;
+    // Ou emportée par la page qu'un changement de piste vient de recharger (`changeAudio`, WebKit).
+    const inheritedH264 = lastPlaybackOpts.current ? lastPlaybackOpts.current.videoH264Only === true : session.reloadCarry?.videoH264Only === true;
 
     const graceMs = fromReload ? 3000 : 0;
     // Une position absente veut dire « demande au serveur », pas « du début » — voir
@@ -1983,7 +2056,7 @@ function ActivePlayer({
     // compte a choisi le lecteur stable : sa séance repartait du début, puis ses rapports de
     // progression effaçaient la position chez Jellyfin.
     let abandoned = false;
-    const graceTimer = setTimeout(() => {
+    const open = () => {
       void resolveResumeAt(itemId, initialResumeAt).then((resumeAt) => {
         if (abandoned) return;
         /**
@@ -2025,11 +2098,14 @@ function ActivePlayer({
         // Position inconnue, Jellyfin muet (14/10/2026, §92) : `resolveResumeAt` lève plutôt que de
         // rendre zéro — ouvrir au début aurait laissé nos rapports effacer la reprise. Le dire.
         if (abandoned) return;
+        reopenRef.current = open;
         setError(t("player.libraryUnreachable"));
       });
-    }, graceMs);
+    };
+    const graceTimer = setTimeout(open, graceMs);
     return () => {
       abandoned = true;
+      reopenRef.current = null;
       clearTimeout(graceTimer);
       // Un startPlayback encore en vol au démontage revient et construit son Hls quand même :
       // même fuite que F-013, autre déclencheur. Le compteur périme cette exécution-là.
@@ -2131,8 +2207,7 @@ function ActivePlayer({
      */
     const video = videoRef.current;
     if (video && playsHlsNatively(video)) {
-      const subtitle = currentSubtitleRef.current;
-      const carry = { ...reloadCarryNow(), ...(subtitle !== null ? { subtitleStreamIndex: subtitle } : {}) };
+      const carry = reloadCarryNow();
       const reloaded = reloadServerPage(
         () =>
           castRelaunchIntent({
@@ -2285,6 +2360,7 @@ function ActivePlayer({
     tallyRef,
     resumeSeekPendingRef,
     hasPlayedOnceRef: hasPlayedOnce,
+    lastKnownTimeRef: lastKnownTime,
   });
 
   /** La coupure en cours, lue par les rappels figés (§78). */
@@ -2308,6 +2384,10 @@ function ActivePlayer({
         carriedOnlyRef.current = false;
         noteLighterOrigin({ kind: "switch", at: resumeAt });
         switchedAtRef.current = Date.now();
+        // Le lien rétabli s'est jugé contre le palier d'avant : une nouvelle bascule le dément. Sans cela, le
+        // retour en pleine qualité restait acquis et la lecture suivante repartait sur le lien lent (24/12/2026).
+        recoveryRef.current = new LinkRecovery();
+        lighterClearedRef.current = false;
         setSwitchNotice(true);
         startPlayback({
           ...lastPlaybackOpts.current,
@@ -2327,6 +2407,13 @@ function ActivePlayer({
         );
         setLinkFailure(frozenReading(slow));
         setError(t("player.slowLink.failed"));
+        // L'écran arrête le chargement, comme celui du chien de garde (`haltLoading`) : le segment du saut
+        // arrivait plus tard, et le film repartait avec le son derrière un écran sans pause (24/12/2026). La cible
+        // du saut d'abord, pour « Réessayer » : hls.js remet l'élément à zéro.
+        lastKnownTime.current = positionNow();
+        resumeKick.current?.abort();
+        hlsRef.current?.destroy();
+        hlsRef.current = null;
       },
       // Le chien de garde des 20 s renonce lui-même (`fireWatchdog`).
       giveUp: () => {},
@@ -2394,7 +2481,7 @@ function ActivePlayer({
         linkMeterRef.current = new LinkMeter();
         measureStartRef.current = Date.now();
         clearTimeout(loadWatchdog.current);
-        loadWatchdog.current = setTimeout(watchdogFireRef.current, 20_000);
+        loadWatchdog.current = setTimeout(watchdogFireRef.current, loadWatchdogMs.current);
         slowLogRef.current.noteAt("mesure reprise au retour", Date.now() - sessionStartedAtRef.current);
       }
     };

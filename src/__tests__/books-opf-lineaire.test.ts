@@ -31,7 +31,15 @@ const attrBefore = (tag: string, name: string) => {
 
 function resolvePath(base: string, href: string): string {
   const parts = (base.includes("/") ? base.slice(0, base.lastIndexOf("/") + 1) : "").split("/").filter(Boolean);
-  for (const seg of decodeURIComponent(href.split("#")[0]).split("/")) {
+  // Seul écart voulu avec la version d'avant (24/12/2026) : une adresse mal encodée est gardée telle quelle, au lieu
+  // d'une erreur qui emportait la série et l'auteur du livre.
+  let plain = href.split("#")[0];
+  try {
+    plain = decodeURIComponent(plain);
+  } catch {
+    /* gardée telle quelle */
+  }
+  for (const seg of plain.split("/")) {
     if (seg === "..") parts.pop();
     else if (seg && seg !== ".") parts.push(seg);
   }

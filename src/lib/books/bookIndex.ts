@@ -7,7 +7,7 @@ import { knownMeta, metaVersion as epubMetaVersion, scheduleMetaReads, staleMeta
 import { enrichVersion, knownEnrich, type EnrichTarget } from "@/lib/books/googleBooks";
 
 import { allows, rightsKey, rightsOf, type BookRights } from "@/lib/books/rights";
-import { authorIndex, filterBooks, foldText, genreIndex, groupBooks, homeRows, preferredCopy, sortBooks, type BookSort, type HomeRows } from "@/lib/books/grouping";
+import { authorIndex, filterBooks, foldText, genreIndex, groupBooks, homeRows, preferredCopy, seriesKey, sortBooks, type BookSort, type HomeRows } from "@/lib/books/grouping";
 import { duplicateKey, nameKey, titleKey } from "@/lib/books/metadata";
 import type { BookProgress, BookSummary } from "@/lib/books/types";
 
@@ -75,6 +75,8 @@ interface Entry {
 interface Base {
   builtAt: number;
   entries: Entry[];
+  /** De quoi cet index est fait (`sharedIndexStamp`). */
+  stamp: string;
 }
 
 interface Shared {
@@ -104,8 +106,16 @@ function shared(): Shared {
 const yieldToLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
+/** Le nombre de livres, le dernier ajouté, et le dernier lot d'EPUB lus. */
+function stampOf(items: readonly LibraryItem[]): string {
+  let newest = "";
+  for (const i of items) if (i.DateCreated && i.DateCreated > newest) newest = i.DateCreated;
+  return `${items.length}|${newest}|${epubMetaVersion()}`;
+}
+
 /** L'index commun fait d'une liste d'éléments — par tranches, la boucle reprend la main entre deux. */
 async function buildBase(items: readonly LibraryItem[]): Promise<Base> {
+  const stamp = stampOf(items);
   const known = knownMeta();
   const enriched = knownEnrich();
   const entries: Entry[] = [];
@@ -140,7 +150,7 @@ async function buildBase(items: readonly LibraryItem[]): Promise<Base> {
   await yieldToLoop();
   // Les OPF pas encore lus partent en arrière-plan ; cet index-ci fait sans.
   scheduleMetaReads(staleMeta([...entries.map((e) => ({ id: e.book.id, etag: e.book.fileTag })), ...unreadable], known));
-  return { builtAt: Date.now(), entries };
+  return { builtAt: Date.now(), entries, stamp };
 }
 
 /**
@@ -341,6 +351,18 @@ export async function enrichTargets(): Promise<EnrichTarget[]> {
   }));
 }
 
+/**
+ * Ce qui, s'il change, donne du travail à Google Books : un livre ajouté ou retiré, un EPUB lu depuis. Pas la date
+ * de l'index — il se refait toutes les cinq minutes à l'identique — ni ce que Google a lui-même rempli.
+ *
+ * C'est l'état de l'index **servi**, celui que lit `enrichTargets`, pas celui du moment : un EPUB lu depuis n'y est
+ * qu'une fois l'index refait derrière. Pris sur le moment, la file partait sur l'index d'avant la lecture, sans
+ * l'auteur ni la couverture manquante, et cet état passait pour déjà parcouru (24/12/2026).
+ */
+export function sharedIndexStamp(): string | null {
+  return shared().base?.stamp ?? null;
+}
+
 /** Le garder chaud : le redemander suffit — vieilli, il se refait derrière. */
 export async function keepSharedIndexWarm(): Promise<void> {
   await sharedBase();
@@ -420,11 +442,19 @@ export function pageOf(index: BookIndex, q: PageQuery): { total: number; books: 
   const limit = Math.min(PAGE_MAX, Math.max(1, Math.floor(q.limit ?? 120)));
   const books = sorted.slice(offset, offset + limit);
   // Le nombre de tomes de chaque série de la page, sur toute la grille filtrée : l'en-tête d'une série
-  // coupée entre deux pages dit le vrai compte.
-  const seriesCounts: Record<string, number> = {};
-  const wanted = new Set(books.flatMap((b) => (b.seriesName ? [b.seriesName] : [])));
-  if (wanted.size > 0) for (const b of sorted) if (b.seriesName && wanted.has(b.seriesName)) seriesCounts[b.seriesName] = (seriesCounts[b.seriesName] ?? 0) + 1;
-  return { total: sorted.length, books, seriesCounts };
+  // coupée entre deux pages dit le vrai compte. Par `seriesKey`, la clé qui réunit les tomes à l'écran : compté
+  // par nom exact, « 3 tomes » s'affichait au-dessus de cinq livres (« CHERUB » et « Cherub », 24/12/2026).
+  const byName = new Map<string, number>();
+  for (const b of sorted) if (b.seriesName) byName.set(b.seriesName, (byName.get(b.seriesName) ?? 0) + 1);
+  const counts = new Map(books.flatMap((b): [string, number][] => (b.seriesName ? [[seriesKey(b.seriesName), 0]] : [])));
+  if (counts.size > 0) {
+    for (const [name, n] of byName) {
+      const key = seriesKey(name);
+      const held = counts.get(key);
+      if (held !== undefined) counts.set(key, held + n);
+    }
+  }
+  return { total: sorted.length, books, seriesCounts: Object.fromEntries(counts) };
 }
 
 /** La recherche de l'application : les livres dont le titre, la série ou un auteur contient chaque mot tapé. */

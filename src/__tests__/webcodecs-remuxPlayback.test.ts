@@ -96,6 +96,23 @@ describe("changer de piste sur un fichier sans index", () => {
   });
 });
 
+// 24/12/2026 : Jellyfin compte aussi les pistes en images et désactivées, que le menu ne montre pas.
+describe("le rang d'un sous-titre", () => {
+  it("se compte sur toutes les pistes du fichier", async () => {
+    const { playback, remuxer } = await start(0, true);
+    const PGS = track({ number: 6, type: "subtitle", codecId: "S_HDMV/PGS" });
+    const SRT = track({ number: 7, type: "subtitle", codecId: "S_TEXT/UTF8" });
+    const before = FILE.tracks;
+    FILE.tracks = [...before, PGS, SRT];
+    remuxer.subtitleTracks = (() => [SRT]) as never;
+    try {
+      expect(playback.subtitleTracks).toMatchObject([{ number: 7, containerRank: { rank: 1, of: 2 } }]);
+    } finally {
+      FILE.tracks = before;
+    }
+  });
+});
+
 /**
  * Tout changement de piste reconstruit le lecteur (22/09/2026), même entre deux pistes du même
  * format : le changement dans le tampon, retiré, laissait sur WebKit le son décalé de l'image

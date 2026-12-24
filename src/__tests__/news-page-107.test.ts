@@ -43,6 +43,7 @@ describe("la page Nouveautés 10.7", () => {
       CREATE TABLE migrations_done (name TEXT PRIMARY KEY, done_at INTEGER NOT NULL);
       CREATE TABLE news_pages (id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT NOT NULL, content TEXT NOT NULL,
         status TEXT NOT NULL, seq INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, published_at INTEGER);
+      CREATE TABLE news_state (user_name TEXT PRIMARY KEY, seen_seq INTEGER NOT NULL, created_at INTEGER NOT NULL);
     `);
     const page = booksNewsPage("app.example.org")!;
     seedNewsPage(db, page.seed, page.version, page.content, 1, "draft");
@@ -57,6 +58,7 @@ describe("la page Nouveautés 10.7", () => {
       CREATE TABLE migrations_done (name TEXT PRIMARY KEY, done_at INTEGER NOT NULL);
       CREATE TABLE news_pages (id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT NOT NULL, content TEXT NOT NULL,
         status TEXT NOT NULL, seq INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, published_at INTEGER);
+      CREATE TABLE news_state (user_name TEXT PRIMARY KEY, seen_seq INTEGER NOT NULL, created_at INTEGER NOT NULL);
     `);
     db.prepare("INSERT INTO news_pages (version, content, status, seq, created_at, updated_at) VALUES ('10.7', '{\"old\":1}', 'draft', NULL, 1, 1)").run();
     db.prepare("INSERT INTO news_pages (version, content, status, seq, created_at, updated_at) VALUES ('10.7', '{\"kept\":1}', 'published', 3, 1, 1)").run();
@@ -73,6 +75,7 @@ describe("la page Nouveautés 10.7", () => {
       CREATE TABLE migrations_done (name TEXT PRIMARY KEY, done_at INTEGER NOT NULL);
       CREATE TABLE news_pages (id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT NOT NULL, content TEXT NOT NULL,
         status TEXT NOT NULL, seq INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, published_at INTEGER);
+      CREATE TABLE news_state (user_name TEXT PRIMARY KEY, seen_seq INTEGER NOT NULL, created_at INTEGER NOT NULL);
     `);
     db.prepare("INSERT INTO news_pages (version, content, status, seq, created_at, updated_at, published_at) VALUES ('10.7', '{\"old\":1}', 'published', 11, 1, 1, 5)").run();
     amendNewsPage(db, "a", "10.7", NEWS_107_CONTENT, 7);

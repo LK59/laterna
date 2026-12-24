@@ -15,7 +15,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { fsSlots } from "@/lib/storage-scan";
+import { fsSlots } from "@/lib/fsSlots";
 import { MEDIA_ROOT, MOVIES_PATH, SEEDS_PATH, TV_PATH } from "@/lib/media-paths";
 import { qbittorrent, type QbTorrent } from "@/lib/clients/qbittorrent";
 import { radarr } from "@/lib/clients/radarr";

@@ -141,3 +141,12 @@ describe("clés, journal, portées", () => {
     expect(fmtDrift(1.0005, null)).toBe("500 ppm");
   });
 });
+
+describe("rewriteVttTimes, fins de ligne CRLF (24/12/2026)", () => {
+  it("corrige les mêmes temps qu'en LF", () => {
+    const lf = "WEBVTT\n\n00:01.000 --> 00:00:02.000 line:0\nBonjour\n";
+    const sync = { offset: 2, scale: 1 };
+    expect(rewriteVttTimes(lf.replace(/\n/g, "\r\n"), sync)).toBe(rewriteVttTimes(lf, sync));
+    expect(rewriteVttTimes(lf, sync)).toContain("00:00:03.000 --> 00:00:04.000 line:0");
+  });
+});

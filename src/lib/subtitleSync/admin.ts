@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { jellyfin, type JellyfinMediaSource, type JellyfinMediaStream } from "@/lib/clients/jellyfin";
 import { xray, xrayConfigured, type XraySubsyncItem } from "@/lib/clients/xray";
 import { cachedJellyfinMoviesAdmin, cachedJellyfinSeriesAdmin } from "@/lib/server-cache";
-import { generatedForDirect } from "@/lib/subtitleGen/direct";
 import { TEXT_SUBTITLE_FORMATS } from "@/lib/subtitleGen/source";
 import { isJellyfinId } from "@/lib/jellyfinPath";
 import { logError } from "@/lib/logger";
@@ -58,7 +57,8 @@ interface State {
   timer: ReturnType<typeof setInterval> | null;
   lastPull: number;
   pulling: Promise<void> | null;
-  etags: Map<string, { etag: string | null; at: number }>;
+  /** `absent` : Jellyfin a répondu sans rendre cet élément — supprimé, ou remplacé sous un autre identifiant. */
+  etags: Map<string, { etag: string | null; at: number; absent?: true }>;
 }
 const KEY = Symbol.for("cine-app.subtitleSync");
 function state(): State {
@@ -83,22 +83,40 @@ function metaOf(item: StreamsItem): ItemMeta {
   };
 }
 
-/** Les fichiers texte à côté du film, sans ceux que l'application a fait générer (§69 : datés sur ce son-ci déjà). */
-export function externalsToMeasure(itemId: string, source: JellyfinMediaSource): { path: string; language: string | null; title: string | null; forced: boolean; hi: boolean }[] {
+/**
+ * Les fichiers texte à côté du film, ceux que l'application a fait générer compris. Ils étaient écartés jusqu'au
+ * 24/12/2026, comme « datés sur ce son-ci déjà » : faux, une génération traduit une piste existante et en garde les
+ * temps (§69), décalage compris — et rien ne permettait de la mesurer.
+ */
+export function externalsToMeasure(source: JellyfinMediaSource): { path: string; language: string | null; title: string | null; forced: boolean; hi: boolean }[] {
   const streams: JellyfinMediaStream[] = source.MediaStreams ?? [];
-  const ours = generatedForDirect(itemId, source, streams).ours;
   return streams
-    .filter((s) => s.Type === "Subtitle" && s.IsExternal && !!s.Path && TEXT_SUBTITLE_FORMATS.has((s.Codec ?? "").toLowerCase()) && !ours.has(s.Index))
+    .filter((s) => s.Type === "Subtitle" && s.IsExternal && !!s.Path && TEXT_SUBTITLE_FORMATS.has((s.Codec ?? "").toLowerCase()))
     .map((s) => ({ path: s.Path!, language: s.Language ?? null, title: s.Title ?? null, forced: s.IsForced === true, hi: s.IsHearingImpaired === true }));
 }
 
 async function readItems(itemIds: readonly string[]): Promise<StreamsItem[]> {
   const out: StreamsItem[] = [];
-  for (let i = 0; i < itemIds.length; i += BATCH) out.push(...(await jellyfin.getItemsWithStreams(itemIds.slice(i, i + BATCH))));
-  const now = Date.now();
-  for (const item of out) state().etags.set(item.Id.toLowerCase(), { etag: item.MediaSources?.[0]?.ETag ?? null, at: now });
+  const { etags } = state();
+  for (let i = 0; i < itemIds.length; i += BATCH) {
+    const chunk = itemIds.slice(i, i + BATCH);
+    const items = await jellyfin.getItemsWithStreams(chunk);
+    const at = Date.now();
+    // Seulement après une réponse : un appel qui échoue ne dit rien d'un élément. L'absence se garde comme une
+    // version, sinon un film supprimé était redemandé à chaque lecture de la page (24/12/2026).
+    for (const id of chunk) etags.set(id.toLowerCase(), { etag: null, at, absent: true });
+    for (const item of items) etags.set(item.Id.toLowerCase(), { etag: item.MediaSources?.[0]?.ETag ?? null, at });
+    out.push(...items);
+  }
   return out;
 }
+
+/**
+ * Jellyfin a-t-il dit que cet élément n'existe plus ? La page cache alors ses mesures : un film supprimé restait
+ * compté pour toujours, sans que rien puisse le retirer (24/12/2026). Cachées, jamais effacées — une bibliothèque
+ * en cours de relecture rend aussi des réponses incomplètes, et les corrections appliquées doivent y survivre.
+ */
+const isAbsent = (id: string) => state().etags.get(id)?.absent === true;
 
 /** La version actuelle de ces fichiers (`ETag`), gardée cinq minutes ; `fresh` relit tout. */
 async function currentEtags(itemIds: readonly string[], fresh = false): Promise<Map<string, string | null>> {
@@ -152,7 +170,7 @@ export async function launchScan(scope: SyncScanScope, by: string): Promise<{ qu
     }
     const meta = metaOf(item);
     try {
-      await xray.subsyncEnqueue({ itemId: id, path: source.Path, etag: source.ETag, priority: "low", externals: externalsToMeasure(id, source) });
+      await xray.subsyncEnqueue({ itemId: id, path: source.Path, etag: source.ETag, priority: "low", externals: externalsToMeasure(source) });
       recordJob(id, source.ETag, passId, by, meta);
       queued++;
     } catch (error) {
@@ -353,8 +371,14 @@ export async function treeView(filter: SyncFilter): Promise<SyncTreePayload> {
     for (const m of library) if (!movieBase.has(m.id)) movieBase.set(m.id, { title: m.title });
   }
   const shownMovies = [...movieBase.entries()].filter(([id]) => keepItem(filter, rowsBy.get(id) ?? [], jobBy.get(id)));
-  const etags = await currentEtags(shownMovies.filter(([id]) => rowsBy.has(id)).map(([id]) => id));
+  const etags = await currentEtags(shownMovies.filter(([id]) => rowsBy.has(id) || jobBy.has(id)).map(([id]) => id));
+  // Les séries qui ont une mesure, et les épisodes que l'ouverture d'une série a trouvés supprimés (`seriesView`) :
+  // demander chaque épisode mesuré coûterait des centaines de requêtes.
+  const episodes = [...rows, ...jobs].filter((r) => r.item_kind === "Episode" && r.series_id);
+  await currentEtags([...new Set([...episodes.map((r) => r.series_id!), ...episodes.map((r) => r.item_id).filter(isAbsent)])]);
+  const gone = (r: { series_id: string | null; item_id: string }) => isAbsent(r.item_id) || isAbsent(r.series_id!);
   const movies: SyncItemView[] = shownMovies
+    .filter(([id]) => !isAbsent(id))
     .map(([id, b]) => {
       const r = rowsBy.get(id) ?? [];
       addItem(totals, r, jobBy.get(id));
@@ -377,12 +401,12 @@ export async function treeView(filter: SyncFilter): Promise<SyncTreePayload> {
     return it;
   };
   for (const r of rows) {
-    if (r.item_kind !== "Episode" || !r.series_id) continue;
+    if (r.item_kind !== "Episode" || !r.series_id || gone(r)) continue;
     if (r.series_title) seriesTitle.set(r.series_id, r.series_title);
     slot(r.series_id, r.season, r.item_id).rows.push(r);
   }
   for (const j of jobs) {
-    if (j.item_kind !== "Episode" || !j.series_id) continue;
+    if (j.item_kind !== "Episode" || !j.series_id || gone(j)) continue;
     if (j.series_title && !seriesTitle.has(j.series_id)) seriesTitle.set(j.series_id, j.series_title);
     slot(j.series_id, j.season, j.item_id).job = j;
   }
@@ -419,11 +443,19 @@ export async function seriesView(seriesId: string, filter: SyncFilter): Promise<
   for (const r of rows) base.set(r.item_id, { title: r.item_title ?? r.item_id, season: r.season, episode: r.episode });
   try {
     const episodes = await jellyfin.getEpisodesAdmin(sid);
+    const { etags } = state();
+    const measured = [...base.keys()];
+    base.clear();
     for (const e of episodes) {
       if (!isJellyfinId(e.Id) || (e as { LocationType?: string }).LocationType === "Virtual") continue;
       const id = e.Id.toLowerCase();
       const code = e.ParentIndexNumber != null && e.IndexNumber != null ? `S${String(e.ParentIndexNumber).padStart(2, "0")}E${String(e.IndexNumber).padStart(2, "0")}` : "";
       base.set(id, { title: `${code}${e.Name ? ` · ${e.Name}` : ""}`.trim() || e.Name, season: e.ParentIndexNumber ?? null, episode: e.IndexNumber ?? null });
+    }
+    // Un épisode mesuré que la série ne liste plus est supprimé : l'arbre ne le compte plus non plus.
+    for (const id of measured) {
+      if (!base.has(id)) etags.set(id, { etag: null, at: Date.now(), absent: true });
+      else if (isAbsent(id)) etags.delete(id);
     }
   } catch (error) {
     logError("subtitle-sync/series", error, { seriesId: sid });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveRequestState, isReleased } from "@/lib/playerRequestState";
+import { requestableAgain, resolveRequestState, isReleased } from "@/lib/playerRequestState";
 
 describe("resolveRequestState", () => {
   it("says available as soon as the media is there, whatever the request says", () => {
@@ -69,5 +69,19 @@ describe("resolveRequestState — a title that was there and no longer is", () =
   // meilleure réponse, et surtout elle ne dépend pas d'une date.
   it("reports removal before anything the release date could say", () => {
     expect(resolveRequestState({ requestStatus: 5, mediaStatus: 7, released: false })).toBe("removed");
+  });
+});
+
+// 24/12/2026 : la fiche d'un titre retiré de la bibliothèque disait « Plus disponible » à la place de « Demander ».
+describe("requestableAgain", () => {
+  it("rend « Demander » à un titre supprimé ou inconnu que rien n'attend", () => {
+    expect(requestableAgain(7, null)).toBe(true);
+    expect(requestableAgain(1, null)).toBe(true);
+  });
+
+  it("pas à un titre qui arrive encore, demandé, présent ou sur liste noire", () => {
+    expect(requestableAgain(1, 0.4)).toBe(false);
+    expect(requestableAgain(7, 0)).toBe(false);
+    for (const status of [2, 3, 4, 5, 6]) expect(requestableAgain(status, null)).toBe(false);
   });
 });

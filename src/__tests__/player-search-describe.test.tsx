@@ -109,6 +109,17 @@ describe("la rangée « D'après votre description »", () => {
     expect(screen.queryByText("player.search.describe.title")).toBeNull();
   });
 
+  // 24/12/2026 : la puce gardée d'une recherche précédente, sans rien à montrer, laisse voir « Tout » — et la
+  // description n'était jamais demandée.
+  it("la puce « Personnes » retenue d'avant n'empêche pas la description", async () => {
+    state.titles = { library: [], tmdb: [], persons: [{ tmdbId: 5, name: "Christopher Nolan", profilePath: null, knownFor: [] }] };
+    type("nolan");
+    fireEvent.click(await screen.findByRole("button", { name: /player.kind.personPlural/ }, { timeout: 2000 }));
+    state.titles = { library: [], tmdb: [], persons: [] };
+    type(DESCRIPTION);
+    await waitFor(() => expect(fetches.map((f) => f.url)).toEqual([`/api/search/describe?q=${encodeURIComponent(DESCRIPTION)}`]), { timeout: 3000 });
+  });
+
   it("abandonne la demande quand la frappe change", async () => {
     type(DESCRIPTION);
     await waitFor(() => expect(fetches).toHaveLength(1));

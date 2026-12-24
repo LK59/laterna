@@ -6,6 +6,7 @@ import { dispatch } from "../media/commands";
 import { acceptPrompt, dismissPrompt } from "../media/upNext";
 import { answerQuiz } from "../game/quiz";
 import { leaveToLaterna } from "../lib/session";
+import { disconnect } from "../net/salons";
 import { SCREENS, SOFA } from "../world/layout";
 import { SEATS, THINGS } from "../world/interactions";
 import { aimedScreen, placePanel } from "../world/panel";
@@ -55,6 +56,9 @@ export function captureChanged(captured: boolean): void {
 /** Quitter : la lecture est arrêtée et annoncée, le son rendu, le monde démonté, puis la page part. */
 export function quit(): void {
   device.current.release();
+  // Le salon d'abord : encore dedans, l'arrêt serait un geste partagé et éteindrait le film de tout le monde
+  // (24/12/2026). Une fois sorti, il n'arrête que le nôtre.
+  disconnect();
   dispatch({ type: "stop" });
   disposeMusic();
   disposeAudio();

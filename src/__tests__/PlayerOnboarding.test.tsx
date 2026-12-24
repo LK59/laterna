@@ -159,6 +159,45 @@ describe("l'écran d'accueil", () => {
     await waitFor(() => expect(screen.queryByText("player.onboarding.doneTitle")).toBeNull());
   });
 
+  // 24/12/2026 : la coquille du cinéma est remontée au retour de « État des services », et la réponse gardée d'avant
+  // la fin rouvrait l'accueil terminé.
+  it("terminé, il ne revient pas quand l'écran est remonté — et la réponse gardée dit encore « à faire » aux Nouveautés", async () => {
+    me = { username: "admin", jfUser: null };
+    // Le cache global, comme l'application (`SWRProvider`) : c'est lui qui survit au démontage de la coquille.
+    const { cache, mutate } = (await import("swr")).SWRConfig.defaultValue;
+    await mutate("/api/onboarding", undefined, { revalidate: false });
+    await mutate("/api/auth/me", undefined, { revalidate: false });
+    const gate = (
+      <SWRConfig value={{ dedupingInterval: 0, revalidateIfStale: false }}>
+        <PlayerOnboardingGate />
+      </SWRConfig>
+    );
+    const { unmount } = render(gate);
+    await screen.findByText("player.onboarding.welcomeTitle:Admin");
+    await waitFor(() => expect(called("/api/auth/me")).toBe(true));
+    next();
+    await screen.findByText("player.onboarding.notifTitle");
+    next();
+    await screen.findByText("player.onboarding.doneTitle");
+    next();
+    await waitFor(() => expect(screen.queryByText("player.onboarding.doneTitle")).toBeNull());
+    expect(cache.get("/api/onboarding")?.data).toMatchObject({ pending: true });
+    unmount();
+    render(gate);
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.queryByText(/welcomeTitle/)).toBeNull();
+  });
+
+  it("rouvert depuis Compte après un changement de langue : du début, pas à l'étape de la reprise", async () => {
+    sessionStorage.setItem("cine:onboarding-resume", "2");
+    draw();
+    expect(await screen.findByText("player.onboarding.notifTitle")).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText("player.onboarding.notifTitle")).toBeNull());
+    act(() => openOnboarding());
+    expect(await screen.findByText("player.onboarding.welcomeTitle:Victor")).toBeTruthy();
+  });
+
   it("saute les réglages de lecture pour un compte sans Jellyfin", async () => {
     me = { username: "admin", jfUser: null };
     draw();

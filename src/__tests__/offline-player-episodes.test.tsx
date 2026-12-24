@@ -48,6 +48,7 @@ vi.mock("@/lib/offline/downloads", () => ({
   offlineAccount: () => "acc",
   saveOfflinePosition: vi.fn(),
   markOfflineWatched: (id: string) => markWatched(id),
+  holdOfflinePlayback: () => () => {},
 }));
 vi.mock("@/lib/offline/episodeDownloads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/offline/episodeDownloads")>()),
@@ -172,7 +173,8 @@ describe("lecteur hors ligne d'un épisode", () => {
     await mount();
     expect(controls?.nextEpisode).toEqual({ itemId: "item-e2", title: "Une série — S01E02 · Épisode 2" });
     controls!.onAdvance();
-    expect(play).toHaveBeenCalledWith(expect.objectContaining({ itemId: "item-e2", resumeAt: 0, offline: { id: "e2" } }));
+    // `continues` : la minuterie de veille passe à l'épisode suivant, comme en ligne (§43).
+    expect(play).toHaveBeenCalledWith(expect.objectContaining({ itemId: "item-e2", resumeAt: 0, continues: true, offline: { id: "e2" } }));
   });
 
   it("« Épisode suivant » : en ligne s'il n'est pas sur l'appareil, rien sans réseau", async () => {

@@ -263,6 +263,31 @@ def cpu_now() -> float:
     return time.process_time() + ch.ru_utime + ch.ru_stime
 
 
+class CpuMeter:
+    """Le calcul de ce passage, relevé fenêtre par fenêtre. `cpu_now` compte tout le processus : pendant que l'autre
+    voie finissait son élément sur le processeur (`shared`), son calcul passait pour celui de la lecture des lèvres,
+    qui s'arrêtait au plafond avant d'avoir lu ses fenêtres, pour de bon (24/12/2026). Le compteur ne sait pas
+    séparer les fils des deux voies : le relevé est alors borné par le temps écoulé × les fils de Light-ASD, son
+    plus gros calcul. Une seule voie au travail : le compteur du processus, comme avant. L'autre voie ne
+    commence jamais un élément pendant ce passage (`JobStore.claim`) : la regarder au début du relevé suffit."""
+
+    def __init__(self, spent: float = 0.0, shared=None):
+        self._spent = spent
+        self._shared = shared or (lambda: False)
+        self._start()
+
+    def _start(self) -> None:
+        self._other, self._c, self._t = self._shared(), cpu_now(), time.monotonic()
+
+    def read(self) -> float:
+        used = cpu_now() - self._c
+        if self._other:
+            used = min(used, (time.monotonic() - self._t) * settings.asd_threads)
+        self._spent += used
+        self._start()
+        return self._spent
+
+
 def next_item(db: Database, voice_model: str):
     """Un élément fini dont les voix sont complètes et qui n'est pas passé par la lecture des lèvres (ou
     sous une version antérieure, un autre fichier, un autre modèle de voix), ou dont le passage a été
@@ -307,8 +332,9 @@ def _decode_window(path, info, a: float, b: float, track, guard, cancel):
 
 
 def run_item(db: Database, row, engine, net, voice_model: str, built, should_stop, guard=None, cancel=None,
-             budget_s: float | None = None, p: AsdParams = DEFAULT) -> str:
-    """La lecture des lèvres d'un élément ; rend `done` ou `yield` (un ordre plus pressé attend)."""
+             budget_s: float | None = None, p: AsdParams = DEFAULT, shared=None) -> str:
+    """La lecture des lèvres d'un élément ; rend `done` ou `yield` (un ordre plus pressé attend). `shared()` :
+    une autre voie analyse-t-elle en ce moment (`CpuMeter`) ?"""
     item_id, etag, path = row["item_id"], row["etag"], row["path"]
     budget = settings.asd_budget_s if budget_s is None else budget_s
     prev = db.one("SELECT * FROM asd_runs WHERE item_id=?", (item_id,))
@@ -317,7 +343,7 @@ def run_item(db: Database, row, engine, net, voice_model: str, built, should_sto
     state = json.loads(prev["state_json"]) if resume and prev["state_json"] else {}
     done_w = {tuple(w) for w in state.get("windows", [])}
     spent0 = float(state.get("cpu", 0.0))
-    c0, t0 = cpu_now(), time.monotonic()
+    meter, t0 = CpuMeter(spent0, shared), time.monotonic()
 
     regions, wins, embs = voicejob.load_voice(db, item_id)
     memory = voicejob.series_memory(db, row["series_id"], voice_model, exclude_item=item_id)
@@ -360,12 +386,12 @@ def run_item(db: Database, row, engine, net, voice_model: str, built, should_sto
         if (a, b) in done_w:
             continue
         if should_stop():
-            state.update(windows=sorted(done_w), cpu=spent0 + cpu_now() - c0)
+            state.update(windows=sorted(done_w), cpu=meter.read())
             _save_run(db, row, voice_model, "partial", state, stats)
             event(log, "[xray] %s : lecture des lèvres — cède la place à un ordre plus pressé (%d/%d fenêtres)", item_id,
                   len(done_w), len(wlist), item=item_id, action="asd_yield", windowsDone=len(done_w), windows=len(wlist))
             return "yield"
-        if spent0 + cpu_now() - c0 >= budget:
+        if meter.read() >= budget:
             capped = True
             break
         frames, pcm, dec = _decode_window(path, info, a, b, track, guard, cancel)
@@ -392,7 +418,7 @@ def run_item(db: Database, row, engine, net, voice_model: str, built, should_sto
                           [(item_id, float(s), float(e), who, sc, sec, int(nf)) for s, e, who, sc, sec, nf in votes])
         nvotes += sum(1 for v in votes if v[3] is not None)
         done_w.add((a, b))
-    cpu = round(spent0 + cpu_now() - c0, 1)
+    cpu = round(meter.read(), 1)
     if any(v[2] is not None for v in voicejob.load_asd(db, item_id)):
         res = voicejob.assemble(db, item_id, etag, voice_model, row["series_id"],
                                 json.loads(row["voice_track_json"]) if row["voice_track_json"] else None,

@@ -11,7 +11,7 @@ import { playerWarning } from "./playerWarning";
 import type { Remuxer, RemuxPlan } from "./remuxer";
 import { trace, traceRecent } from "./trace";
 import { diagInterval, diagNow, diagStallFacts } from "./playbackDiagnosis";
-import { describeNetwork, isNetworkFailure, isReadAbandoned } from "./byteSource";
+import { describeNetwork, isFileReplaced, isNetworkFailure, isReadAbandoned } from "./byteSource";
 import { networkUnstable } from "@/lib/networkTrouble";
 import { isUnreadableZone } from "./unreadableZone";
 import { BufferQueue } from "./bufferQueue";
@@ -43,12 +43,17 @@ import type { BufferBudget, ByteRate } from "./bufferBudget";
 export { containerAccepts, playabilityOf } from "./mseSupport";
 export type { MseCallbacks, RecoveryFacts, UnreadableZoneEvent, UnreadableZoneNotice } from "./mseTypes";
 
+/** L'avance sous laquelle la tête est à court de son — voir `handSilentTrack`. */
+const SILENT_TRACK_LEAD_SECONDS = 0.5;
+
 export class MseSource {
   private readonly source: MediaSource | ManagedMediaSource;
   private videoBuffer: SourceBuffer | null = null;
   private audioBuffer: SourceBuffer | null = null;
   private videoOps: BufferQueue | null = null;
   private audioOps: BufferQueue | null = null;
+  /** La main déjà rendue pour un son que rien ici ne peut combler — voir `handSilentTrack`. */
+  private soundGivenUp = false;
   /** Consecutive refused appends. A single one is worth retrying; a run of them is not. */
   private appendFailures = 0;
   /** Nouveaux essais réseau faits sans vider le tampon depuis le dernier envoi réussi. */
@@ -814,6 +819,8 @@ export class MseSource {
         // A seek is waiting. Reading thirty more seconds of a place the viewer has already left
         // is what makes a second seek feel like it does nothing for several seconds.
         if (this.seekState.requested !== null) break;
+        // La piste copiée s'est tue et la tête y est : l'image s'empilait jusqu'au quota, sans rien à jouer.
+        if (lead < SILENT_TRACK_LEAD_SECONDS && this.handSilentTrack()) break;
 
         const builtFrom = diagNow();
         const segment = await this.remuxer.nextSegment();
@@ -1060,7 +1067,15 @@ export class MseSource {
       // Une lecture coupée par un saut : ce n'est pas un segment refusé, et il n'y a rien à
       // reprendre — le saut qui l'a coupée repositionne tout derrière.
       if (isReadAbandoned(error)) return;
+      // Le fichier n'est plus celui dont l'en-tête a été lu sur l'appareil (24/12/2026) : relire d'ici
+      // relirait avec l'ancien index. L'hôte rouvre au même endroit, sur le nouveau.
+      if (isFileReplaced(error)) {
+        this.handOver(this.anchor);
+        return;
+      }
       if (this.networkGaveUp) return;
+      // Tampon plein d'une image qu'aucun son n'accompagne : le vider et relire remplirait de même.
+      if (error instanceof DOMException && error.name === "QuotaExceededError" && this.handSilentTrack()) return;
       // Une coupure en pleine lecture (§97) : tenue, bornée par le temps — jamais l'échelle des
       // envois refusés, qui relançait la patience d'une minute à chaque reprise. Avant la première
       // image de ce pipeline, l'ouverture garde son chemin d'avant : l'hôte a le sien (35 s, §77/§78).
@@ -1086,6 +1101,33 @@ export class MseSource {
       const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
       this.callbacks.onError(`${detail} ${this.elementState()}`, isNetworkFailure(error) ? "network" : "playback");
     }
+  }
+
+  /**
+   * Le son copié s'arrête ici et l'image continue (24/12/2026) : une MediaSource ne joue que ce que ses
+   * deux tampons couvrent. L'hôte rouvre au même endroit, et la piste, retenue comme trop courte, y est
+   * ré-encodée avec son silence (`Remuxer.rememberMissingSound`). Faux : rien de tel, rien de fait.
+   *
+   * Une fin muette assez courte pour tenir dans le tampon n'arrive pas ici : le fichier est lu jusqu'au
+   * bout avant que la tête y soit, et `endOfStream` laisse l'image finir seule, comme avant.
+   *
+   * Une piste que rouvrir ne comblerait pas (`Remuxer.missingSoundFillable`) : en chemin, le silence n'est
+   * peut-être qu'un trou, que la lecture enjambe comme avant. Le fichier lu jusqu'au bout, plus rien ne
+   * viendra sous la tête : une erreur sans `stuck`, donc le lecteur serveur, sans reconstruction.
+   */
+  private handSilentTrack(): boolean {
+    if (!this.remuxer.copiedSoundMissing || this.stuck || this.destroyed || this.soundGivenUp) return false;
+    if (!this.remuxer.missingSoundFillable) {
+      if (!this.ended) return false;
+      this.soundGivenUp = true;
+      trace("le son s'arrête avant l'image, et la piste ne se ré-encode pas ici — la main au lecteur serveur");
+      this.callbacks.onError(`le son s'arrête avant l'image ${this.elementState()}`, "playback");
+      return true;
+    }
+    this.remuxer.rememberMissingSound();
+    trace("le son s'arrête avant l'image — reconstruction avec la piste ré-encodée, complétée de silence");
+    this.handOver(this.seekState.intent?.target ?? this.anchor);
+    return true;
   }
 
   private async appendTo(queue: BufferQueue, data: Uint8Array, generation: number): Promise<void> {
@@ -1201,7 +1243,8 @@ export class MseSource {
    * reprise ordinaire.
    */
   private refillEvicted(): void {
-    if (this.evictionRefillQueued) return;
+    // Sans index, rien ne se relit au milieu du fichier — voir `retryReadNow`.
+    if (this.evictionRefillQueued || !this.remuxer.seekable) return;
     const now = Date.now();
     this.evictionRefills = this.evictionRefills.filter((at) => now - at < 60_000);
     if (this.evictionRefills.length >= EVICTION_REFILLS_PER_MINUTE) {
@@ -1791,6 +1834,15 @@ export class MseSource {
     // Un saut, une reprise ou une destruction entre-temps a tout repositionné : rien à reprendre.
     if (this.destroyed || this.generation !== generation || this.networkGaveUp) return;
     this.networkHold = false;
+    // Sans index, aucun instant ne se rejoint : `seekTo` repartait du premier octet, et le film se
+    // relisait depuis le début sous une tête à une heure (24/12/2026). Le lecteur de fichier est resté
+    // où la coupure l'a pris : il continue de là. Le son ré-encodé, lui, a perdu sa lecture, et ne
+    // saurait la reprendre qu'en relisant tout : le lecteur serveur prend la suite.
+    if (!this.remuxer.seekable) {
+      if (!this.remuxer.diagnostics().transcodedAudio) void this.fill();
+      else this.callbacks.onError(`fichier sans index : le son ne se reprend pas après une coupure réseau ${this.elementState()}`, "playback");
+      return;
+    }
     // `readUpTo` est déjà sur l'horloge du fichier : lui retirer le décalage repartait du groupe
     // d'avant quand la lecture s'était arrêtée pile sur une image clé — sous la tête, donc vidage.
     this.remuxer.seekTo(this.readUpTo);
@@ -1897,7 +1949,9 @@ export class MseSource {
     if (this.networkGaveUp) return;
     // Handed to the host, which is rebuilding: another seek from here would only race it.
     if (this.stuck) return;
-    if (this.ended || !this.videoBuffer || this.video.paused) return;
+    // Le film fini, et pas seulement le fichier lu jusqu'au bout : sous les trente dernières secondes, une
+    // horloge figée n'était plus surveillée par personne (24/12/2026).
+    if ((this.ended && this.video.ended) || !this.videoBuffer || this.video.paused) return;
 
     const now = this.video.currentTime;
     // La tête a quitté sa place et vient d'être renvoyée : rien d'autre à faire à ce tour.
@@ -1912,6 +1966,11 @@ export class MseSource {
     if (this.pendingStart !== null) return;
     // On media: the only stall left is a clock that has stopped anyway, which is its own check.
     if (this.isBufferedAt(now)) return this.watchForFrozenClock(now);
+    // Tout est lu, et rien sous la tête : relire donnerait la même chose — sauf un son qui manque.
+    if (this.ended) {
+      this.handSilentTrack();
+      return;
+    }
 
     // A read is in progress, so media is on its way; whether it is on its way to the right place
     // is the read loop's own business, and it checks. Waiting on a clock instead would mean

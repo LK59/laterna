@@ -81,6 +81,9 @@ export function aiUsageStats(player: readonly LogRecord[], search: readonly LogR
       askAccounts.add(userOf(r));
     } else if (r.kind === "jusquici") {
       if (r.status === "erreur" || r.status === "indisponible") out.failures += 1;
+      // Préparé au survol d'une pilule, sans clic : personne n'a rien demandé (24/12/2026). Son échec compte :
+      // le clic qui rejoint cette génération n'écrit pas la sienne.
+      if (r.prewarm === true) continue;
       out.sofar += 1;
       if (r.status === "vide") out.sofarEmpty += 1;
       sofarAccounts.add(userOf(r));

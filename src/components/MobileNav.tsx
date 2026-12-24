@@ -141,9 +141,16 @@ export function MobileNav() {
     let startY = 0;
     let startTime = 0;
     let isDraggingSheet = false;
+    // Le doigt suivi, par son identifiant. Un second doigt posé pendant le geste le recommençait : la
+    // feuille sautait vers le haut, ou restait à moitié descendue, doigts levés (24/12/2026).
+    let finger: number | null = null;
+    const touchOf = (list: TouchList) => Array.from(list).find((touch) => touch.identifier === finger);
 
     const onStart = (e: TouchEvent) => {
-      startY = e.touches[0].clientY;
+      if (finger !== null && touchOf(e.touches)) return;
+      const touch = e.changedTouches[0];
+      finger = touch.identifier;
+      startY = touch.clientY;
       startTime = Date.now();
       isDraggingSheet = false;
       sheet.style.transition = "none";
@@ -151,7 +158,9 @@ export function MobileNav() {
     };
 
     const onMove = (e: TouchEvent) => {
-      const dy = e.touches[0].clientY - startY;
+      const touch = touchOf(e.touches);
+      if (!touch) return;
+      const dy = touch.clientY - startY;
       const scrollTop = innerContent?.scrollTop ?? 0;
 
       // Activate sheet drag when: pulling down AND content is at the top
@@ -166,10 +175,32 @@ export function MobileNav() {
       if (overlay) overlay.style.opacity = String(Math.max(0, 1 - delta / 300));
     };
 
-    const onEnd = (e: TouchEvent) => {
+    // Smooth spring-back — iOS-feel, no overshoot
+    const springBack = () => {
+      sheet.style.transition = `transform 0.42s ${EASE_OUT}`;
+      sheet.style.transform = "translateY(0)";
+      if (overlay) {
+        overlay.style.transition = `opacity 0.42s ${EASE_OUT}`;
+        overlay.style.opacity = "1";
+      }
+    };
+
+    // Le toucher repris par le système : la feuille revient, sans jamais se fermer — comme `Modal`.
+    const onCancel = (e: TouchEvent) => {
+      if (!touchOf(e.changedTouches)) return;
+      finger = null;
       if (!isDraggingSheet) return;
       isDraggingSheet = false;
-      const dy = e.changedTouches[0].clientY - startY;
+      springBack();
+    };
+
+    const onEnd = (e: TouchEvent) => {
+      const touch = touchOf(e.changedTouches);
+      if (!touch) return;
+      finger = null;
+      if (!isDraggingSheet) return;
+      isDraggingSheet = false;
+      const dy = touch.clientY - startY;
       const velocity = dy / Math.max(1, Date.now() - startTime); // px/ms
 
       // Close on quick flick OR substantial drag. Le seuil d'activation de 6 px ne suffit pas à
@@ -183,23 +214,19 @@ export function MobileNav() {
         }
         setTimeout(() => setOpen(false), 240);
       } else {
-        // Smooth spring-back — iOS-feel, no overshoot
-        sheet.style.transition = `transform 0.42s ${EASE_OUT}`;
-        sheet.style.transform = "translateY(0)";
-        if (overlay) {
-          overlay.style.transition = `opacity 0.42s ${EASE_OUT}`;
-          overlay.style.opacity = "1";
-        }
+        springBack();
       }
     };
 
     sheet.addEventListener("touchstart", onStart, { passive: true });
     sheet.addEventListener("touchmove", onMove, { passive: false });
     sheet.addEventListener("touchend", onEnd, { passive: true });
+    sheet.addEventListener("touchcancel", onCancel, { passive: true });
     return () => {
       sheet.removeEventListener("touchstart", onStart);
       sheet.removeEventListener("touchmove", onMove);
       sheet.removeEventListener("touchend", onEnd);
+      sheet.removeEventListener("touchcancel", onCancel);
     };
   }, [open]);
 

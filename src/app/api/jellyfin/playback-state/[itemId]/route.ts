@@ -4,7 +4,8 @@ import { verifySessionFull } from "@/lib/session";
 import { jellyfin } from "@/lib/clients/jellyfin";
 import type { TrackPreferences } from "@/lib/trackPreferences";
 import { isJellyfinId } from "@/lib/jellyfinPath";
-import { UpstreamUnreachableError, UPSTREAM_UNREACHABLE } from "@/lib/http";
+import { UpstreamUnreachableError } from "@/lib/http";
+import { upstreamErrorResponse } from "@/lib/api-helpers";
 import { seriesPreferredLanguage } from "@/lib/seriesLanguage";
 
 /**
@@ -83,7 +84,8 @@ export async function GET(req: NextRequest, props: { params: Promise<{ itemId: s
   ]);
 
   if (unreachable) {
-    return NextResponse.json({ error: (unreachable as UpstreamUnreachableError).message, code: UPSTREAM_UNREACHABLE }, { status: 502 });
+    // Le code reste, celui que les lecteurs lisent ; l'adresse de Jellyfin, elle, n'est plus recopiée (§203.3).
+    return upstreamErrorResponse(unreachable, "playback-state", { status: 502 });
   }
 
   // La langue retenue pour cette série (`seriesLanguage.ts`) passe avant celle du compte : deux

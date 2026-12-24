@@ -140,3 +140,60 @@ describe("searchCinemaLibrary — le titre remplacé", () => {
     expect(searchCinemaLibrary("1994", lib, [], "fr").map((x) => x.item.title)).toEqual(["Les Évadés"]);
   });
 });
+
+/**
+ * Un mot du titre pris pour un type ou un genre (24/12/2026) : « truman sho » trouvait le film, la
+ * dernière lettre le faisait disparaître.
+ */
+describe("searchCinemaLibrary — le titre entier l'emporte sur ce qu'on en comprend", () => {
+  const lib = [
+    movie(30, "The Truman Show", 1998, ["Comedy", "Drama"], "8.2"),
+    movie(31, "La Famille Bélier", 2014, ["Comedy", "Drama"], "7.3"),
+    movie(32, "American History X", 1998, ["Drama"], "8.5"),
+    movie(33, "La Guerre des étoiles", 1977, ["Adventure", "Science Fiction"], "8.6"),
+    movie(34, "The Rocky Horror Picture Show", 1975, ["Comedy", "Music"], "7.4"),
+    movie(35, "Edward aux mains d'argent", 1990, ["Drama"], "7.9"),
+    movie(36, "Dunkerque", 2017, ["War"], "7.8"),
+    movie(37, "Le Cœur des hommes", 2003, ["Comedy"], "6.4"),
+    movie(38, "Série noire", 1979, ["Crime"], "7.3"),
+  ];
+  const shows = [series(40, "The Movies That Made Us", 2019, ["Documentary"]), series(41, "The Office", 2005, ["Comedy"])];
+  const found = (q: string, locale: "fr" | "en" | "es" | "de" = "fr") => searchCinemaLibrary(q, lib, shows, locale).map((r) => r.item.title);
+
+  it("un mot de type dans le titre, dans les quatre langues", () => {
+    for (const locale of ["fr", "en", "es", "de"] as const) {
+      expect(found("truman show", locale)).toEqual(["The Truman Show"]);
+      expect(found("the truman show", locale)).toEqual(["The Truman Show"]);
+      expect(found("movies that made us", locale)).toEqual(["The Movies That Made Us"]);
+      expect(found("rocky horror picture show", locale)).toEqual(["The Rocky Horror Picture Show"]);
+    }
+    expect(found("série noire")).toEqual(["Série noire"]);
+    // Le mot seul : les titres qui le portent, pas toutes les séries.
+    expect(found("show").sort()).toEqual(["The Rocky Horror Picture Show", "The Truman Show"]);
+  });
+
+  it("un mot de genre dans le titre, même en cours de frappe", () => {
+    expect(found("la famille bélier")).toEqual(["La Famille Bélier"]);
+    expect(found("american history x")).toEqual(["American History X"]);
+    expect(found("la guerre des et")).toEqual(["La Guerre des étoiles"]);
+  });
+
+  it("le titre suivi de son année de sortie, et d'elle seule", () => {
+    for (const locale of ["fr", "en", "es", "de"] as const) expect(found("truman show 1998", locale)).toEqual(["The Truman Show"]);
+    expect(found("The Truman Show (1998)")).toEqual(["The Truman Show"]);
+    expect(found("la guerre des étoiles 1977")).toEqual(["La Guerre des étoiles"]);
+    expect(found("truman show 2005")).toEqual([]);
+    expect(found("films de guerre 2017")).toEqual(["Dunkerque"]);
+  });
+
+  it("un genre ou un type demandé filtre toujours", () => {
+    expect(found("films de guerre")).toEqual(["Dunkerque"]);
+    // « war » n'est pas dans « Edward ».
+    expect(found("war", "en")).toEqual(["Dunkerque"]);
+    expect(found("séries comédie")).toEqual(["The Office"]);
+  });
+
+  it("« coeur » trouve « Cœur »", () => {
+    expect(found("le coeur des hommes")).toEqual(["Le Cœur des hommes"]);
+  });
+});

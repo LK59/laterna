@@ -147,10 +147,13 @@ describe("reportPlayback — un rapport refusé garde la position autrement", ()
 
   it("laisse toute autre erreur en 502, sans rien écrire à la place", async () => {
     const { reportPlayback } = await import("@/lib/playbackReport");
-    const res = await reportPlayback(SESSION, "progress", "film", 1, () => Promise.reject(new HttpError("500", 500)));
+    const res = await reportPlayback(SESSION, "progress", "film", 1, () => Promise.reject(new HttpError("500 : http://jellyfin-interne:8096 trace", 500)));
     expect(res.status).toBe(502);
     expect(mockJellyfin.savePositionAsAdmin).not.toHaveBeenCalled();
-    expect(mockLog).not.toHaveBeenCalled();
+    // Au journal, qui n'en gardait rien, et sans la parole de Jellyfin pour un compte ordinaire (§203.3, 24/12/2026).
+    expect(mockLog).toHaveBeenCalledTimes(1);
+    expect(mockLog).toHaveBeenCalledWith("playback-report", expect.any(HttpError), expect.objectContaining({ kind: "progress" }));
+    expect(JSON.stringify(await res.json())).not.toMatch(/jellyfin-interne|trace/);
   });
 });
 

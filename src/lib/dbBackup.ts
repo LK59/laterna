@@ -114,8 +114,14 @@ export async function runDbBackup(options: { skipIfDone?: boolean } = {}): Promi
       return;
     }
     const startedAt = Date.now();
-    await getDb().backup(file);
-    trimBackup(file);
+    // Écrite et allégée sous un autre nom, puis renommée (24/12/2026) : un conteneur arrêté pendant la copie
+    // laissait un fichier vide au nom du jour, et le démarrage suivant le prenait pour la sauvegarde faite. Le
+    // nom ne finit pas par `.db` : la rétention ne le compte pas.
+    const partial = `${file}.partial`;
+    for (const f of fs.readdirSync(BACKUP_DIR)) if (f.startsWith("cine-") && f.includes(".db.partial")) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
+    await getDb().backup(partial);
+    trimBackup(partial);
+    fs.renameSync(partial, file);
     restrictBackups();
 
     // One file per day, named by ISO date — sorting the filenames is enough to find the

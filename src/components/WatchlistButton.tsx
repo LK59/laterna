@@ -36,6 +36,7 @@ export function WatchlistButton({
   async function toggle() {
     if (busy) return;
     setBusy(true);
+    const before = data ?? { item: null };
     const wasInList = !!data?.item;
     // Optimistic flip — update UI immediately
     mutate(itemKey, { item: wasInList ? null : { tmdbId, mediaType, title } as WatchlistItem }, { revalidate: false });
@@ -62,7 +63,10 @@ export function WatchlistButton({
       // nue « /api/watchlist » revalidée ici n'est lue par personne (08/10/2026).
       noteWatchlistChange({ tmdbId, mediaType, title, year, posterPath }, wasInList ? null : defaultStatus);
     } catch {
-      mutate(itemKey); // rollback on error
+      // La valeur d'avant d'abord, puis la relecture (24/12/2026) : hors ligne, la relecture échoue aussi, SWR gardait
+      // la valeur optimiste, et l'appui suivant envoyait la demande contraire.
+      mutate(itemKey, before, { revalidate: false });
+      mutate(itemKey).catch(() => {});
       // Le retour en arrière se disait seul : le bouton reprenait son état sans un mot.
       toast.error(t("common.error"));
     } finally {

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useT } from "@/components/TranslationProvider";
-import { groupBooks } from "@/lib/books/grouping";
+import { groupBooks, seriesKey } from "@/lib/books/grouping";
 import { displayTitle } from "@/lib/books/displayTitle";
 import { readPercent, type BookSummary } from "@/lib/books/types";
 import { BookCover } from "./BookCover";
@@ -31,7 +31,7 @@ export function BooksGrid({
   flat?: boolean;
   more?: boolean;
   onMore?: () => void;
-  /** Le nombre de tomes de chaque série sur toute la grille filtrée, pas seulement sur les pages reçues. */
+  /** Le nombre de tomes de chaque série (par `seriesKey`) sur toute la grille filtrée, pas seulement sur les pages reçues. */
   seriesCounts?: Record<string, number>;
 }) {
   const t = useT();
@@ -55,7 +55,7 @@ export function BooksGrid({
   return (
     <>
       {groups.map((group) => {
-        const count = group.series ? (seriesCounts?.[group.series] ?? group.books.length) : 0;
+        const count = group.series ? (seriesCounts?.[seriesKey(group.series)] ?? group.books.length) : 0;
         return (
           <section key={group.key} className="mb-10">
             {!flat && (

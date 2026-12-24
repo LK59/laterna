@@ -7,7 +7,7 @@ import { fetcher } from "@/lib/swr";
 import { LoadingState, ErrorState } from "@/components/StateViews";
 import { useT } from "@/components/TranslationProvider";
 import { JsonBlock, Poster, SeanceFlags, Steps, Tile, TimelineTable, clock, describeLine, fullDate, hours, kindDot, kindTone, secs } from "@/components/activity/parts";
-import type { Seance } from "@/lib/activity/seances";
+import { lineLateByMs, type Seance } from "@/lib/activity/seances";
 import { ActivityLink, goTo } from "@/components/activity/nav";
 import { SeanceFrise } from "@/components/activity/SeanceFrise";
 import { ReportRowView } from "@/components/reports/ReportParts";
@@ -89,7 +89,9 @@ function WriteToViewer({ seanceId, user, onSent }: { seanceId: string; user: str
 function Step({ line, start }: { line: Record<string, unknown>; start: number }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const at = Date.parse(String(line.timestamp ?? "")) || start;
+  // L'instant décrit, pas celui de l'arrivée (DECISIONS.md §42) : la fin d'une page tuée par iOS, renvoyée au
+  // lancement suivant, s'affichait « +9:12:00 » pour un film de deux heures (24/12/2026).
+  const at = (Date.parse(String(line.timestamp ?? "")) || start) - (lineLateByMs(line) ?? 0);
   const kind = String(line.kind ?? "?");
   const { steps, ...rest } = line as { steps?: unknown };
   return (

@@ -34,9 +34,12 @@ import { tapAction, normalizeReaderPrefs, TAP_EDGE } from "@/lib/books/readerPre
 import { GET as marksGET, POST as marksPOST } from "@/app/api/books/[id]/bookmarks/route";
 import { POST as progressPOST, GET as progressGET } from "@/app/api/books/[id]/progress/route";
 import { MAX_BOOKMARKS } from "@/lib/books/bookmarks";
-import { beaconProgress, flushOutbox, mergeBookmarks, outbox, pendingBookmarks, rememberedPosition, sendBookOp } from "@/lib/books/bookSync";
+import { beaconProgress, flushOutbox, forgetPosition, mergeBookmarks, outbox, pendingBookmarks, positionAfterServer, rememberBookmarks, rememberedBookmarks, rememberedPosition, rememberPosition, sendBookOp } from "@/lib/books/bookSync";
 import { BooksDownloadsEntry, useOfflineBooksPresent } from "@/components/books/BooksMode";
+import { __testing as offlineTesting, offlineBookFile, offlineBooksSupported, offlineBooksWritable } from "@/lib/books/offlineBooks";
+import { flushReadingSessions } from "@/lib/books/readingSessions";
 import { getDb } from "@/lib/db";
+import { FakeDir } from "./helpers/fakeOpfs";
 
 const BOOK = "a".repeat(32);
 const req = (body?: unknown) =>
@@ -47,6 +50,7 @@ beforeEach(() => {
   verify.mockResolvedValue({ u: "lecteur", role: "user", jfId: "j", jti: "t" });
   visible.ok = true;
   localStorage.clear();
+  offlineTesting.reset();
   getDb().prepare("DELETE FROM book_bookmarks").run();
   getDb().prepare("DELETE FROM book_progress").run();
 });
@@ -174,6 +178,189 @@ describe("la file de l'appareil", () => {
       { cfi: "b", fraction: 0.1, chapter: "", excerpt: "", createdAt: 1 },
     ];
     expect(mergeBookmarks(server, [{ cfi: "b", remove: true }, { cfi: "c", fraction: 0.3 }]).map((b) => b.cfi)).toEqual(["c", "a"]);
+  });
+});
+
+describe("la file vide au premier appel (24/12/2026)", () => {
+  it("n'empêche pas les suivants : ce qui s'y ajoute ensuite repart", async () => {
+    await flushOutbox();
+    await flushReadingSessions();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: { cfi: "epubcfi(/6/8)", fraction: 0.3 } });
+    localStorage.setItem("laterna:books:sessions", JSON.stringify([{ book: BOOK, endedAt: 1, body: { id: "s1" } }]));
+    const fetchSpy = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetchSpy);
+    await flushOutbox();
+    await flushReadingSessions();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(outbox()).toEqual([]);
+  });
+});
+
+describe("un signet contredit par une écriture encore en attente (24/12/2026)", () => {
+  const mark = { cfi: "epubcfi(/6/8)", fraction: 0.3 };
+  const down = () => vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+  /** Un serveur qui tient sa liste de signets. */
+  function up(marks = new Set<string>()) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init?: RequestInit) => {
+        const b = JSON.parse(String(init?.body)) as { cfi: string; remove?: boolean };
+        if (b.remove) marks.delete(b.cfi);
+        else marks.add(b.cfi);
+        return new Response("{}");
+      })
+    );
+    return marks;
+  }
+  it("posé pendant une panne puis retiré : il ne reparaît ni à l'écran, ni sur le serveur", async () => {
+    down();
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: mark });
+    const marks = up();
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: { cfi: mark.cfi, remove: true } });
+    expect(mergeBookmarks([], pendingBookmarks(BOOK))).toEqual([]);
+    await flushOutbox();
+    expect([...marks]).toEqual([]);
+  });
+  it("retiré pendant une panne puis reposé : la file ne l'efface pas", async () => {
+    down();
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: { cfi: mark.cfi, remove: true } });
+    const marks = up(new Set([mark.cfi]));
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: mark });
+    expect(pendingBookmarks(BOOK)).toEqual([]);
+    await flushOutbox();
+    expect([...marks]).toEqual([mark.cfi]);
+  });
+  it("les autres signets et les autres livres en attente ne bougent pas ; retiré pendant que la file part, il n'est plus envoyé", async () => {
+    down();
+    const other = "b".repeat(32);
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: { cfi: "epubcfi(/6/2)", fraction: 0.1 } });
+    await sendBookOp({ kind: "bookmark", id: other, body: mark });
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: mark });
+    const sent: string[] = [];
+    let release = () => {};
+    vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
+      sent.push(`${u.includes(other) ? "autre" : "livre"} ${String(init?.body)}`);
+      if (sent.length === 1) await new Promise<void>((r) => (release = r));
+      return new Response("{}");
+    }));
+    const flushing = flushOutbox();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: { cfi: mark.cfi, remove: true } });
+    release();
+    await flushing;
+    expect(sent.map((s) => s.split(" ")[0])).toEqual(["livre", "livre", "autre"]);
+    expect(sent[1]).toContain("remove");
+    expect(outbox()).toEqual([]);
+  });
+});
+
+describe("« Marquer comme non lu » repart de zéro (24/12/2026)", () => {
+  const at40 = { cfi: "epubcfi(/6/40)", fraction: 0.4, finished: false, at: 1000 };
+  const read = async (body = at40, status = 200) => {
+    rememberPosition(BOOK, body);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status })));
+    await sendBookOp({ kind: "progress", id: BOOK, body });
+  };
+  it("sur l'appareil du geste : la copie et la position en attente partent", async () => {
+    await read(at40, 503);
+    expect(outbox()).toHaveLength(1);
+    forgetPosition(BOOK);
+    expect(rememberedPosition(BOOK)).toBeNull();
+    expect(outbox()).toEqual([]);
+  });
+  it("sur un autre appareil : le serveur n'a plus la position qu'il avait, la copie ne sert plus", async () => {
+    await read();
+    expect(positionAfterServer(BOOK, false)).toBeNull();
+    expect(rememberedPosition(BOOK)).toBeNull();
+  });
+  it("de même quand cet appareil avait seulement vu la position du serveur", () => {
+    rememberPosition(BOOK, at40);
+    expect(positionAfterServer(BOOK, true)?.cfi).toBe(at40.cfi);
+    rememberPosition(BOOK, { ...at40, at: 2000 });
+    expect(positionAfterServer(BOOK, false)).toBeNull();
+  });
+  it("une position dont le serveur n'a jamais rien su est gardée : c'est peut-être la seule trace d'un envoi perdu", () => {
+    rememberPosition(BOOK, at40);
+    expect(positionAfterServer(BOOK, false)?.cfi).toBe(at40.cfi);
+  });
+  it("une position qui attend encore de partir aussi", async () => {
+    await read();
+    await read({ ...at40, cfi: "epubcfi(/6/42)", at: 3000 }, 503);
+    expect(positionAfterServer(BOOK, false)?.cfi).toBe("epubcfi(/6/42)");
+  });
+});
+
+describe("un appareil partagé par deux comptes (24/12/2026)", () => {
+  /** Le serveur, avec le compte de la session en cours. */
+  function session(account: string) {
+    offlineTesting.reset();
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      if (u === "/api/books/me") return Response.json({ account });
+      sent.push(u);
+      return new Response("{}");
+    }));
+    return sent;
+  }
+  it("la lecture hors ligne de l'un n'est ni envoyée ni montrée à l'autre, et part quand il revient", async () => {
+    localStorage.setItem("laterna:books:offline-account", "alice");
+    vi.stubGlobal("navigator", { ...navigator, onLine: false, sendBeacon: vi.fn() });
+    beaconProgress(BOOK, { cfi: "epubcfi(/6/4)", fraction: 0.2, finished: false, at: 2 });
+    await sendBookOp({ kind: "bookmark", id: BOOK, body: { cfi: "epubcfi(/6/4)", fraction: 0.2 } });
+    rememberBookmarks(BOOK, [{ cfi: "epubcfi(/6/2)", fraction: 0.1, chapter: "", excerpt: "", createdAt: 1 }]);
+    localStorage.setItem("laterna:books:sessions", JSON.stringify([{ book: BOOK, account: "alice", endedAt: 1, body: { id: "s1" } }]));
+    vi.stubGlobal("navigator", { ...navigator, onLine: true });
+
+    const asBob = session("bob");
+    await flushOutbox();
+    await flushReadingSessions();
+    expect(asBob).toEqual([]);
+    expect(rememberedPosition(BOOK)).toBeNull();
+    expect(pendingBookmarks(BOOK)).toEqual([]);
+    expect(rememberedBookmarks(BOOK)).toEqual([]);
+
+    const asAlice = session("alice");
+    await flushOutbox();
+    await flushReadingSessions();
+    expect(asAlice).toHaveLength(3);
+    expect(outbox()).toEqual([]);
+    expect(rememberedPosition(BOOK)?.cfi).toBe("epubcfi(/6/4)");
+  });
+  it("ce qui a été gardé avant, sans compte, sert toujours", async () => {
+    localStorage.setItem("laterna:books:outbox", JSON.stringify([{ kind: "bookmark", id: BOOK, body: { cfi: "epubcfi(/6/4)", fraction: 0.2 } }]));
+    localStorage.setItem(`laterna:books:pos:${BOOK}`, JSON.stringify({ cfi: "epubcfi(/6/4)", fraction: 0.2, finished: false, at: 2 }));
+    localStorage.setItem(`laterna:books:marks:${BOOK}`, JSON.stringify([{ cfi: "epubcfi(/6/2)", fraction: 0.1, chapter: "", excerpt: "", createdAt: 1 }]));
+    localStorage.setItem("laterna:books:offline-account", "alice");
+    const sent = session("alice");
+    expect(rememberedPosition(BOOK)?.fraction).toBe(0.2);
+    expect(rememberedBookmarks(BOOK)).toHaveLength(1);
+    await flushOutbox();
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe("un livre gardé sur l'appareil (24/12/2026)", () => {
+  async function folder() {
+    const root = new FakeDir();
+    vi.stubGlobal("navigator", { ...navigator, storage: { getDirectory: async () => root } });
+    const books = await root.getDirectoryHandle("laterna-books", { create: true });
+    return (await books.getDirectoryHandle("lecteur", { create: true })).getDirectoryHandle(BOOK, { create: true });
+  }
+  it("pas encore arrivé, il n'est pas proposé au lecteur : le fichier vient du réseau", async () => {
+    const dir = await folder();
+    await dir.getFileHandle("book.epub", { create: true });
+    expect(await offlineBookFile(BOOK, "lecteur")).toBeNull();
+    // Sa description, écrite en dernier, dit qu'il est entier.
+    await dir.getFileHandle("meta.json", { create: true });
+    expect(await offlineBookFile(BOOK, "lecteur")).not.toBeNull();
+  });
+  it("un navigateur sans `createWritable` lit ses livres mais n'en propose pas le téléchargement", async () => {
+    await folder();
+    vi.stubGlobal("FileSystemFileHandle", class {});
+    expect([offlineBooksSupported(), offlineBooksWritable()]).toEqual([true, false]);
+    vi.stubGlobal("FileSystemFileHandle", class { createWritable() {} });
+    expect(offlineBooksWritable()).toBe(true);
   });
 });
 

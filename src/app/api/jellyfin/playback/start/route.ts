@@ -16,6 +16,7 @@ import { shareRefusal, shareStreamRefusal } from "@/lib/share/guard";
 import { config } from "@/lib/config";
 import { jellyfinAuthHeaders } from "@/lib/jellyfinAuth";
 import { stripAccessToken } from "@/lib/stripAccessToken";
+import { burnsSubtitle, filterStreamQuery } from "@/lib/streamQuery";
 import { audioNeedsReencode, buildChromecastProfile, buildDeviceProfile, castRefusalFor, castTargetOf, chosenAudioStream } from "@/lib/deviceProfile";
 import type { CodecSupport } from "@/lib/codecSupport";
 import { cachedMovies } from "@/lib/server-cache";
@@ -103,6 +104,11 @@ type PlayMethod = "DirectPlay" | "DirectStream" | "Transcode";
 function derivePlayMethod(isDirectPlay: boolean, isVideoCopied: boolean): PlayMethod {
   if (isDirectPlay) return "DirectPlay";
   return isVideoCopied ? "DirectStream" : "Transcode";
+}
+
+/** L'adresse rendue incruste-t-elle un sous-titre dans l'image ? La règle est celle du relais (`burnsSubtitle`). */
+function urlBurnsSubtitle(transcodingUrl: string | null | undefined): boolean {
+  return !!transcodingUrl && burnsSubtitle(filterStreamQuery(new URL(transcodingUrl, "http://internal").search).params);
 }
 
 export async function POST(req: NextRequest) {
@@ -218,19 +224,31 @@ export async function POST(req: NextRequest) {
     // Le sous-titre à incruster dans l'image d'une diffusion AirPlay (`castSubtitle.ts`) : son index
     // dans ce fichier, connu d'avance quand le téléphone diffuse le film qu'il lisait.
     let burnIndex = burnWanted?.index;
+    /** La piste qu'une lecture directe ne peut pas servir, une fois connue — voir `onlyFirstAudioDirect`. */
+    let secondaryAudio: number | undefined;
+    /**
+     * Aucun sous-titre demandé : le dire (`-1`), plutôt que se taire (24/12/2026). Sans index, Jellyfin
+     * prend le sous-titre par défaut du compte ; en images (PGS, VobSub), il l'incrustait en ré-encodant
+     * la vidéo, sous un menu qui disait « aucun » et ne pouvait pas l'éteindre. La page et le Chromecast
+     * chargent leurs sous-titres à côté : rien d'autre ne change. AirPlay se tait d'abord — ses sous-titres
+     * texte sont des pistes du manifeste, que `-1` pourrait en retirer — et ne le dit que plus bas, quand
+     * Jellyfin a choisi d'incruster.
+     */
+    let sayNoSubtitle = !forCast || castTarget !== null;
     const negotiate = (reencodeAudio: "stereo" | "surround" | undefined) =>
       jellyfin.getPlaybackInfo(jfId, item, jfToken, {
         maxBitrate,
         mediaSourceId: item,
-        audioStreamIndex,
-        subtitleStreamIndex: burnIndex ?? subtitleStreamIndex,
+        audioStreamIndex: secondaryAudio ?? audioStreamIndex,
+        subtitleStreamIndex: burnIndex ?? subtitleStreamIndex ?? (sayNoSubtitle ? -1 : undefined),
         startTicks,
         deviceProfile: castTarget
-          ? buildChromecastProfile(maxBitrate, { reencodeAudio })
+          ? buildChromecastProfile(maxBitrate, { reencodeAudio, ...(secondaryAudio !== undefined ? { onlyFirstAudioDirect: true } : {}) })
           : buildDeviceProfile(effectiveSupport, maxBitrate, {
               subtitlesInStream: forCast,
               ...(burnIndex !== undefined ? { burnSubtitles: true } : {}),
               reencodeAudio,
+              ...(secondaryAudio !== undefined ? { onlyFirstAudioDirect: true } : {}),
               ...(lighter || videoH264Only ? { lighter: { targetBps: maxBitrate } } : {}),
             }),
       });
@@ -254,6 +272,22 @@ export async function POST(req: NextRequest) {
     // 10/10/2026).
     if (!forceAudioTranscode && audioNeedsReencode(chosenAudioStream(info.MediaSources?.[0], audioStreamIndex))) {
       reencode = "surround";
+      info = await negotiate(reencode);
+    }
+    // Le fichier servi tel quel, sur une autre piste que sa première : une balise <video> ne sait pas en
+    // choisir une, et jouait la première — la langue choisie dans le menu restait sans effet, coche comprise
+    // (24/12/2026). Redemandé une fois : Jellyfin copie alors l'image et cette piste-là dans un flux. Une
+    // seconde demande pour ces lectures seulement ; sans flux en réponse, la première tient.
+    const direct = info.MediaSources?.[0];
+    const wantedAudio = chosenAudioStream(direct, audioStreamIndex);
+    if (direct?.SupportsDirectPlay === true && wantedAudio && wantedAudio.Index !== direct.MediaStreams?.find((s) => s.Type === "Audio")?.Index) {
+      secondaryAudio = wantedAudio.Index;
+      const remuxed = await negotiate(reencode);
+      if (remuxed.MediaSources?.[0]?.TranscodingUrl && remuxed.MediaSources[0].SupportsDirectPlay !== true) info = remuxed;
+    }
+    // AirPlay : Jellyfin incruste un sous-titre que personne n'a demandé — voir `sayNoSubtitle`.
+    if (!sayNoSubtitle && burnIndex === undefined && subtitleStreamIndex == null && urlBurnsSubtitle(info.MediaSources?.[0]?.TranscodingUrl)) {
+      sayNoSubtitle = true;
       info = await negotiate(reencode);
     }
     const source = info.MediaSources?.[0];
@@ -369,9 +403,11 @@ export async function POST(req: NextRequest) {
       isDirectPlay || (!forcedByReason && !!videoStream?.Codec && videoCodecs.includes(videoStream.Codec));
     const playMethod = derivePlayMethod(isDirectPlay, isVideoCopied);
 
-    const audioStreamForPlayback = (source.MediaStreams ?? []).find(
-      (s) => s.Type === "Audio" && (audioStreamIndex === undefined || s.Index === audioStreamIndex)
-    );
+    // Sans piste demandée, celle que Jellyfin retient, pas la première du fichier : le panneau et le menu
+    // nommaient une autre langue que celle qui jouait (24/12/2026).
+    const audioStreamForPlayback =
+      chosenAudioStream(source, audioStreamIndex) ??
+      (audioStreamIndex === undefined ? (source.MediaStreams ?? []).find((s) => s.Type === "Audio") : undefined);
 
     // External VTT delivery works the same regardless of PlayMethod (Jellyfin extracts embedded
     // subtitles server-side on demand, via the SubtitleProfiles "External" method declared in
@@ -432,6 +468,8 @@ export async function POST(req: NextRequest) {
         ...(castTarget ? { isText: s.IsTextSubtitleStream ?? null } : s.IsTextSubtitleStream === false ? { isText: false } : {}),
         url:
           `/api/jellyfin/stream/subtitle/${itemId}?mediaSourceId=${source.Id}&index=${s.Index}` +
+          // Un fichier à côté peut être remplacé, et son index glisser : la route ne le laisse pas en cache.
+          (s.IsExternal ? "&external=1" : "") +
           (syncByIndex?.[String(s.Index)] ? `&sync=${syncByIndex[String(s.Index)].version}` : "") +
           (castPass ? `&${CAST_TOKEN_PARAM}=${encodeURIComponent(castPass)}` : ""),
         ...(syncByIndex?.[String(s.Index)]
@@ -535,6 +573,8 @@ export async function POST(req: NextRequest) {
       /** Le sous-titre incrusté dans l'image (index Jellyfin), pour une diffusion AirPlay qui en a demandé un. */
       ...(burnedSubtitle !== null ? { burnedSubtitle } : {}),
       audioTracks,
+      /** La piste servie, pour la coche du menu quand le lecteur n'en a pas demandé une. */
+      audioStreamIndex: audioStreamForPlayback?.Index ?? null,
       /**
        * La langue de tournage, pour la mention « (VO) » — la même que sur le lecteur natif.
        *

@@ -65,6 +65,8 @@ export interface PlayerListItem {
  */
 export interface PlayerListsPayload {
   requests: PlayerRequest[];
+  /** Jellyseerr n'a pas répondu : `requests` est vide faute d'avoir pu être lu (24/12/2026). */
+  requestsUnavailable?: true;
   toWatch: PlayerListItem[];
   watched: PlayerListItem[];
 }
@@ -102,7 +104,7 @@ export async function GET(req: NextRequest) {
     const who = { userId, jfId: session.jfId ?? null };
     const [lib, requests, index, hidden] = await Promise.all([
       playableLibrary(),
-      config.jellyseerr.apiKey ? getPlayerRequests(session).catch(() => []) : Promise.resolve([]),
+      config.jellyseerr.apiKey ? getPlayerRequests(session).catch(() => null) : Promise.resolve([]),
       syncWatched(who)
         .catch(() => {})
         .then(() => libraryIndex()),
@@ -210,7 +212,9 @@ export async function GET(req: NextRequest) {
     const byTitle = (a: PlayerListItem, b: PlayerListItem) => a.title.localeCompare(b.title);
 
     return {
-      requests,
+      // Une panne de Jellyseerr n'emporte pas les autres listes, mais elle se dit.
+      requests: requests ?? [],
+      ...(requests === null ? { requestsUnavailable: true as const } : {}),
       // Une seule liste depuis le 21/09/2026 : les anciens « à demander » et « favoris » ont été
       // ramenés à « À voir » par `migrate()`, où ils apparaissaient déjà ici — mais pas dans la
       // rangée « Ma liste » du cinéma, qui ne lisait que to_watch.

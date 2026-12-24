@@ -320,6 +320,39 @@ def test_execution_avec_lecture_simulee(client, monkeypatch):
     assert [i["itemId"] for i in since["items"]] == [ITEM]
 
 
+def test_nouvelle_demande_pendant_la_mesure(client, monkeypatch):
+    """Un sous-titre ajouté à côté et une nouvelle demande avant la fin : elle reste en file (24/12/2026)."""
+    db = client.db
+    sp = _speech_row(db)
+    one = _ext_file(_srt(cues_from(sp, 3.0, 1.0)))
+    two = one.replace(".srt", ".bis.srt")
+    open(two, "w").write(_srt(cues_from(sp, 0.0, 1.0)))
+    client.post("/subsync/jobs", json=subjob(externals=[{"path": one}]), headers=AUTH)
+    again = {"fail": False}
+
+    def probe_during(path):
+        if again.pop("post", True):
+            r = client.post("/subsync/jobs", json=subjob(externals=[{"path": one}, {"path": two}]), headers=AUTH)
+            assert r.status_code == 202
+        if again["fail"]:
+            raise RuntimeError("illisible")
+        return [], DUR
+
+    monkeypatch.setattr(J, "probe_subtitles", probe_during)
+    assert J.run_job(db, J.next_job(db), lambda: None, lambda: False) == "yield"
+    # La mesure faite est gardée, la nouvelle demande attend, puis mesure les deux fichiers.
+    assert db.one("SELECT COUNT(*) FROM subsync_results WHERE item_id=?", (ITEM,))[0] == 1
+    again["post"] = False
+    assert J.run_job(db, J.next_job(db), lambda: None, lambda: False) == "done"
+    item = client.get(f"/subsync/results?itemId={ITEM}", headers=AUTH).json()["items"][0]
+    assert item["status"] == "done" and len(item["tracks"]) == 2
+    # Même garde quand la mesure échoue.
+    client.post("/subsync/jobs", json=subjob(externals=[{"path": one}]), headers=AUTH)
+    again.update(post=True, fail=True)
+    assert J.run_job(db, J.next_job(db), lambda: None, lambda: False) == "failed"
+    assert J.next_job(db)["error"] is None
+
+
 def test_execution_cede_la_place(client, monkeypatch):
     db = client.db
     client.post("/subsync/jobs", json=subjob(externals=[]), headers=AUTH)

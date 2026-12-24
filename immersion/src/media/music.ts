@@ -107,6 +107,9 @@ export function cueMusic(track: number, seconds: number): void {
   if (d.track !== index || !d.element.src) {
     d.track = index;
     d.element.src = assetUrl(TRACKS[index]);
+    // Changer de source met l'élément en pause, et `setMusic` ne rappelle rien quand la chaîne était déjà allumée :
+    // elle restait affichée en marche, muette (24/12/2026).
+    if (d.wanted && !d.quiet) void d.element.play().catch(() => undefined);
   }
   const place = () => {
     const duration = d.element.duration;

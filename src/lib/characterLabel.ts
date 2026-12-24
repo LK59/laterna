@@ -12,6 +12,8 @@
  * trie sur la forme anglaise d'origine.
  */
 
+import { departmentLabel } from "@/lib/personDepartment";
+
 type Translate = (key: string) => string;
 
 /** Les marqueurs entre parenthèses, où qu'ils soient : « Woody (voice) (archive footage) ». */
@@ -47,4 +49,12 @@ export function characterLabel(raw: string | null | undefined, t: Translate): st
       .join("")
       .replace(PAREN, (_, m: string) => `(${t(`person.role.${PAREN_KEYS[m.toLowerCase()]}`)})`)
   );
+}
+
+/**
+ * Ce qu'une personne a fait sur ce titre : son personnage, sinon son métier (« Réalisation ») pour un
+ * titre qu'elle a réalisé ou créé sans y jouer. Vide quand TMDB ne dit ni l'un ni l'autre.
+ */
+export function creditLabel(credit: { character?: string | null; department?: string | null }, t: Translate): string {
+  return characterLabel(credit.character, t) || (departmentLabel(t, credit.department) ?? "");
 }

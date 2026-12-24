@@ -48,7 +48,9 @@ export function dispatch(command: Command, origin: "local" | "remote" = "local")
   const state = useStore.getState();
   const playback = state.playback;
   const live = playback.status === "playing" || playback.status === "paused";
-  if (!(command.type === "open" && command.auto)) noteViewerPresent();
+  // Seulement un geste d'ici : dans un salon, l'épisode suivant revient du service en commandes `remote`, qui remettaient
+  // le compteur à zéro — « Toujours là ? » ne venait jamais, et la série s'enchaînait toute la nuit (24/12/2026).
+  if (origin === "local" && !(command.type === "open" && command.auto)) noteViewerPresent();
   if (origin === "local" && sharedPlayback?.(command)) return;
   switch (command.type) {
     case "open":

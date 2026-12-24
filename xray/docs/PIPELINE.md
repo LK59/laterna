@@ -387,7 +387,9 @@ bouge les lèvres** — seulement là où cela peut servir, car c'est cher.
    reste sans nom (`conflict`). Les segments ainsi nommés portent `via: "asd"`.
 
 **Plafond** : `XRAY_ASD_BUDGET_S` secondes de processeur par élément (ffmpeg compris, 600 par défaut) ;
-au-delà, ce qui est lu compte, le reste reste indécis. Entre deux fenêtres, l'ouvrier cède la place à un
+au-delà, ce qui est lu compte, le reste reste indécis. Pendant que la voie B finit son élément, le
+relevé d'une fenêtre est borné par le temps écoulé × `XRAY_ASD_THREADS` (`CpuMeter`) : le calcul de l'autre
+voie ne compte pas dans ce plafond. Entre deux fenêtres, l'ouvrier cède la place à un
 ordre `normal` ou `high` et reprend plus tard où il en était. Les votes sont gardés à travers les
 renommages : ils sont rattachés aux morceaux du moment par leurs instants.
 

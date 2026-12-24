@@ -72,18 +72,24 @@ export function useSheetPlay(
   const episodesKey = `/api/cinema/series/${title.jellyfinItemId}/episodes`;
   const { data: episodesData, error: episodesError } = useSWR<CinemaEpisodesPayload>(isSeries ? episodesKey : null, fetcher);
   const progress = title.kind === "movie" ? title.progress : undefined;
+  // « À suivre » n'a pas répondu mais la liste est là (`nextUnknown`) : « Lire S1·É1 » ne se suppose que
+  // d'une série jamais entamée — la liste le dit —, sinon on renverrait au début quelqu'un en saison 3.
+  const alreadyStarted = !!episodesData?.nextUnknown && episodesData.seasons.some((s) => s.episodes.some((e) => e.watched || !!e.resumeTicks));
+  // La liste a échoué et rien n'en est gardé (la route répond 502 depuis le 24/12/2026, plus une liste vide) : rien
+  // ne dit si la série est entamée, et un appui retenu partait sur S1·É1 à la place du bon épisode.
+  const listFailed = episodesError !== undefined && episodesData === undefined;
   // L'épisode que Lire lancerait : celui du serveur quand la liste est là, sinon celui que « À
   // suivre » ou « Reprendre », gardés sur l'appareil, connaissent déjà — voir `sheetFacts.ts`. Pour un
   // film, `known` est la réponse de Jellyfin, pas l'arrivée de la requête : la route revient avec
   // `known: false` quand Jellyfin n'a pas répondu, et ce silence se lisait « aucune reprise ».
   const facts = useSheetPlayFacts(
     title.kind === "series"
-      ? { kind: "series", jellyfinItemId: title.jellyfinItemId, sonarrId: title.sonarrId, firstEpisode: title.firstEpisode }
+      ? { kind: "series", jellyfinItemId: title.jellyfinItemId, sonarrId: title.sonarrId, firstEpisode: alreadyStarted || listFailed ? null : title.firstEpisode }
       : { kind: "movie", jellyfinItemId: title.jellyfinItemId },
     title.title,
     isSeries
       ? episodesData
-        ? { kind: "series", known: true, episode: episodesData.nextEpisode }
+        ? { kind: "series", known: !episodesData.nextUnknown, episode: episodesData.nextEpisode }
         : undefined
       : progress
         ? { kind: "movie", known: progress.known === true, resumeTicks: progress.resumeTicks, runtimeTicks: progress.runtimeTicks }
@@ -112,7 +118,9 @@ export function useSheetPlay(
     episodesData,
     episodesError,
     playPending,
-    waitForServer: facts.guessed && episodesError === undefined,
+    // Rien à attendre non plus quand la liste est là sans l'épisode à suivre (`nextUnknown`) : le serveur a
+    // déjà répondu tout ce qu'il savait, et l'appui restait retenu pour toujours.
+    waitForServer: facts.guessed && episodesError === undefined && !episodesData?.nextUnknown,
     fileMissing,
     offlinePlayable,
     episodeCode,

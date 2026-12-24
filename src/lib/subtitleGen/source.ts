@@ -110,6 +110,21 @@ export function sourceHash(cues: SourceCue[]): string {
   return h.digest("hex").slice(0, 32);
 }
 
+/** Jellyfin a répondu qu'il ne rend pas cette piste — le statut dit si c'est la piste ou lui. */
+export class TrackUnreadable extends Error {
+  constructor(index: number, readonly status: number) {
+    super(`piste ${index} illisible (${status})`);
+  }
+}
+
+/**
+ * Cet échec de lecture vient-il de Jellyfin, pour un moment (réseau, délai, 502, 503, 504 — il redémarre) ? Un 404
+ * ou un 500 parle de la piste : il l'a cherchée ou convertie, et n'y arrivera pas mieux dans une minute.
+ */
+export function isPassingReadFailure(error: unknown): boolean {
+  return !(error instanceof TrackUnreadable) || [502, 503, 504].includes(error.status);
+}
+
 /**
  * Lire une piste par Jellyfin, qui la convertit en WebVTT — intérieure ou voisine, la même adresse.
  * Une piste intérieure à un Matroska est extraite du fichier entier : 14 s mesurées sur *Dans ses
@@ -118,6 +133,6 @@ export function sourceHash(cues: SourceCue[]): string {
 export async function fetchSourceCues(itemId: string, mediaSourceId: string, index: number, fetchImpl: typeof fetch = fetch): Promise<SourceCue[]> {
   const url = `${config.jellyfin.url}/Videos/${itemId}/${mediaSourceId}/Subtitles/${index}/Stream.vtt`;
   const res = await fetchImpl(url, { headers: jellyfinAuthHeaders(config.jellyfin.apiKey), signal: AbortSignal.timeout(180_000) });
-  if (!res.ok) throw new Error(`piste ${index} illisible (${res.status})`);
+  if (!res.ok) throw new TrackUnreadable(index, res.status);
   return parseSubtitles(await res.text()).map((c) => ({ start: c.startSeconds, end: c.endSeconds, text: c.text }));
 }

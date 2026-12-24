@@ -36,7 +36,7 @@ const F1 = film(1, "Premier");
 const F2 = film(2, "Deuxième");
 const F3 = film(3, "Troisième");
 
-const moviesPayload = {
+const moviesPayload: Record<string, unknown> = {
   genres: ["Drame"],
   rows: { Drame: [F1, F2, F3] },
   spotlight: [F1, F2],
@@ -232,6 +232,21 @@ describe("le focus rendu à la grille", () => {
     expect(document.activeElement).toBe(card);
   });
 
+  // 24/12/2026 : le retour du navigateur — la touche Retour d'une télécommande — ne passe pas par la croix. Le focus
+  // tombait sur la page, et la flèche suivante repartait de la première carte.
+  it("revient aussi par le retour du navigateur", async () => {
+    render(<CinemaClient />);
+    const card = gridCards().filter((c) => c.getAttribute("data-tv-row") === "genre-Drame")[1];
+    card.focus();
+    fireEvent.click(card);
+    expect(screen.getByTestId("fiche-2")).toBeInTheDocument();
+    screen.getByText("fermer Deuxième").focus();
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByTestId("fiche-2")).toBeNull());
+    await act(() => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+    expect(document.activeElement).toBe(card);
+  });
+
   // Le symptôme : une fiche ouverte depuis la recherche rendait, en se refermant, le focus à une
   // affiche de l'accueil — cachée sous la recherche retrouvée.
   it("pas quand la fiche refermée découvre la recherche", async () => {
@@ -286,6 +301,38 @@ describe("Films ↔ Séries sans reconstruction (25/09/2026)", () => {
     act(() => cinemaNavigate({ tab: "movies" }, "replace"));
     expect(filmsAvant!.isConnected).toBe(true);
     expect(filmsAvant!.closest("[data-tab-hidden]")).toBeNull();
+  });
+});
+
+// 24/12/2026 : aucun film visible (tags bloqués, bibliothèque de séries seule) mettait un écran plein à la place du
+// cinéma — ni bascule, ni séries, ni fiche.
+describe("un catalogue de films vide", () => {
+  it("le dit en une ligne, et laisse la bascule et les séries", () => {
+    const before = { ...moviesPayload };
+    Object.assign(moviesPayload, { genres: [], rows: {}, spotlight: [] });
+    try {
+      render(<CinemaClient />);
+      expect(screen.getAllByText("cinema.empty")).toHaveLength(1);
+      // Rien ne recouvre l'accueil : la bascule Films/Séries reste, et mène aux séries.
+      expect(screen.getAllByText("cinema.seriesTab").length).toBeGreaterThan(0);
+      act(() => cinemaNavigate({ tab: "series" }, "replace"));
+      expect(document.querySelector("[data-tab-hidden]")).not.toBeNull();
+    } finally {
+      Object.assign(moviesPayload, before);
+    }
+  });
+
+  // L'adresse seule rend l'accueil inerte : sans grille par-dessus, plus rien ne répondait.
+  it("« Tous les films » ouvre quand même la grille complète", () => {
+    const before = { ...moviesPayload };
+    Object.assign(moviesPayload, { genres: [], rows: {}, spotlight: [] });
+    try {
+      render(<CinemaClient />);
+      fireEvent.click(screen.getByRole("button", { name: "player.browse.all.movies" }));
+      expect(screen.getByTestId("grille-complete")).toBeInTheDocument();
+    } finally {
+      Object.assign(moviesPayload, before);
+    }
   });
 });
 

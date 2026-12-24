@@ -204,6 +204,19 @@ describe("PlaybackProvider — la minuterie de veille", () => {
     act(() => result.current.play({ itemId: "2", title: "Movie B", resumeAt: 0 }));
     expect(sleepTimerStore.get().mode).toBe("off");
   });
+
+  // Le lecteur hors ligne enchaîne par une nouvelle ouverture : endormi, on y perdait la minuterie au
+  // premier épisode suivant (24/12/2026).
+  it("passe à l'épisode suivant d'un téléchargement, qui est une nouvelle ouverture", async () => {
+    const { sleepTimerStore } = await import("@/lib/sleepTimer");
+    const { result } = renderHook(() => usePlayback(), { wrapper });
+    act(() => result.current.play({ itemId: "ep1", title: "Episode 1", resumeAt: 0, offline: { id: "d1" } }));
+    act(() => sleepTimerStore.choose("60"));
+    sleepTimerStore.tick(20 * 60_000, true);
+    act(() => result.current.play({ itemId: "ep2", title: "Episode 2", resumeAt: 0, continues: true, offline: { id: "d2" } }));
+    expect(sleepTimerStore.get()).toMatchObject({ mode: "60", remainingMs: 40 * 60_000 });
+    act(() => result.current.close());
+  });
 });
 
 describe("la règle des deux minutes (DECISIONS.md §78)", () => {

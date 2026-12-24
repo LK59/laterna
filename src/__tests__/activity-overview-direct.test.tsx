@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, act } from "@testing-library/react";
+import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { buildSeances } from "@/lib/activity/seances";
 import type { LogRecord } from "@/lib/activity/logReader";
@@ -115,5 +115,36 @@ describe("Activité — le direct se met à jour sans recharger", () => {
     await flush(20_000);
     expect(screen.getByText("activity.live.nobody")).toBeTruthy();
     expect(screen.getAllByText(/Ted Lasso/).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("« À gérer » — une ligne effacée", () => {
+  // 24/12/2026 : retenue par sa seule clé, elle ne revenait pas avec un nouvel événement, panneau ouvert.
+  it("part tout de suite, et revient avec l'événement suivant sans rouvrir le panneau", async () => {
+    const failure = (at: number) => ({
+      key: "ted", itemId: "ted", title: "Ted Lasso", seances: 1, failed: 1, failures: 2, lastFailure: at,
+      reasons: [{ reason: "error: x", count: 2 }],
+      viewers: [{ user: "Cyril", device: "Mac", seances: 1, failed: 1, failedSeances: ["s1"], elsewhere: { seances: 0, failed: 0 } }],
+      verdict: { kind: "alone", user: "Cyril", device: "Mac" },
+    });
+    const show = (at: number) => {
+      serve(null, []);
+      overview.household = { ...household, diagnosis: [failure(at)] };
+    };
+    show(NOW - 60_000);
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <ActivityOverview />
+      </SWRConfig>
+    );
+    await flush();
+    fireEvent.click(screen.getByLabelText("activity.dash.dismiss"));
+    await flush();
+    expect(screen.queryByLabelText("activity.dash.dismiss")).toBeNull();
+    await flush(20_000);
+    expect(screen.queryByLabelText("activity.dash.dismiss")).toBeNull();
+    show(NOW - 1_000);
+    await flush(20_000);
+    expect(screen.getByLabelText("activity.dash.dismiss")).toBeTruthy();
   });
 });

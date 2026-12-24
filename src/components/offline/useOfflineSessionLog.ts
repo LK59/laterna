@@ -6,10 +6,11 @@ import { reportPlayback } from "@/lib/reportPlayback";
 import { clearUnsentStop, saveUnsentStop, touchUnsentStop } from "@/lib/unsentStop";
 import { newPlayerSessionId, watchElementWaits, WatchedClock } from "@/lib/playerSessionTally";
 import type { OfflineDownload } from "@/lib/offline/downloads";
+import type { SleepMode } from "@/lib/sleepTimer";
 
 /**
- * La séance du lecteur hors ligne au journal du lecteur (02/11/2026) : un `start` et un `stop`,
- * rien d'autre — `player: "hors-ligne"`.
+ * La séance du lecteur hors ligne au journal du lecteur (02/11/2026) : un `start` et un `stop`, et la
+ * mise en veille (`pause`) — rien d'autre. `player: "hors-ligne"`.
  *
  * Il n'écrivait rien : il rapportait sa position à Jellyfin et c'était tout. La première personne à
  * regarder ses téléchargements pour de bon a vu deux semaines de séries passer sous le nez de la page
@@ -26,10 +27,13 @@ export function useOfflineSessionLog(
   ready: boolean,
   download: OfflineDownload | null | undefined,
   counts: RefObject<{ device: number; server: number }>
-): { endAs: (why: "next") => void } {
+): { endAs: (why: "next") => void; slept: (mode: SleepMode, at: number) => void } {
   const sessionRef = useRef<string | null>(null);
   const whyRef = useRef<"close" | "next">("close");
   const sentRef = useRef(false);
+  const factsRef = useRef<Record<string, unknown> | null>(null);
+  /** La minuterie de veille qui a arrêté le film, pour la ligne `stop` (§43). */
+  const sleptRef = useRef<SleepMode | null>(null);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -49,6 +53,7 @@ export function useOfflineSessionLog(
       quality: download.quality,
       audio: download.audioLabel,
     };
+    factsRef.current = facts;
     reportPlayback("start", {
       ...facts,
       resumeAt: Math.round(video.currentTime),
@@ -75,6 +80,7 @@ export function useOfflineSessionLog(
       watched: clock.seconds(Date.now()),
       at: Math.round(video.currentTime),
       ended,
+      ...(sleptRef.current ? { sleepTimer: sleptRef.current } : {}),
       deviceMB: Math.round(counts.current.device / 1e5) / 10,
       serverMB: Math.round(counts.current.server / 1e5) / 10,
       // Les sous-titres d'un passage rejoué (§150) — rien tant qu'aucune aide n'a paru.
@@ -122,5 +128,10 @@ export function useOfflineSessionLog(
   const endAs = useCallback((why: "next") => {
     whyRef.current = why;
   }, []);
-  return { endAs };
+  /** La mise en veille : la même ligne `pause` que les deux autres lecteurs (§43). */
+  const slept = useCallback((mode: SleepMode, at: number) => {
+    sleptRef.current = mode;
+    if (factsRef.current) reportPlayback("pause", { ...factsRef.current, why: "veille", sleepTimer: mode, at: Math.round(at) });
+  }, []);
+  return { endAs, slept };
 }

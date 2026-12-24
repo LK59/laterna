@@ -65,6 +65,7 @@ export function useSheetKeys({
         handlers.current.onClose();
         return;
       }
+      if (e.altKey || e.ctrlKey || e.metaKey) return; // le retour du navigateur, voir `useTvGridNav`
       handlers.current.onKey?.(e);
     }
     window.addEventListener("keydown", onKeyDown);

@@ -12,6 +12,7 @@ import { useT } from "@/components/TranslationProvider";
 import type { CinemaMovie, CinemaMoviesPayload } from "@/app/api/cinema/movies/route";
 import type { CinemaSeries, CinemaSeriesPayload } from "@/app/api/cinema/series/route";
 import { scrollBehavior } from "@/lib/reducedMotion";
+import { DETAIL_MENU_ITEM } from "@/components/cinema/detailMenu";
 
 // "Plus comme ça", at the bottom of a detail sheet — but only titles from your own library, so
 // everything it proposes can be started on the spot (see lib/cinemaSimilar for why not TMDB's
@@ -160,7 +161,7 @@ export function similarRowKeyNav(e: KeyboardEvent, container: HTMLElement | null
   const cards = Array.from(container.querySelectorAll<HTMLButtonElement>("[data-detail-similar]"));
   if (cards.length === 0) return false;
 
-  const menu = Array.from(container.querySelectorAll<HTMLButtonElement>("[data-detail-menu]"));
+  const menu = Array.from(container.querySelectorAll<HTMLButtonElement>(DETAIL_MENU_ITEM));
   const active = document.activeElement as HTMLElement | null;
   const rows = detailRows(cards);
   const rowIdx = rows.findIndex((r) => r.includes(active as HTMLButtonElement));

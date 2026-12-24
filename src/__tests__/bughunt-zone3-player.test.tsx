@@ -143,7 +143,7 @@ describe("zone 3 — un double-clic hors de l'image ne passe pas en plein écran
     Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
     const r = await setup(props);
     const box = r.getByTestId("container");
-    box.requestFullscreen = vi.fn(() => Promise.resolve());
+    document.documentElement.requestFullscreen = vi.fn(() => Promise.resolve());
     return { ...r, box };
   }
 
@@ -159,7 +159,7 @@ describe("zone 3 — un double-clic hors de l'image ne passe pas en plein écran
     await clickWith(cardText, "mouse", 1);
     await clickWith(cardText, "mouse", 2);
     await act(async () => void fireEvent.doubleClick(cardText));
-    expect(box.requestFullscreen).not.toHaveBeenCalled();
+    expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
   });
 
   it("sur le titre de la barre du bas (son clic est arrêté, son double-clic non)", async () => {
@@ -168,7 +168,7 @@ describe("zone 3 — un double-clic hors de l'image ne passe pas en plein écran
     await clickWith(title, "mouse", 1);
     await clickWith(title, "mouse", 2);
     await act(async () => void fireEvent.doubleClick(title));
-    expect(box.requestFullscreen).not.toHaveBeenCalled();
+    expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
   });
 });
 

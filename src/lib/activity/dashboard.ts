@@ -408,14 +408,19 @@ export function feedOf(f: FeedFilter, now = Date.now(), clearedAt = 0): Seance[]
     .slice(0, 60);
 }
 
+const minorOf = (version: string) => version.split(".").slice(0, 2).join(".");
+
 /**
  * Les séances ouvertes par une version arrivée ces trente jours ou une suivante, depuis la plus
  * récente qui en compte au moins dix : assez pour qu'un taux veuille dire quelque chose.
+ *
+ * Comparées sur leurs deux premiers chiffres : `releasesSince` ne rend plus que « 10.71 », les séances
+ * portent « 10.71.4 », et le taux ne s'affichait plus jamais (24/12/2026).
  */
 export function sinceVersionOf(seances: readonly Seance[], releases: readonly { version: string }[]): Dashboard["sinceVersion"] {
   for (let i = releases.length - 1; i >= 0; i--) {
-    const versions = new Set(releases.slice(i).map((r) => r.version));
-    const of = seances.filter((s) => s.version && versions.has(s.version));
+    const versions = new Set(releases.slice(i).map((r) => minorOf(r.version)));
+    const of = seances.filter((s) => s.version && versions.has(minorOf(s.version)));
     if (of.length >= 10) return { version: releases[i].version, seances: of.length, clean: of.filter((s) => problemsOf(s) === 0).length };
   }
   return null;
@@ -553,12 +558,15 @@ export async function requestStats(now = Date.now()): Promise<RequestStats> {
   };
   const oldest = results.reduce((m, r) => Math.min(m, Date.parse(r.createdAt) || now), now);
   const seances = seancesSince(Math.min(now - 60 * DAY, oldest), now);
-  const firstWatch = new Map<string, number>();
+  // Toutes les séances, pas la seule première (24/12/2026) : qui avait vu la saison 1 avant de demander la 2 ne
+  // l'avait « jamais regardée ». D'une série, seules comptent les saisons demandées, quand Seerr les dit.
+  const watches = new Map<string, { start: number; season: number | null }[]>();
   for (const x of seances) {
     const key = keyOfSeance(x);
     if (!key) continue;
     const k = `${key}|${x.user.toLowerCase()}`;
-    if (!firstWatch.has(k) || x.start < (firstWatch.get(k) as number)) firstWatch.set(k, x.start);
+    const season = / — S(\d+)E\d+/.exec(x.title)?.[1];
+    watches.set(k, [...(watches.get(k) ?? []), { start: x.start, season: season ? Number(season) : null }]);
   }
   // Toutes les demandes lues (les deux cents dernières) : l'écran les découpe selon la période choisie.
   const enriched = await enrichRequests(results).catch(() => results);
@@ -567,10 +575,13 @@ export async function requestStats(now = Date.now()): Promise<RequestStats> {
     const key = r.media.tmdbId ? `${r.media.mediaType === "tv" ? "tv" : "movie"}:${r.media.tmdbId}` : null;
     const who = r.requestedBy as { displayName?: string; username?: string; jellyfinUsername?: string };
     const names = [who.jellyfinUsername, who.username, who.displayName].filter((n): n is string => !!n).map((n) => n.toLowerCase());
+    const seasons = new Set(((r as { seasons?: { seasonNumber?: number }[] }).seasons ?? []).map((s) => s.seasonNumber));
     let watchedAt: number | null = null;
     for (const n of names) {
-      const t = key ? firstWatch.get(`${key}|${n}`) : undefined;
-      if (t !== undefined && t >= createdAt && (watchedAt === null || t < watchedAt)) watchedAt = t;
+      for (const { start, season } of (key && watches.get(`${key}|${n}`)) || []) {
+        if (start < createdAt || (season !== null && seasons.size > 0 && !seasons.has(season))) continue;
+        if (watchedAt === null || start < watchedAt) watchedAt = start;
+      }
     }
     return {
       title: r.media.title ?? "?",

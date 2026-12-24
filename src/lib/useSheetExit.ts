@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, type CSSProperties } from "react";
+import { usePlaybackMode } from "@/components/PlaybackProvider";
+import { playerHoldsKeyboard } from "@/lib/playerKeyboard";
 import { sheetKeyBelongsElsewhere } from "@/lib/useSheetKeys";
 
 /**
@@ -24,19 +26,23 @@ import { sheetKeyBelongsElsewhere } from "@/lib/useSheetKeys";
  *  * `style` coupe les pointeurs, à poser sur la racine de la fiche.
  *
  * `listening` dit si la fiche écoute le clavier en dehors de toute sortie : une fiche du dessous,
- * ou une fiche qui a ouvert sa propre fenêtre par-dessus (visionneuse, synopsis), se tait.
+ * ou une fiche qui a ouvert sa propre fenêtre par-dessus (visionneuse, synopsis), se tait. Le lecteur
+ * en plein écran, lui, se demande ici (`playerHoldsKeyboard`, §7.3) : aucune des fiches ne le savait, et
+ * Échap pendant un film lancé depuis sa fiche hors ligne refermait la fiche — et, leurs entrées
+ * d'historique étant empilées, le film avec elle (24/12/2026).
  */
 export function useSheetExit(
   close: () => void,
   { leaving, listening = true }: { leaving: boolean; listening?: boolean }
 ): { requestClose: () => void; style: CSSProperties } {
+  const playerOwnsKeyboard = playerHoldsKeyboard({ mode: usePlaybackMode() });
   const requestClose = useCallback(() => {
     if (leaving) return;
     close();
   }, [leaving, close]);
 
   useEffect(() => {
-    if (leaving || !listening) return;
+    if (leaving || !listening || playerOwnsKeyboard) return;
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape" && e.key !== "Backspace") return;
       // Une feuille posée par-dessus, ou Retour arrière dans un champ : la touche n'est pas pour la
@@ -49,7 +55,7 @@ export function useSheetExit(
     }
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [leaving, listening, close]);
+  }, [leaving, listening, playerOwnsKeyboard, close]);
 
   return { requestClose, style: leaving ? { pointerEvents: "none" } : {} };
 }

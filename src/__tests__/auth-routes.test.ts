@@ -87,6 +87,30 @@ describe("POST /api/auth/login", () => {
   });
 });
 
+// 24/12/2026 : `/login` se montre maintenant malgré une session (« Se reconnecter », fin de l'assistant) ;
+// l'ancienne restait ouverte sept jours, seul le cookie était remplacé.
+describe("une connexion ferme la session que le navigateur avait", () => {
+  it("le compte local : la ligne et l'appareil Jellyfin de l'ancienne session", async () => {
+    mockSessionDb.delete.mockReturnValueOnce("cine-app-1234" as never);
+    const { createSessionToken } = await import("@/lib/auth");
+    const { token, jti } = await createSessionToken("victor", "user", "victor", "abc", "jf-token");
+    const { POST } = await import("@/app/api/auth/login/route");
+    expect((await POST(fakeReq({ body: { username: "admin", password: "secret" }, cookie: token }))).status).toBe(200);
+    expect(mockSessionDb.delete.mock.calls).toEqual([[jti]]);
+    expect(mockRevoke.devices).toHaveBeenCalledWith(["cine-app-1234"], "remplacée par une connexion");
+  });
+
+  it("un refus ne ferme rien, et un ménage qui échoue ne fait pas échouer la connexion", async () => {
+    const { createSessionToken } = await import("@/lib/auth");
+    const { token } = await createSessionToken("victor", "user", "victor", "abc", "jf-token");
+    const { POST } = await import("@/app/api/auth/login/route");
+    expect((await POST(fakeReq({ body: { username: "admin", password: "faux" }, cookie: token }))).status).toBe(401);
+    expect(mockSessionDb.delete).not.toHaveBeenCalled();
+    mockSessionDb.delete.mockImplementationOnce(() => { throw new Error("base occupée"); });
+    expect((await POST(fakeReq({ body: { username: "admin", password: "secret" }, cookie: token }))).status).toBe(200);
+  });
+});
+
 describe("POST /api/auth/logout", () => {
   it("clears the session cookie", async () => {
     const { POST } = await import("@/app/api/auth/logout/route");

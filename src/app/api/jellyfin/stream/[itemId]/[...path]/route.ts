@@ -15,6 +15,7 @@ import { assertVisible } from "@/lib/itemVisibility";
 import { encodePlaylist } from "@/lib/playlistEncoding";
 import { noteMediaRead } from "@/lib/repliques/playbackActivity";
 import {
+  burnsSubtitle,
   classifyStreamPath,
   filterStreamQuery,
   forceStreamCopy,
@@ -49,6 +50,12 @@ import { lengthHeader, upstreamLengthHeader } from "@/lib/responseFraming";
 // same), a real server-timing race that Firefox was silently protecting us from all along.
 const UPSTREAM_RETRY_DELAYS_MS = [200, 500, 1000];
 const UPSTREAM_HEADERS_TIMEOUT_MS = 30_000;
+/**
+ * Un sous-titre incrusté (diffusion AirPlay) : avant le premier morceau, Jellyfin lit le fichier entier pour
+ * l'extraire — plus d'une minute pour un gros film, au premier passage. Le lecteur attend autant
+ * (`BURNED_SUBTITLE_LIMIT_MS`) : à 30 s, le relais coupait la demande et la diffusion échouait (24/12/2026).
+ */
+const BURNED_SUBTITLE_HEADERS_TIMEOUT_MS = 120_000;
 
 async function fetchWithRetry(target: string, headers: Record<string, string>, signal: AbortSignal) {
   // Témoin du coupe-circuit, jamais retenu : voir `relayJellyfinFetch` (F79).
@@ -285,7 +292,7 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     const headerWait = new AbortController();
     const headerTimer = setTimeout(
       () => headerWait.abort(new DOMException("Jellyfin n'a pas répondu", "TimeoutError")),
-      UPSTREAM_HEADERS_TIMEOUT_MS
+      transcode && burnsSubtitle(query.params) ? BURNED_SUBTITLE_HEADERS_TIMEOUT_MS : UPSTREAM_HEADERS_TIMEOUT_MS
     );
     let res: Response;
     try {

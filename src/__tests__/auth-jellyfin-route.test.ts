@@ -15,10 +15,11 @@ vi.mock("@/lib/clients/jellyseerr", () => ({
 const mockCreateSessionToken = vi.fn();
 vi.mock("@/lib/auth", () => ({
   createSessionToken: (...args: unknown[]) => mockCreateSessionToken(...args),
+  verifySessionToken: async (token?: string) => (token === "ancien" ? { jti: "jti-0" } : null),
   SESSION_COOKIE: "cine_session",
   SESSION_MAX_AGE: 3600,
 }));
-const mockSessionDb = { create: vi.fn((): string[] => []) };
+const mockSessionDb = { create: vi.fn((): string[] => []), delete: vi.fn((): string | null => null) };
 const mockUserPrefsDb = { getLang: vi.fn() };
 vi.mock("@/lib/db", () => ({ sessionDb: mockSessionDb, userPrefsDb: mockUserPrefsDb }));
 let rateLimitOk = true;
@@ -26,8 +27,9 @@ vi.mock("@/lib/rateLimiter", async (importOriginal) => ({ ...(await importOrigin
 vi.mock("@/lib/i18n", () => ({ LOCALE_COOKIE: "cine-lang" }));
 vi.mock("@/lib/api-helpers", () => ({ getClientIp: () => "1.2.3.4" }));
 
-function fakeReq(body: unknown, headers: Record<string, string> = {}): NextRequest {
+function fakeReq(body: unknown, headers: Record<string, string> = {}, cookie?: string): NextRequest {
   return {
+    cookies: { get: () => (cookie ? { value: cookie } : undefined) },
     json: async () => body,
     // La signature du navigateur, pour l'appareil que retient la session (23/09/2026).
     headers: new Headers({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", ...headers }),
@@ -84,6 +86,20 @@ describe("POST /api/auth/jellyfin", () => {
     const auth = ((authenticateCall()[1] as RequestInit).headers as Record<string, string>).Authorization;
     expect(auth).toContain('Device="Navigateur"');
     expect(auth).not.toContain("Server");
+  });
+
+  // 24/12/2026 : « Se reconnecter » laissait l'ancienne session ouverte, un appareil fantôme dans le Compte.
+  it("ferme la session que ce navigateur avait, une fois la connexion réussie seulement", async () => {
+    const { POST } = await import("@/app/api/auth/jellyfin/route");
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 401 });
+    await POST(fakeReq({ username: "victor", password: "faux" }, {}, "ancien"));
+    expect(mockSessionDb.delete).not.toHaveBeenCalled();
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ User: { Name: "victor", Id: "jf-1", Policy: {} }, AccessToken: "jf-token" }),
+    });
+    expect((await POST(fakeReq({ username: "victor", password: "x" }, {}, "ancien"))).status).toBe(200);
+    expect(mockSessionDb.delete.mock.calls).toEqual([["jti-0"]]);
   });
 
   it("returns 429 when the IP is rate-limited", async () => {

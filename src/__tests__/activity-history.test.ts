@@ -31,7 +31,7 @@ function seance(id: string, user: string, t: number, watched: number, stall = fa
   return [
     { timestamp: new Date(t).toISOString(), kind: "start", ...base },
     ...(stall ? [{ timestamp: new Date(t + 60_000).toISOString(), kind: "stall", ...base }] : []),
-    { timestamp: new Date(t + 120_000).toISOString(), kind: "stop", why: "close", watched, ...base },
+    { timestamp: new Date(t + 120_000).toISOString(), kind: "stop", why: "close", watched, waits: 5, waitedMs: 9000, ...base },
   ];
 }
 
@@ -124,7 +124,8 @@ describe("depuis le début, alertes effacées", () => {
     const { allTimeSignals } = await import("@/lib/activity/activityHistory");
     expect(allTimeSignals(NOW)).toMatchObject({ seances: 2, stalls: 2 });
     const cleared = allTimeSignals(NOW, NOW + 1000);
-    expect(cleared).toMatchObject({ seances: 2, watchedSeconds: 4200, stalls: 0 });
+    // Les attentes restent, comme sur les autres périodes (24/12/2026).
+    expect(cleared).toMatchObject({ seances: 2, watchedSeconds: 4200, stalls: 0, waits: 10, waitedMs: 18_000 });
     expect(cleared.serverErrors).toEqual([]);
     expect(cleared.perDay.reduce((n, b) => n + b.problems, 0)).toBe(0);
   });
@@ -142,5 +143,14 @@ describe("la courbe qui remonte l'historique (07/11/2026)", () => {
     expect(series.reduce((n, d) => n + d.seances, 0)).toBe(1);
     expect(series.reduce((n, d) => n + d.watchedSeconds, 0)).toBe(3600);
     expect(first).toBe(localDay(new Date(at(40))));
+  });
+});
+
+describe("les étapes d'une séance", () => {
+  it("se rangent à l'instant qu'elles décrivent, une ligne renvoyée comprise (24/12/2026)", async () => {
+    const line = (min: number, fields: object) => ({ timestamp: new Date(at(1) + min * 60_000).toISOString(), session: "late", user: "anna", itemId: "a", title: "X", ...fields });
+    await writeLogs([line(0, { kind: "start" }), line(8, { kind: "seek" }), line(20, { kind: "stall", position: 300, resent: true, lateByMs: 15 * 60_000 })]);
+    const { findSeance } = await import("@/lib/activity/findSeance");
+    expect(findSeance("late")?.lines.map((l) => l.kind)).toEqual(["start", "stall", "seek"]);
   });
 });

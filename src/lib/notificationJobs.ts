@@ -70,6 +70,11 @@ export async function checkWatchlistAvailability(): Promise<void> {
      * autant d'annonces qui n'annonçaient rien. On compare donc la date d'arrivée à celle de
      * l'ajout : le fichier du film chez Radarr, l'entrée de la série chez Sonarr. Sans date, on se
      * tait — une annonce manquée vaut mieux qu'une fausse.
+     *
+     * La date du fichier change quand Radarr le remplace par une meilleure version : un film déjà là
+     * quand on l'a rangé est donc noté « déjà dit », sans rien envoyer, dès qu'on le constate — sinon
+     * son remplacement, des mois plus tard, l'annonçait comme arrivé (24/12/2026). La série n'en a pas
+     * besoin : sa date chez Sonarr ne bouge pas.
      */
     const arrivedMovie = new Map<number, number>();
     for (const m of movies) {
@@ -89,11 +94,20 @@ export async function checkWatchlistAvailability(): Promise<void> {
 
     for (const row of rows) {
       const arrivedAt = (row.media_type === "movie" ? arrivedMovie : arrivedSeries).get(row.tmdb_id);
-      if (arrivedAt === undefined || arrivedAt <= row.created_at) continue;
+      if (arrivedAt === undefined) continue;
+      const userName = nameOf.get(row.user_id) ?? row.user_id;
+      const key = `watchlist:${userName}:${row.media_type}`;
+      // Une marque d'avant ce rangement-ci ne compte pas : retiré de la liste puis rangé de nouveau, le
+      // titre s'attend de nouveau.
+      const said = availabilityNotifDb.hasBeenNotified(key, row.tmdb_id, row.created_at);
+      if (arrivedAt <= row.created_at) {
+        if (!said && row.media_type === "movie") availabilityNotifDb.markNotified(key, row.tmdb_id);
+        continue;
+      }
+      if (said) continue;
       // La liste range un compte sous son identifiant Jellyfin (le compte local, sous son nom : rien ne lui est caché).
       if (isJellyfinId(row.user_id) && (await hiddenOf(row.user_id)).has(`${row.media_type === "movie" ? "movie" : "series"}:${row.tmdb_id}`)) continue;
 
-      const userName = nameOf.get(row.user_id) ?? row.user_id;
       /**
        * Une fois par personne, et plus une fois pour tout le monde.
        *
@@ -102,8 +116,6 @@ export async function checkWatchlistAvailability(): Promise<void> {
        * La clé globale d'avant (`movie` / `series`) compte encore comme « déjà dit » : sans elle,
        * les titres déjà annoncés le seraient une seconde fois après ce changement.
        */
-      const key = `watchlist:${userName}:${row.media_type}`;
-      if (availabilityNotifDb.hasBeenNotified(key, row.tmdb_id)) continue;
       if (availabilityNotifDb.hasBeenNotified(row.media_type, row.tmdb_id)) continue;
 
       await sendPushToUser(userName, {
@@ -117,10 +129,34 @@ export async function checkWatchlistAvailability(): Promise<void> {
       availabilityNotifDb.markNotified(key, row.tmdb_id);
     }
 
-    availabilityNotifDb.cleanup(30 * 24 * 3600_000);
+    availabilityNotifDb.cleanupEpisodes(30 * 24 * 3600_000);
   } catch (err) {
     logError("notifications.watchlist-availability", err);
   }
+}
+
+const HISTORY_PAGE = 100;
+/** Mille lignes : au-delà, mieux vaut une annonce manquée qu'une relecture sans fin de l'historique. */
+const HISTORY_MAX_PAGES = 10;
+/** On lit une heure de plus que la fenêtre : la suppression précède l'import, parfois de plusieurs minutes. */
+const HISTORY_MARGIN_MS = 3600_000;
+
+/** Les lignes de l'historique de Sonarr depuis `since` (et la marge), de la plus ancienne à la plus récente. */
+async function sonarrHistorySince(since: number) {
+  const byId = new Map<number, { record: any; at: number }>();
+  for (let page = 1; page <= HISTORY_MAX_PAGES; page++) {
+    const records = (await sonarr.getHistory(HISTORY_PAGE, page)).records ?? [];
+    let oldest = Infinity;
+    for (const record of records) {
+      const at = Date.parse(record?.date);
+      if (!Number.isFinite(at) || typeof record.id !== "number") continue;
+      oldest = Math.min(oldest, at);
+      // Par identifiant : une ligne ajoutée entre deux pages décale la suivante et en répète une.
+      byId.set(record.id, { record, at });
+    }
+    if (records.length < HISTORY_PAGE || oldest <= since - HISTORY_MARGIN_MS) break;
+  }
+  return [...byId.values()].sort((a, b) => a.at - b.at || a.record.id - b.record.id);
 }
 
 /**
@@ -148,32 +184,41 @@ export async function checkWatchlistAvailability(): Promise<void> {
  * partie, sans une erreur nulle part : une requête sur une table vide réussit toujours.
  *
  * L'identifiant de l'enregistrement Sonarr sert de clé de dédoublonnage : il est unique et stable.
- * Cent entrées couvrent largement deux heures — l'historique mêle recherches, imports et
- * suppressions, mais pas à ce rythme ici.
+ * L'historique se lit page par page jusqu'au-delà de la fenêtre (24/12/2026) : cent entrées, toutes
+ * sortes mêlées, ne couvraient plus deux heures quand Sonarr rattrapait une grosse série, et l'épisode
+ * suivi importé juste avant n'était jamais annoncé.
  *
  * `episodeId` (l'épisode chez Sonarr) dédoublonne en plus par épisode (13/11/2026) : un même épisode
  * importé deux fois — la version 1080p de la nuit, puis la 2160p qui la remplace quelques heures plus
  * tard — fait deux enregistrements, donc deux clés, et « Nouvel épisode » partait deux fois. Constaté
  * dans `notifications.log` : *Ted Lasso* S04E09 annoncé deux fois le 30/09, S04E10 trois fois (07/10,
  * 12/10, 13/10), chacun à la suite d'un remplacement de fichier dans l'historique de Sonarr.
+ *
+ * Un import qui remplace un fichier est écarté à la source (24/12/2026) : Sonarr note d'abord la
+ * suppression de l'ancien (`episodeFileDeleted`, raison « Upgrade »), puis l'import du nouveau. Sans
+ * cela, la meilleure version d'un épisode vu depuis des mois — dont la marque est effacée, ou n'a
+ * jamais existé — s'annonçait comme un nouvel épisode. Le premier import d'un épisode remplacé dans la
+ * même fenêtre, lui, reste.
  */
 export async function recentEpisodeImports(
   since: number
 ): Promise<{ id: number; episodeId: number | null; tmdb_id: number; title: string; detail: string | null }[]> {
   // Sans Sonarr configuré, aucun import d'épisode à annoncer — et rien à lui demander (§48, §89).
   if (!serviceConfigured("sonarr")) return [];
-  const history = await sonarr.getHistory(100);
   const imports: { id: number; episodeId: number | null; tmdb_id: number; title: string; detail: string | null }[] = [];
-  for (const record of history.records ?? []) {
-    if (record?.eventType !== "downloadFolderImported") continue;
-    const at = Date.parse(record.date);
-    if (!Number.isFinite(at) || at <= since) continue;
+  /** Les épisodes dont Sonarr a retiré le fichier pour un meilleur : ce qui s'importe ensuite le remplace. */
+  const replaced = new Set<number>();
+  for (const { record, at } of await sonarrHistorySince(since)) {
+    const episodeId = typeof record.episodeId === "number" && record.episodeId > 0 ? record.episodeId : null;
+    if (episodeId !== null && record.eventType === "episodeFileDeleted" && String(record.data?.reason).toLowerCase() === "upgrade") replaced.add(episodeId);
+    if (record.eventType !== "downloadFolderImported" || at <= since) continue;
+    if (episodeId !== null && replaced.has(episodeId)) continue;
     const tmdbId = record.series?.tmdbId;
-    if (typeof record.id !== "number" || typeof tmdbId !== "number" || !tmdbId) continue;
+    if (typeof tmdbId !== "number" || !tmdbId) continue;
     const episode = record.episode;
     imports.push({
       id: record.id,
-      episodeId: typeof record.episodeId === "number" && record.episodeId > 0 ? record.episodeId : null,
+      episodeId,
       tmdb_id: tmdbId,
       title: record.series?.title ?? record.sourceTitle ?? "",
       detail: episode
@@ -200,7 +245,9 @@ export async function checkNewEpisodes(): Promise<void> {
     const jellyfinSeriesId = (tmdbId: number): string | null => {
       const show = sonarrSeries.find((serie) => serie.tmdbId === tmdbId);
       if (!show) return null;
-      return findJellyfinSeriesByTvdb(jellyfinSeries, show.tvdbId, show.title, show.year)?.Id ?? null;
+      // Avec le dossier, comme le catalogue (`catalogueMembers.ts`) : une série que Jellyfin a prise pour une
+      // autre (*The Arena*) se lisait dans le cinéma, mais ses épisodes n'étaient annoncés à personne (24/12/2026).
+      return findJellyfinSeriesByTvdb(jellyfinSeries, show.tvdbId, show.title, show.year, show.path ?? null)?.Id ?? null;
     };
 
     // Une seule interrogation par compte, quel que soit le nombre d'épisodes importés.
@@ -373,27 +420,32 @@ export async function checkRequestAvailability(): Promise<void> {
 // The disk-backed cache (TMDB credits/ratings, natural-search credit checks, ...) has no TTL-based
 // eviction of its own — withPersistentCache only re-fetches past an entry's TTL, it never deletes
 // the stale row. Without this, kv_cache grows forever (one row per movie/series/person ever looked
-// up). 30 days comfortably outlives every TTL currently used against it (longest is 7 days).
+// up).
 //
-// Trois âges depuis le 08/10/2026 :
+// Quatre âges (08/10/2026, le dernier le 24/12/2026) :
 //  - les anciennes formes de clés, que plus rien ne lit (les filmographies et les crédits entiers,
 //    remplacés par des projections `v2` dix fois plus légères — 74 Mo à eux seuls) : effacées tout
 //    de suite ;
 //  - les caches de consultation (recherche, crédits, bannière, personnes, vignettes), aux durées de
 //    sept jours au plus : effacés après quatorze, au lieu de rester trois semaines de trop ;
 //  - le reste à trente jours, en particulier les titres traduits (`tmdb:titles`, quatorze jours
-//    étalés) : effacé trop tôt, un titre retomberait sur son nom d'origine le temps d'être redemandé.
+//    étalés) : effacé trop tôt, un titre retomberait sur son nom d'origine le temps d'être redemandé ;
+//  - le cadre de l'image (`frame:*`), à six mois, la durée voulue par `pictureFrame.ts`. Il était rangé
+//    avec les caches de consultation : la mesure repartait de zéro toutes les deux semaines, planches de
+//    vignettes relues chez Jellyfin, pour un fichier qui n'avait pas changé.
 const DAY_MS = 24 * 3600_000;
 /** Le rythme de la vérification des demandes — voir `startNotificationCron`. */
 export const REQUEST_CHECK_MS = 5 * 60_000;
 const OBSOLETE_KEYS = ["search:person-credits:[0-9]*", "credits:movie:*", "credits:tv:*"];
-const SHORT_LIVED_KEYS = ["search:*", "credits:*", "hero:*", "tmdb:person:*", "person:*", "enriched:*", "frame:*", "info:*"];
+const SHORT_LIVED_KEYS = ["search:*", "credits:*", "hero:*", "tmdb:person:*", "person:*", "enriched:*", "info:*"];
+const FRAME_KEYS = "frame:*";
 
 function cleanupDiskCache(): void {
   try {
     for (const pattern of OBSOLETE_KEYS) kvCacheDb.cleanupGlob(pattern, 0);
     for (const pattern of SHORT_LIVED_KEYS) kvCacheDb.cleanupGlob(pattern, 14 * DAY_MS);
-    kvCacheDb.cleanup(30 * DAY_MS);
+    kvCacheDb.cleanupGlob(FRAME_KEYS, 180 * DAY_MS);
+    kvCacheDb.cleanup(30 * DAY_MS, FRAME_KEYS);
     // « Jusqu'ici » (§139) : trente jours, puis regénéré à la demande.
     sofarDb.prune(SOFAR_KEEP_MS);
   } catch (err) {

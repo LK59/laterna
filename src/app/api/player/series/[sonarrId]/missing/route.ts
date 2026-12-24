@@ -79,12 +79,11 @@ export async function GET(req: NextRequest, props: { params: Promise<{ sonarrId:
     // Mise en cache : cette liste est demandée à chaque ouverture d'une fiche de série, et elle
     // ne bouge qu'au rythme des téléchargements. Quinze secondes suffisent à ce qu'un aller-retour
     // entre deux fiches ne réinterroge pas Sonarr.
-    const [episodes, queue] = await Promise.all([
+    const [episodes, inQueue] = await Promise.all([
       withCache(`sonarr:episodes:${seriesId}`, TTL.SHORT, () => sonarr.getEpisodes(seriesId)),
       // Ne pas savoir ce qui se télécharge n'empêche pas de dire ce qui manque.
-      sonarrQueue().catch(() => []),
+      sonarrQueue(seriesId).catch(() => []),
     ]);
-    const inQueue = queue.filter((r) => r.seriesId === seriesId);
 
     const bySeason = new Map<number, MissingEpisode[]>();
     for (const ep of episodes) {

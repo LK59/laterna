@@ -25,7 +25,7 @@ service's queue holds nothing but our own orders, so it never overtakes a viewer
 Jellyfin error fails that item, never the queue; a failed library read backs off (15 min, 1 h, 6 h); with
 every tier paused, or during playback with nothing forced, nothing is read; it never runs under `next dev`.
 Within a tier a series goes in episode order, and a series whose plan is all done is relabelled once by the
-service (its first episodes gain the whole series' memory). The allowed folders are `XRAY_LIBRARY_ROOTS`
+service (its first episodes gain the whole series' memory; retried an hour later after a passing outage, 24/12/2026). The allowed folders are `XRAY_LIBRARY_ROOTS`
 (`.env` only). The same page shows the quality of the names per series and resets a series' memory.
 
 ## Books

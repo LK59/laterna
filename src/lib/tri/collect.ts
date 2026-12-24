@@ -5,7 +5,7 @@
 // Une collecte prend quelques secondes (quinze comptes Jellyfin, des milliers de lignes de journal) : le
 // résultat est gardé dix minutes sur `globalThis` (les routes et l'instrumentation sont empaquetées à
 // part, voir CLAUDE.md), et une seule collecte tourne à la fois.
-import { cachedMovies, cachedSeries } from "@/lib/server-cache";
+import { cachedMovies, cachedSeries, findJellyfinMovieByTmdb, findJellyfinSeriesByTvdb, getProviderIdCI } from "@/lib/server-cache";
 import { posterUrl } from "@/lib/images";
 import { jellyfin, type JellyfinItem } from "@/lib/clients/jellyfin";
 import { jellyseerr, type JellyseerrRequest } from "@/lib/clients/jellyseerr";
@@ -22,29 +22,57 @@ const DAY_MS = 86_400_000;
 interface State {
   payload: TriPayload | null;
   running: Promise<TriPayload> | null;
+  /** Avancée par chaque suppression : une collecte commencée avant ne publie pas son résultat périmé. */
+  generation: number;
 }
-const state = ((globalThis as Record<symbol, unknown>)[Symbol.for("cine-app.tri")] ??= { payload: null, running: null }) as State;
+const state = ((globalThis as Record<symbol, unknown>)[Symbol.for("cine-app.tri")] ??= { payload: null, running: null, generation: 0 }) as State;
 
 export function triPayload(force = false): Promise<TriPayload> {
   if (!force && state.payload && Date.now() - state.payload.computedAt < TTL_MS) return Promise.resolve(state.payload);
   if (state.running) return state.running;
-  state.running = collect()
+  const generation = state.generation;
+  const running = collect()
     .then((p) => {
-      state.payload = p;
+      if (state.generation === generation) state.payload = p;
       // L'index du disque se prépare une fois la collecte finie (pas pendant : voir `fsSlot`, plan.ts),
       // pour que le premier aperçu de suppression n'ait que les services à interroger.
       void diskIndex().catch(() => {});
       return p;
     })
     .finally(() => {
-      state.running = null;
+      if (state.running === running) state.running = null;
     });
-  return state.running;
+  state.running = running;
+  return running;
 }
 
-/** Après une suppression : la collecte suivante repart de zéro. */
+/**
+ * Après une suppression : la collecte suivante repart de zéro — y compris de celle qui court, commencée
+ * avant : elle remettait le titre supprimé dans la liste pour dix minutes (24/12/2026).
+ */
 export function forgetTriPayload(): void {
   state.payload = null;
+  state.running = null;
+  state.generation++;
+}
+
+/**
+ * Les éléments Jellyfin de chaque titre de Radarr/Sonarr, par la règle du catalogue (`findJellyfinMovieByTmdb` :
+ * le dossier, puis les identifiants, puis le titre). Rapproché par le seul identifiant, un titre que Jellyfin
+ * a mal identifié passait pour « jamais ouvert », et sortait en tête des titres à supprimer (24/12/2026).
+ *
+ * S'y ajoutent les autres éléments de même identifiant que nul autre titre ne revendique : un film en deux
+ * éléments chez Jellyfin a pu être vu sur l'un ou sur l'autre.
+ */
+export function jellyfinIdsOf<T>(titles: readonly T[], items: readonly JellyfinItem[], find: (t: T) => JellyfinItem | null, provider: "tmdb" | "tvdb", idOf: (t: T) => number): Map<T, string[]> {
+  const main = new Map(titles.map((t) => [t, find(t)?.Id]));
+  const claimed = new Set(main.values());
+  const spare = new Map<string, string[]>();
+  for (const item of items) {
+    const id = getProviderIdCI(item.ProviderIds, provider);
+    if (id && item.Id && !claimed.has(item.Id)) spare.set(id, [...(spare.get(id) ?? []), item.Id]);
+  }
+  return new Map(titles.map((t) => [t, [main.get(t), ...(idOf(t) > 0 ? (spare.get(String(idOf(t))) ?? []) : [])].filter((id): id is string => !!id)]));
 }
 
 const lower = (s: string | undefined | null) => (s ?? "").trim().toLowerCase();
@@ -88,7 +116,7 @@ async function inTurn<T, R>(items: readonly T[], limit: number, fn: (item: T) =>
 
 async function collect(): Promise<TriPayload> {
   const now = Date.now();
-  const [movies, series, requests, jfUsers, jfMovies, jfSeries, logs] = await Promise.all([
+  const [allMovies, allSeries, requests, jfUsers, jfMovies, jfSeries, logs] = await Promise.all([
     patient(() => cachedMovies()),
     patient(() => cachedSeries()),
     patient(() => jellyseerr.getAllRequests()),
@@ -98,11 +126,14 @@ async function collect(): Promise<TriPayload> {
     readLogFacts(),
   ]);
 
-  // Jellyfin ↔ Radarr/Sonarr : par TMDB pour un film, par TVDB pour une série.
-  const jfMovieByTmdb = new Map<number, JellyfinItem>();
-  for (const m of jfMovies) if (m.ProviderIds?.Tmdb) jfMovieByTmdb.set(Number(m.ProviderIds.Tmdb), m);
-  const jfSeriesByTvdb = new Map<number, JellyfinItem>();
-  for (const s of jfSeries) if (s.ProviderIds?.Tvdb) jfSeriesByTvdb.set(Number(s.ProviderIds.Tvdb), s);
+  // Les seuls titres que la page montre, écartés avant le rapprochement comme au catalogue (`matchMovies`) :
+  // un titre sans fichier n'a pas d'élément chez Jellyfin et parcourait toute la liste par le titre (~10 ms
+  // de boucle d'évènements chacun), ou revendiquait l'élément d'un homonyme (24/12/2026).
+  const movies = allMovies.filter((m) => m.hasFile || m.sizeOnDisk > 0);
+  const series = allSeries.filter((s) => (s.statistics?.episodeFileCount ?? 0) > 0);
+
+  const jfOfMovie = jellyfinIdsOf(movies, jfMovies, (m) => findJellyfinMovieByTmdb(jfMovies, m.tmdbId, m.title, m.year, m.imdbId ?? null, m.path ?? null), "tmdb", (m) => m.tmdbId);
+  const jfOfSeries = jellyfinIdsOf(series, jfSeries, (s) => findJellyfinSeriesByTvdb(jfSeries, s.tvdbId, s.title, s.year, s.path ?? null), "tvdb", (s) => s.tvdbId);
 
   // Ce que chaque compte a vu ou entamé : élément Jellyfin (film ou série) → épisodes et dernière date.
   const watchedBy = new Map<string, Map<string, { played: number; last: string | null }>>();
@@ -142,18 +173,10 @@ async function collect(): Promise<TriPayload> {
     list.push({ user: s.user, device: s.device, at: new Date(s.at).toISOString(), episode: s.episode, watchedMin: s.watchedS === null ? null : Math.round(s.watchedS / 60) });
     sessionsOf.set(target, list);
   }
-  for (const list of sessionsOf.values()) list.sort((a, b) => b.at.localeCompare(a.at));
 
   // Les genres d'un élément Jellyfin, lus chez Radarr ou Sonarr (en anglais, comme les catégories).
   const genresOfJf = new Map<string, string[]>();
-  for (const m of movies) {
-    const jf = jfMovieByTmdb.get(m.tmdbId);
-    if (jf?.Id) genresOfJf.set(jf.Id, m.genres ?? []);
-  }
-  for (const s of series) {
-    const jf = jfSeriesByTvdb.get(s.tvdbId);
-    if (jf?.Id) genresOfJf.set(jf.Id, s.genres ?? []);
-  }
+  for (const [t, ids] of [...jfOfMovie, ...jfOfSeries]) for (const id of ids) genresOfJf.set(id, t.genres ?? []);
 
   // Les profils : compte × type d'appareil, et les genres de ce qu'ils ouvrent.
   const profileGenres = new Map<string, Map<string, number>>();
@@ -204,30 +227,30 @@ async function collect(): Promise<TriPayload> {
   // Les titres, avant score : de quoi calculer d'abord les comptes.
   interface Draft {
     t: Omit<TriTitle, "score" | "reasons" | "genreDistance">;
-    jfId: string | null;
   }
   const drafts: Draft[] = [];
-  const viewersOf = (jfId: string | null): TriViewer[] => {
-    if (!jfId) return [];
+  const viewersOf = (jfIds: readonly string[]): TriViewer[] => {
     const out: TriViewer[] = [];
     for (const [user, m] of watchedBy) {
-      const w = m.get(jfId);
-      if (w) out.push({ user, played: w.played, lastPlayed: w.last });
+      const seen = jfIds.map((id) => m.get(id)).filter((w) => w !== undefined);
+      if (seen.length === 0) continue;
+      const last = seen.reduce<string | null>((a, w) => (w.last && (!a || w.last > a) ? w.last : a), null);
+      out.push({ user, played: Math.max(...seen.map((w) => w.played)), lastPlayed: last });
     }
     return out.sort((a, b) => (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? ""));
   };
+  const sessionsFor = (jfIds: readonly string[]): TriSession[] =>
+    jfIds.flatMap((id) => sessionsOf.get(id) ?? []).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100);
   const poster = (images: { coverType: string; remoteUrl?: string }[] | undefined) => posterUrl(images, "thumb");
   const toRequests = (key: string): TriRequest[] =>
     (requestsOf.get(key) ?? []).map(({ r, user, device }) => ({ user, device, at: r.createdAt, jellyseerrRequestId: r.id }));
   const mediaIdOf = (key: string) => requestsOf.get(key)?.find((x) => x.r.media?.id)?.r.media?.id ?? null;
 
   for (const m of movies) {
-    if (!m.hasFile && !(m.sizeOnDisk > 0)) continue;
-    const jf = jfMovieByTmdb.get(m.tmdbId)?.Id ?? null;
+    const jf = jfOfMovie.get(m) ?? [];
     const rating = m.ratings?.imdb?.value ?? null;
     const key = `movie:${m.id}`;
     drafts.push({
-      jfId: jf,
       t: {
         kind: "movie",
         id: m.id,
@@ -242,7 +265,7 @@ async function collect(): Promise<TriPayload> {
         poster: poster(m.images),
         requests: toRequests(key),
         viewers: viewersOf(jf),
-        sessions: jf ? (sessionsOf.get(jf) ?? []).slice(0, 100) : [],
+        sessions: sessionsFor(jf),
         flags: flagsOf("movie", m.genres ?? [], rating),
         jellyseerrMediaId: mediaIdOf(key),
       },
@@ -250,12 +273,11 @@ async function collect(): Promise<TriPayload> {
   }
   for (const s of series) {
     const stats = s.statistics;
-    if (!stats || stats.episodeFileCount === 0) continue;
-    const jf = jfSeriesByTvdb.get(s.tvdbId)?.Id ?? null;
+    if (!stats) continue;
+    const jf = jfOfSeries.get(s) ?? [];
     const raw = (s as unknown as { ratings?: { value?: number } }).ratings?.value ?? null;
     const key = `series:${s.id}`;
     drafts.push({
-      jfId: jf,
       t: {
         kind: "series",
         id: s.id,
@@ -270,7 +292,7 @@ async function collect(): Promise<TriPayload> {
         poster: poster(s.images as { coverType: string; remoteUrl?: string }[] | undefined),
         requests: toRequests(key),
         viewers: viewersOf(jf),
-        sessions: jf ? (sessionsOf.get(jf) ?? []).slice(0, 100) : [],
+        sessions: sessionsFor(jf),
         flags: flagsOf("series", s.genres ?? [], raw),
         jellyseerrMediaId: mediaIdOf(key),
       },

@@ -11,12 +11,12 @@ import { formatDurationShort, formatFileSize } from "@/lib/format";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { useExitDelay } from "@/lib/useExitDelay";
 import { SHEET_OUT_MS, SHEET_UNMOUNT_SLACK_MS } from "@/lib/sheetMotion";
-import { offlineAccount, pauseOfflineDownload, removeOfflineDownload, resumeOfflineDownload, retryOfflineDownload, useOfflineDownloads, type OfflineDownload } from "@/lib/offline/downloads";
+import { offlineAccount, pauseOfflineDownload, removeOfflineDownload, resumeOfflineDownload, useOfflineDownloads, type OfflineDownload } from "@/lib/offline/downloads";
 import { groupOfflineDownloads, offlineRemainingSeconds, type OfflineSeriesGroup } from "@/lib/offline/downloadGroups";
 import { BACKDROP_FILE, LOGO_FILE, POSTER_FILE, SERIES_POSTER_FILE, offlineImage } from "@/lib/offline/artwork";
 import { OfflineTitleSheet } from "./OfflineTitleSheet";
 import { useOfflineImage } from "./useOfflineImage";
-import { offlinePlayable, offlineProgress, offlineStatusLabel, touchDevice } from "./OfflineDownloadControl";
+import { offlinePlayable, offlineProgress, offlineStatusLabel, touchDevice, useRetryOfflineDownload } from "./OfflineDownloadControl";
 import { BooksDownloadsEntry, useOfflineBooksPresent } from "@/components/books/BooksMode";
 import { keptBooksBytes } from "@/lib/offline/offlineEntry";
 
@@ -485,6 +485,7 @@ function ProgressBlock({ download: d }: { download: OfflineDownload }) {
 function DownloadRow({ download: d }: { download: OfflineDownload }) {
   const t = useT();
   const play = usePlayDownload();
+  const retry = useRetryOfflineDownload();
   const poster = usePosterUrl(d);
   const removal = useRemoval(d, poster);
   const done = d.state === "done";
@@ -505,7 +506,7 @@ function DownloadRow({ download: d }: { download: OfflineDownload }) {
         {/* Un échec se réessaie aux mêmes choix ; sinon Lire, grisé tant qu'il n'y a pas de quoi
             démarrer — la même règle que la fiche (`offlinePlayable`). */}
         {d.state === "failed" ? (
-          <PillButton label={t("player.downloads.retry")} text={t("player.downloads.retry")} icon={<RotateCcw size={14} />} tone="primary" onClick={() => void retryOfflineDownload(d.id)} />
+          <PillButton label={t("player.downloads.retry")} text={t("player.downloads.retry")} icon={<RotateCcw size={14} />} tone="primary" onClick={() => retry(d.id)} />
         ) : (
           <PillButton
             label={t(done ? "player.downloads.playDownloaded" : "player.downloads.playDownloading")}

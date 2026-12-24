@@ -1,5 +1,6 @@
 import { directInfoKey } from "@/lib/playbackPrefetch";
 import type { ExternalSubtitleSource } from "@/lib/webcodecs/externalSubtitles";
+import type { SubtitleSync } from "@/lib/subtitleSync";
 
 /**
  * Le client des routes « Générer des sous-titres » (`/api/subtitle-gen/*`), côté lecteur natif.
@@ -219,15 +220,18 @@ export function resumeJob(jobId: string, signal?: AbortSignal): Promise<void> {
  *
  * Un `fetch` nu, ni la clé SWR du lecteur ni la description gardée cinq minutes (`directInfo.ts`) :
  * la première est une dépendance du pipeline, et la changer reconstruirait le lecteur en plein film ;
- * la seconde rendrait la liste d'avant la génération. Seule la liste des externes est lue.
+ * la seconde rendrait la liste d'avant la génération. Seule la liste des externes est lue — avec les
+ * corrections de synchro de la même réponse (`subtitleSync`, §141) : rangées par index Jellyfin, comme les
+ * externes, elles ne valent que pour la liste qui les accompagne (24/12/2026).
  */
-export function fetchExternalSubtitles(itemId: string, signal?: AbortSignal): Promise<ExternalSubtitleSource[]> {
+export function fetchExternalSubtitles(itemId: string, signal?: AbortSignal): Promise<{ externals: ExternalSubtitleSource[]; subtitleSync: Record<string, SubtitleSync> | null }> {
   return call(directInfoKey(itemId), { signal, cache: "no-store" }, (body) => {
-    const list = (body as { externalSubtitles?: unknown })?.externalSubtitles;
+    const { externalSubtitles: list, subtitleSync } = (body ?? {}) as { externalSubtitles?: unknown; subtitleSync?: Record<string, SubtitleSync> };
     if (!Array.isArray(list)) throw new Error("externalSubtitles");
-    return list.filter(
+    const externals = list.filter(
       (s): s is ExternalSubtitleSource =>
         !!s && typeof (s as ExternalSubtitleSource).id === "number" && typeof (s as ExternalSubtitleSource).url === "string"
     );
+    return { externals, subtitleSync: subtitleSync ?? null };
   });
 }

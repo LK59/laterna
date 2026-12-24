@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceConfigured } from "@/lib/serviceConfigured";
-import { upstreamSignal } from "@/lib/http";
+import { HttpError, upstreamSignal } from "@/lib/http";
 import { radarr } from "@/lib/clients/radarr";
 import { sonarr } from "@/lib/clients/sonarr";
 import { withCache, TTL } from "@/lib/server-cache";
+import { withErrorHandling } from "@/lib/api-helpers";
 import { config } from "@/lib/config";
 import { posterUrl } from "@/lib/images";
 
@@ -45,16 +46,19 @@ async function fetchTmdbPage(path: string): Promise<{ results: any[] }> {
   // Borné (08/10/2026) : sans délai, un appel TMDB pendu tenait 300 s — et, la requête en vol étant
   // partagée (`withCache`), tous les calendriers ouverts avec lui.
   const res = await fetch(url, { next: { revalidate: 3600 }, signal: upstreamSignal(8000) });
-  if (!res.ok) return { results: [] };
+  if (!res.ok) throw new HttpError(`TMDB ${res.status}`, 502);
   return res.json();
 }
 
 async function getTmdbMovies(type: "now_playing" | "upcoming"): Promise<CalendarEvent[]> {
-  const [page1, page2] = await Promise.all([
+  const pages = await Promise.allSettled([
     fetchTmdbPage(`/movie/${type}?page=1`),
     fetchTmdbPage(`/movie/${type}?page=2`),
   ]);
-  const results = [...page1.results, ...page2.results];
+  // Une page sur deux vaut mieux que rien ; aucune, c'est une panne, et elle se dit.
+  const [first] = pages;
+  if (first.status === "rejected" && pages.every((p) => p.status === "rejected")) throw first.reason;
+  const results = pages.flatMap((p) => (p.status === "fulfilled" ? p.value.results : []));
   return results
     .filter((m) => m.release_date)
     .map((m) => ({
@@ -88,7 +92,7 @@ export async function GET(req: NextRequest) {
 
   const cacheKey = `calendar:${start}:${end}`;
 
-  const events = await withCache<CalendarEvent[]>(cacheKey, TTL.SHORT * 3, async () => {
+  const events = withCache<CalendarEvent[]>(cacheKey, TTL.SHORT * 3, async () => {
     const [radarrMovies, sonarrEps, tmdbNow, tmdbUp] = await Promise.allSettled([
       // Un service non configuré n'est jamais interrogé (§48) : son côté du calendrier est vide, sans
       // rien demander — une installation sans Radarr/Sonarr garde les sorties de TMDB (§89).
@@ -97,6 +101,17 @@ export async function GET(req: NextRequest) {
       getTmdbMovies("now_playing"),
       getTmdbMovies("upcoming"),
     ]);
+
+    // Tout ce qu'on a interrogé est en panne : une erreur, pas un mois vide — il se lisait « rien ne
+    // sort », et remplaçait le mois affiché (24/12/2026). Levée ici, `withCache` ressert le dernier mois
+    // connu. Une source non configurée rend une liste vide sans rien demander : elle ne compte pas.
+    const asked = [
+      ...(serviceConfigured("radarr") ? [radarrMovies] : []),
+      ...(serviceConfigured("sonarr") ? [sonarrEps] : []),
+      ...(config.tmdb.apiKey ? [tmdbNow, tmdbUp] : []),
+    ];
+    const down = asked.find((r) => r.status === "rejected");
+    if (down?.status === "rejected" && asked.every((r) => r.status === "rejected")) throw down.reason;
 
     const list: CalendarEvent[] = [];
 
@@ -184,5 +199,5 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => a.date.localeCompare(b.date));
   });
 
-  return NextResponse.json({ events });
+  return withErrorHandling(async () => ({ events: await events }), "calendar");
 }

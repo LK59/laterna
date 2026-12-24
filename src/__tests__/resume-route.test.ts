@@ -123,6 +123,18 @@ describe("GET /api/jellyfin/resume", () => {
     expect(body.items[0].cinemaHref).toBe(`/sonarr/${jellyfinOnlyIdFor("lcdp")}`);
   });
 
+  // 24/12/2026 : Jellyfin en rendait dix, tous types mêlés, et la rangée n'en garde que les films.
+  it("keeps ten films even behind a pile of started episodes", async () => {
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
+    const many = (type: string, n: number) => Array.from({ length: n }, (_, i) => ({ Id: `${type}${i}`, Type: type, Name: "X", RunTimeTicks: 100, UserData: { PlaybackPositionTicks: 50 } }));
+    mockJellyfin.getResumeItems.mockResolvedValue({ Items: [...many("Episode", 12), ...many("Movie", 12)] });
+    const { GET } = await import("@/app/api/jellyfin/resume/route");
+    const items = (await (await GET(fakeReq())).json()).items as { id: string; type: string }[];
+    expect(mockJellyfin.getResumeItems.mock.calls[0][1]).toBeGreaterThanOrEqual(30);
+    expect(items.filter((i) => i.type === "Movie").map((i) => i.id)).toEqual(many("Movie", 10).map((i) => i.Id));
+    expect(items.filter((i) => i.type === "Episode")).toHaveLength(10);
+  });
+
   it("caps progress at 99% even when position exceeds runtime", async () => {
     mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-1" });
     mockJellyfin.getResumeItems.mockResolvedValue({

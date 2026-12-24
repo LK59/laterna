@@ -11,6 +11,8 @@ import { BookCover } from "./BookCover";
 import { BookRequestButton } from "./BookRequests";
 import { BookSheetHost } from "./BookSheet";
 import { cinemaNavigate, useCinemaRoute } from "@/lib/cinemaRoute";
+import { coversGrid, gridIsTop } from "@/lib/cinemaGridTop";
+import { usePlaybackMode } from "@/components/PlaybackProvider";
 import { useTvGridNav } from "@/lib/useTvGridNav";
 import { ReaderFrame, openReaderFrame, standbyReaderFrame } from "./ReaderFrame";
 import { lazyNow } from "./lazyNow";
@@ -100,9 +102,14 @@ export function BooksHome({ variant, hidden: paneHidden = false }: { variant: "d
   const snapPad = desktop ? "scroll-px-8 lg:scroll-px-12" : "scroll-px-4";
   const card = desktop ? "w-36 lg:w-40" : "w-28";
   const route = useCinemaRoute();
-  const sheetOpen = !!route.book;
-  // Les flèches du clavier, comme sur les rangées de films (`useTvGridNav`, attributs `data-tv-*`).
-  useTvGridNav(desktop && !sheetOpen && !paneHidden);
+  // Une fiche de livre, la grille complète, ou ce qui recouvre aussi la grille des films (`cinemaGridTop.ts`) : la
+  // recherche, Ma liste, une fiche de film gardent `livres=1` dans l'adresse. Sans elles ici, les flèches allaient
+  // sur une couverture cachée dessous, et Entrée ouvrait un livre que personne n'avait désigné (24/12/2026).
+  const booksCovered = !!route.book || !!route.booksAll;
+  // Les flèches du clavier, comme sur les rangées de films (`useTvGridNav`, attributs `data-tv-*`). Le lecteur plein
+  // écran les tient aussi, mais ne rend pas l'accueil inerte : la même différence que pour les films.
+  const playerMode = usePlaybackMode();
+  useTvGridNav(desktop && !paneHidden && !booksCovered && gridIsTop(route, playerMode));
 
   return (
     <div
@@ -117,8 +124,8 @@ export function BooksHome({ variant, hidden: paneHidden = false }: { variant: "d
       data-books-home={paneHidden ? undefined : ""}
       data-books-home-kept={paneHidden ? "" : undefined}
       hidden={paneHidden}
-      // Sous une fiche, l'accueil des livres ne répond plus (la règle des fiches de films).
-      inert={sheetOpen || paneHidden}
+      // Sous une fiche ou un panneau, l'accueil des livres ne répond plus (la règle des fiches de films).
+      inert={paneHidden || booksCovered || coversGrid(route)}
     >
       {isLoading && !data && (
         <div className={`${pad} flex gap-3 pt-2`} aria-hidden>

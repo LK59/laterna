@@ -193,12 +193,12 @@ describe("le clic sur l'image", () => {
     Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
     const { container, video, getByTestId } = await setup();
     const box = getByTestId("container");
-    box.requestFullscreen = vi.fn(() => Promise.resolve());
+    document.documentElement.requestFullscreen = vi.fn(() => Promise.resolve());
     const root = surface(container);
     await clickWith(root, "mouse", 1);
     await clickWith(root, "mouse", 2);
     await act(async () => void fireEvent.doubleClick(root));
-    expect(box.requestFullscreen).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.requestFullscreen).toHaveBeenCalledTimes(1);
     // Mis en lecture puis rendu à la pause : l'état d'avant le double-clic.
     expect(video.paused).toBe(true);
     // Un troisième clic du même geste ne rebascule rien.
@@ -207,16 +207,37 @@ describe("le clic sur l'image", () => {
     Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
   });
 
+  it("déjà en plein écran quand les commandes sont remontées (épisode suivant) : le bouton en fait sortir (24/12/2026)", async () => {
+    // La page est en plein écran, pas le conteneur du lecteur, qui part avec l'épisode.
+    const exitFullscreen = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+    Object.defineProperty(document, "exitFullscreen", { value: exitFullscreen, configurable: true });
+    Object.defineProperty(document, "fullscreenElement", { value: document.documentElement, configurable: true });
+    try {
+      const { container } = await setup();
+      expect(container.querySelector(".lucide-minimize")).not.toBeNull();
+      expect(container.querySelector(".lucide-maximize")).toBeNull();
+      await act(async () => void fireEvent.click(container.querySelector(".lucide-minimize")!.closest("button")!));
+      expect(exitFullscreen).toHaveBeenCalledTimes(1);
+      Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+      act(() => void document.dispatchEvent(new Event("fullscreenchange")));
+      expect(container.querySelector(".lucide-maximize")).not.toBeNull();
+    } finally {
+      Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+      Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
+    }
+  });
+
   it("double-tap au doigt : jamais de plein écran", async () => {
     Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
     const { container, getByTestId } = await setup();
     const box = getByTestId("container");
-    box.requestFullscreen = vi.fn(() => Promise.resolve());
+    document.documentElement.requestFullscreen = vi.fn(() => Promise.resolve());
     const root = surface(container);
     await clickWith(root, "touch", 1);
     await clickWith(root, "touch", 2);
     await act(async () => void fireEvent.doubleClick(root));
-    expect(box.requestFullscreen).not.toHaveBeenCalled();
+    expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
     Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
   });
 
@@ -224,7 +245,7 @@ describe("le clic sur l'image", () => {
     Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
     const { container, video, getByTestId } = await setup();
     const box = getByTestId("container");
-    box.requestFullscreen = vi.fn(() => Promise.resolve());
+    document.documentElement.requestFullscreen = vi.fn(() => Promise.resolve());
     const root = surface(container);
     for (const detail of [1, 2]) {
       await act(async () => {
@@ -235,7 +256,7 @@ describe("le clic sur l'image", () => {
       });
     }
     await act(async () => void fireEvent.doubleClick(root));
-    expect(box.requestFullscreen).not.toHaveBeenCalled();
+    expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
     expect(video.play).not.toHaveBeenCalled();
     expect(video.pause).not.toHaveBeenCalled();
     Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
@@ -259,12 +280,12 @@ describe("le clic sur l'image", () => {
     Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
     const { container, getByTestId } = await setup();
     const box = getByTestId("container");
-    box.requestFullscreen = vi.fn(() => Promise.resolve());
+    document.documentElement.requestFullscreen = vi.fn(() => Promise.resolve());
     await act(async () => {
       press(container.querySelector('[data-player-nav="more"]')!, "mouse");
       fireEvent.doubleClick(surface(container));
     });
-    expect(box.requestFullscreen).not.toHaveBeenCalled();
+    expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
     Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
   });
 

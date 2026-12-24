@@ -16,7 +16,13 @@ import {
 /** Le battement de la minuterie : assez fin pour une descente du son sans paliers audibles. */
 const TICK_MS = 250;
 
-function setVolume(video: HTMLVideoElement, volume: number): void {
+/**
+ * Ce que la minuterie demande à ce qui joue. Un `<video>` pour les lecteurs de la page ; le récepteur
+ * pour la télécommande du Chromecast (`ChromecastPlayer`), qui n'a pas d'élément.
+ */
+export type SleepTarget = Pick<HTMLVideoElement, "paused" | "ended" | "volume"> & { pause: () => void };
+
+function setVolume(video: SleepTarget, volume: number): void {
   try {
     video.volume = Math.min(1, Math.max(0, volume));
   } catch {
@@ -25,7 +31,8 @@ function setVolume(video: HTMLVideoElement, volume: number): void {
 }
 
 /**
- * Le moteur de la minuterie de veille (`sleepTimer.ts`), monté par chacun des deux lecteurs.
+ * Le moteur de la minuterie de veille (`sleepTimer.ts`), monté par chacun des deux lecteurs et par la
+ * télécommande du Chromecast.
  *
  * Dans l'hôte, et non dans les commandes : elles ne sont pas montées dans le mini-lecteur ni
  * pendant une reconstruction, et une minuterie arrêtée parce que le film a été réduit ne serait
@@ -42,7 +49,7 @@ function setVolume(video: HTMLVideoElement, volume: number): void {
  * et de rapporter la position à Jellyfin, chacun à sa façon.
  */
 export function useSleepTimer(
-  videoRef: RefObject<HTMLVideoElement | null>,
+  videoRef: RefObject<SleepTarget | null>,
   onSlept: (mode: SleepMode) => void
 ): { blocksAdvance: boolean; holdAtEnd: () => boolean } {
   const onSleptRef = useRef(onSlept);
@@ -58,8 +65,8 @@ export function useSleepTimer(
     if (!counting) return;
     let last = performance.now();
     /** L'élément dont le son a été baissé — celui à qui le rendre, même s'il a été remplacé depuis. */
-    let faded: HTMLVideoElement | null = null;
-    const restore = (video: HTMLVideoElement | null) => {
+    let faded: SleepTarget | null = null;
+    const restore = (video: SleepTarget | null) => {
       const base = sleepTimerStore.fadeBase();
       if (base === null) return;
       if (video) setVolume(video, base);

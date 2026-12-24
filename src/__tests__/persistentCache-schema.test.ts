@@ -55,6 +55,8 @@ const FINGERPRINTS: Record<number, string> = {
   15: "9af3baabff995967",
   // §92 : le catalogue porte `stale` / `jellyfinDown` / `savedAt` pendant une panne de Jellyfin.
   16: "c282a58b4385be61",
+  // 24/12/2026 : « Ma liste » dit que les demandes n'ont pas pu être lues (`requestsUnavailable`).
+  17: "a3471430027b13ff",
 };
 
 /** Les déclarations qui décrivent ce qui est gardé, par fichier. */

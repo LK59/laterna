@@ -77,11 +77,15 @@ function writeSession(key: string, value: string | null) {
   }
 }
 
+const ONBOARDING_KEY = "/api/onboarding";
+/** La réponse de la route, et `finished` : l'accueil vient d'être terminé ici, avant toute relecture. */
+type OnboardingState = { pending: boolean; finished?: boolean };
+
 /**
  * Décide s'il faut montrer l'accueil — monté par la coquille du cinéma, sur toutes ses pages.
  */
 export function PlayerOnboardingGate() {
-  const { data } = useSWR<{ pending: boolean }>("/api/onboarding", fetcher, { revalidateOnFocus: false });
+  const { data } = useSWR<OnboardingState>(ONBOARDING_KEY, fetcher, { revalidateOnFocus: false });
   // Lus une fois, au montage : ce sont des faits de ce lancement-ci.
   const [skipped] = useState(() => {
     const at = typeof window !== "undefined" ? Number(readSession(SKIPPED_KEY)) : NaN;
@@ -103,11 +107,12 @@ export function PlayerOnboardingGate() {
     return () => window.removeEventListener(OPEN_ONBOARDING_EVENT, open);
   }, []);
 
-  const show = !closed && (manual || resumeAt !== null || (data?.pending === true && !skipped));
+  const show = !closed && (manual || resumeAt !== null || (data?.pending === true && !data.finished && !skipped));
   if (!show) return null;
   return (
     <PlayerOnboarding
-      startAt={resumeAt ?? 0}
+      // Rouvert depuis le Compte : du début. La reprise d'après un changement de langue ne sert qu'une fois (24/12/2026).
+      startAt={manual ? 0 : (resumeAt ?? 0)}
       onSkip={() => {
         writeSession(SKIPPED_KEY, String(Date.now()));
         setClosed(true);
@@ -294,6 +299,10 @@ export function PlayerOnboarding({
         setBusy(false);
         return;
       }
+      // `finished` et non `pending: false` : cette coquille est remontée au retour de « État des services », et la réponse
+      // gardée rouvrait l'accueil terminé (24/12/2026). `pending` reste vrai pour `NewsGate`, qui attend ainsi le lancement
+      // suivant ; la prochaine relecture remplace le tout.
+      void globalMutate(ONBOARDING_KEY, { pending: true, finished: true } satisfies OnboardingState, { revalidate: false });
       onDone();
       return;
     }

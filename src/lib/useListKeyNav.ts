@@ -2,11 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-
-function isInputFocused(): boolean {
-  const tag = (document.activeElement as HTMLElement)?.tagName ?? "";
-  return ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
-}
+import { usePageShortcuts } from "@/lib/usePageShortcuts";
 
 // How many [data-nav-idx] cards currently share `index`'s row on screen — the poster grid wraps
 // at a column count that changes with viewport width (and collapses to 1 in list view), so
@@ -30,15 +26,10 @@ export function useListKeyNav(count: number, getHref: (i: number) => string) {
   const [cursor, setCursor] = useState(-1);
   const cursorRef = useRef(-1);
   const router = useRouter();
-  const getHrefRef = useRef(getHref);
   // Tracks the count value the cursor was last reset against, so the reset below only
   // fires once per actual change (applied during render, not in an effect, per React's
   // guidance for adjusting state from a prop change).
   const [resetForCount, setResetForCount] = useState(count);
-
-  useEffect(() => {
-    getHrefRef.current = getHref;
-  }, [getHref]);
 
   if (count !== resetForCount) {
     setResetForCount(count);
@@ -52,49 +43,36 @@ export function useListKeyNav(count: number, getHref: (i: number) => string) {
     cursorRef.current = cursor;
   }, [cursor]);
 
-  useEffect(() => {
+  // Les silences (combinaisons, champs, fenêtre ouverte, film en plein écran) : `usePageShortcuts`.
+  usePageShortcuts((e) => {
+    // Une flèche désigne la carte, et rend le focus que tenait un bouton : Entrée n'a plus qu'une
+    // cible. Sans cela, le bouton gardait le focus et Entrée faisait les deux (24/12/2026).
     function moveTo(next: number) {
+      e.preventDefault();
       cursorRef.current = next;
+      (document.activeElement as HTMLElement | null)?.blur();
       document.querySelector(`[data-nav-idx="${next}"]`)?.scrollIntoView({ block: "nearest" });
       setCursor(next);
     }
 
-    function handler(e: KeyboardEvent) {
-      if (isInputFocused()) return;
-      const arrowKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
-      if (!["j", "k", "Enter", ...arrowKeys].includes(e.key)) return;
+    const at = cursorRef.current;
+    const arrowKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 
-      // First press of any arrow/j/k just selects the first card — makes an arrow key
-      // meaningful the very moment the user starts browsing, instead of ArrowDown/Right
-      // silently jumping a whole row ahead of nothing.
-      if (cursorRef.current === -1 && (e.key === "j" || arrowKeys.includes(e.key))) {
-        e.preventDefault();
-        moveTo(0);
-        return;
-      }
-
-      if (e.key === "j" || e.key === "ArrowRight") {
-        e.preventDefault();
-        moveTo(Math.min(count - 1, cursorRef.current + 1));
-      } else if (e.key === "k" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        moveTo(Math.max(0, cursorRef.current - 1));
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        const cols = columnsInRowOf(cursorRef.current, count);
-        moveTo(Math.min(count - 1, cursorRef.current + cols));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        const cols = columnsInRowOf(cursorRef.current, count);
-        moveTo(Math.max(0, cursorRef.current - cols));
-      } else if (e.key === "Enter") {
-        const c = cursorRef.current;
-        if (c >= 0 && c < count) router.push(getHrefRef.current(c));
-      }
+    // First press of any arrow/j/k just selects the first card — makes an arrow key
+    // meaningful the very moment the user starts browsing, instead of ArrowDown/Right
+    // silently jumping a whole row ahead of nothing.
+    if (at === -1 && (e.key === "j" || arrowKeys.includes(e.key))) moveTo(0);
+    else if (e.key === "j" || e.key === "ArrowRight") moveTo(Math.min(count - 1, at + 1));
+    else if (e.key === "k" || e.key === "ArrowLeft") moveTo(Math.max(0, at - 1));
+    else if (e.key === "ArrowDown") moveTo(Math.min(count - 1, at + columnsInRowOf(at, count)));
+    else if (e.key === "ArrowUp") moveTo(Math.max(0, at - columnsInRowOf(at, count)));
+    else if (e.key === "Enter") {
+      // Le focus repris par la tabulation : Entrée est à ce bouton ou à ce lien. La page ouvrait en
+      // plus la carte désignée, et la fenêtre d'ajout disparaissait avec sa recherche (24/12/2026).
+      if ((document.activeElement as HTMLElement | null)?.closest("a, button, summary, [role='button']")) return;
+      if (at >= 0 && at < count) router.push(getHref(at));
     }
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [count, router]);
+  });
 
   return cursor;
 }

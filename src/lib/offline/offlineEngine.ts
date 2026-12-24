@@ -27,15 +27,37 @@ export interface OfflineSource {
   /**
    * L'index des fragments à partir d'une position, quand une source sait le donner d'un coup (le
    * serveur, pour un téléchargement en cours) ; `null` : on l'établit nous-mêmes, sur ce que
-   * `localAvailable` dit être sur l'appareil.
+   * `localAvailable` dit être sur l'appareil. `done` : cet index est celui du film entier.
    */
-  scan?(from: number): Promise<{ fragments: Fmp4Fragment[]; next: number } | null>;
+  scan?(from: number): Promise<{ fragments: Fmp4Fragment[]; next: number; done?: boolean } | null>;
   /** Ce qui est sur l'appareil, où lire l'index octet par octet reste rapide. */
   localAvailable?(): number;
 }
 
+/** L'ouverture demandée est au-delà de ce qui est préparé : l'écran le dit, et rien n'est lu (`open`). */
+export class OfflineNotReady extends Error {
+  constructor() {
+    super("passage pas encore préparé");
+  }
+}
+
+/**
+ * Levée par la source : le fichier a été repréparé de zéro (le serveur a redémarré, `generation`), et
+ * l'index de ce moteur ne dit plus rien de juste sur ses octets.
+ */
+export class OfflineVersionChanged extends Error {
+  constructor() {
+    super("la version préparée a changé");
+  }
+}
+
 export interface OfflineEngineEvents {
   onError(message: string): void;
+  /**
+   * Ce moteur ne lira plus rien, mais un neuf à la même position le peut : le navigateur a repris la
+   * MediaSource (`closed`, iPhone en arrière-plan), ou le fichier a été repréparé (`version`).
+   */
+  onLost?(why: "closed" | "version"): void;
   /** Un saut au-delà de ce qui existe encore (téléchargement et préparation en cours) : on reste au bord. */
   onBeyond?(availableUntil: number): void;
   /** Pour le journal du lecteur et la trace : ouverture, sauts, fin. */
@@ -45,6 +67,16 @@ export interface OfflineEngineEvents {
 /** Une minute d'avance : ~15 Mo à 2 Mb/s, ~30 Mo à 4 Mb/s — loin des plafonds de WebKit (105 Mio). */
 const AHEAD_S = 60;
 const BEHIND_S = 30;
+/** Au-delà du dernier fragment connu, de combien une position peut encore attendre la suite. */
+const BEYOND_S = 15;
+/** Ce qui manque encore — la suite du fichier, un morceau que le réseau n'a pas rendu : redemandé après. */
+const RETRY_PUMP_MS = 2_000;
+/** Un trou laissé par le navigateur n'est relu que toutes les dix secondes : la mémoire manque encore. */
+const REFILL_EVERY_MS = 10_000;
+/** En deçà, l'écart entre ce qui a été confié et ce qui est chargé n'est pas un trou. */
+const HOLE_S = 1;
+/** Version changée : tant qu'il reste plus que cela dans le tampon, on le joue avant de repartir. */
+const VERSION_GRACE_S = 5;
 /** L'attente de l'en-tête confié, puis le répit avant l'unique nouvel essai (`open`). */
 const APPEND_INIT_MS = 10_000;
 const RETRY_ATTACH_MS = 2_000;
@@ -110,11 +142,26 @@ export class OfflineEngine {
   /** Change à chaque saut : une boucle d'ajout partie avant lui s'arrête d'elle-même. */
   private generation = 0;
   private ended = false;
+  /** L'index du serveur a dit « film entier » : la fin est connue avant que l'appareil ait tout (24/12/2026). */
+  private indexedAll = false;
+  private opened = false;
+  /**
+   * La seule relance en attente. Chaque `timeupdate` sans suite en armait une de plus, et chacune se
+   * réarmait : une dizaine de demandes d'index par seconde au lieu d'une toutes les deux (24/12/2026).
+   */
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Le navigateur a retiré du média devant la tête (ManagedMediaSource) : à relire (`refill`). */
+  private evicted = false;
+  private refilledAt = 0;
+  /** Jusqu'où le tampon a été rempli depuis le dernier vidage : en deçà, ce qui n'y est plus a été retiré. */
+  private givenTo = 0;
+  private removing = false;
   /** La dernière position atteinte en lisant — où revenir après un saut au-delà de ce qui existe. */
   private settled = 0;
   private readonly onTime = () => {
     if (!this.video.seeking) this.settled = this.video.currentTime;
-    void this.pump();
+    // Une relance attend déjà : elle passera, inutile de redemander à chaque battement.
+    if (this.retryTimer === null) void this.pump();
   };
   private readonly onSeeking = () => void this.seek(this.video.currentTime);
 
@@ -136,6 +183,11 @@ export class OfflineEngine {
     this.scanned = init.end;
     this.stage = "index des fragments";
     await within(this.rescan(), 20_000, this.stage);
+    // Une reprise au-delà de ce qui est préparé (film vu à moitié en ligne, téléchargement à peine
+    // commencé) : le saut qui la refusait revenait « où l'on était », c'est-à-dire à cette même position
+    // — une boucle sans image, un message et une demande d'index par tour (24/12/2026). Refusée ici,
+    // avant de toucher à l'élément : ouvrir plus tôt aurait écrasé la vraie reprise.
+    if (this.beyond(startAt)) throw new OfflineNotReady();
 
     try {
       await this.attach(init);
@@ -159,8 +211,35 @@ export class OfflineEngine {
     this.settled = startAt;
     this.nextIndex = Math.max(0, fragmentIndexAt(this.fragments, startAt));
     this.seekFrom = startAt > 0 ? startAt : undefined;
+    this.opened = true;
     void this.pump();
     return init.mime;
+  }
+
+  /**
+   * Le navigateur a repris la MediaSource : iOS le fait à une page restée derrière, et une source
+   * fermée ne se rouvre pas (`mseSource.ts`, `lost`). Seul un moteur neuf peut continuer.
+   */
+  get lost(): boolean {
+    return this.opened && !this.closed && this.mediaSource?.readyState === "closed";
+  }
+
+  /** Le film entier est-il connu — sur l'appareil, ou par l'index d'une copie finie du serveur ? */
+  private whole(): boolean {
+    return this.indexedAll || this.source.complete();
+  }
+
+  /** Une position que ni l'appareil ni le serveur n'ont encore. */
+  private beyond(target: number): boolean {
+    return !this.whole() && target > (this.fragments[this.fragments.length - 1]?.time ?? 0) + BEYOND_S;
+  }
+
+  /** Une erreur du tampon ou de la lecture : la perte de la source, un changement de version, ou une vraie panne. */
+  private fail(error: unknown): void {
+    if (this.closed) return;
+    const why = this.lost ? "closed" : error instanceof OfflineVersionChanged ? "version" : null;
+    if (why && this.events.onLost) this.events.onLost(why);
+    else this.events.onError(error instanceof Error ? error.message : String(error));
   }
 
   /** Une MediaSource neuve attachée à l'élément, l'en-tête confié. */
@@ -168,6 +247,10 @@ export class OfflineEngine {
     this.stage = "ouverture de MediaSource";
     const mediaSource = createMediaSource();
     this.mediaSource = mediaSource;
+    // Une fermeture que nous n'avons pas demandée (`detach` oublie la source avant).
+    mediaSource.addEventListener("sourceclose", () => {
+      if (this.mediaSource === mediaSource && this.lost) this.fail(new Error("source fermée par le navigateur"));
+    });
     // ManagedMediaSource exige que la lecture à distance soit coupée pour s'attacher.
     this.video.disableRemotePlayback = true;
     await within(
@@ -187,6 +270,7 @@ export class OfflineEngine {
     );
     this.stage = "en-tête confié au navigateur";
     this.buffer = mediaSource.addSourceBuffer(init.mime);
+    this.buffer.addEventListener("bufferedchange", (event) => this.onBufferedChange(event));
     if (this.duration && Number.isFinite(this.duration)) mediaSource.duration = this.duration;
     await within(this.append(init.bytes), APPEND_INIT_MS, this.stage);
   }
@@ -214,7 +298,7 @@ export class OfflineEngine {
 
   /** Où le fichier est lisible : jusqu'à la fin du dernier fragment présent. */
   playableUntil(): number {
-    if (this.source.complete()) return this.duration ?? Infinity;
+    if (this.whole()) return this.duration ?? Infinity;
     const last = this.fragments[this.fragments.length - 1];
     return last ? last.time : 0;
   }
@@ -230,8 +314,12 @@ export class OfflineEngine {
   private async readIndex(): Promise<void> {
     if (!this.init) return;
     const video = this.init.tracks.find((t) => t.kind === "video")!;
-    const remote = await this.source.scan?.(this.scanned).catch(() => null);
+    const remote = await this.source.scan?.(this.scanned).catch((error: unknown) => {
+      if (error instanceof OfflineVersionChanged) throw error;
+      return null;
+    });
     if (remote) {
+      if (remote.done) this.indexedAll = true;
       this.fragments.push(...remote.fragments.filter((f) => f.offset >= this.scanned));
       this.scanned = Math.max(this.scanned, remote.next);
       return;
@@ -266,9 +354,48 @@ export class OfflineEngine {
     const buffer = this.buffer;
     if (!buffer || to <= from) return Promise.resolve();
     return new Promise<void>((resolve) => {
-      buffer.addEventListener("updateend", () => resolve(), { once: true });
+      const done = () => {
+        this.removing = false;
+        resolve();
+      };
+      buffer.addEventListener("updateend", done, { once: true });
       buffer.remove(from, to);
+      this.removing = true;
     });
+  }
+
+  /**
+   * ManagedMediaSource (iPhone, Safari) a le droit de retirer du média quand la mémoire manque, et le dit
+   * par `bufferedchange`. Rien ne l'écoutait ici : la tête s'arrêtait sur le trou, et l'avance mesurée
+   * jusqu'à son bord restant courte, le moteur versait tout le reste du fichier (24/12/2026). Une
+   * MediaSource ordinaire n'a pas cet événement.
+   */
+  private onBufferedChange(event: Event): void {
+    const removed = (event as Event & { removedRanges?: TimeRanges }).removedRanges;
+    if (this.closed || this.removing || !removed) return;
+    for (let i = 0; i < removed.length; i++) {
+      if (removed.end(i) <= this.video.currentTime + 0.1) continue;
+      this.evicted = true;
+      void this.pump();
+      return;
+    }
+  }
+
+  /** Relit ce que le navigateur a retiré devant la tête : ce qui suit le trou part, et tout revient dans l'ordre. */
+  private async refill(now: number): Promise<void> {
+    const hole = this.bufferedEndAround(now);
+    if (hole >= this.givenTo - HOLE_S) return;
+    this.refilledAt = Date.now();
+    this.events.trace?.(`hors ligne : média retiré par le navigateur, relu depuis ${hole.toFixed(1)} s`);
+    await this.remove(hole, this.timelineEnd());
+    this.ended = false;
+    this.givenTo = hole;
+    this.nextIndex = Math.max(0, fragmentIndexAt(this.fragments, hole));
+    this.seekFrom = hole;
+  }
+
+  private timelineEnd(): number {
+    return this.mediaSource && Number.isFinite(this.mediaSource.duration) ? this.mediaSource.duration : 1e7;
   }
 
   /** Attendre que le tampon ait fini son opération en cours : on n'ajoute ni ne vide pendant. */
@@ -284,23 +411,39 @@ export class OfflineEngine {
 
   private async pump(): Promise<void> {
     if (this.pumping || this.closed || !this.buffer || this.seekPending > 0) return;
+    this.clearRetry();
     this.pumping = true;
     const generation = this.generation;
+    /** Arrêtée sur quelque chose qui viendra : à reprendre par la relance, plus rien d'autre ne le ferait. */
+    let later = false;
     try {
       while (!this.closed && generation === this.generation && this.seekPending === 0) {
         const now = this.video.currentTime;
-        // Derrière la tête : gardé trente secondes, pour revenir un peu en arrière sans relire.
-        if (now - BEHIND_S > 1 && this.video.buffered.length && this.video.buffered.start(0) < now - BEHIND_S) {
+        // Derrière la tête : gardé trente secondes, pour revenir un peu en arrière sans relire. Plus une
+        // fois la fin confiée : un `remove` rouvre la source, que rien ne refermait — sur Chrome et Firefox,
+        // le film s'arrêtait sur sa dernière image sans jamais finir (24/12/2026).
+        if (!this.ended && now - BEHIND_S > 1 && this.video.buffered.length && this.video.buffered.start(0) < now - BEHIND_S) {
           await this.idle();
           if (generation !== this.generation || this.seekPending > 0) break;
           await this.remove(0, now - BEHIND_S);
           continue;
         }
-        if (this.bufferedEndAround(now) - now >= AHEAD_S) break;
+        if (this.evicted) {
+          if (Date.now() - this.refilledAt < REFILL_EVERY_MS) {
+            later = true;
+            break;
+          }
+          await this.idle();
+          if (generation !== this.generation || this.seekPending > 0 || this.closed) break;
+          this.evicted = false;
+          await this.refill(now);
+          continue;
+        }
+        if (this.ended || this.bufferedEndAround(now) - now >= AHEAD_S) break;
         if (this.nextIndex >= this.fragments.length) {
           await this.rescan();
           if (this.nextIndex < this.fragments.length) continue;
-          if (this.source.complete() && !this.ended && this.mediaSource?.readyState === "open") {
+          if (this.whole() && this.mediaSource?.readyState === "open") {
             this.ended = true;
             this.mediaSource.endOfStream();
             this.events.trace?.("hors ligne : fin du fichier confiée");
@@ -308,9 +451,17 @@ export class OfflineEngine {
           break;
         }
         const fragment = this.fragments[this.nextIndex];
+        const onDevice = this.source.complete();
         const piece = await this.reader!.fragment(fragment, this.seekFrom);
         if (generation !== this.generation || this.closed) break;
-        if (!piece) break;
+        if (!piece) {
+          // Tout devait être sur l'appareil et n'y est plus (stockage évincé) : le dire, sans attendre en vain.
+          if (onDevice) throw new Error("il manque une partie du fichier sur l'appareil");
+          // Le réseau n'a pas rendu ce morceau. Tampon vidé, l'image arrêtée n'envoie plus de
+          // `timeupdate` : sans relance, la lecture ne repartait jamais au retour du réseau (24/12/2026).
+          later = true;
+          break;
+        }
         if (!piece.entry) {
           // Aucune image d'entrée avant la position dans ce morceau : on part de la dernière du
           // précédent. Le premier morceau d'un fragment en a toujours une — la garde ne sert qu'à
@@ -325,29 +476,42 @@ export class OfflineEngine {
         await this.idle();
         if (generation !== this.generation || this.seekPending > 0 || this.closed) break;
         await this.append(piece.bytes);
+        const ranges = this.video.buffered;
+        if (ranges.length) this.givenTo = Math.max(this.givenTo, ranges.end(ranges.length - 1));
         // Un saut arrivé pendant l'ajout a déjà posé sa position et son point de départ : n'y touche pas.
         if (generation !== this.generation) break;
         this.seekFrom = undefined;
         this.nextIndex += 1;
       }
     } catch (error) {
-      if (!this.closed) this.events.onError(error instanceof Error ? error.message : String(error));
+      // Version changée : ce qui est dans le tampon reste bon — on le joue, la nouvelle avance pendant ce temps.
+      const now = this.video.currentTime;
+      if (error instanceof OfflineVersionChanged && !this.lost && this.bufferedEndAround(now) - now > VERSION_GRACE_S) later = true;
+      else this.fail(error);
     } finally {
       this.pumping = false;
     }
     // Un fichier qui arrive encore : on repasse plus tard voir s'il a grandi.
-    if (!this.closed && !this.ended && generation === this.generation && this.seekPending === 0 && this.nextIndex >= this.fragments.length) {
-      setTimeout(() => void this.pump(), 2000);
+    if (this.closed || generation !== this.generation || this.seekPending > 0) return;
+    if (later || (!this.ended && this.nextIndex >= this.fragments.length)) {
+      this.clearRetry();
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        void this.pump();
+      }, RETRY_PUMP_MS);
     }
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
   }
 
   private seek(target: number): Promise<void> {
     this.seekPending += 1;
     const run = this.seekChain
       .then(() => this.applySeek(target))
-      .catch((error) => {
-        if (!this.closed) this.events.onError(error instanceof Error ? error.message : String(error));
-      })
+      .catch((error) => this.fail(error))
       .finally(() => {
         this.seekPending -= 1;
         // Le dernier saut passé, la boucle reprend d'où il l'a posée.
@@ -362,11 +526,10 @@ export class OfflineEngine {
     await this.rescan();
     const index = fragmentIndexAt(this.fragments, target);
     if (index < 0) return;
-    const last = this.fragments[this.fragments.length - 1];
     // Au-delà de ce que le serveur a préparé : le message, et retour là où on était (Victor,
     // 19/10/2026) — la tête restait au bord de ce qui existe, sur une attente sans fin.
-    if (!this.source.complete() && index === this.fragments.length - 1 && target > last.time + 15) {
-      this.events.onBeyond?.(last.time);
+    if (this.beyond(target)) {
+      this.events.onBeyond?.(this.fragments[this.fragments.length - 1].time);
       this.video.currentTime = this.settled;
       return;
     }
@@ -380,18 +543,18 @@ export class OfflineEngine {
     while (this.pumping) await new Promise((r) => setTimeout(r, 20));
     await this.idle();
     if (this.closed || !this.buffer) return;
-    if (this.ended && this.mediaSource?.readyState === "ended") {
-      // Rouvrir un flux déclaré fini : un `remove` le repasse en `open`.
-      this.ended = false;
-    }
-    const end = this.mediaSource && Number.isFinite(this.mediaSource.duration) ? this.mediaSource.duration : 1e7;
-    await this.remove(0, end);
+    // Rouvrir un flux déclaré fini : un `remove` le repasse en `open`, et la fin sera redite.
+    this.ended = false;
+    this.evicted = false;
+    await this.remove(0, this.timelineEnd());
+    this.givenTo = 0;
     this.nextIndex = index;
     this.seekFrom = target;
   }
 
   close(): void {
     this.closed = true;
+    this.clearRetry();
     this.video.removeEventListener("timeupdate", this.onTime);
     this.video.removeEventListener("seeking", this.onSeeking);
     this.detach();

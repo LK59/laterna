@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { APP_BUILD, APP_VERSION } from "@/lib/appBuild";
 import { currentReaderDeviceType } from "@/lib/books/deviceType";
+import { bookAccount, rememberedBookAccount } from "@/lib/books/offlineBooks";
 
 /**
  * Les séances de lecture, vues du lecteur (DECISIONS.md §129) — ce qui devient une ligne de `lectures.log`.
@@ -38,6 +39,8 @@ interface Queued {
   body: SessionBody;
   /** La fin de la séance, dans l'horloge de l'appareil : l'âge est mesuré au moment d'envoyer. */
   endedAt: number;
+  /** Le compte qui a lu : une autre session sur le même appareil ne l'envoie pas sous son nom (`bookSync.ts`). */
+  account?: string | null;
 }
 
 function readQueue(): Queued[] {
@@ -71,23 +74,28 @@ function send(q: Queued): void {
 let flushing: Promise<void> | null = null;
 /** Renvoie les séances qui attendent ; s'arrête à la première panne (la suite attendra encore). */
 export function flushReadingSessions(): Promise<void> {
-  flushing ??= (async () => {
-    try {
-      for (const q of readQueue()) {
-        try {
-          const res = await fetch(url(q.book), { method: "POST", body: wire(q), headers: { "Content-Type": "application/json" }, keepalive: true });
-          // Une panne ou une session expirée : à retenter. Un refus, une limite atteinte : laissée.
-          if (res.status >= 500 || res.status === 401) return;
-        } catch {
-          return;
-        }
-        writeQueue(readQueue().filter((o) => o.body.id !== q.body.id));
-      }
-    } finally {
-      flushing = null;
-    }
-  })();
+  // Le `finally` sur la promesse, pour la même raison que `flushOutbox` (`bookSync.ts`) : la file, vide à l'ouverture
+  // de presque chaque livre, ne repartait plus ensuite de la page.
+  flushing ??= sendWaiting().finally(() => {
+    flushing = null;
+  });
   return flushing;
+}
+
+async function sendWaiting(): Promise<void> {
+  const waiting = readQueue();
+  const account = waiting.some((q) => q.account) ? await bookAccount() : null;
+  for (const q of waiting) {
+    if (q.account && account && q.account !== account) continue;
+    try {
+      const res = await fetch(url(q.book), { method: "POST", body: wire(q), headers: { "Content-Type": "application/json" }, keepalive: true });
+      // Une panne ou une session expirée : à retenter. Un refus, une limite atteinte : laissée.
+      if (res.status >= 500 || res.status === 401) return;
+    } catch {
+      return;
+    }
+    writeQueue(readQueue().filter((o) => o.body.id !== q.body.id));
+  }
 }
 
 const newId = () => {
@@ -142,6 +150,7 @@ export function useReadingSession(book: string, ready: boolean, offline: boolean
       if (durationMs < MIN_SESSION_MS && s.pages === 0) return;
       send({
         book,
+        account: rememberedBookAccount(),
         endedAt: Date.now(),
         body: {
           durationMs,

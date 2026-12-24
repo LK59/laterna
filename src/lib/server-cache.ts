@@ -28,6 +28,8 @@ export const TTL = {
 interface Entry<T> {
   v: T;
   exp: number;
+  /** La source n'a pas répondu : c'est la dernière valeur connue, resservie faute de mieux. */
+  fallback?: true;
 }
 
 interface StaleEntry<T> {
@@ -148,26 +150,42 @@ export interface CacheResult<T> {
  *   - Anti-stampede: concurrent callers for the same key share one in-flight request
  *   - Stale fallback: if fetch fails and we have a previous value, serve it with a short TTL
  *   - forceRefresh: bypass the cache and re-fetch immediately
+ *   - noFallback: throw when the source fails, instead of the last known value. Pour qui *décide* sur la
+ *     réponse au lieu de la montrer (`syncWatched`) : une liste d'hier y passait pour la réponse du
+ *     moment, et le « Vu » qu'on venait de poser était retiré (24/12/2026). La requête en vol reste
+ *     partagée — elle porte la réponse de la source, et chacun se replie, ou non, de son côté.
  */
 export async function withCache<T>(
   key: string,
   ttlMs: number,
   fn: () => Promise<T>,
-  options: { forceRefresh?: boolean } = {}
+  options: { forceRefresh?: boolean; noFallback?: boolean } = {}
 ): Promise<T> {
   if (!options.forceRefresh) {
     const hit = store.get(key) as Entry<T> | undefined;
-    if (hit && Date.now() < hit.exp) {
+    if (hit && Date.now() < hit.exp && !(options.noFallback && hit.fallback)) {
       touch(key, hit);
       return hit.v;
     }
   }
 
-  // Anti-stampede
-  const existing = inFlight.get(key) as Promise<T> | undefined;
-  if (existing) return existing;
-
   const gen = generationOf(key);
+  // Anti-stampede
+  const answer = (inFlight.get(key) as Promise<T> | undefined) ?? fetchInto(key, ttlMs, fn, gen);
+  if (options.noFallback) return answer;
+  return answer.catch((err) => {
+    // Try stale fallback — serve last known value with a reduced TTL so we retry soon
+    const stale = staleStore.get(key) as StaleEntry<T> | undefined;
+    if (stale) {
+      if (generationOf(key) === gen) remember(store, key, { v: stale.v, exp: Date.now() + Math.min(ttlMs * 0.5, 30_000), fallback: true }, STORE_MAX);
+      return stale.v;
+    }
+    throw err;
+  });
+}
+
+/** Demander à la source, garder ce qu'elle répond, et partager la requête tant qu'elle court. */
+function fetchInto<T>(key: string, ttlMs: number, fn: () => Promise<T>, gen: number): Promise<T> {
   const p: Promise<T> = fn()
     .then((v) => {
       // Invalidée pendant le trajet : la réponse sert à qui l'attendait, pas au cache.
@@ -176,15 +194,6 @@ export async function withCache<T>(
         remember(staleStore, key, { v, fetchedAt: Date.now() }, STALE_MAX);
       }
       return v;
-    })
-    .catch((err) => {
-      // Try stale fallback — serve last known value with a reduced TTL so we retry soon
-      const stale = staleStore.get(key) as StaleEntry<T> | undefined;
-      if (stale) {
-        if (generationOf(key) === gen) remember(store, key, { v: stale.v, exp: Date.now() + Math.min(ttlMs * 0.5, 30_000) }, STORE_MAX);
-        return stale.v;
-      }
-      throw err;
     })
     .finally(() => settle(key, p));
 
@@ -206,7 +215,11 @@ export async function withCacheSafe<T>(
   try {
     const data = await withCache<T>(key, ttlMs, fn, options);
     const stale = staleStore.get(key) as StaleEntry<T> | undefined;
-    const isStale = !!stale && (store.get(key)?.exp ?? 0) < Date.now() + ttlMs * 0.1;
+    // L'âge réel de la valeur, et non l'heure où l'entrée expire : une valeur de secours est remise en
+    // mémoire avec une expiration neuve, si bien qu'elle ne se disait jamais périmée — l'accueil de la
+    // gestion montrait comme actuels les téléchargements d'un qBittorrent arrêté (24/12/2026). Trois
+    // durées de vie : un échec isolé ne fait pas clignoter la mention.
+    const isStale = !!stale && Date.now() - stale.fetchedAt > ttlMs * 3;
     return { data, available: true, error: null, updatedAt: stale?.fetchedAt ?? null, stale: isStale };
   } catch (err) {
     const stale = staleStore.get(key) as StaleEntry<T> | undefined;
@@ -496,6 +509,15 @@ export const cachedMovies = (opts?: { forceRefresh?: boolean }): Promise<RadarrM
  */
 export const cachedTorrents = () => withCache("qbit:torrents", TTL.VERY_SHORT, () => qbittorrent.getTorrents());
 
+/**
+ * La même liste, avec l'heure où qBittorrent l'a vraiment donnée (24/12/2026) : `withCache` ressert la
+ * dernière connue quand il ne répond plus, et rien ne distinguait alors une liste relue d'une liste gardée.
+ */
+export const cachedTorrentsSeen = async () => {
+  const torrents = await cachedTorrents();
+  return { torrents, seenAt: staleStore.get("qbit:torrents")?.fetchedAt ?? Date.now() };
+};
+
 // Sonarr non configuré : une liste vide, sans rien demander — la même règle que `cachedMovies`.
 export const cachedSeries = (opts?: { forceRefresh?: boolean }): Promise<SonarrSeries[]> =>
   serviceConfigured("sonarr") ? withKeptCache("sonarr:series", TTL.MEDIUM, () => sonarr.getSeries(), opts) : Promise.resolve([]);
@@ -603,7 +625,7 @@ export const cachedJellyfinPlayedAmong = (userId: string, itemIds: readonly stri
 
 // « Vu » et « Favoris » : deux requêtes ciblées par personne, courtes et exactes — voir la note
 // du client Jellyfin sur pourquoi elles ne passent pas par un balayage de la bibliothèque.
-export const cachedJellyfinPlayed = (userId: string, opts?: { forceRefresh?: boolean }) =>
+export const cachedJellyfinPlayed = (userId: string, opts?: { forceRefresh?: boolean; noFallback?: boolean }) =>
   withCache(`jf:played:${userId}`, TTL.SHORT, () => jellyfin.getPlayedItems(userId), opts);
 
 export const cachedJellyfinFavorites = (userId: string, opts?: { forceRefresh?: boolean }) =>
@@ -777,14 +799,10 @@ export function findJellyfinMovieByTmdb(
       if (!variants.some((v) => jfVariants.includes(v))) return false;
       return yearMatches(i.ProductionYear, fallbackYear);
     });
+    // Pas de passe « titre seul » (24/12/2026) : une année absente passe déjà ici (`yearMatches`), elle ne
+    // servait donc qu'à deux années connues et différentes — un remake. *Halloween* (2018), pas encore
+    // analysé par Jellyfin, prenait l'élément de 1978 : sa fiche lisait l'autre film, et son « Vu » y allait.
     if (withYear) return withYear;
-
-    // Pass 4 — Title only, no year (last resort for edge cases)
-    const noYear = items.find((i) => {
-      const jfVariants = titleVariants(i.Name);
-      return variants.some((v) => jfVariants.includes(v));
-    });
-    if (noYear) return noYear;
   }
 
   return null;
@@ -819,13 +837,8 @@ export function findJellyfinSeriesByTvdb(
       if (!variants.some((v) => jfVariants.includes(v))) return false;
       return yearMatches(i.ProductionYear, fallbackYear);
     });
+    // Pas de passe « titre seul » : *Battlestar Galactica* (2004) n'est pas celle de 1978 — voir le film.
     if (withYear) return withYear;
-
-    // Pass 3 — Title only
-    return items.find((i) => {
-      const jfVariants = titleVariants(i.Name);
-      return variants.some((v) => jfVariants.includes(v));
-    }) ?? null;
   }
   return null;
 }

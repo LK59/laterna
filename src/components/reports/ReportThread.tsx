@@ -167,6 +167,10 @@ export function ReportThread({ id }: { id: number }) {
   const [body, setBody] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  // La réponse en train de partir (24/12/2026) : le champ et les captures sont vidés à son arrivée, ce qu'on y
+  // ajoutait entre-temps disparaissait sans être envoyé. En lecture seule, et non désactivé : le clavier du
+  // téléphone reste ouvert.
+  const [sending, setSending] = useState(false);
 
   if (isLoading) return <LoadingState />;
   if (error || !data) return <ErrorState message={t("report.ui.loadError")} onRetry={() => mutate()} />;
@@ -192,6 +196,7 @@ export function ReportThread({ id }: { id: number }) {
   const send = async () => {
     // La conversion des photos se fait sous `busy` : faite avant, elle laissait le bouton actif
     // pendant une seconde par photo HEIC, et un second appui envoyait le message deux fois.
+    setSending(true);
     const posted = await act(async () => {
       const form = new FormData();
       form.set("body", body);
@@ -202,6 +207,7 @@ export function ReportThread({ id }: { id: number }) {
       setBody("");
       setFiles([]);
     }
+    setSending(false);
   };
 
   if (r.status === "draft") {
@@ -307,6 +313,7 @@ export function ReportThread({ id }: { id: number }) {
           <div className="space-y-2 rounded-xl border border-white/10 p-3">
             <textarea
               value={body}
+              readOnly={sending}
               onChange={(e) => setBody(e.target.value)}
               maxLength={5000}
               rows={3}
@@ -315,7 +322,7 @@ export function ReportThread({ id }: { id: number }) {
               className="input w-full resize-y py-2 text-sm"
             />
             <div className="flex flex-wrap items-end justify-between gap-2">
-              <ImagePicker files={files} onChange={setFiles} />
+              <ImagePicker files={files} onChange={setFiles} disabled={sending} />
               <button type="button" disabled={busy || (!body.trim() && files.length === 0)} onClick={send} className="btn btn-primary px-4 py-2 text-sm">
                 <Send size={15} />
                 {t("report.ui.reply")}

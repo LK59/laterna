@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fetchJson, HttpError } from "@/lib/http";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { fetchJson, HttpError, UpstreamUnreachableError } from "@/lib/http";
+import { isTransportFailure } from "@/lib/jellyfinBreaker";
 
 const originalFetch = global.fetch;
 
@@ -88,5 +91,89 @@ describe("fetchJson", () => {
     const assertion = expect(promise).rejects.toThrow();
     await vi.advanceTimersByTimeAsync(1000);
     await assertion;
+  });
+});
+
+describe("fetchJson — 429 et Retry-After (24/12/2026)", () => {
+  const limited = (retryAfter: string) =>
+    ({ ok: false, status: 429, statusText: "Too Many Requests", headers: { get: (n: string) => (n === "retry-after" ? retryAfter : null) }, text: async () => "", json: async () => ({}) }) as unknown as Response;
+
+  it("n'attend jamais plus que le délai de l'appel, puis réessaie", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(limited("60")).mockResolvedValue(jsonResponse({ ok: 1 }));
+    global.fetch = fetchMock;
+    const pending = fetchJson("http://example.test/api", {}, 800);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(await pending).toEqual({ ok: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("respecte un Retry-After plus court que ce délai", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(limited("1")).mockResolvedValue(jsonResponse({ ok: 1 }));
+    global.fetch = fetchMock;
+    const pending = fetchJson("http://example.test/api");
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual({ ok: 1 });
+  });
+
+  it("rend la main dès que l'appelant renonce", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(limited("5"));
+    global.fetch = fetchMock;
+    const caller = new AbortController();
+    const pending = fetchJson("http://example.test/api", {}, 8000, caller.signal).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(100);
+    caller.abort();
+    expect(((await pending) as Error).name).toBe("AbortError");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Un vrai serveur : ce que `fetch` lève sur un corps coupé ou figé ne s'invente pas dans une simulation. */
+describe("fetchJson — corps interrompu ou figé (24/12/2026)", () => {
+  let server: http.Server;
+  let base: string;
+  beforeEach(async () => {
+    vi.useRealTimers();
+    server = http.createServer((req, res) => {
+      if (req.url === "/illisible") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end('{"Items":[');
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json", "Content-Length": "1000" });
+      res.write('{"Items":[');
+      if (req.url === "/coupe") setTimeout(() => res.destroy(), 20);
+    });
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterEach(async () => {
+    server.closeAllConnections();
+    await new Promise((ok) => server.close(ok));
+  });
+
+  it("un corps coupé en route est une panne nommée, que le coupe-circuit reconnaît", async () => {
+    const err = await fetchJson(`${base}/coupe`).catch((e) => e);
+    expect(err).toBeInstanceOf(UpstreamUnreachableError);
+    expect(isTransportFailure(err)).toBe(true);
+  });
+
+  it("un corps figé au-delà du délai aussi", async () => {
+    const err = await fetchJson(`${base}/fige`, {}, 100).catch((e) => e);
+    expect(err).toBeInstanceOf(UpstreamUnreachableError);
+    expect((err as UpstreamUnreachableError).detail).toBe("délai dépassé");
+  });
+
+  it("l'annulation de l'appelant pendant le corps n'en est pas une", async () => {
+    const caller = new AbortController();
+    setTimeout(() => caller.abort(), 50);
+    const err = await fetchJson(`${base}/fige`, {}, 5000, caller.signal).catch((e) => e);
+    expect(err).not.toBeInstanceOf(UpstreamUnreachableError);
+  });
+
+  it("un corps reçu en entier mais illisible non plus", async () => {
+    const err = await fetchJson(`${base}/illisible`).catch((e) => e);
+    expect(err).toBeInstanceOf(SyntaxError);
   });
 });

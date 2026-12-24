@@ -286,6 +286,18 @@ describe("labelSubtitleTracks", () => {
     expect(paire.map((e) => e.label)).toEqual(["Français — Forcés (Piste 5)", "Français — Forcés (externe)"]);
   });
 
+  // Chasse du 24/12/2026 : deux fichiers voisins, deux « Commentary » — la parenthèse les disait pareils.
+  it("numérote deux pistes que même la parenthèse ne sépare pas", () => {
+    const labels = labelSubtitleTracks(
+      [st({ number: -4, language: "fra", isExternal: true }), st({ number: -5, language: "fra", isExternal: true }), st({ number: 3, language: "eng" })],
+      stOptions
+    ).map((e) => e.label);
+    expect(labels).toEqual(["Français — Complets (externe 1)", "Français — Complets (externe 2)", "Anglais — Complets"]);
+    const audio = labelAudioTracks([piste({ number: 2, language: "eng", codecId: "A_AC3", channels: 2, name: "Commentary" }), piste({ number: 3, language: "eng", codecId: "A_AC3", channels: 2, name: "Commentary" })], options).map((e) => e.label);
+    expect(new Set(audio).size).toBe(2);
+    expect(audio[0]).toMatch(/ 1\)$/);
+  });
+
   it("ne prétend pas connaître une langue absente", () => {
     const [a] = labelSubtitleTracks([st({ number: 9 })], stOptions);
     expect(a.label).toBe("Piste 9 — Complets");

@@ -1,4 +1,4 @@
-import { toJellyfinLanguage } from "@/lib/trackPreferences";
+import { titleSaysForced, toJellyfinLanguage } from "@/lib/trackPreferences";
 
 /**
  * Le sous-titre incrusté dans l'image envoyée à un téléviseur par AirPlay (26/10/2026).
@@ -42,7 +42,16 @@ interface StreamFacts {
   Language?: string | null;
   IsForced?: boolean;
   IsTextSubtitleStream?: boolean;
+  Title?: string | null;
+  DisplayTitle?: string | null;
 }
+
+/**
+ * Forcé par son drapeau ou par son titre, comme partout ailleurs (`isForcedTrack`). Le drapeau seul
+ * prenait « Français forcés », sans drapeau, pour le sous-titre complet : à l'épisode suivant d'une
+ * diffusion AirPlay, le téléviseur n'incrustait que les panneaux (24/12/2026).
+ */
+const isForcedStream = (s: StreamFacts): boolean => s.IsForced === true || titleSaysForced(`${s.Title ?? ""} ${s.DisplayTitle ?? ""}`);
 
 /**
  * L'index du sous-titre à incruster dans ce fichier, ou `null` : aucun ne correspond.
@@ -60,7 +69,7 @@ export function castSubtitleStream(streams: StreamFacts[] | undefined, wanted: C
   }
   if (wanted.language === null) return null;
   const candidates = subtitles.filter(sameLanguage);
-  const rank = (s: StreamFacts) => ((s.IsForced === true) === wanted.forced ? 0 : 2) + (s.IsTextSubtitleStream === false ? 1 : 0);
+  const rank = (s: StreamFacts) => (isForcedStream(s) === wanted.forced ? 0 : 2) + (s.IsTextSubtitleStream === false ? 1 : 0);
   const best = [...candidates].sort((a, b) => rank(a) - rank(b))[0];
   return best ? best.Index : null;
 }
