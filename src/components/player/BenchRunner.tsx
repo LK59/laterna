@@ -66,7 +66,7 @@ function BenchRunner() {
       const { runBench } = await import("@/lib/playerBench/runner");
       const results = await runBench(config, {
         open: (item) =>
-          playbackRef.current.play({ itemId: item.itemId, title: item.title, resumeAt: 0, bench: config.runId }),
+          playbackRef.current.play({ itemId: item.itemId, title: item.title, resumeAt: item.resumeAt ?? 0, bench: config.runId }),
         close: () => playbackRef.current.close(),
         bridge: benchBridge,
         now: () => Date.now(),

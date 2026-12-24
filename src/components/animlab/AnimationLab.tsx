@@ -14,6 +14,7 @@ import { catalogueTitles, cinemaFetcher } from "@/lib/cinemaPayload";
 import { PlayerIntroLot, SheetOpenLot } from "./IntroLots";
 import { LinkSimLot } from "./LinkSimLot";
 import { SmoothnessLot } from "./SmoothnessLot";
+import { SourceLossLot } from "./SourceLossLot";
 import { OfflineQualityLot } from "./OfflineQualityLot";
 import type { CinemaMoviesPayload } from "@/app/api/cinema/movies/route";
 import { tmdbResize } from "@/lib/images";
@@ -96,6 +97,7 @@ const LOTS = [
   { id: "G", name: "Lancement de la lecture" },
   { id: "H", name: "Ouverture de fiche" },
   { id: "S", name: "Connexion simulée" },
+  { id: "P", name: "Perte de source" },
   { id: "T", name: "Fluidité de la grille" },
   { id: "Q", name: "Qualité hors ligne" },
 ] as const;
@@ -152,11 +154,12 @@ export function AnimationLab() {
   // Les titres entiers (logo, affiche, visuel) pour les lots G et H — voir `IntroLots.tsx`.
   const titles = useMemo(() => (movies ? catalogueTitles(movies) : []), [movies]);
   // Les films du catalogue, pour le simulateur de connexion (lot S).
-  const simMovies = useMemo(() => {
+  const allMovies = useMemo(() => {
     if (!movies) return [];
     const seen = new Set<string>();
-    return [...movies.recentlyAdded, ...Object.values(movies.rows).flat()].filter((m) => !seen.has(m.jellyfinItemId) && !!seen.add(m.jellyfinItemId)).slice(0, 200);
+    return [...movies.recentlyAdded, ...Object.values(movies.rows).flat()].filter((m) => !seen.has(m.jellyfinItemId) && !!seen.add(m.jellyfinItemId));
   }, [movies]);
+  const simMovies = useMemo(() => allMovies.slice(0, 200), [allMovies]);
 
   const spring = useMemo(() => toSpring(response, ratio), [response, ratio]);
   const overshoot = useMemo(() => springOvershoot(spring), [spring]);
@@ -239,7 +242,7 @@ export function AnimationLab() {
             </select>
           </Row>
         )}
-        {lot !== "A" && lot !== "G" && lot !== "H" && lot !== "T" && lot !== "Q" && (
+        {lot !== "A" && lot !== "G" && lot !== "H" && lot !== "P" && lot !== "T" && lot !== "Q" && (
           <Row label="Geste des boutons">
             <select className="select max-w-full" value={gesture} onChange={(e) => setGesture(e.target.value as GestureKind)}>
               {GESTURES.map((g) => <option key={g.kind} value={g.kind}>{g.name}</option>)}
@@ -252,6 +255,8 @@ export function AnimationLab() {
         {lot === "H" && <SheetOpenLot movies={titles} />}
         {/* La connexion simulée (§78) : le vrai lecteur sous un débit réglé à la main. */}
         {lot === "S" && <LinkSimLot movies={simMovies} />}
+        {/* La source vidéo que Safari reprend en cours de film : la chercher, ou la provoquer (24/12/2026). */}
+        {lot === "P" && <SourceLossLot movies={allMovies} />}
         {lot === "T" && <SmoothnessLot />}
         {/* Les extraits du test de qualité hors ligne, dans le vrai lecteur (19/10/2026). */}
         {lot === "Q" && <OfflineQualityLot />}

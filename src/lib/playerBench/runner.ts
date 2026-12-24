@@ -16,6 +16,7 @@
  */
 
 import type { BenchBridge } from "./bridge";
+import { runLossTrial, type LossTrial } from "./lossScenarios";
 import { trace } from "../webcodecs/trace";
 import { seekArrived } from "../webcodecs/seekArrival";
 import { readPlayback, seededPositions, worst, type ReadOptions, type Sample, type Verdict } from "./measure";
@@ -23,6 +24,8 @@ import { readPlayback, seededPositions, worst, type ReadOptions, type Sample, ty
 export interface BenchItem {
   itemId: string;
   title: string;
+  /** Où ouvrir, en secondes ; le début sans cela. */
+  resumeAt?: number;
 }
 
 export type BenchDepth = "quick" | "full" | "extreme";
@@ -32,6 +35,8 @@ export interface BenchConfig {
   items: BenchItem[];
   depth: BenchDepth;
   interactive: boolean;
+  /** Une simulation de perte de source à la place du parcours — voir `lossScenarios.ts`. */
+  loss?: LossTrial;
 }
 
 export interface CheckResult {
@@ -129,7 +134,7 @@ export async function runBench(config: BenchConfig, deps: BenchDeps): Promise<It
   const results: ItemResult[] = [];
   for (let index = 0; index < config.items.length; index++) {
     if (deps.cancelled()) break;
-    const result = await runItem(config, deps, index);
+    const result = config.loss ? await runLossTrial(config.items[index], config.loss, deps) : await runItem(config, deps, index);
     results.push(result);
     deps.report(result);
     deps.close();

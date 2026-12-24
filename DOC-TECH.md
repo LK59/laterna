@@ -2269,6 +2269,13 @@ A position Jellyfin did not receive (a failed heartbeat or stop) is kept on the 
 it) and sent when a report gets through again or at the next launch, through the stop
 route marked `late`, which only ever advances a position (`recoverLostPosition`).
 
+**Source loss trials** (admin, same place, lot P « Perte de source », 24/12/2026): the video source WebKit sometimes takes back mid-film. Three trials look for
+the real loss (four openings, close seeks against a single one, seeks inside the buffer) and close the film at the first one; five simulate it (`video.load()`, a decode
+error, removed buffers) and say whether the player came back to the right place. `playerBench/lossProbe.ts` records every element and source event, who reloaded the
+element (a page call, or nobody: the browser), and a WebGL canvas that shares WebKit's GPU process as a witness; `lossScenarios.ts` runs the trials on the bench bridge;
+`lossMemory.ts` keeps the 35 s rest after a real loss (WebKit closes every page at the third GPU process death in 30 s) and the marker that reveals a page killed mid-trial.
+Results go to `bench.log`, one line per trial (`facts.essai: "perte-source"`). A simulated loss proves the recovery, never the cause.
+
 **Link simulator** (admin, Account → Administration → Lab → « Tests divers », lot S « Connexion simulée »): pick a film, play it in the real player
 under a hand-set throughput (0.2–50 Mbit/s), total cut or 5 s cut, with a live thread of what the player
 did. Throttling happens in the browser only (`linkSimulator.ts`: `HttpByteSource`, the lead reserve and
