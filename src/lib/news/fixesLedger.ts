@@ -1914,6 +1914,20 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  // 10.72.1 : la source que WebKit reprend puis rouvre (DECISIONS.md §206).
+  {
+    version: "10.72.1",
+    page: "10.72",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur iPhone, iPad et Mac, quand Safari interrompt une vidéo de lui-même, le film reprend au bon endroit en gardant sa qualité, y compris après plusieurs sauts rapprochés.",
+        en: "On iPhone, iPad and Mac, when Safari interrupts a video by itself, the film picks up at the right place and keeps its quality, even after several quick skips.",
+        es: "En iPhone, iPad y Mac, cuando Safari interrumpe un vídeo por su cuenta, la película se reanuda en el punto correcto sin perder calidad, incluso tras varios saltos seguidos.",
+        de: "Wenn Safari auf iPhone, iPad oder Mac ein Video von selbst unterbricht, läuft der Film an der richtigen Stelle und in gleicher Qualität weiter, auch nach mehreren schnellen Sprüngen.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
@@ -1980,20 +1994,6 @@ export const RETIRED_LEDGER_ITEMS: { marker: string; items: Record<NewsLang, str
         en: "On iPhone and iPad, the Home Screen app no longer stays cut off two thirds of the way down when you come back to it from an app where the keyboard was open.",
         es: "En iPhone y iPad, la app de la pantalla de inicio ya no se queda cortada a dos tercios al volver a ella desde una app con el teclado abierto.",
         de: "Auf iPhone und iPad bleibt die App vom Home-Bildschirm nicht mehr bei zwei Dritteln abgeschnitten, wenn Sie aus einer App mit geöffneter Tastatur zurückkehren.",
-      },
-    ],
-  },
-  // 10.72.1 : la source que WebKit reprend puis rouvre (DECISIONS.md §206).
-  {
-    version: "10.72.1",
-    page: "10.72",
-    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
-    items: [
-      {
-        fr: "Sur iPhone, iPad et Mac, quand Safari interrompt une vidéo de lui-même, le film reprend au bon endroit en gardant sa qualité, y compris après plusieurs sauts rapprochés.",
-        en: "On iPhone, iPad and Mac, when Safari interrupts a video by itself, the film picks up at the right place and keeps its quality, even after several quick skips.",
-        es: "En iPhone, iPad y Mac, cuando Safari interrumpe un vídeo por su cuenta, la película se reanuda en el punto correcto sin perder calidad, incluso tras varios saltos seguidos.",
-        de: "Wenn Safari auf iPhone, iPad oder Mac ein Video von selbst unterbricht, läuft der Film an der richtigen Stelle und in gleicher Qualität weiter, auch nach mehreren schnellen Sprüngen.",
       },
     ],
   },
