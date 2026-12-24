@@ -414,6 +414,23 @@ describe("une source reprise par WebKit (§206)", () => {
     await waitFor(() => expect(onFallback).toHaveBeenCalledTimes(1));
     expect(onFallback.mock.calls[0][1]).toMatchObject({ videoH264Only: true });
     expect((onFallback.mock.calls[0][1] as { resumeAt: number }).resumeAt).toBeCloseTo(121, 0);
+    expect(onFallback.mock.calls[0][1]).not.toHaveProperty("paused");
+  });
+
+  it("budget épuisé pendant une pause : le relais arrive en pause", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Safari/605.1.15");
+    mount();
+    await ready();
+    await playFrom(118, 121);
+    await act(async () => void fireEvent(videoElement(121), new Event("pause")));
+    for (let i = 0; i < 3; i++) {
+      await reclaimedAt(121);
+      await waitFor(() => expect(probes).toHaveLength(i + 2));
+      await ready();
+    }
+    await reclaimedAt(121);
+    await waitFor(() => expect(onFallback).toHaveBeenCalledTimes(1));
+    expect(onFallback.mock.calls[0][1]).toMatchObject({ videoH264Only: true, paused: true });
   });
 
   it("dite juste après un retour d'arrière-plan : la règle du retour", async () => {

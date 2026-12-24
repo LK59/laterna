@@ -2610,7 +2610,10 @@ export function ExperimentalPlayerHost({
         // aussi en erreur, vingt fois sur vingt, avant d'en arriver là — une dizaine de secondes perdues (§206).
         const h264 = lost?.kind === "giveUp" && reclaimed && everReadyRef.current && isWebKitEngine(navigator.userAgent);
         const place = h264 ? takeoverNowRef.current() : undefined;
-        fallToStable(message, place ? { ...place, videoH264Only: true } : undefined, lossFacts);
+        // Perdue pendant une pause : le relais arrive en pause, au lieu de relancer le film tout seul.
+        const { viewerPausedAt, waitingPaused } = background.pauseFacts();
+        const paused = viewerPausedAt !== null || waitingPaused;
+        fallToStable(message, place ? { ...place, videoH264Only: true, ...(paused ? { paused: true } : {}) } : undefined, lossFacts);
       },
       // La lecture en avance a atteint une zone illisible (§93) : préparer le relais — ou, sur WebKit en
       // HLS natif, le faire tout de suite, à la tête.
