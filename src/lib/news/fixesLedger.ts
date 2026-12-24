@@ -1983,6 +1983,20 @@ export const RETIRED_LEDGER_ITEMS: { marker: string; items: Record<NewsLang, str
       },
     ],
   },
+  // 10.72.1 : la source que WebKit reprend puis rouvre (DECISIONS.md §206).
+  {
+    version: "10.72.1",
+    page: "10.72",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur iPhone, iPad et Mac, quand Safari interrompt une vidéo de lui-même, le film reprend au bon endroit en gardant sa qualité, y compris après plusieurs sauts rapprochés.",
+        en: "On iPhone, iPad and Mac, when Safari interrupts a video by itself, the film picks up at the right place and keeps its quality, even after several quick skips.",
+        es: "En iPhone, iPad y Mac, cuando Safari interrumpe un vídeo por su cuenta, la película se reanuda en el punto correcto sin perder calidad, incluso tras varios saltos seguidos.",
+        de: "Wenn Safari auf iPhone, iPad oder Mac ein Video von selbst unterbricht, läuft der Film an der richtigen Stelle und in gleicher Qualität weiter, auch nach mehreren schnellen Sprüngen.",
+      },
+    ],
+  },
 ];
 
 /** Le contenu d'une page sans ces lignes, dans chaque langue ; un groupe vidé disparaît. */
