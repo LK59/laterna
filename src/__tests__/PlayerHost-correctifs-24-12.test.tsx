@@ -375,6 +375,14 @@ describe("le relais d'un film en pause (C299)", () => {
     expect(pause).not.toHaveBeenCalled();
   });
 
+  // §206 : la source reprise par WebKit jusqu'au bout du budget.
+  it("un relais qui demande le H.264 l'ouvre d'emblée, à sa position", { timeout: 20_000 }, async () => {
+    takeover = { resumeAt: 600, videoH264Only: true, owner: playback.session };
+    render(<PlayerHost />);
+    await nextNegotiation(1);
+    expect(negociations[0]).toMatchObject({ videoH264Only: true, forceAudioTranscode: true, startTicks: 600 * 10_000_000 });
+  });
+
   it("un relais en lecture lit, comme avant", { timeout: 20_000 }, async () => {
     takeover = { resumeAt: 600, owner: playback.session };
     render(<PlayerHost />);
