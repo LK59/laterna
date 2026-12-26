@@ -633,3 +633,16 @@
 }
 @keyframes alab-q-glint { to { transform: translateX(130%) skewX(-20deg); } }
 @media (prefers-reduced-motion: reduce) { .alab-q-glint .alab-q-uhd::after { animation: none; } }
+/* La teinte du métal, pour Hybride et ses variantes ; l'encre reste lisible sur le point le plus sombre. */
+.alab-q-hybride .alab-q-uhd { background: var(--alab-q-fill); color: #0a0b0f; }
+.alab-q-tone-clair { --alab-q-fill: linear-gradient(135deg, #fff 0, #d5dae4 38%, #f8f9fc 55%, #b9c0ce 100%); --alab-q-dim: 1.06; }
+.alab-q-tone-satine { --alab-q-fill: linear-gradient(135deg, #d6dae2 0, #a4aab7 38%, #cbcfd8 55%, #8e94a2 100%); --alab-q-dim: 0.92; }
+.alab-q-tone-sombre { --alab-q-fill: linear-gradient(135deg, #b0b5c0 0, #808694 38%, #a4a9b5 55%, #757b89 100%); --alab-q-dim: 0.76; }
+.alab-q-champagne:has(.alab-q-dv) .alab-q-uhd {
+  background: linear-gradient(135deg, #f4ead8 0, #cfbb9a 38%, #ebdcc2 55%, #b8a27e 100%); filter: brightness(var(--alab-q-dim));
+}
+.alab-q-nacre .alab-q-uhd {
+  background: linear-gradient(115deg, #cfe0ff 0, #e9dcff 30%, #fff 50%, #ffdbe0 72%, #ffe9cf 100%); filter: brightness(var(--alab-q-dim));
+}
+/* `screen` : le noir des lettres disparaît et laisse voir l'image, le métal reste. */
+.alab-q-grave .alab-q-uhd { color: #000; font-size: 13px; box-shadow: none; mix-blend-mode: screen; }

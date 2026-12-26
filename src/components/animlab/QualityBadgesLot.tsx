@@ -14,7 +14,8 @@ import { qualityBadges } from "@/lib/videoQuality";
  * sans copier leurs logos : ils sont déposés, et ce dépôt est public.
  */
 type LabMovie = CinemaMoviesPayload["recentlyAdded"][number];
-type Style = "platine" | "capsule" | "signature" | "hybride" | "titane" | "faisceau" | "reflet" | "hybride-reflet";
+type Style = "platine" | "capsule" | "signature" | "hybride" | "titane" | "faisceau" | "reflet" | "hybride-reflet" | "champagne" | "nacre" | "grave";
+type Tone = "clair" | "satine" | "sombre";
 
 const STYLES: { id: Style; name: string; hint: string }[] = [
   { id: "platine", name: "A · Platine", hint: "« 4K » en métal clair, le reste en verre sombre à fin liseré." },
@@ -25,6 +26,16 @@ const STYLES: { id: Style; name: string; hint: string }[] = [
   { id: "faisceau", name: "F · Faisceau", hint: "Verre sombre et trait de lumière aux couleurs de Laterna." },
   { id: "reflet", name: "G · Reflet", hint: "Platine, et un éclat qui traverse le « 4K » une seule fois. Retouchez le bouton pour le rejouer." },
   { id: "hybride-reflet", name: "H · Hybride + reflet", hint: "Hybride, avec le même éclat unique. Retouchez le bouton pour le rejouer." },
+  { id: "champagne", name: "I · Champagne", hint: "H, et un métal à peine chaud réservé aux films 4K en Dolby Vision." },
+  { id: "nacre", name: "J · Nacre", hint: "H, avec un voile irisé très léger sur le métal." },
+  { id: "grave", name: "K · Gravé", hint: "Le « 4K » découpé dans le métal : l'image du film passe à travers les lettres." },
+];
+
+/** La teinte du métal, pour D, H et leurs variantes : le premier essai était trop clair (26/12/2026). */
+const TONES: { id: Tone; name: string }[] = [
+  { id: "clair", name: "Clair" },
+  { id: "satine", name: "Satiné" },
+  { id: "sombre", name: "Sombre" },
 ];
 
 const KIND: Record<string, string> = { "4K": "uhd", "Dolby Vision": "dv", HDR: "hdr", "Full HD": "std" };
@@ -33,6 +44,9 @@ const KIND: Record<string, string> = { "4K": "uhd", "Dolby Vision": "dv", HDR: "
 const CLASSES: Partial<Record<Style, string>> = {
   reflet: "alab-q-platine alab-q-glint",
   "hybride-reflet": "alab-q-hybride alab-q-glint",
+  champagne: "alab-q-hybride alab-q-glint alab-q-champagne",
+  nacre: "alab-q-hybride alab-q-glint alab-q-nacre",
+  grave: "alab-q-hybride alab-q-grave",
 };
 
 /** Les pastilles d'aujourd'hui, plus « Full HD » là où elles se taisent. */
@@ -56,9 +70,9 @@ function examples(movies: readonly LabMovie[]): LabMovie[] {
   return out.sort((a, b) => rank(b) - rank(a));
 }
 
-function Badges({ list, style }: { list: string[]; style: Style }) {
+function Badges({ list, style, tone }: { list: string[]; style: Style; tone: Tone }) {
   return (
-    <span className={`alab-q ${CLASSES[style] ?? `alab-q-${style}`}`}>
+    <span className={`alab-q ${CLASSES[style] ?? `alab-q-${style}`} alab-q-tone-${tone}`}>
       {list.map((badge) => (
         <span key={badge} className={`alab-q-badge alab-q-${KIND[badge] ?? "low"}`}>
           <span>{badge}</span>
@@ -87,7 +101,8 @@ function Wall({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function QualityBadgesLot({ movies }: { movies: readonly LabMovie[] }) {
-  const [style, setStyle] = useState<Style>("platine");
+  const [style, setStyle] = useState<Style>("hybride-reflet");
+  const [tone, setTone] = useState<Tone>("satine");
   // Compte les appuis : la clé remonte les pastilles, donc rejoue l'éclat, même sur le style déjà choisi.
   const [replay, setReplay] = useState(0);
   const shown = useMemo(() => examples(movies), [movies]);
@@ -101,6 +116,16 @@ export function QualityBadgesLot({ movies }: { movies: readonly LabMovie[] }) {
         ))}
       </div>
       <p className="text-sm text-muted">{STYLES.find((s) => s.id === style)?.hint}</p>
+      {(CLASSES[style] ?? style).includes("hybride") && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs text-subtle">Métal</span>
+          {TONES.map((o) => (
+            <button key={o.id} type="button" aria-pressed={tone === o.id} className={`chip ${tone === o.id ? "chip-on" : ""}`} onClick={() => setTone(o.id)}>
+              {o.name}
+            </button>
+          ))}
+        </div>
+      )}
       {shown.length === 0 && <p className="text-sm text-muted">Chargement du catalogue…</p>}
       <ul className="grid gap-3 sm:grid-cols-2">
         {shown.map((movie) => (
@@ -112,7 +137,7 @@ export function QualityBadgesLot({ movies }: { movies: readonly LabMovie[] }) {
               <p className="line-clamp-1 font-display text-xl font-semibold text-white">{movie.title}</p>
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
                 <span>{movie.year}</span>
-                <Badges key={replay} list={labBadges(movie)} style={style} />
+                <Badges key={replay} list={labBadges(movie)} style={style} tone={tone} />
               </div>
             </div>
           </li>
