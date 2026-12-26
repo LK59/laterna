@@ -6,23 +6,34 @@ import { tmdbResize } from "@/lib/images";
 import { qualityBadges } from "@/lib/videoQuality";
 
 /**
- * Lot K — les pastilles de qualité (26/12/2026). Trois styles à comparer sur l'appareil qu'on tient, sur de
+ * Lot K — les pastilles de qualité (26/12/2026). Des styles à comparer sur l'appareil qu'on tient, sur de
  * vrais visuels du catalogue, avant de toucher à `QualityBadges` : « 4K » et « Dolby Vision » ont aujourd'hui
  * exactement le même contour gris que « 720p », et un film sans pastille ne dit pas qu'il est en Full HD.
  *
- * Jamais d'or : il dit ce qui est « à moi » (`design-tokens.test.ts`). Et des plaques qui évoquent les marques
+ * Pas d'or, qui dit ce qui est « à moi » (`design-tokens.test.ts`) — sauf Faisceau, à l'essai : l'adopter changerait la règle. Et des plaques qui évoquent les marques
  * sans copier leurs logos : ils sont déposés, et ce dépôt est public.
  */
 type LabMovie = CinemaMoviesPayload["recentlyAdded"][number];
-type Style = "platine" | "capsule" | "signature";
+type Style = "platine" | "capsule" | "signature" | "hybride" | "titane" | "faisceau" | "reflet" | "hybride-reflet";
 
 const STYLES: { id: Style; name: string; hint: string }[] = [
   { id: "platine", name: "A · Platine", hint: "« 4K » en métal clair, le reste en verre sombre à fin liseré." },
   { id: "capsule", name: "B · Capsule", hint: "Une seule capsule de verre, gravée et divisée." },
   { id: "signature", name: "C · Signature", hint: "Aucun cadre : seulement la typographie." },
+  { id: "hybride", name: "D · Hybride", hint: "« 4K » en métal, « Dolby Vision » et « HDR » sans cadre, « Full HD » garde sa pastille." },
+  { id: "titane", name: "E · Titane", hint: "Du métal sombre brossé, texte clair." },
+  { id: "faisceau", name: "F · Faisceau", hint: "Verre sombre et trait de lumière aux couleurs de Laterna." },
+  { id: "reflet", name: "G · Reflet", hint: "Platine, et un éclat qui traverse le « 4K » une seule fois. Retouchez le bouton pour le rejouer." },
+  { id: "hybride-reflet", name: "H · Hybride + reflet", hint: "Hybride, avec le même éclat unique. Retouchez le bouton pour le rejouer." },
 ];
 
 const KIND: Record<string, string> = { "4K": "uhd", "Dolby Vision": "dv", HDR: "hdr", "Full HD": "std" };
+
+/** Un style composé porte les classes de ses deux parties : Reflet n'est que Platine plus l'éclat. */
+const CLASSES: Partial<Record<Style, string>> = {
+  reflet: "alab-q-platine alab-q-glint",
+  "hybride-reflet": "alab-q-hybride alab-q-glint",
+};
 
 /** Les pastilles d'aujourd'hui, plus « Full HD » là où elles se taisent. */
 function labBadges(movie: LabMovie): string[] {
@@ -47,7 +58,7 @@ function examples(movies: readonly LabMovie[]): LabMovie[] {
 
 function Badges({ list, style }: { list: string[]; style: Style }) {
   return (
-    <span className={`alab-q alab-q-${style}`}>
+    <span className={`alab-q ${CLASSES[style] ?? `alab-q-${style}`}`}>
       {list.map((badge) => (
         <span key={badge} className={`alab-q-badge alab-q-${KIND[badge] ?? "low"}`}>
           <span>{badge}</span>
@@ -77,12 +88,14 @@ function Wall({ title, children }: { title: string; children: ReactNode }) {
 
 export function QualityBadgesLot({ movies }: { movies: readonly LabMovie[] }) {
   const [style, setStyle] = useState<Style>("platine");
+  // Compte les appuis : la clé remonte les pastilles, donc rejoue l'éclat, même sur le style déjà choisi.
+  const [replay, setReplay] = useState(0);
   const shown = useMemo(() => examples(movies), [movies]);
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap gap-1.5">
         {STYLES.map((s) => (
-          <button key={s.id} type="button" aria-pressed={style === s.id} className={`chip ${style === s.id ? "chip-on" : ""}`} onClick={() => setStyle(s.id)}>
+          <button key={s.id} type="button" aria-pressed={style === s.id} className={`chip ${style === s.id ? "chip-on" : ""}`} onClick={() => { setStyle(s.id); setReplay((n) => n + 1); }}>
             {s.name}
           </button>
         ))}
@@ -99,7 +112,7 @@ export function QualityBadgesLot({ movies }: { movies: readonly LabMovie[] }) {
               <p className="line-clamp-1 font-display text-xl font-semibold text-white">{movie.title}</p>
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
                 <span>{movie.year}</span>
-                <Badges list={labBadges(movie)} style={style} />
+                <Badges key={replay} list={labBadges(movie)} style={style} />
               </div>
             </div>
           </li>
@@ -113,13 +126,13 @@ export function QualityBadgesLot({ movies }: { movies: readonly LabMovie[] }) {
           <Plate top="Dolby" bottom="Vision" />
           <Plate top="HDR10+" bottom="Dynamique" tone="hdr" />
           <Plate top="HEVC" bottom="10 bits" />
-          <Plate top="Dolby" bottom="Atmos" />
-          <Plate top="7.1" bottom="Canaux" tone="big" />
+          <Plate top="Dolby" bottom="Atmos 7.1" />
+          <Plate top="48" bottom="Mb/s" tone="big" />
         </Wall>
         <Wall title="Un film Full HD">
           <Plate top="1080" bottom="Full HD" tone="big" />
           <Plate top="H.264" bottom="AVC" />
-          <Plate top="Dolby" bottom="Digital+" />
+          <Plate top="Dolby" bottom="Digital+ 5.1" />
         </Wall>
       </div>
     </section>
