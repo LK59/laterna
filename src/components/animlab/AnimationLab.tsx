@@ -16,6 +16,7 @@ import { LinkSimLot } from "./LinkSimLot";
 import { SmoothnessLot } from "./SmoothnessLot";
 import { SourceLossLot } from "./SourceLossLot";
 import { OfflineQualityLot } from "./OfflineQualityLot";
+import { QualityBadgesLot } from "./QualityBadgesLot";
 import type { CinemaMoviesPayload } from "@/app/api/cinema/movies/route";
 import { tmdbResize } from "@/lib/images";
 import { isWebKitEngine } from "@/lib/webkitEngine";
@@ -100,6 +101,7 @@ const LOTS = [
   { id: "P", name: "Perte de source" },
   { id: "T", name: "Fluidité de la grille" },
   { id: "Q", name: "Qualité hors ligne" },
+  { id: "K", name: "Pastilles de qualité" },
 ] as const;
 type LotId = (typeof LOTS)[number]["id"];
 
@@ -242,7 +244,7 @@ export function AnimationLab() {
             </select>
           </Row>
         )}
-        {lot !== "A" && lot !== "G" && lot !== "H" && lot !== "P" && lot !== "T" && lot !== "Q" && (
+        {lot !== "A" && lot !== "G" && lot !== "H" && lot !== "P" && lot !== "T" && lot !== "Q" && lot !== "K" && (
           <Row label="Geste des boutons">
             <select className="select max-w-full" value={gesture} onChange={(e) => setGesture(e.target.value as GestureKind)}>
               {GESTURES.map((g) => <option key={g.kind} value={g.kind}>{g.name}</option>)}
@@ -260,6 +262,8 @@ export function AnimationLab() {
         {lot === "T" && <SmoothnessLot />}
         {/* Les extraits du test de qualité hors ligne, dans le vrai lecteur (19/10/2026). */}
         {lot === "Q" && <OfflineQualityLot />}
+        {/* Trois styles de pastilles « 4K / HDR / Full HD », et les plaques de « Détails » (26/12/2026). */}
+        {lot === "K" && <QualityBadgesLot movies={allMovies} />}
         <div key={lot} className="grid gap-x-5 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
           {lot === "A" && GESTURES.map((g) => (
             <Card key={g.kind} title={g.name} hint={g.hint} cost="nul">
