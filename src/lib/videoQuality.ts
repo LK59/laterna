@@ -26,10 +26,9 @@ export function toDynamicRange(raw: string | null | undefined): "DV" | "HDR" | u
 /**
  * Les étiquettes à afficher, dans l'ordre où on les lit.
  *
- * **Rien pour 1080p**, et c'est délibéré : c'est la moitié de cette bibliothèque, donc une
- * étiquette qui ne distingue rien et n'ajoute que du bruit sur chaque fiche. On ne signale que ce
- * qui sort de l'ordinaire — vers le haut comme vers le bas : savoir qu'un film est en 720p avant
- * de le lancer vaut bien mieux qu'apprendre qu'un autre est en 1080p comme tous les autres.
+ * **« Full HD » se dit depuis le 26/12/2026** (Victor). Il se taisait, parce que c'est la moitié de la
+ * bibliothèque ; mais personne ne pouvait deviner que « pas de pastille » voulait dire 1080p plutôt que
+ * « on ne sait pas ». Le métal du « 4K » (`QualityBadges`) suffit à ce qu'elle ne lui fasse pas d'ombre.
  */
 export function qualityBadges(quality: VideoQuality | null | undefined): string[] {
   if (!quality) return [];
@@ -38,7 +37,16 @@ export function qualityBadges(quality: VideoQuality | null | undefined): string[
   if (height >= 2160) badges.push("4K");
   else if (height > 0 && height < 720) badges.push("SD");
   else if (height > 0 && height < 1080) badges.push("720p");
+  else if (height >= 1080) badges.push("Full HD");
   if (quality.dynamicRange === "DV") badges.push("Dolby Vision");
   else if (quality.dynamicRange === "HDR") badges.push("HDR");
   return badges;
+}
+
+/**
+ * Celles des bannières de l'accueil : ce qui donne envie, et rien d'autre. « Full HD », « 720p » et « SD »
+ * renseignent, et c'est la fiche qui renseigne (26/12/2026).
+ */
+export function bannerQualityBadges(quality: VideoQuality | null | undefined): string[] {
+  return qualityBadges(quality).filter((badge) => badge === "4K" || badge === "Dolby Vision" || badge === "HDR");
 }

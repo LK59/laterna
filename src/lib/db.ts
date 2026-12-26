@@ -23,6 +23,7 @@ import { NEWS_1058_CONTENT, NEWS_1058_SEED, NEWS_1058_VERSION } from "@/lib/news
 import { NEWS_1059_CONTENT, NEWS_1059_SEED, NEWS_1059_VERSION } from "@/lib/news/page1059";
 import { NEWS_1060_CONTENT, NEWS_1060_PUBLISH, NEWS_1060_SEED, NEWS_1060_VERSION } from "@/lib/news/page1060";
 import { NEWS_1072_CONTENT, NEWS_1072_SEED, NEWS_1072_VERSION } from "@/lib/news/page1072";
+import { NEWS_1073_CONTENT, NEWS_1073_SEED, NEWS_1073_VERSION } from "@/lib/news/page1073";
 import { config } from "@/lib/config";
 import { FIXES_LEDGER, RETIRED_LEDGER_ITEMS, ledgerMarker, ledgerTarget, withLedgerEntry, withoutLedgerItems, type FixLedgerEntry } from "@/lib/news/fixesLedger";
 import { NEWS_8672_CONTENT, NEWS_8672_FIRST_VERSION, NEWS_8672_REPUBLISH, NEWS_8672_SEED, NEWS_8672_VERSION } from "@/lib/news/page8672";
@@ -1050,6 +1051,8 @@ function migrate(db: Database.Database): void {
   publishNewsDraft(db, NEWS_1060_PUBLISH, NEWS_1060_VERSION, NEWS_1060_CONTENT);
   // Les corrections de la chasse aux bugs (24/12/2026) : discrète, pour tous.
   seedQuietNewsPage(db, NEWS_1072_SEED, NEWS_1072_VERSION, NEWS_1072_CONTENT);
+  // Les pastilles de qualité et les plaques de « Détails » (26/12/2026) : discrète, pour tous.
+  seedQuietNewsPage(db, NEWS_1073_SEED, NEWS_1073_VERSION, NEWS_1073_CONTENT);
   // Les corrections livrées, ajoutées à l'historique des pages publiées (`fixesLedger.ts`).
   applyFixesLedger(db);
   retireLedgerItems(db);

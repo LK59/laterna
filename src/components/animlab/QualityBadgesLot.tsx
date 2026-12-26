@@ -7,8 +7,7 @@ import { qualityBadges } from "@/lib/videoQuality";
 
 /**
  * Lot K — les pastilles de qualité (26/12/2026). Des styles à comparer sur l'appareil qu'on tient, sur de
- * vrais visuels du catalogue, avant de toucher à `QualityBadges` : « 4K » et « Dolby Vision » ont aujourd'hui
- * exactement le même contour gris que « 720p », et un film sans pastille ne dit pas qu'il est en Full HD.
+ * vrais visuels du catalogue. **Choisi le 26/12/2026 : D · Hybride, satiné** — il est dans `QualityBadges`.
  *
  * Pas d'or, qui dit ce qui est « à moi » (`design-tokens.test.ts`) — sauf Faisceau, à l'essai : l'adopter changerait la règle. Et des plaques qui évoquent les marques
  * sans copier leurs logos : ils sont déposés, et ce dépôt est public.
@@ -49,12 +48,7 @@ const CLASSES: Partial<Record<Style, string>> = {
   grave: "alab-q-hybride alab-q-grave",
 };
 
-/** Les pastilles d'aujourd'hui, plus « Full HD » là où elles se taisent. */
-function labBadges(movie: LabMovie): string[] {
-  const badges = qualityBadges(movie.quality);
-  const height = movie.quality?.resolution ?? 0;
-  return height >= 1080 && height < 2160 ? ["Full HD", ...badges] : badges;
-}
+const labBadges = (movie: LabMovie) => qualityBadges(movie.quality);
 
 /** Un film par cas, le premier trouvé : le catalogue n'a pas forcément les cinq. */
 function examples(movies: readonly LabMovie[]): LabMovie[] {

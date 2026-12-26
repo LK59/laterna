@@ -372,7 +372,7 @@ export function CinemaHero({
         {"runtimeMinutes" in item && formatMinutes(item.runtimeMinutes, locale) && (
           <span>{formatMinutes(item.runtimeMinutes, locale)}</span>
         )}
-        <QualityBadges quality={item.quality} />
+        <QualityBadges banner quality={item.quality} />
         {item.genres.length > 0 && <span>{item.genres.slice(0, 3).map((g) => genreLabel(g, t)).join(" · ")}</span>}
       </div>
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ADVISED_MARGIN, advisedConnectionMbps, bitrateMbps, definitionLabel, dynamicRangeOf, openingAudioIndex, videoCodecLabel } from "@/lib/titleDetails";
+import { ADVISED_MARGIN, advisedConnectionMbps, bitrateMbps, definitionLabel, dynamicRangeOf, openingAudioIndex, picturePlates, soundPlates } from "@/lib/titleDetails";
 import type { TrackPreferences } from "@/lib/trackPreferences";
 
 /** Les mots de la fenêtre « Détails » d'un film (DECISIONS.md §152, 13/11/2026). */
@@ -68,15 +68,6 @@ describe("dynamicRangeOf", () => {
   });
 });
 
-describe("videoCodecLabel", () => {
-  it("le codec, et la profondeur seulement au-delà de 8 bits", () => {
-    const bits = (n: number) => `${n} bits`;
-    expect(videoCodecLabel("hevc", 10, bits)).toBe("HEVC 10 bits");
-    expect(videoCodecLabel("h264", 8, bits)).toBe("H.264");
-    expect(videoCodecLabel(null, 10, bits)).toBeNull();
-  });
-});
-
 /**
  * « Par défaut » = la piste que le lecteur ouvrira pour ce compte, par sa règle (`chooseAudioTrack`), et non le
  * drapeau du fichier (Victor, 13/11/2026).
@@ -114,5 +105,23 @@ describe("openingAudioIndex — la piste qu'ouvrira le lecteur", () => {
 
   it("un fichier sans son : rien", () => {
     expect(openingAudioIndex([], prefs("fra"))).toBeNull();
+  });
+});
+
+describe("les plaques de « Détails » (26/12/2026)", () => {
+  const text = (plates: { top: string; under: string | null }[]) => plates.map((p) => [p.top, p.under].filter(Boolean).join(" "));
+
+  it("l'image : une technologie absente n'a pas de plaque", () => {
+    expect(text(picturePlates("4K", "HDR10+", "hevc", "10 bits"))).toEqual(["4K Ultra HD", "HDR10+", "HEVC 10 bits"]);
+    expect(text(picturePlates("1080p", "SDR", "h264", null))).toEqual(["1080 Full HD", "H.264"]);
+    expect(text(picturePlates("720p", null, null, null))).toEqual(["720p"]);
+    expect(picturePlates(null, null, null, null)).toEqual([]);
+  });
+
+  it("le son : l'Atmos d'abord, chaque format une fois, trois au plus", () => {
+    const track = (codec: string | null, channels: number | null, profile: string | null = null, atmos = false) => ({ codec, channels, profile, atmos });
+    expect(text(soundPlates([track("EAC3", 6), track("EAC3", 6), track("TrueHD", 8, "Dolby TrueHD + Dolby Atmos")]))).toEqual(["Dolby Atmos 7.1", "Dolby Digital+ 5.1"]);
+    expect(text(soundPlates([track("DTS", 6, "DTS-HD MA"), track("DTS", 6, "DTS"), track("AC3", 2), track("AAC", 2)]))).toEqual(["DTS-HD 5.1", "DTS 5.1", "Dolby Digital 2.0"]);
+    expect(soundPlates([track(null, 6)])).toEqual([]);
   });
 });

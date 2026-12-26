@@ -1,4 +1,4 @@
-import { prettyCodec } from "@/lib/fileTracks";
+import { channelLayout, prettyCodec } from "@/lib/fileTracks";
 import { chooseAudioTrack, type TrackPreferences } from "@/lib/trackPreferences";
 
 /**
@@ -50,13 +50,6 @@ export function definitionLabel(width: number | null | undefined, height: number
   if (w >= 1800 || h >= 1000) return "1080p";
   if (w >= 1200 || h >= 700) return "720p";
   return "SD";
-}
-
-/** « HEVC 10 bits », « H.264 » : le codec, et la profondeur seulement quand elle dépasse 8 bits. */
-export function videoCodecLabel(codec: string | null | undefined, bitDepth: number | null | undefined, bits: (n: number) => string): string | null {
-  const name = prettyCodec(codec);
-  if (!name) return null;
-  return bitDepth && bitDepth > 8 ? `${name} ${bits(bitDepth)}` : name;
 }
 
 /**
@@ -138,4 +131,61 @@ export function openingAudioIndex(audio: readonly OpeningAudioCandidate[], prefe
   if (chosen) return chosen.at;
   const flagged = audio.findIndex((a) => a.isDefault);
   return flagged >= 0 ? flagged : 0;
+}
+
+/** Une plaque de « Détails » : une technologie du fichier, en grand, et sa précision dessous. */
+export interface TechPlate {
+  top: string;
+  under: string | null;
+  tone: "metal" | "spectrum" | "word";
+}
+
+/**
+ * Les plaques de l'image (26/12/2026) : la définition, la dynamique, le codec. SDR n'en a pas, comme avant.
+ * **Des mots, jamais les logos** : ceux de Dolby et de HDR10+ sont déposés, et ce dépôt est public.
+ */
+export function picturePlates(definition: string | null, dynamic: DynamicRange | null, codec: string | null, depth: string | null): TechPlate[] {
+  const plates: TechPlate[] = [];
+  if (definition === "4K") plates.push({ top: "4K", under: "Ultra HD", tone: "metal" });
+  else if (definition === "1080p") plates.push({ top: "1080", under: "Full HD", tone: "metal" });
+  else if (definition) plates.push({ top: definition, under: null, tone: "word" });
+  if (dynamic === "Dolby Vision") plates.push({ top: "Dolby", under: "Vision", tone: "word" });
+  else if (dynamic && dynamic !== "SDR") plates.push({ top: dynamic, under: null, tone: "spectrum" });
+  const name = prettyCodec(codec);
+  if (name) plates.push({ top: name, under: depth, tone: "word" });
+  return plates;
+}
+
+/** Ce qu'une plaque de son lit d'une piste. */
+export interface SoundPlateTrack {
+  codec: string | null;
+  profile?: string | null;
+  channels: number | null;
+  atmos: boolean;
+}
+
+/**
+ * Les plaques du son : les formats **que le fichier contient**, chacun une fois, l'Atmos d'abord, trois au plus.
+ * Ce que la lecture en fait dépend de l'appareil ; c'est pourquoi « Atmos » est ici et jamais dans une pastille
+ * (`videoQuality.ts`). Les canaux sont sur la même plaque : « 5.1 » seul se retrouvait isolé sur sa ligne.
+ */
+export function soundPlates(tracks: readonly SoundPlateTrack[]): TechPlate[] {
+  const isAtmos = (t: SoundPlateTrack) => t.atmos || /atmos/i.test(t.profile ?? "");
+  const plates = new Map<string, TechPlate>();
+  for (const track of [...tracks.filter(isAtmos), ...tracks.filter((t) => !isAtmos(t))]) {
+    const codec = prettyCodec(track.codec);
+    if (!codec && !isAtmos(track)) continue;
+    const profile = track.profile ?? "";
+    let top = codec ?? "Dolby";
+    let name: string | null = null;
+    if (isAtmos(track)) [top, name] = ["Dolby", "Atmos"];
+    else if (codec === "EAC3") [top, name] = ["Dolby", "Digital+"];
+    else if (codec === "AC3") [top, name] = ["Dolby", "Digital"];
+    else if (codec === "TrueHD") [top, name] = ["Dolby", "TrueHD"];
+    else if (/^DTS/.test(codec ?? "")) top = /DTS:X/i.test(profile) ? "DTS:X" : /DTS-HD/i.test(`${codec} ${profile}`) ? "DTS-HD" : "DTS";
+    const under = [name, channelLayout(track.channels)].filter(Boolean).join(" ") || null;
+    const key = `${top} ${under}`;
+    if (!plates.has(key)) plates.set(key, { top, under, tone: "word" });
+  }
+  return [...plates.values()].slice(0, 3);
 }

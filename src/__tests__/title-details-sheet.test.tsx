@@ -89,11 +89,13 @@ describe("TitleDetailsSheet", () => {
     expect([...document.body.querySelectorAll("[data-details-block]")].map((b) => b.getAttribute("data-details-block"))).toEqual(["image", "son", "sous-titres"]);
   });
 
-  it("l'image : définition et dynamique en grand, le codec en petit, le débit et la connexion conseillée", async () => {
+  it("l'image : une plaque par technologie, le profil Dolby Vision, le débit et la connexion conseillée", async () => {
     draw(true);
     const block = within(await screen.findByText("4K").then((el) => el.closest<HTMLElement>("[data-details-block]")!));
-    expect(block.getByText("Dolby Vision")).toBeTruthy();
-    expect(block.getByText("HEVC 10 bits · profil 8")).toBeTruthy();
+    const plates = (name: string) => [...document.body.querySelectorAll(`[data-details-plates="${name}"] li`)].map((li) => li.textContent);
+    expect(plates("image")).toEqual(["4K Ultra HD", "Dolby Vision", "HEVC 10 bits"]);
+    expect(plates("son")).toEqual(["Dolby Atmos 7.1", "Dolby Digital 5.1", "AAC 2.0"]);
+    expect(block.getByText("Dolby Vision · profil 8")).toBeTruthy();
     const rate = document.body.querySelector("[data-details-bitrate]")!.textContent!;
     expect(rate).toContain("Débit : 52 Mb/s");
     expect(rate).toContain("Connexion conseillée pour la qualité d'origine : 80 Mb/s");

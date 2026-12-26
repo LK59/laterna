@@ -11,7 +11,7 @@ import { fetcher } from "@/lib/swr";
 import { episodeNumberLabel, episodeTitles } from "@/lib/episodeDisplay";
 import { labelAudioTracks, languageName, subtitleKind } from "@/lib/trackLabel";
 import { isAudioDescription, trackLanguage } from "@/lib/trackPreferences";
-import { advisedConnectionMbps, bitrateMbps, definitionLabel, openingAudioIndex, videoCodecLabel } from "@/lib/titleDetails";
+import { advisedConnectionMbps, bitrateMbps, definitionLabel, openingAudioIndex, picturePlates, soundPlates, type TechPlate } from "@/lib/titleDetails";
 import type { FileStreamsResponse, FileStreamTrack } from "@/app/api/jellyfin/streams/[itemId]/route";
 import type { PlaybackState } from "@/app/api/jellyfin/playback-state/[itemId]/route";
 import type { CinemaEpisode } from "@/app/api/cinema/series/[jellyfinId]/episodes/route";
@@ -213,30 +213,44 @@ function DetailsScroller({ children }: { children: ReactNode }) {
   );
 }
 
+/** Les technologies du fichier, une plaque chacune (26/12/2026) ; une plaque absente = le fichier ne l'a pas. */
+function Plates({ plates, name }: { plates: TechPlate[]; name: string }) {
+  if (plates.length === 0) return null;
+  return (
+    <ul data-details-plates={name} className="grid grid-cols-3 gap-2">
+      {plates.map((p) => (
+        <li key={`${p.top} ${p.under}`} className="quality-plate">
+          <span className="quality-plate-top" data-tone={p.tone}>
+            {p.top}
+          </span>
+          {p.under && (
+            <>
+              {" "}
+              <span className="quality-plate-under">{p.under}</span>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function PictureBlock({ data, locale, t }: { data: FileStreamsResponse; locale: string; t: Translate }) {
   const video = data.video;
   const definition = video ? definitionLabel(video.width, video.height) : null;
-  // SDR ne se dit pas : c'est l'ordinaire, comme le 1080p des pastilles (`videoQuality.ts`).
+  // SDR ne se dit pas : c'est l'ordinaire. La profondeur non plus à 8 bits.
   const dynamic = video?.dynamicRange && video.dynamicRange !== "SDR" ? video.dynamicRange : null;
-  const codec = video ? videoCodecLabel(video.codec, video.bitDepth, (n) => t("cinema.details.bits", { n })) : null;
+  const depth = video?.bitDepth && video.bitDepth > 8 ? t("cinema.details.bits", { n: video.bitDepth }) : null;
+  const plates = picturePlates(definition, dynamic, video?.codec ?? null, depth);
   const dvProfile = dynamic === "Dolby Vision" && video?.dvProfile ? t("cinema.details.dvProfile", { n: video.dvProfile }) : null;
   const mbps = bitrateMbps(data.bitrate);
   const advised = advisedConnectionMbps(data.bitrate);
   const number = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n);
-  if (!definition && !dynamic && !codec && mbps === null) return null;
+  if (plates.length === 0 && mbps === null) return null;
   return (
     <Block name="image" icon={<Monitor size={13} />} title={t("cinema.details.picture")}>
-      {(definition || dynamic) && (
-        <p className="flex flex-wrap items-baseline gap-x-3 text-2xl font-semibold leading-tight text-white">
-          {definition && <span data-details-definition="">{definition}</span>}
-          {dynamic && (
-            <span data-details-dynamic="" className="text-white">
-              {dynamic}
-            </span>
-          )}
-        </p>
-      )}
-      {(codec || dvProfile) && <p className="mt-1 text-sm text-muted">{[codec, dvProfile].filter(Boolean).join(" · ")}</p>}
+      <Plates name="image" plates={plates} />
+      {dvProfile && <p className="mt-2 text-xs text-muted">Dolby Vision · {dvProfile}</p>}
       {mbps !== null && (
         <div data-details-bitrate="" className="mt-3 rounded-xl bg-black/25 px-3 py-2.5">
           <p className="text-sm font-medium text-white">{t("cinema.details.bitrate", { rate: t("cinema.details.mbps", { n: number(mbps) }) })}</p>
@@ -292,35 +306,38 @@ function SoundBlock({ data, locale, t, opening }: { data: FileStreamsResponse; l
       {data.audio.length === 0 ? (
         <p className="text-sm text-muted">{t("cinema.details.noAudio")}</p>
       ) : (
-        <ul className="space-y-2">
-          {data.audio.map((a, i) => {
-            const atmos = declaredAtmos(a);
-            const described = isAudioDescription({ language: a.language, name: a.name ?? a.title, isDefault: a.isDefault, isForced: false });
-            const chosen = opening === i;
-            return (
-              <li key={a.index ?? i} data-details-audio="" className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm leading-snug text-white">{labels[i]?.label}</p>
-                  {atmos && (
-                    <p data-details-atmos="" className="text-xs leading-snug text-muted">
-                      {atmos}
-                    </p>
-                  )}
-                </div>
-                {(chosen || described) && (
-                  <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                    {chosen && (
-                      <Tag tone="strong" mark="default">
-                        {t("cinema.details.default")}
-                      </Tag>
+        <>
+          <Plates name="son" plates={soundPlates(data.audio)} />
+          <ul className="mt-3 space-y-2">
+            {data.audio.map((a, i) => {
+              const atmos = declaredAtmos(a);
+              const described = isAudioDescription({ language: a.language, name: a.name ?? a.title, isDefault: a.isDefault, isForced: false });
+              const chosen = opening === i;
+              return (
+                <li key={a.index ?? i} data-details-audio="" className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm leading-snug text-white">{labels[i]?.label}</p>
+                    {atmos && (
+                      <p data-details-atmos="" className="text-xs leading-snug text-muted">
+                        {atmos}
+                      </p>
                     )}
-                    {described && <Tag>{t("cinema.details.audioDescription")}</Tag>}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  </div>
+                  {(chosen || described) && (
+                    <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                      {chosen && (
+                        <Tag tone="strong" mark="default">
+                          {t("cinema.details.default")}
+                        </Tag>
+                      )}
+                      {described && <Tag>{t("cinema.details.audioDescription")}</Tag>}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </Block>
   );

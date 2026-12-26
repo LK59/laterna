@@ -459,7 +459,11 @@ Mes signalements.
 ## 8. Pastilles de qualité
 
 **Porteur.** `qualityBadges` (`videoQuality.ts`) et `QualityBadges.tsx`, pour les deux bannières et
-les deux fiches. Tests : `videoQuality.test.ts`. Les tranches de qualité de la page Radarr sont un
+les deux fiches. Tests : `videoQuality.test.ts`. **Depuis le 26/12/2026** : « 4K » en argent satiné, « Dolby Vision »
+et « HDR » sans cadre, « Full HD » en contour (Victor : personne ne devinait que « pas de pastille » voulait dire
+1080p), « 720p » et « SD » effacés ; matières `quality-*` dans `globals.css`, choisies au Lab (lot K). **Différence
+voulue** : les bannières (`banner`, `bannerQualityBadges`) ne montrent que 4K, Dolby Vision et HDR — elles donnent
+envie, la fiche renseigne. Jamais d'or, ni de logo de marque. Les tranches de qualité de la page Radarr sont un
 filtre d'administration, pas une pastille.
 
 ## 9. La langue de l'interface
@@ -10942,7 +10946,9 @@ rangée ouverte) ; empreintes inchangées (la rangée n'y est pas proposée).
 ## 152. La fenêtre « Détails » d'un film ou d'un épisode : le fichier dit pour tout le monde (13/11/2026)
 
 **Règle.** Une fiche de **film** — et, depuis les retouches du même jour, **chaque ligne d'épisode** — ouvre une
-petite fenêtre qui décrit son fichier, en tête le logo du film (le titre écrit à défaut), puis trois blocs. **Image** : en grand la définition (« 4K », « 1080p »…, lue sur la largeur *et*
+petite fenêtre qui décrit son fichier, en tête le logo du film (le titre écrit à défaut), puis trois blocs. **Depuis le
+26/12/2026, une plaque par technologie** (`picturePlates`, `soundPlates` : des mots, jamais les logos déposés ; l'Atmos y
+a sa place, la fenêtre décrit le fichier) remplace les grands mots et la ligne du codec décrits ici. **Image** : en grand la définition (« 4K », « 1080p »…, lue sur la largeur *et*
 la hauteur — un 1080p en scope fait 1920 × 800) et la dynamique (« Dolby Vision », « HDR10+ », « HDR10 », « HLG »,
 rien pour SDR), en petit le codec (« HEVC 10 bits », et le profil Dolby Vision quand Jellyfin le donne) ; un encart
 « Débit : X Mb/s » et dessous « Connexion conseillée pour la qualité d'origine : Y Mb/s ». **Son** : une ligne par

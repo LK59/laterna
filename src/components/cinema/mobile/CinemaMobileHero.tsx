@@ -449,7 +449,7 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
                       <h1 className="mb-3 text-4xl font-bold text-white drop-shadow-lg font-display">{item.title}</h1>
                     )}
                     <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
-                      <QualityBadges quality={"quality" in item ? item.quality : undefined} />
+                      <QualityBadges banner quality={"quality" in item ? item.quality : undefined} />
                       {item.genres.length > 0 && <span className="truncate">{item.genres.slice(0, 3).map((g) => genreLabel(g, t)).join(" · ")}</span>}
                     </div>
                     {actions(item)}
@@ -481,7 +481,7 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
                         portait. Elles rejoignent les genres sur la même ligne, comme sur la
                         bannière du bureau. */}
                     <div className="mb-3 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted">
-                      <QualityBadges quality={"quality" in item ? item.quality : undefined} />
+                      <QualityBadges banner quality={"quality" in item ? item.quality : undefined} />
                       {item.genres.length > 0 && (
                         <span className="truncate">{item.genres.slice(0, 3).map((g) => genreLabel(g, t)).join(" · ")}</span>
                       )}
