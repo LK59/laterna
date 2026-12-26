@@ -10987,6 +10987,11 @@ fermeture. Dans « Détails », l'en-tête et le bloc Image sont hors du défile
 toujours ; le son et les sous-titres défilent seuls, et ne gardent `touch-action: pan-y` que s'ils dépassent.
 Ordinateur : la fenêtre centrée ne se tire pas ; sa croix est à même distance du bord haut et du bord droit.
 
+**Le mouvement** (26/12/2026). La feuille s'ouvrait sur 414 px puis en faisait 707 à l'arrivée des données : son bord
+sautait. Un contenu provisoire à peu près à la bonne taille, et pour toutes les feuilles `useSmoothHeight`
+(`ActionSheet`) : l'écart se parcourt en `transform`. `calm` (sans rebond) pour « Détails » seulement, les menus gardent
+le leur. La sortie ralentit comme celle des fiches, et la feuille est démontée 60 ms après sa fin (`SHEET_UNMOUNT_MS`).
+
 **Ouverture.** Téléphone : un rond « i » sur la bannière, juste à gauche de la croix (Partager glisse d'un cran à
 gauche quand l'administrateur le voit). Bureau : un rond « Infos » de plus dans la rangée `DetailIconActions`, en
 dernier, avec sa légende (la question, juste avant, a la sienne depuis le même jour : « Question »). Partout : les pastilles de qualité (`QualityBadges`, prop `onOpen`), **la pastille seule

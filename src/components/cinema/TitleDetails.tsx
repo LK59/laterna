@@ -80,7 +80,7 @@ export function TitleDetailsSheet({
   const opening = data && preferencesKnown ? openingAudioIndex(data.audio, state?.preferences ?? null) : null;
 
   return (
-    <ActionSheet open={open} onClose={onClose} actions={[]} centerOnWide ariaLabel={t("cinema.details.title")}>
+    <ActionSheet open={open} onClose={onClose} actions={[]} centerOnWide calm ariaLabel={t("cinema.details.title")}>
       {/* En grand, la poignée de l'`ActionSheet` est masquée (fenêtre centrée) : l'en-tête reprend l'espace qu'elle
           laissait au-dessus du logo, sans quoi il touchait le bord haut (13/11/2026). */}
       <div data-title-details="" className="relative px-5 pb-3 sm:pt-5">
@@ -112,8 +112,13 @@ export function TitleDetailsSheet({
       </div>
       {/* L'image hors du défilement (13/11/2026) : avec l'en-tête, c'est le haut de la feuille qui se tire
           toujours au doigt, même quand le reste défile — la poignée seule était trop petite à attraper. */}
-      {data && !error && (
+      {!data && !error && (
         <div className="px-4 pb-3">
+          <SkeletonBlock className="h-52" />
+        </div>
+      )}
+      {data && !error && (
+        <div className="animate-fade-in px-4 pb-3">
           <PictureBlock data={data} locale={locale} t={t} />
         </div>
       )}
@@ -125,10 +130,10 @@ export function TitleDetailsSheet({
         ) : !data ? (
           <DetailsSkeleton label={t("common.loading")} />
         ) : (
-          <>
+          <div className="animate-fade-in space-y-3">
             <SoundBlock data={data} locale={locale} t={t} opening={opening} />
             <SubtitlesBlock data={data} locale={locale} t={t} />
-          </>
+          </div>
         )}
       </DetailsScroller>
     </ActionSheet>
@@ -139,12 +144,19 @@ function WrittenTitle({ title }: { title: string }) {
   return <h2 className="line-clamp-2 text-xl font-semibold leading-tight text-white">{title}</h2>;
 }
 
+function SkeletonBlock({ className }: { className: string }) {
+  return <div className={`animate-pulse rounded-2xl bg-white/[0.06] ${className}`} />;
+}
+
+/**
+ * Le son et les sous-titres à venir, à peu près à leur taille — l'image a le sien, hors du défilement. Trois
+ * blocs trop courts faisaient grandir la feuille de 293 px à l'arrivée des données (26/12/2026).
+ */
 function DetailsSkeleton({ label }: { label: string }) {
   return (
     <div role="status" aria-label={label} className="space-y-3">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-24 animate-pulse rounded-2xl bg-white/[0.06]" />
-      ))}
+      <SkeletonBlock className="h-56" />
+      <SkeletonBlock className="h-28" />
     </div>
   );
 }

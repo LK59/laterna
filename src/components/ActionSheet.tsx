@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { EASE_SHEET } from "@/lib/motion";
 import { useSwipeToDismiss } from "@/lib/useSwipeToDismiss";
 
 export interface SheetAction {
@@ -50,7 +51,19 @@ interface Props {
    * film (§152, 13/11/2026) dessine le sien, le logo du film, dans `children`.
    */
   ariaLabel?: string;
+  /**
+   * Une grande feuille arrive sans rebond (26/12/2026, « Détails ») : le dépassement est une part de sa
+   * hauteur — 26 px sur la fenêtre « Détails », contre quelques-uns sur un menu, où il plaît.
+   */
+  calm?: boolean;
 }
+
+/**
+ * La sortie, et la marge avant le démontage. Démontée à la dernière image de sa descente, une feuille en
+ * retard d'une image disparaissait encore visible : 72 px sur un relevé du 26/12/2026.
+ */
+export const SHEET_EXIT_MS = 300;
+export const SHEET_UNMOUNT_MS = SHEET_EXIT_MS + 60;
 
 /**
  * Ce qui, sous le doigt, ne tire pas la feuille : ce qu'on touche pour s'en servir. La prise du pointeur
@@ -82,7 +95,7 @@ function startsADrag(target: EventTarget | null, centerOnWide: boolean): boolean
   return true;
 }
 
-export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSubtitle, poster: livePoster, actions, role = "dialog", centerOnWide = false, children, ariaLabel }: Props) {
+export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSubtitle, poster: livePoster, actions, role = "dialog", centerOnWide = false, children, ariaLabel, calm = false }: Props) {
   /**
    * L'en-tête reste celui de l'ouverture pendant la sortie.
    *
@@ -128,7 +141,7 @@ export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSub
       return () => cancelAnimationFrame(id);
     } else {
       setShow(false);
-      const t = setTimeout(() => setMounted(false), 300);
+      const t = setTimeout(() => setMounted(false), SHEET_UNMOUNT_MS);
       return () => clearTimeout(t);
     }
   }, [open]);
@@ -204,7 +217,7 @@ export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSub
       />
 
       {/* Sheet */}
-      <SheetCard key={generation} cardRef={sheetRef} show={show} role={role} label={title ?? ariaLabel} centerOnWide={centerOnWide} onDismiss={onClose}>
+      <SheetCard key={generation} cardRef={sheetRef} show={show} role={role} label={title ?? ariaLabel} centerOnWide={centerOnWide} calm={calm} onDismiss={onClose}>
         {/* La poignée, qui dit qu'on peut tirer. Centrée sur un grand écran (`centerOnWide`), la fenêtre ne se
             tire pas : la poignée n'y a rien à dire (13/11/2026, « Détails » sur ordinateur). */}
         <div className={`flex justify-center pt-3 pb-2 cursor-grab active:cursor-grabbing touch-none select-none ${centerOnWide ? "sm:hidden" : ""}`}>
@@ -275,6 +288,52 @@ export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSub
 }
 
 /**
+ * La feuille change de hauteur sans sauter (26/12/2026).
+ *
+ * Posée en bas, elle grandit par le haut. Quand le contenu de « Détails » arrivait pendant l'ouverture, elle
+ * passait de 414 à 707 px et son bord sautait de 239 px en une image. Son bord du haut reste maintenant où il
+ * était, et le chemin restant se fait par `transform` : rien n'est recalculé pendant le mouvement.
+ *
+ * `composite: "add"` : le glissement d'entrée passe par `translate`, le doigt par le `transform` en ligne ; ce
+ * mouvement s'ajoute à eux au lieu de les remplacer. Pas sous le doigt (la carte est où il est), ni centrée sur
+ * grand écran (elle grandit des deux côtés), ni en mouvement réduit.
+ */
+const RESIZE_MS = 380;
+
+function useSmoothHeight(cardRef: RefObject<HTMLDivElement | null>, dragging: boolean, centerOnWide: boolean): void {
+  const still = useRef(dragging);
+  useEffect(() => {
+    still.current = dragging;
+  }, [dragging]);
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || typeof ResizeObserver === "undefined" || typeof card.animate !== "function") return;
+    const media = (q: string) => typeof window.matchMedia === "function" && window.matchMedia(q).matches;
+    let height = card.offsetHeight;
+    // Appelé après la mise en page et avant la peinture : l'image du saut n'est jamais montrée.
+    const observer = new ResizeObserver(() => {
+      const next = card.offsetHeight;
+      const grown = next - height;
+      height = next;
+      const frame = card.parentElement;
+      if (Math.abs(grown) < 2 || !frame || still.current || media("(prefers-reduced-motion: reduce)")) return;
+      if (centerOnWide && media("(min-width: 640px)")) return;
+      // Encore en train d'entrer, la carte est décalée d'une part de sa hauteur : cette part grandit avec elle.
+      const rest = frame.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(card).marginBottom) || 0);
+      const entering = Math.min(1, Math.max(0, (card.getBoundingClientRect().bottom - rest) / next));
+      const jump = grown * (1 - entering);
+      card.animate([{ transform: `translateY(${jump}px)` }, { transform: "translateY(0)" }], {
+        duration: RESIZE_MS,
+        easing: EASE_SHEET,
+        composite: "add",
+      });
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [cardRef, centerOnWide]);
+}
+
+/**
  * La carte, et le glisser vers le bas pour la refermer : **le geste des fiches** (`useSwipeToDismiss`,
  * 13/11/2026), et non plus un geste à part. La carte suit le doigt pixel pour pixel (écrite directement,
  * sans rendu React par mouvement — option `card`), part du point où le geste est reconnu (la tolérance de
@@ -293,6 +352,7 @@ function SheetCard({
   role,
   label,
   centerOnWide,
+  calm,
   onDismiss,
   children,
 }: {
@@ -301,11 +361,13 @@ function SheetCard({
   role: "dialog" | "alertdialog";
   label: string | undefined;
   centerOnWide: boolean;
+  calm: boolean;
   onDismiss: () => void;
   children: ReactNode;
 }) {
   const swipe = useSwipeToDismiss(onDismiss, { card: cardRef });
   const { onPointerDown, ...follow } = swipe.handlers;
+  useSmoothHeight(cardRef, swipe.dragging, centerOnWide);
   return (
     <div
       ref={cardRef}
@@ -326,8 +388,13 @@ function SheetCard({
         transform: swipe.touched ? `translateY(${swipe.offset}px)` : undefined,
         transition: swipe.dragging ? "none" : undefined,
       }}
-      className={`nav-glass relative mx-2 w-[calc(100%-1rem)] max-w-lg overflow-hidden rounded-[28px] transition-transform sm:mx-auto ${
-        show ? "translate-y-0 duration-[480ms] ease-[cubic-bezier(0.34,1.32,0.64,1)]" : "translate-y-[110%] duration-300 ease-in"
+      className={`nav-glass relative mx-2 w-[calc(100%-1rem)] max-w-lg overflow-hidden rounded-[28px] transition-[translate,transform,opacity] sm:mx-auto ${
+        show
+          ? `translate-y-0 ${calm ? "duration-[420ms] ease-(--motion-sheet)" : "duration-[480ms] ease-[cubic-bezier(0.34,1.32,0.64,1)]"}`
+          : // La courbe des fiches, qui ralentit : `ease-in` accélérait jusqu'à être coupé par le démontage.
+            // Centrée sur grand écran, elle s'efface sur place : elle n'atteignait pas le bas de l'écran avant
+            // d'être démontée, et disparaissait encore visible.
+            `translate-y-[110%] duration-300 ease-(--motion-sheet) ${centerOnWide ? "sm:translate-y-8 sm:opacity-0" : ""}`
       }`}
     >
       {children}

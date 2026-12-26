@@ -1928,6 +1928,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.73.1",
+    group: { fr: "Fiches", en: "Title pages", es: "Fichas", de: "Titelseiten" },
+    items: [
+      {
+        fr: "La fenêtre « Détails » s'ouvre et se referme sans à-coup.",
+        en: "The “Details” window opens and closes smoothly.",
+        es: "La ventana «Detalles» se abre y se cierra sin tirones.",
+        de: "Das Fenster „Details“ öffnet und schließt sich ohne Ruckeln.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

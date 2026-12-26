@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ActionSheet, type SheetAction } from "@/components/ActionSheet";
+import { ActionSheet, SHEET_UNMOUNT_MS, type SheetAction } from "@/components/ActionSheet";
 
 afterEach(() => {
   cleanup();
@@ -104,9 +104,43 @@ describe("ActionSheet", () => {
     expect(screen.getByText("Do thing")).toBeInTheDocument();
 
     await act(async () => {
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(SHEET_UNMOUNT_MS);
     });
     expect(screen.queryByText("Do thing")).not.toBeInTheDocument();
+  });
+
+  it("un contenu qui arrive ne fait pas sauter la feuille : le chemin en plus se fait en mouvement", () => {
+    // 26/12/2026 : « Détails » passait de 414 à 707 px, et son bord sautait de tout l'écart en une image.
+    let resized: () => void = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: () => void) { resized = cb; }
+      observe() {}
+      disconnect() {}
+    });
+    let height = 414;
+    const size = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+    const animate = vi.fn();
+    const had = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
+    Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
+    try {
+      render(<ActionSheet open onClose={vi.fn()} actions={actions()} />);
+      resized();
+      expect(animate).not.toHaveBeenCalled();
+      height = 707;
+      resized();
+      expect(animate).toHaveBeenCalledTimes(1);
+      // Les 293 px gagnés, à la marge du bas près (jsdom ne place rien).
+      const from = parseFloat(animate.mock.calls[0][0][0].transform.replace("translateY(", ""));
+      expect(from).toBeGreaterThan(280);
+      expect(from).toBeLessThanOrEqual(293);
+      // Ajouté au glissement d'entrée et au doigt, jamais à leur place.
+      expect(animate.mock.calls[0][1]).toMatchObject({ composite: "add" });
+    } finally {
+      size.mockRestore();
+      vi.unstubAllGlobals();
+      if (had) Object.defineProperty(Element.prototype, "animate", had);
+      else delete (Element.prototype as { animate?: unknown }).animate;
+    }
   });
 
   it("rouverte juste après une fermeture au doigt, elle remonte bien", () => {
