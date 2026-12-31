@@ -3,6 +3,7 @@ import { DEFAULT_MODELS, PROVIDERS, priceFor, type Price, type ProviderName } fr
 import { anthropicProvider } from "./anthropic";
 import { googleProvider } from "./google";
 import { openaiProvider } from "./openai";
+import { openrouterProvider } from "./openrouter";
 import type { TranslationProvider } from "./types";
 
 export * from "./types";
@@ -38,6 +39,7 @@ function realProvider(s: GenSettings): TranslationProvider {
   const key = config.subtitleGen.apiKey.trim();
   if (s.provider === "openai") return openaiProvider(key, s.model);
   if (s.provider === "google") return googleProvider(key, s.model);
+  if (s.provider === "openrouter") return openrouterProvider(key, s.model);
   return anthropicProvider(key, s.model);
 }
 

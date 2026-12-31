@@ -3518,7 +3518,7 @@
       },
       "subtitles": {
         "title": "Fonctions d'IA",
-        "why": "Un fournisseur d'IA en ligne (Claude, OpenAI ou Google), une clé et un plafond mensuel servent à toutes les fonctions payantes : sous-titres générés, recherche par description, « Précédemment », questions et « Jusqu'ici ». Sans clé, aucune n'apparaît.",
+        "why": "Un fournisseur d'IA en ligne (Claude, OpenAI, Google ou OpenRouter), une clé et un plafond mensuel servent à toutes les fonctions payantes : sous-titres générés, recherche par description, « Précédemment », questions et « Jusqu'ici ». Sans clé, aucune n'apparaît.",
         "help": "La clé reste sur le serveur : elle n'est jamais envoyée aux appareils ni écrite dans les journaux."
       },
       "dialogue": {
@@ -4471,13 +4471,14 @@
   },
   "aiFeatures": {
     "title": "Ce que chaque fonction fait selon le fournisseur",
-    "intro": "Toutes passent par le fournisseur et la clé ci-dessus. Les garde-fous de l'application — rien au-delà de ce que le compte a vu, contrôle des noms, limites par compte, plafond mensuel — sont les mêmes chez les trois.",
-    "quality": "Seul Claude (Haiku 5.5) a été mesuré sur banc pour ces fonctions. Avec OpenAI ou Google, elles marchent par la même voie, mais la qualité des réponses est sous la responsabilité de l'administrateur.",
+    "intro": "Toutes passent par le fournisseur et la clé ci-dessus. Les garde-fous de l'application — rien au-delà de ce que le compte a vu, contrôle des noms, limites par compte, plafond mensuel — sont les mêmes chez tous.",
+    "quality": "Seul Claude (Haiku 5.5) a été mesuré sur banc pour ces fonctions. Avec les autres, elles marchent par la même voie, mais la qualité des réponses est sous la responsabilité de l'administrateur.",
     "feature": "Fonction",
     "providers": {
       "anthropic": "Claude (Anthropic)",
       "openai": "OpenAI",
-      "google": "Google Gemini"
+      "google": "Google Gemini",
+      "openrouter": "OpenRouter"
     },
     "names": {
       "subtitles": "Sous-titres générés",

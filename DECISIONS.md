@@ -3647,7 +3647,7 @@ lignes sont faites se termine même en pause, sans vérifier budget ni clé (`fi
 lecture du cache, sortie (réflexion comprise). Table de prix par modèle (`pricing.ts`, relevés le
 12/10/2026) : Haiku 5.5 0,10 / 0,50 $ par million, écriture ×1,25, lecture ×0,1 ; gpt-6-luna 0,10 /
 0,50, lecture 0,01 ; gemini-3.8-flash 0,75 / 3,75 jusqu'au 31/12/2026 puis 1,50 / 7,50, lecture de
-cache comptée au prix plein faute de tarif relevé. Un modèle inconnu sans prix saisi : la fonction ne
+cache comptée au prix plein faute de tarif relevé (relevé suivant : §140). Un modèle inconnu sans prix saisi : la fonction ne
 part pas (`priceFor` rend null) — aucun prix inventé.
 
 **Fin de tâche : présenter le sous-titre à Jellyfin** (`present.ts`, décidé le 12/10/2026). Le
@@ -10344,10 +10344,10 @@ Tests : `ask-sofar-cut.test.ts` (les scènes réelles de S01E09 avec leurs prés
 823 s → 782, Keeley à 300 s → 237, une personne absente de la scène en cours, la demi-minute qui ne recule jamais la
 coupe, la seconde entière, les raisons) ; `ask-sofar.test.ts` (`cutWhy` au journal ; version 11).
 
-## 140. Les fonctions d'IA chez les trois fournisseurs, un seul plafond mensuel, et des réglages qui disent ce qu'ils demandent (09/11/2026)
+## 140. Les fonctions d'IA chez quatre fournisseurs, un seul plafond mensuel, et des réglages qui disent ce qu'ils demandent (09/11/2026)
 
 **Règle.** Le fournisseur, la clé et le budget des sous-titres générés (§69) servent à **toutes** les
-fonctions payantes, chez Anthropic, OpenAI et Google : sous-titres générés, recherche par description
+fonctions payantes, chez Anthropic, OpenAI, Google et OpenRouter : sous-titres générés, recherche par description
 (§135), « Précédemment » (§137), questions sur un titre, questions sur une personne et « Jusqu'ici »
 (§139). Le budget (`SUBTITLE_GEN_BUDGET_USD`, nom et sens gardés : dollars par mois calendaire UTC, 5 $ par
 défaut) devient leur **plafond commun**. La page des réglages dit, pour chaque fonction, ce qu'elle fait,
@@ -10370,7 +10370,7 @@ effort choisis au banc, flux des questions) ; il gagne seulement le comptage. Ce
   préfixes identiques — d'où l'ordre déjà en place partout : consignes et contexte stable d'abord, le
   variable (position, question) à la fin ;
 - **le modèle** : hors sous-titres, toujours le rapide du fournisseur (`DEFAULT_MODELS` : Haiku 5.5,
-  gpt-6-luna, gemini-3.8-flash, `featureSettings`) — ces réponses s'attendent devant l'écran. Les prix
+  gpt-6-luna, gemini-helium, `anthropic/claude-haiku-5.5` par OpenRouter, `featureSettings`) — ces réponses s'attendent devant l'écran. Les prix
   saisis à la main ne valent que pour ce même modèle. « Jusqu'ici » met le modèle dans la clé de ses textes
   gardés (`askModelName`) : un texte d'un fournisseur n'est jamais servi pour un autre ; chez Anthropic la
   clé ne change pas, les textes gardés restent.
@@ -10409,6 +10409,17 @@ les changements de prix annoncés (gemini-3.8-flash au 01/01/2027, gemini-4-argo
 de modèles par fournisseur (`modelChoices`) que le champ propose, « Autre modèle… » restant libre. Un modèle
 retiré, en aperçu, réservé ou « deprecated » n'est pas repris ; rien n'est deviné — un modèle hors table
 demande les deux prix saisis.
+
+**Les modèles proposés, et ceux qu'on ne propose plus** (30/12/2026). Une bonne part de la liste avait été remplacée chez son
+fournisseur. `modelChoices` n'offre plus que les modèles courants ; les précédents restent dans `OLDER`, chiffrés sans être proposés, pour
+qu'une installation qui en a choisi un continue. Le défaut de Google passe à `gemini-helium` : gemini-3.8-flash double au
+01/01/2027, au même prix que lui. Dès le 12/01/2027 les Gemini 4 facturent l'écriture du cache implicite sans dire combien de jetons ;
+leur entrée est alors comptée au prix de l'écriture, au-dessus du vrai plutôt qu'en dessous.
+
+**OpenRouter** (30/12/2026, `providers/openrouter.ts`) : une seule clé pour les modèles de tous les autres.
+- *Le coût est celui qu'il annonce* (`usage.cost`), pas celui de la table, qui ne sert qu'à savoir avant l'appel si le modèle a un prix.
+- *Seulement les hébergeurs qui ne gardent pas le texte* (`data_collection: "deny"`), et avec un schéma, ceux qui le suivent.
+- *Une panne en cours de réponse arrive en HTTP 200* : l'erreur se lit aussi dans le corps.
 
 **Les questions détachées (§139) et les prérequis dits.** `ASK_ENABLED` ne règle plus que les questions sur
 un titre. Deux réglages de public (`off` / `admins` / `tous`) le rejoignent : `ASK_PERSON_ENABLED` (les questions
