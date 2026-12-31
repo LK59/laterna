@@ -2183,8 +2183,13 @@ catalogue porte deux champs, `tagline` et `trailerKey`. Un champ absent veut dir
 une chaîne vide ou `null` veut dire que le titre n'en a pas.
 
 **Porteurs.** Côté serveur : `extrasFromTranslations`, `getTitleExtras` et `catalogueExtras`
-(`src/lib/titleNames.ts`), plus `pickTrailer` et `videoLanguages` (`src/lib/clients/tmdb.ts`), communs
-au catalogue et aux deux routes de description. Côté fiches : `sheetLeadFacts` (`src/lib/sheetFacts.ts`).
+(`src/lib/titleNames.ts`), plus `pickTrailer` (`src/lib/clients/tmdb.ts`), commun
+au catalogue et aux routes de description. Côté fiches : `sheetLeadFacts` (`src/lib/sheetFacts.ts`).
+
+**Toujours en version originale** (`pickTrailer`, 30/12/2026, demandé) : la même vidéo pour toute la maison. On prenait
+la première officielle de TMDB, souvent la doublée : *Dune : Deuxième partie* et *The Batman* partaient en français. Pas de vidéo dans la langue
+d'origine (TMDB n'en a aucune pour *Parasite* ni *Chihiro*) : l'anglaise, puis une sans langue, puis celle de l'interface. Ni la langue
+de l'interface ni « Langue audio préférée » n'y changent rien d'autre.
 
 **La durée d'un épisode** (« 43min/ép. ») suit la même voie depuis le 08/10/2026, parce qu'elle
 était le dernier élément à arriver en décalé. Le catalogue des séries porte `episodeRuntime`, calculé

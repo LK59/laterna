@@ -44,7 +44,7 @@ export async function jellyfinOnlyInfo(req: NextRequest, type: "movie" | "series
     title.imdbId ? cachedOmdbRating(title.imdbId).catch(() => null) : Promise.resolve(null),
     title.tmdbId ? getTitleLogoFor(title.tmdbId, type, localeOf(req)).catch(() => null) : Promise.resolve(null),
   ]);
-  const trailer = pickTrailer(tmdbPart?.videos?.results ?? []);
+  const trailer = pickTrailer(tmdbPart?.videos?.results ?? [], tmdbPart?.details.original_language, lang);
   const common = {
     logoUrl,
     trailerKey: trailer?.key ?? null,

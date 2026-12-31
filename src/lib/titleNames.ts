@@ -1,4 +1,4 @@
-import { createTmdbClient, pickTrailer, tmdb, videoLanguages, type TmdbTranslation, type TmdbTranslations } from "@/lib/clients/tmdb";
+import { createTmdbClient, pickTrailer, tmdb, type TmdbTranslation, type TmdbTranslations } from "@/lib/clients/tmdb";
 import { kvCacheDb } from "@/lib/db";
 import { logError } from "@/lib/logger";
 import { LOCALES, getTmdbLocale, type Locale } from "@/lib/i18n";
@@ -189,8 +189,10 @@ export interface TitleExtras {
 }
 const extrasMemory = new LruMap<string, TitleExtras>(PER_TITLE_MEMORY_MAX);
 // `v3` : la durée des épisodes (v2) puis la distribution s'y ajoutent (08/10/2026) — une entrée plus
-// ancienne relue laisserait les titres sans.
-const extrasKey = (namesKey: string) => namesKey.replace(NAMES_PREFIX, "tmdb:extras:v3:");
+// ancienne relue laisserait les titres sans. `v4` : la bande-annonce en version originale (30/12/2026) ;
+// une entrée `v3` sert d'intérim le temps du recalcul.
+const extrasKey = (namesKey: string) => namesKey.replace(NAMES_PREFIX, "tmdb:extras:v4:");
+const previousExtrasKey = (namesKey: string) => namesKey.replace(NAMES_PREFIX, "tmdb:extras:v3:");
 
 export function extrasFromTranslations(data: TmdbTranslations): TitleExtras {
   const taglines: Partial<Record<Locale, string>> = {};
@@ -200,10 +202,8 @@ export function extrasFromTranslations(data: TmdbTranslations): TitleExtras {
   for (const locale of LOCALES) {
     const ordered = byReferenceCountry(translations.filter((t) => t.iso_639_1 === locale), locale);
     taglines[locale] = ordered.map((t) => (t.data?.tagline || "").trim()).find(Boolean) ?? "";
-    // Les mêmes langues de vidéo que la fiche (`videoLanguages`) : la bande-annonce retenue
-    // d'avance est celle que la fiche aurait choisie.
-    const accepted = videoLanguages(getTmdbLocale(locale)).split(",");
-    trailers[locale] = pickTrailer(videos.filter((v) => accepted.includes(v.iso_639_1 ?? "null")))?.key ?? null;
+    // La même règle que la fiche : la bande-annonce retenue d'avance est celle qu'elle aurait choisie.
+    trailers[locale] = pickTrailer(videos, data.original_language, locale)?.key ?? null;
   }
   // Demandés sans langue, les détails sont en anglais : pour un titre tourné en anglais, c'est son
   // accroche d'origine, absente des traductions.
@@ -285,7 +285,7 @@ export function getTitleExtras(tmdbId: number | null | undefined, mediaType: "mo
     if (!extras) {
       const recentlyFailed = Date.now() - (failedAt.get(key) ?? 0) < RETRY_AFTER_FAILURE_MS;
       if (!recentlyFailed) refresh(key, tmdbId, mediaType);
-      return null;
+      return (kvCacheDb.get(previousExtrasKey(key))?.value as TitleExtras | undefined) ?? null;
     }
     return extras;
   } catch (err) {

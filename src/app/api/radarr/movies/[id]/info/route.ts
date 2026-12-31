@@ -59,7 +59,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   const tmdbVideos = tmdbPart?.videos ?? { results: [] };
   const activeDownload = queue.find((r) => r.movieId === id) ?? null;
 
-  const trailer = pickTrailer(tmdbVideos.results);
+  const trailer = pickTrailer(tmdbVideos.results, tmdbInfo?.original_language, lang);
 
   return NextResponse.json({
     tmdb: tmdbInfo ? movieTmdbFacts(tmdbInfo) : null,
