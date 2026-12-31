@@ -1,3 +1,4 @@
+import { seriesMediaStatus } from "@/lib/seriesRequest";
 import { NextRequest, NextResponse } from "next/server";
 import { errorBody, renameNotFound } from "@/lib/apiErrorCodes";
 import { createTmdbClient, TMDB_IMAGE_BASE } from "@/lib/clients/tmdb";
@@ -129,14 +130,13 @@ export async function GET(req: NextRequest, props: { params: Promise<{ type: str
      * Jellyseerr, ni « dans la bibliothèque », ni en téléchargement.
      */
     const key = `${type}:${tmdbId}`;
-    const hiddenP = hiddenTmdbKeysFor(session.jfId)
-      .catch(() => new Set<string>())
-      .then((keys) => keys.has(key));
-    const mediaP = hiddenP.then((hidden) =>
-      config.jellyseerr.apiKey && !hidden
-        ? (type === "movie" ? jellyseerr.getMovieMedia(tmdbId) : jellyseerr.getTvMedia(tmdbId)).catch(() => null)
-        : null
-    );
+    const keysP = hiddenTmdbKeysFor(session.jfId).catch(() => new Set<string>());
+    const hiddenP = keysP.then((keys) => keys.has(key));
+    const mediaP = keysP.then(async (keys) => {
+      if (!config.jellyseerr.apiKey || keys.has(key)) return null;
+      if (type === "series") return seriesMediaStatus(tmdbId, keys);
+      return (await jellyseerr.getMovieMedia(tmdbId)).mediaInfo?.status ?? null;
+    }).catch(() => null);
     // Ouvrable, pas seulement connu de Radarr : un film surveillé sans fichier n'a pas de fiche
     // à ouvrir, et lui donner un identifiant menait à un clic qui ne faisait rien.
     const libraryIdP = Promise.all([hiddenP, playableLibrary()]).then(([hidden, lib]) => (hidden ? null : playableId(lib, type, tmdbId)));
@@ -173,7 +173,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ type: str
         rating: detail.vote_average ?? 0,
         cast: detail.credits?.cast ?? [],
         libraryId,
-        mediaStatus: media?.mediaInfo?.status ?? null,
+        mediaStatus: media,
         watchlistStatus: userId ? watchlistDb.get(userId, "movie", tmdbId)?.status ?? null : null,
         downloading,
         logoPending: artWait.pending,
@@ -205,7 +205,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ type: str
       rating: detail.vote_average ?? 0,
       cast: detail.credits?.cast ?? [],
       libraryId,
-      mediaStatus: media?.mediaInfo?.status ?? null,
+      mediaStatus: media,
       watchlistStatus: userId ? watchlistDb.get(userId, "series", tmdbId)?.status ?? null : null,
       downloading,
       logoPending: artWait.pending,

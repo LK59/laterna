@@ -1,3 +1,4 @@
+import { seasonLinks } from "@/lib/seasonLinks";
 import { jellyseerr, type JellyseerrRequest } from "@/lib/clients/jellyseerr";
 import { cachedMovieInfo, cachedSeries, cachedTvInfo } from "@/lib/server-cache";
 import { playableLibrary, playableId } from "@/lib/playerLibrary";
@@ -96,13 +97,22 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
   const now = Date.now();
   // Un appel par titre distinct, pas un par demande : la même série peut apparaître plusieurs
   // fois (une demande par saison), et ces appels passent par le cache serveur de toute façon.
+  const links = requests.some((r) => r.type === "tv" && r.seasons?.length) ? seasonLinks() : [];
+  const translated = new Map<number, { id: number; seasons: number[]; title: string }>();
   const movieIds = new Set<number>();
   const tvIds = new Set<number>();
   for (const r of requests) {
     const tmdbId = r.media?.tmdbId;
     if (!tmdbId) continue;
     if ((r.media?.mediaType || r.type) === "movie") movieIds.add(tmdbId);
-    else tvIds.add(tmdbId);
+    else {
+      const mapped = (r.seasons ?? []).map((s) => links.find((l) => l.parent === tmdbId && l.target === s.seasonNumber));
+      const first = mapped[0];
+      if (first && mapped.every((l) => l?.tmdb === first.tmdb)) {
+        translated.set(r.id, { id: first.tmdb, seasons: mapped.map((l) => l!.season), title: first.title });
+        tvIds.add(first.tmdb);
+      } else tvIds.add(tmdbId);
+    }
   }
 
   const [movieInfos, tvInfos, lib, shows] = await Promise.all([
@@ -118,7 +128,8 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
   const tvInfo = new Map(tvInfos.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
 
   const decorated = requests.map((r): PlayerRequest => {
-    const tmdbId = r.media?.tmdbId ?? null;
+    const display = translated.get(r.id);
+    const tmdbId = display?.id ?? r.media?.tmdbId ?? null;
     const type: "movie" | "series" = (r.media?.mediaType || r.type) === "movie" ? "movie" : "series";
     const info = tmdbId ? (type === "movie" ? movieInfo.get(tmdbId) : tvInfo.get(tmdbId)) : undefined;
 
@@ -128,7 +139,7 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
     const released = info === undefined ? null : isReleased(date);
 
     const title =
-      (info && ("title" in info ? info.title : "name" in info ? info.name : undefined)) || r.media?.title || "";
+      (info && ("title" in info ? info.title : "name" in info ? info.name : undefined)) || display?.title || r.media?.title || "";
 
     const asked = type === "series" ? (r.seasons ?? []).map((season) => season.seasonNumber).filter((n) => n > 0).sort((a, b) => a - b) : [];
     const state = resolveRequestState({
@@ -137,7 +148,8 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
       released,
     });
     // Retirée de la bibliothèque : Sonarr n'a rien à en dire de plus.
-    const bySeason = tmdbId && state !== "removed" ? seriesRequestState(asked, r.status, showByTmdb.get(tmdbId)?.seasons) : null;
+    const bySeason = tmdbId && state !== "removed" ? seriesRequestState(asked, r.status, showByTmdb.get(r.media.tmdbId ?? tmdbId)?.seasons) : null;
+    const visible = display?.seasons.sort((a, b) => a - b) ?? asked;
     const known = info && "seasons" in info ? (info.seasons ?? []).filter((season) => season.seasonNumber > 0).length : 0;
 
     return {
@@ -149,7 +161,7 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
       year: date ? Number.parseInt(String(date).slice(0, 4), 10) || null : null,
       state: bySeason?.state ?? state,
       progress: bySeason?.progress ?? null,
-      seasons: asked.length > 0 && known > 0 && asked.length < known ? asked : null,
+      seasons: visible.length > 0 && known > 0 && visible.length < known ? visible : null,
       requestedAt: r.createdAt,
       changedAt: r.updatedAt || r.createdAt,
       justArrived: false, // recalculé juste après, une fois l'état connu

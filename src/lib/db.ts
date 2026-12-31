@@ -168,6 +168,12 @@ function migrate(db: Database.Database): void {
       UNIQUE(media_type, tmdb_id)
     );
 
+    CREATE TABLE IF NOT EXISTS series_season_links (
+      tmdb INTEGER NOT NULL, season INTEGER NOT NULL,
+      parent INTEGER NOT NULL, target INTEGER NOT NULL, title TEXT NOT NULL,
+      PRIMARY KEY(tmdb, season), UNIQUE(parent, target)
+    );
+
     -- One row per Jellyseerr request made through cine-app, until the notification cron finds
     -- it available and deletes the row (see checkRequestAvailability in notificationJobs.ts).
     -- Deliberately NOT sourced from Jellyseerr itself at check time (its own API is the fragile,

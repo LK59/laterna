@@ -23,8 +23,8 @@ export async function GET(req: NextRequest) {
   // fenêtre de demande de la recherche du cinéma, d'où le contrôle ici plutôt qu'une lecture réservée à
   // l'administrateur. L'administrateur voit tout.
   const session = await requestSession(req);
-  const hidden =
-    session && session.role !== "admin" && (await hiddenTmdbKeysFor(session.jfId)).has(`${type === "movie" ? "movie" : "series"}:${Number(tmdbId)}`);
+  const hiddenKeys = session && session.role !== "admin" ? await hiddenTmdbKeysFor(session.jfId) : undefined;
+  const hidden = hiddenKeys?.has(`${type === "movie" ? "movie" : "series"}:${Number(tmdbId)}`);
 
   // L'état d'un titre est le même pour tout le monde : lu avec la clé d'API, et non avec le cookie
   // de session, qui peut avoir expiré — Jellyseerr répondait alors 403 (23/09/2026).
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Les saisons restent (elles sont celles de TMDB, publiques) ; leur état, non.
-    const plan = await readSeriesPlan(Number(tmdbId), { hidden: !!hidden });
+    const plan = await readSeriesPlan(Number(tmdbId), { hiddenKeys });
     return NextResponse.json({ status: plan.status, seasons: plan.seasons.map(({ route: _route, ...season }) => season) });
   } catch {
     // `unavailable` : la fenêtre de demande dit alors « impossible de charger les saisons », et non « aucune

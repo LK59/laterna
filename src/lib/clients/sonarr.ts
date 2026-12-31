@@ -162,6 +162,11 @@ export const sonarr = {
     fetchJson<{ totalRecords: number }>(`${cfg.url}/api/v3/wanted/missing?page=1&pageSize=1`, {
       headers,
     }).then((r) => r.totalRecords),
+  // Le catalogue public de Sonarr avant ajout. Ne jamais lui envoyer la clé de l'instance.
+  lookupEpisodes: (tvdbId: number) =>
+    fetchJson<{ tvdbId: number; tmdbId: number; episodes: { tvdbId: number; seasonNumber: number; episodeNumber: number }[] }>(
+      `https://skyhook.sonarr.tv/v1/tvdb/shows/en/${tvdbId}`, {}, 5000, undefined, 0
+    ),
   lookupSeries: (term: string) =>
     fetchJson<any[]>(`${cfg.url}/api/v3/series/lookup?term=${encodeURIComponent(term)}`, { headers }),
   getQualityProfiles: () => fetchJson<any[]>(`${cfg.url}/api/v3/qualityprofile`, { headers }),

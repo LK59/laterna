@@ -2054,6 +2054,7 @@
       "requests_unavailable": "Les demandes ne sont pas disponibles.",
       "request_identity_pending": "Votre compte n'est pas encore prêt pour les demandes. Réessayez dans un instant.",
       "request_seasons_required": "Sélectionnez au moins une saison.",
+      "request_series_unmatched": "Impossible d’identifier cette saison avec certitude. Aucune demande envoyée.",
       "request_duplicate": "Ce titre a déjà été demandé.",
       "request_quota": "Vous avez atteint votre limite de demandes. Réessayez plus tard.",
       "request_refused": "Cette demande a été refusée.",

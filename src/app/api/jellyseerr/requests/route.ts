@@ -81,8 +81,8 @@ export async function POST(req: NextRequest) {
   return withErrorHandling(async () => {
     // Une série : saison par saison, chacune par son chemin (DECISIONS.md §215).
     if (seasons) {
-      const hidden = session?.role !== "admin" && (await hiddenTmdbKeysFor(session?.jfId)).has(`series:${mediaId}`);
-      const outcome = await requestSeries(mediaId, seasons, { identity, admin: session?.role === "admin", hidden });
+      const hiddenKeys = session?.role !== "admin" ? await hiddenTmdbKeysFor(session?.jfId) : undefined;
+      const outcome = await requestSeries(mediaId, seasons, { identity, admin: session?.role === "admin", hiddenKeys });
       trackForAvailability(outcome.seasons);
       return outcome;
     }

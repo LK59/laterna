@@ -183,7 +183,7 @@ export const jellyseerr = {
   //
   // Une réponse sans `id` n'a rien créé (24/12/2026) : quand toutes les saisons envoyées sont déjà demandées ou
   // disponibles, Jellyseerr répond 202 avec un simple `message`. Prise pour un succès, elle affichait « Demande
-  // envoyée » et inscrivait un avis d'arrivée. C'est un refus « déjà demandé » — `withRequestRefusalCode` le nomme.
+  // envoyée » et inscrivait un avis d'arrivée. Un échec de résolution peut aussi rendre une réponse vide.
   createRequest: async (
     mediaType: "movie" | "tv",
     mediaId: number,
@@ -196,7 +196,12 @@ export const jellyseerr = {
       headers: cookie || userId == null ? authHeaders(cookie) : { ...headers, "X-API-User": String(userId) },
       body: JSON.stringify({ mediaType, mediaId, ...(seasons ? { seasons } : {}) }),
     });
-    if (created?.id == null) throw new HttpError(`409 Conflict: ${created?.message ?? "aucune demande créée"}`, 409);
+    if (created?.id == null) {
+      if (/no seasons available to request|already (?:been )?(?:requested|exists)/i.test(created?.message ?? "")) {
+        throw new HttpError(`409 Conflict: ${created?.message}`, 409);
+      }
+      throw new HttpError(created?.message || "Aucune demande créée", 422, "request_refused");
+    }
     return { ...created, id: created.id };
   },
   // `releaseDate` (ISO `YYYY-MM-DD`) est bien présent dans la réponse — vérifié en direct. C'est
@@ -214,6 +219,8 @@ export const jellyseerr = {
   getTvMedia: (tmdbId: number, cookie?: string) =>
     fetchJson<{
       name?: string;
+      originalName?: string;
+      externalIds?: { tvdbId?: number | null };
       posterPath?: string | null;
       firstAirDate?: string | null;
       seasons?: { seasonNumber: number; name?: string; episodeCount?: number; airDate?: string | null }[];

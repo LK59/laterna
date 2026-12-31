@@ -1,3 +1,5 @@
+import { matchSeries, unmatched, type SeriesMatch } from "@/lib/seriesMatch";
+import { saveLinks, seasonLinks } from "@/lib/seasonLinks";
 import { jellyseerr } from "@/lib/clients/jellyseerr";
 import { sonarr, type SonarrEpisode, type SonarrSeries } from "@/lib/clients/sonarr";
 import { serviceConfigured } from "@/lib/serviceConfigured";
@@ -66,18 +68,90 @@ export interface SeriesPlan {
  * `hidden` : un titre que la vue du compte lui cache n'a aucun état pour lui (§54) — ses saisons, celles de TMDB,
  * comme s'il n'était nulle part.
  */
-export async function readSeriesPlan(tmdbId: number, { hidden = false } = {}): Promise<SeriesPlan> {
-  // Avec la clé seule : l'état d'un titre est le même pour tous, et un cookie expiré faisait répondre 403 (23/09/2026).
+interface Visibility {
+  hidden?: boolean;
+  hiddenKeys?: ReadonlySet<string>;
+}
+
+interface InternalPlan extends SeriesPlan {
+  match?: SeriesMatch;
+}
+
+// Les numéros restent ceux de Sonarr jusqu'à la sortie du plan. En particulier, une
+// relance, un changement de suivi et une création utilisent tous la même traduction.
+async function internalPlan(tmdbId: number, visibility: Visibility, wanted?: number[], current?: TvMedia): Promise<InternalPlan> {
+  const media = current ?? await jellyseerr.getTvMedia(tmdbId);
+  let known = media.seasons ?? [];
+  const hidden = visibility.hidden || visibility.hiddenKeys?.has(`series:${tmdbId}`);
+  const publicOnly = () => ({ status: 1, seasons: planSeasons({ known, sonarr: null, now: Date.now() }), sonarr: undefined });
+  if (hidden && !wanted) return publicOnly();
+
+  let source = media;
+  let match: SeriesMatch | undefined;
+  if (media.externalIds?.tvdbId === null && !media.mediaInfo?.tvdbId) {
+    if (wanted) {
+      const resolved = await matchSeries(tmdbId, media, wanted);
+      source = resolved.parent;
+      match = resolved.match;
+    } else {
+      // Ne pas lancer une recherche externe à chaque ouverture de fiche.
+      const links = seasonLinks().filter((l) => l.tmdb === tmdbId);
+      if (!links.length) return publicOnly();
+      const parent = links[0].parent;
+      match = { parent, numbers: new Map(links.filter((l) => l.parent === parent).map((l) => [l.season, l.target])) };
+      source = await jellyseerr.getTvMedia(parent);
+    }
+    const numbers = match.numbers;
+    known = known.flatMap((s) => {
+      const target = numbers.get(s.seasonNumber);
+      return target ? [{ ...s, seasonNumber: target }] : [];
+    });
+  }
+  const id = match?.parent ?? tmdbId;
+  const masked = hidden || visibility.hiddenKeys?.has(`series:${id}`);
+  const view = masked ? undefined : await sonarrViewOf(id, source);
+  if (match && view && view.series.tvdbId !== source.externalIds?.tvdbId) throw unmatched();
+  const info = masked ? undefined : source.mediaInfo;
+  const seasons = planSeasons({ known, mediaStatus: info?.status, mediaSeasons: info?.seasons, requests: info?.requests, sonarr: view, now: Date.now() });
+  if (!match) {
+    // Une saison qui a sa propre fiche TMDB ne se redemande pas sur la fiche parente.
+    const extra = seasons.some((s) => !known.some((k) => k.seasonNumber === s.seasonNumber));
+    const separate = extra ? seasonLinks().filter((l) => l.parent === tmdbId) : [];
+    const visible = seasons.filter((s) => !separate.some((l) => l.target === s.seasonNumber));
+    return { status: info?.status ?? 1, seasons: visible, sonarr: view };
+  }
+  const subset = seasons.filter((s) => known.some((k) => k.seasonNumber === s.seasonNumber));
+  if (!wanted) {
+    const rest = (media.seasons ?? []).filter((s) => !match.numbers.has(s.seasonNumber));
+    const visible = subset.map((s) => ({ ...s, seasonNumber: original(match, s.seasonNumber) }));
+    visible.push(...planSeasons({ known: rest, sonarr: null, now: Date.now() }));
+    const status = visible.length && visible.every((s) => s.state === "available") ? 5 :
+      visible.some((s) => s.state === "available" || s.state === "partial") ? 4 :
+      visible.some((s) => s.state !== "requestable" && s.state !== "upcoming") ? 3 : 1;
+    return { status, seasons: visible.sort((a, b) => a.seasonNumber - b.seasonNumber), sonarr: view };
+  }
+  // Mémoriser une correspondance vérifiée même si la saison est déjà présente.
+  // Une panne de la base doit précéder toute écriture chez Jellyseerr ou Sonarr.
+  saveLinks([...match.numbers].map(([season, target]) => ({
+    tmdb: tmdbId, season, parent: match.parent, target, title: media.name ?? media.originalName ?? "",
+  })));
+  return { status: 1, seasons: subset, sonarr: view, match };
+}
+
+function original(match: SeriesMatch, number: number) {
+  for (const [season, target] of match.numbers) if (target === number) return season;
+  throw unmatched();
+}
+
+export function readSeriesPlan(tmdbId: number, visibility: Visibility = {}): Promise<SeriesPlan> {
+  return internalPlan(tmdbId, visibility);
+}
+
+/** La fiche du lecteur garde son unique lecture habituelle pour les séries ordinaires. */
+export async function seriesMediaStatus(tmdbId: number, hiddenKeys: ReadonlySet<string>) {
   const media = await jellyseerr.getTvMedia(tmdbId);
-  const known = media.seasons ?? [];
-  if (hidden) return { status: 1, seasons: planSeasons({ known, sonarr: null, now: Date.now() }), sonarr: undefined };
-  const view = await sonarrViewOf(tmdbId, media);
-  const info = media.mediaInfo;
-  return {
-    status: info?.status ?? 1,
-    seasons: planSeasons({ known, mediaStatus: info?.status, mediaSeasons: info?.seasons, requests: info?.requests, sonarr: view, now: Date.now() }),
-    sonarr: view,
-  };
+  if (media.externalIds?.tvdbId !== null || media.mediaInfo?.tvdbId) return media.mediaInfo?.status ?? null;
+  return (await internalPlan(tmdbId, { hiddenKeys }, undefined, media)).status;
 }
 
 const EDITS = Symbol.for("cine.sonarr-edits");
@@ -199,16 +273,18 @@ export interface SeriesRequestOutcome {
 export async function requestSeries(
   tmdbId: number,
   wanted: number[],
-  who: Requester & { hidden?: boolean }
+  who: Requester & Visibility
 ): Promise<SeriesRequestOutcome> {
   const { identity } = who;
-  const plan = await readSeriesPlan(tmdbId, { hidden: who.hidden });
-  const chosen = plan.seasons.filter((s) => wanted.includes(s.seasonNumber) && s.route);
+  const plan = await internalPlan(tmdbId, who, wanted);
+  const { match } = plan;
+  const targets = match ? [...match.numbers.values()] : wanted;
+  const chosen = plan.seasons.filter((s) => targets.includes(s.seasonNumber) && s.route);
   if (chosen.length === 0) throw new HttpError("409 Conflict: aucune de ces saisons n'est à demander", 409, "request_duplicate");
 
   const create = (seasons: number[]) =>
     jellyseerr
-      .createRequest("tv", tmdbId, identity.cookie ? undefined : (identity.userId ?? undefined), identity.cookie, seasons)
+      .createRequest("tv", match?.parent ?? tmdbId, identity.cookie ? undefined : (identity.userId ?? undefined), identity.cookie, seasons)
       .catch((err: unknown) => {
         // Déjà demandé, quota, droits : un refus que l'écran doit pouvoir dire.
         throw withRequestRefusalCode(err);
@@ -220,6 +296,7 @@ export async function requestSeries(
   const sendAgain = async (requestId: number, seasons: number[]) => {
     const request = await jellyseerr.getRequest(requestId);
     const mine = identity.userId != null && request.requestedBy?.id === identity.userId;
+    if (match && (request.seasons ?? []).some((s) => !seasons.includes(s.seasonNumber))) throw unmatched();
     if (!mine) await assertApproves(who);
     else if ((request.seasons ?? []).some((s) => !seasons.includes(s.seasonNumber))) {
       await jellyseerr.deleteRequest(requestId);
@@ -281,5 +358,7 @@ export async function requestSeries(
   // Rien n'est parti : l'erreur remonte, et la route la journalise.
   if (seasons.length === 0) throw firstError;
   if (firstError) logError("series-request", firstError, { tmdbId, seasons: missed });
-  return { seasons: seasons.sort((a, b) => a - b), missed: missed.sort((a, b) => a - b) };
+  const visible = (numbers: number[]) =>
+    numbers.map((n) => match ? original(match, n) : n).sort((a, b) => a - b);
+  return { seasons: visible(seasons), missed: visible(missed) };
 }

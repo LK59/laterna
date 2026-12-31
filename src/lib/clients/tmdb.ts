@@ -258,6 +258,10 @@ function createTmdbClient(lang = "fr-FR") {
       fetchJson<TmdbMovie>(
         `${BASE}/movie/${tmdbId}?api_key=${cfg.apiKey}&language=${lang}&append_to_response=credits`
       ),
+    getEpisodeIds: (id: number, season: number, episode: number) =>
+      fetchJson<{ tvdb_id?: number | null }>(
+        `${BASE}/tv/${id}/season/${season}/episode/${episode}/external_ids?api_key=${cfg.apiKey}`
+      ),
     findTvByTvdbId: (tvdbId: number) =>
       fetchJson<{ tv_results: { id: number }[] }>(
         `${BASE}/find/${tvdbId}?api_key=${cfg.apiKey}&external_source=tvdb_id&language=${lang}`

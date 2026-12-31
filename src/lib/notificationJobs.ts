@@ -1,3 +1,4 @@
+import { seasonLinks } from "@/lib/seasonLinks";
 import { availabilityNotifDb, pendingRequestDb, kvCacheDb, getDb, sofarDb } from "@/lib/db";
 import { SOFAR_KEEP_MS } from "@/lib/ask/sofar";
 import { serviceConfigured } from "@/lib/serviceConfigured";
@@ -377,8 +378,10 @@ export async function checkRequestAvailability(): Promise<void> {
         .catch(() => null)).then((m) => (m ? (m.get(name) ?? null) : undefined));
     const hiddenOf = hiddenForRecipients();
 
+    const links = pending.some((r) => r.mediaType === "series") ? seasonLinks() : [];
     for (const req of pending) {
       let available = false;
+      let parentId: number | undefined;
       let title: string | null = null;
 
       if (req.mediaType === "movie") {
@@ -386,18 +389,23 @@ export async function checkRequestAvailability(): Promise<void> {
         title = movie?.title ?? null;
         available = !!movie?.hasFile;
       } else {
-        const show = series.find((s) => s.tmdbId === req.tmdbId);
-        title = show?.title ?? null;
+        const mapped = (req.seasons ?? []).map((n) => links.find((l) => l.tmdb === req.tmdbId && l.season === n));
+        const first = mapped[0];
+        if (mapped.some(Boolean) && (!first || !mapped.every((l) => l?.parent === first.parent))) continue;
+        parentId = first?.parent;
+        const show = series.find((s) => s.tmdbId === (parentId ?? req.tmdbId));
+        title = first?.title || show?.title || null;
         // Every specifically-requested season must be fully downloaded — a partial season
         // shouldn't count as "your request is ready", matching the season-aware request flow
         // this notification is meant to close the loop on.
-        available = !!show && isRequestedSeriesAvailable(show, req.seasons);
+        available = !!show && isRequestedSeriesAvailable(show, first ? mapped.map((l) => l!.target) : req.seasons);
       }
 
       if (!available || !title) continue;
       const recipient = await idOf(req.userId);
       if (recipient === undefined) continue;
-      if ((await hiddenOf(recipient)).has(`${req.mediaType === "movie" ? "movie" : "series"}:${req.tmdbId}`)) continue;
+      const hidden = await hiddenOf(recipient);
+      if (hidden.has(`${req.mediaType}:${req.tmdbId}`) || (parentId && hidden.has(`series:${parentId}`))) continue;
 
       // Dans la langue de chaque appareil, titre compris (25/10/2026) : Radarr et Sonarr ne
       // connaissent que le titre anglais — « A Clockwork Orange » pour un compte en français.

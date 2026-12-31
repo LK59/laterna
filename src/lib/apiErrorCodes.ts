@@ -26,6 +26,7 @@ export const API_ERROR_CODES = [
   "requests_unavailable",
   "request_identity_pending",
   "request_seasons_required",
+  "request_series_unmatched",
   "request_duplicate",
   "request_quota",
   "request_refused",

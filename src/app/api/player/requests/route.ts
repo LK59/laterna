@@ -65,8 +65,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (seasons) {
-      const hidden = session.role !== "admin" && (await hiddenTmdbKeysFor(session.jfId)).has(`series:${tmdbId}`);
-      const outcome = await requestSeries(tmdbId, seasons, { identity, admin: session.role === "admin", hidden });
+      const hiddenKeys = session.role !== "admin" ? await hiddenTmdbKeysFor(session.jfId) : undefined;
+      const outcome = await requestSeries(tmdbId, seasons, { identity, admin: session.role === "admin", hiddenKeys });
       if (session.u) pendingRequestDb.add(session.u, "series", tmdbId, outcome.seasons);
       return outcome;
     }

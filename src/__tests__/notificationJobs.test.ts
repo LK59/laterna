@@ -525,6 +525,23 @@ describe("isRequestedSeriesAvailable", () => {
 // 25/10/2026 : « Votre demande est disponible » dans la langue de l'appareil, titre traduit compris —
 // Radarr ne connaît que le titre anglais.
 describe("checkRequestAvailability — dans la langue de chacun", () => {
+  it("attend la saison liée et annonce le titre TMDB demandé", async () => {
+    prepareReturning([{ tmdb: 7, season: 1, parent: 8, target: 3, title: "Suite" }]);
+    mockPendingRequestDb.getAll.mockReturnValue([{ id: 9, userId: "ugo", mediaType: "series", tmdbId: 7, seasons: [1] }]);
+    mockCachedMovies.mockResolvedValue([]);
+    mockTitleNames.mockReturnValue({});
+    const complete = { episodeCount: 2, episodeFileCount: 2 };
+    const seasons = [{ seasonNumber: 1, statistics: complete }];
+    mockCachedSeries.mockResolvedValue([{ tmdbId: 8, title: "Origine", seasons }]);
+    const { checkRequestAvailability } = await import("@/lib/notificationJobs");
+    await checkRequestAvailability();
+    expect(mockSendPushToUser).not.toHaveBeenCalled();
+    seasons.push({ seasonNumber: 3, statistics: complete });
+    await checkRequestAvailability();
+    expect(mockSendPushToUser).toHaveBeenCalledTimes(1);
+    expect(mockSendPushToUser.mock.calls[0][1]("fr").body).toContain("Suite");
+  });
+
   it("écrit le texte et le titre de chaque langue, et retire la demande", async () => {
     mockPendingRequestDb.getAll.mockReturnValue([{ id: 9, userId: "ugo", mediaType: "movie", tmdbId: 185, seasons: null }]);
     mockCachedMovies.mockResolvedValue([{ tmdbId: 185, title: "A Clockwork Orange", hasFile: true }]);

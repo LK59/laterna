@@ -2054,6 +2054,7 @@
       "requests_unavailable": "Anfragen sind nicht verfügbar.",
       "request_identity_pending": "Ihr Konto ist noch nicht für Anfragen bereit. Versuchen Sie es gleich noch einmal.",
       "request_seasons_required": "Wählen Sie mindestens eine Staffel aus.",
+      "request_series_unmatched": "Diese Staffel konnte nicht eindeutig zugeordnet werden. Keine Anfrage gesendet.",
       "request_duplicate": "Dieser Titel wurde bereits angefragt.",
       "request_quota": "Sie haben Ihr Anfragelimit erreicht. Versuchen Sie es später erneut.",
       "request_refused": "Diese Anfrage wurde abgelehnt.",

@@ -155,6 +155,8 @@ describe("jackett.testIndexer (24/12/2026)", () => {
 
 describe("jellyseerr client (24/12/2026)", () => {
   it("createRequest : une réponse sans demande créée est un refus « déjà demandé »", async () => {
+    global.fetch = vi.fn().mockResolvedValue(okJson(null));
+    await expect(jellyseerr.createRequest("tv", 7, 5, undefined, [1])).rejects.toMatchObject({ status: 422, code: "request_refused" });
     // Le 202 de Jellyseerr quand toutes les saisons envoyées sont déjà demandées ou disponibles.
     global.fetch = vi.fn().mockResolvedValue({ ...okJson({ message: "No seasons available to request" }), status: 202 });
     await expect(jellyseerr.createRequest("tv", 7, 5, undefined, [1])).rejects.toMatchObject({ status: 409 });
