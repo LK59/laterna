@@ -53,7 +53,7 @@ describe("navigation", () => {
   it("range la Configuration en trois groupes, les Fonctions intelligentes au milieu", () => {
     const groups = NAV_PARTS[1].groups.map((g) => [g.titleKey ?? null, g.items.map((i) => i.href)]);
     expect(groups).toEqual([
-      [null, ["/parametres", "/parametres/lecture", "/parametres/diffusion", "/parametres/livres"]],
+      [null, ["/parametres", "/parametres/lecture", "/parametres/diffusion", "/parametres/bandes-annonces", "/parametres/livres"]],
       ["nav.sections.smart", ["/parametres/ia", "/parametres/acteurs", "/parametres/synchro-sous-titres", "/parametres/repliques", "/parametres/recadrage"]],
       ["nav.sections.installation", ["/parametres/comptes", "/parametres/administration", "/parametres/deploiement"]],
     ]);

@@ -39,6 +39,7 @@ vi.mock("@/lib/config", () => ({
       priceInput: "",
       priceOutput: "",
     },
+    trailers: { enabled: true, subtitles: true },
     describeSearch: { get enabled() { return cfg.describe; } },
     recap: { get enabled() { return cfg.recap; } },
     ask: {
@@ -166,6 +167,8 @@ beforeEach(() => {
 });
 afterEach(() => setProviderFactoryForTests(null));
 
+const { costOf, officialPrice } = await import("@/lib/subtitleGen/pricing");
+
 describe("l'aiguillage : chaque fonction passe par le fournisseur réglé (§140)", () => {
   it.each(["openai", "google"])("une question (%s) : le modèle rapide, sans flux, réflexion basse, comptée", async (provider) => {
     cfg.provider = provider;
@@ -173,14 +176,14 @@ describe("l'aiguillage : chaque fonction passe par le fournisseur réglé (§140
     expect(r.text).toBe("Ariadne construit le labyrinthe.");
     expect(r.events.at(-1)).toEqual({ t: "done" });
     expect(calls).toHaveLength(1);
-    expect(calls[0].model).toBe(provider === "openai" ? "gpt-6-luna" : "gemini-3.8-flash");
+    expect(calls[0].model).toBe(provider === "openai" ? "gpt-6-luna" : "gemini-helium");
     expect(calls[0].call.effort).toBe("low");
     expect(calls[0].call.schema).toBeUndefined();
     // Les consignes d'abord, les sources et la question dans le message : le début stable, puis le variable.
     expect(calls[0].call.system).toContain("NOMS");
     expect(calls[0].call.user).toContain("Que vient-il de se passer ?");
     // 1000 × entrée + 500 × cache relu + 100 × sortie, au prix du modèle.
-    const expected = provider === "openai" ? (1000 * 0.1 + 500 * 0.01 + 100 * 0.5) / 1e6 : (1000 * 0.75 + 500 * 0.075 + 100 * 3.75) / 1e6;
+    const expected = provider === "openai" ? (1000 * 0.1 + 500 * 0.01 + 100 * 0.5) / 1e6 : costOf({ inputTokens: 1000, cacheWriteTokens: 0, cacheReadTokens: 500, outputTokens: 100 }, officialPrice("gemini-helium")!);
     expect(spent()).toBeCloseTo(expected, 12);
   });
 
@@ -378,10 +381,12 @@ describe("ce que la page des réglages dit de chaque fonction", () => {
     }
   });
 
-  it("les trois fournisseurs pour chaque fonction payante, les mêmes garde-fous, et le banc dit seulement pour Claude", () => {
+  it("tous les fournisseurs pour chaque fonction payante, les mêmes garde-fous, et le banc dit seulement pour Claude", () => {
     for (const f of AI_FEATURES.filter((x) => x.paid)) {
-      expect(Object.keys(f.providers).sort()).toEqual(["anthropic", "google", "openai"]);
-      expect(f.providers.anthropic).toContain("benched");
+      expect(Object.keys(f.providers).sort()).toEqual(["anthropic", "google", "openai", "openrouter"]);
+      // Les sous-titres des bandes-annonces n'ont de banc chez personne.
+      expect(f.providers.anthropic).toContain(f.id === "trailers" ? "notBenched" : "benched");
+      expect(f.providers.openrouter).toContain("notBenched");
       expect(f.providers.openai).toContain("notBenched");
       expect(f.providers.google).toContain("notBenched");
     }

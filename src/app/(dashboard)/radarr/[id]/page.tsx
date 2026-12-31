@@ -694,7 +694,7 @@ export default function RadarrMovieDetailPage() {
       )}
 
       {showTrailer && info?.trailerKey && (
-        <TrailerModal youtubeKey={info.trailerKey} title={t('radarr.trailerModalTitle', { title: movie.title })} onClose={() => setShowTrailer(false)} />
+        <TrailerModal itemId={jfItem?.Id} youtubeKey={info.trailerKey} title={t('radarr.trailerModalTitle', { title: movie.title })} onClose={() => setShowTrailer(false)} />
       )}
       {showNfo && movie && <MediaInfoModal movie={movie} onClose={() => setShowNfo(false)} />}
 

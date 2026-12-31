@@ -15,6 +15,7 @@ const CAST_CONFIRM_MS = 4000;
 export function PlayerTopBar({
   rowRef,
   visible,
+  closeOnly = false,
   showControls,
   onClose,
   onMinimize,
@@ -33,6 +34,8 @@ export function PlayerTopBar({
 }: {
   rowRef: RefObject<HTMLDivElement | null>;
   visible: boolean;
+  /** Fermer et le son, sans la pilule : une bande-annonce ne se diffuse ni ne se réduit (§218). */
+  closeOnly?: boolean;
   showControls: (delayMs?: number) => void;
   onClose: () => void;
   onMinimize: () => void;
@@ -103,7 +106,7 @@ export function PlayerTopBar({
         >
           <X size={24} />
         </button>
-        <div ref={castPillRef} data-cast-pill data-liquid className="player-fade player-pill flex min-w-0 items-center p-1">
+        {!closeOnly && <div ref={castPillRef} data-cast-pill data-liquid className="player-fade player-pill flex min-w-0 items-center p-1">
           {/* Les deux boutons au repos, et la confirmation qui prend leur place : deux segments
               toujours là, l'un se resserrant pendant que l'autre s'ouvre — la pilule grandit
               d'un geste au lieu de sauter d'une largeur à l'autre. */}
@@ -210,7 +213,7 @@ export function PlayerTopBar({
               {t("player.castConfirm.confirm")}
             </button>
           </div>
-        </div>
+        </div>}
       </div>
       {/* Le son, seul à droite. Au bureau, le curseur se replie et se déplie sous le pointeur ou
           au clavier (`.player-volume`, globals.css) — à gauche du bouton, qui reste sous le

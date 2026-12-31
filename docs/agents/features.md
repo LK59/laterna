@@ -169,7 +169,7 @@ the GPU the browser names, the resolution actually rendered). The player fingerp
 
 **AI features share one provider, one key and one monthly ceiling** (DECISIONS §135, §137, §139, §140):
 generated subtitles, description search, « Précédemment », questions about a title or a person, « Jusqu'ici »
-— Anthropic, OpenAI or Google (`subtitleGen/providers/`), every call written to `ai_spend_days` /
+— Anthropic, OpenAI, Google or OpenRouter (`subtitleGen/providers/`), every call written to `ai_spend_days` /
 `subtitle_gen_spend` at the model's price (`recordAiSpend`, interrupted calls included), and
 `aiBudgetReached` stops each one cleanly. Only Claude Haiku has been measured on a bench. The rules live
 server-side (`src/lib/ask/`): the sources contain only what the account has watched, and `AnswerGate`

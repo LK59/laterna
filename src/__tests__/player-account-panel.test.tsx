@@ -226,6 +226,18 @@ describe("PlayerAccountPanel — playback preferences", () => {
     expect((screen.getAllByRole("combobox").slice(-1)[0] as HTMLSelectElement).value).toBe("Smart");
   });
 
+  it("propose les sous-titres des bandes-annonces seulement quand l'installation en prépare (§218)", () => {
+    const name = "player.account.trailerSubtitles";
+    payload = { username: "victor", jfUser: "victor", trailers: { enabled: true, banner: true, fallback: true, subtitles: false } };
+    render(<PlayerAccountPanel />);
+    expect(screen.queryByLabelText(name)).toBeNull();
+    cleanup();
+    payload = { ...payload, trailers: { enabled: true, banner: true, fallback: true, subtitles: true } };
+    render(<PlayerAccountPanel />);
+    fireEvent.click(screen.getByLabelText(name));
+    expect(localStorage.getItem("cine:trailer-subtitles")).toBe("off");
+  });
+
   // Une langue hors de la courte liste doit rester visible : sinon le compte croit n'avoir rien
   // choisi, et l'efface en touchant autre chose.
   it("keeps a language it does not have a word for", () => {

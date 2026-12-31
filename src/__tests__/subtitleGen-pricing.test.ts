@@ -53,8 +53,8 @@ describe("les réglages des sous-titres générés", () => {
   });
 });
 
-/** Le relevé du 09/11/2026 (§140) : chaque fournisseur, ses jetons de cache, ses paliers d'invite longue. */
-describe("les tarifs relevés le 09/11/2026", () => {
+/** Le relevé du 30/12/2026 (§140) : chaque fournisseur, ses jetons de cache, ses paliers d'invite longue. */
+describe("les tarifs relevés le 30/12/2026", () => {
   const u = (inputTokens: number, cacheWriteTokens: number, cacheReadTokens: number, outputTokens: number) => ({ inputTokens, cacheWriteTokens, cacheReadTokens, outputTokens });
 
   it("Haiku 5.5 : au-delà de 100 000 jetons d'invite (cache compris), toute la requête au palier long", async () => {
@@ -85,8 +85,9 @@ describe("les tarifs relevés le 09/11/2026", () => {
     const flash = officialPrice("gemini-3.8-flash", Date.UTC(2026, 10, 9))!;
     expect(costOf(u(1000, 0, 4000, 200), flash)).toBeCloseTo((1000 * 0.75 + 4000 * 0.075 + 200 * 3.75) / 1e6, 12);
     expect(officialPrice("gemini-3.8-flash", Date.UTC(2027, 0, 1))?.cacheRead).toBe(0.15);
-    expect(officialPrice("gemini-4-argon", Date.UTC(2026, 10, 30))?.input).toBe(2);
-    expect(officialPrice("gemini-4-argon", Date.UTC(2026, 11, 1))?.input).toBe(4);
+    // Dès le 12/01/2027 l'écriture du cache est facturée sans être dite : toute l'entrée au prix fort.
+    const [avant, apres] = [Date.UTC(2027, 0, 11), Date.UTC(2027, 0, 12)].map((day) => officialPrice("gemini-4-neon", day)!.input);
+    expect(apres).toBeCloseTo(avant * 1.25, 10);
   });
 
   it("propose une liste par fournisseur, le modèle rapide d'abord, et rien qu'elle ne sache chiffrer", async () => {
@@ -96,8 +97,23 @@ describe("les tarifs relevés le 09/11/2026", () => {
       expect(list[0]).toBe(DEFAULT_MODELS[p]);
       for (const m of list) expect(officialPrice(m), m).not.toBeNull();
     }
-    expect(modelChoices("anthropic")).toContain("claude-sonnet-5-5");
+    expect(modelChoices("anthropic")).toContain("claude-sonnet-5-6");
     expect(modelChoices("openai")).toContain("gpt-6.1-terra");
     expect(modelChoices("google")).toContain("gemini-3.5-flash-lite");
+    expect(modelChoices("openrouter")).toContain("deepseek/deepseek-v4.1-flash-1214");
+  });
+
+  it("ne propose plus un modèle remplacé, mais le chiffre encore pour qui l'a gardé", async () => {
+    const { knownModels, modelChoices, officialPrice } = await import("@/lib/subtitleGen/pricing");
+    for (const [provider, model] of [["anthropic", "claude-sonnet-5-5"], ["openai", "gpt-6-sol"], ["google", "gemini-3.8-flash"]] as const) {
+      expect(modelChoices(provider)).not.toContain(model);
+      expect(knownModels(provider)).toContain(model);
+      expect(officialPrice(model)).not.toBeNull();
+    }
+  });
+
+  it("OpenRouter : le montant qu'il dit avoir pris l'emporte sur la table", async () => {
+    const { costOf, officialPrice } = await import("@/lib/subtitleGen/pricing");
+    expect(costOf({ ...u(1000, 0, 0, 1000), cost: 0.0123 }, officialPrice("openai/gpt-6-luna")!)).toBe(0.0123);
   });
 });

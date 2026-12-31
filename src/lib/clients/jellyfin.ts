@@ -247,6 +247,7 @@ export interface JellyfinUser {
   LastLoginDate?: string;
   LastActivityDate?: string;
   HasPassword?: boolean;
+  Configuration?: { SubtitleLanguagePreference?: string | null; SubtitleMode?: string | null };
   Policy?: { IsAdministrator?: boolean; IsDisabled?: boolean; EnableRemoteAccess?: boolean; EnableMediaPlayback?: boolean; InvalidLoginAttemptCount?: number };
 }
 

@@ -1,4 +1,4 @@
-import { LayoutDashboard, Film, Tv, Captions, Search, Download, PlayCircle, ListChecks, CalendarDays, BarChart2, PackageCheck, Activity, PlugZap, Clapperboard, Cast, BookOpen, Sparkles, Crop, UserPlus, KeyRound, Container, MessageSquareQuote, ScanSearch, ScanFace, Timer, ListFilter } from "lucide-react";
+import { LayoutDashboard, Film, Tv, Captions, Search, Download, PlayCircle, ListChecks, CalendarDays, BarChart2, PackageCheck, Activity, PlugZap, Clapperboard, Cast, BookOpen, Sparkles, Crop, UserPlus, KeyRound, Container, MessageSquareQuote, ScanSearch, ScanFace, Timer, ListFilter, MonitorPlay } from "lucide-react";
 import type { ServiceKey } from "@/lib/services";
 
 export interface NavItem {
@@ -80,6 +80,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/parametres", navKey: "nav.config.connections", icon: PlugZap },
       { href: "/parametres/lecture", navKey: "nav.config.playback", icon: Clapperboard },
       { href: "/parametres/diffusion", navKey: "nav.config.diffusion", icon: Cast },
+      { href: "/parametres/bandes-annonces", navKey: "nav.config.trailers", icon: MonitorPlay },
       { href: "/parametres/livres", navKey: "nav.config.books", icon: BookOpen },
     ],
   },

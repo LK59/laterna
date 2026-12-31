@@ -78,6 +78,14 @@ describe("un réglage de la Configuration", () => {
     expect(config.player.serverFallback).toBe(true);
     expect(SETTINGS.find((s) => s.key === "PLAYER_SERVER_FALLBACK")).toMatchObject({ inApp: true, group: "playback", fallback: "true" });
   });
+
+  it("ne lit pas les bandes-annonces dans l'application par défaut (§218), et un seul réglage les allume avec le reste", () => {
+    expect(SETTINGS.find((s) => s.key === "TRAILERS_ENABLED")).toMatchObject({ inApp: true, fallback: "false" });
+    expect(config.trailers.enabled).toBe(false);
+    expect(setup.saveSettings({ TRAILERS_ENABLED: "true" }).errors).toEqual({});
+    expect(config.trailers).toMatchObject({ enabled: true, banner: true, fallback: true, onArrival: true, keep: true, autoUpdate: true });
+    expect(setup.resetSetting("TRAILERS_ENABLED")).toBe(true);
+  });
 });
 
 describe("ce qui ne se règle jamais dans l'application", () => {

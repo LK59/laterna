@@ -62,6 +62,7 @@ export const SHARE_RULES: readonly Rule[] = [
   { methods: ["GET"], path: /^\/api\/cinema\/next-up$/, scope: NONE },
   // La fiche.
   { methods: ["GET"], path: new RegExp(`^/api/cinema/series/${ID}/episodes$`), scope: { kind: "series" } },
+  { methods: ["GET", "HEAD"], path: new RegExp(`^/api/cinema/trailer/${ID}(/ready|/subtitles)?$`), scope: PATH },
   { methods: ["GET"], path: new RegExp(`^/api/cinema/progress/${ID}$`), scope: PATH },
   { methods: ["GET"], path: /^\/api\/radarr\/movies\/(\d+)\/info$/, scope: { kind: "radarr" } },
   { methods: ["GET"], path: /^\/api\/sonarr\/series\/(\d+)\/info$/, scope: { kind: "sonarr" } },

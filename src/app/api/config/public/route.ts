@@ -6,7 +6,7 @@ import { configuredServices } from "@/lib/services";
 import { userPrefsDb } from "@/lib/db";
 import { recapAvailable } from "@/lib/recap/service";
 import { askAvailableFor } from "@/lib/ask/service";
-import { askPersonAvailableFor, sofarAvailableFor } from "@/lib/aiFeatures";
+import { askPersonAvailableFor, featureProviderReady, sofarAvailableFor } from "@/lib/aiFeatures";
 import { xrayConfigured, xrayOpenTo } from "@/lib/clients/xray";
 import { jellyfinIsDown } from "@/lib/jellyfinBreaker";
 import { audienceAllows, parseAudience, type Audience } from "@/lib/featureAudience";
@@ -62,6 +62,11 @@ export async function GET(req: NextRequest) {
     // Le téléchargement hors ligne (bêta) : le bouton des fiches et le gestionnaire n'existent qu'avec lui.
     // Et pour ce compte-ci : administrateurs seulement tant que l'installation ne l'a pas ouvert à tous.
     offlineDownloads: config.player.offlineDownloads && (config.player.offlineDownloadsForEveryone || session?.role === "admin"),
+    // Les bandes-annonces (DECISIONS.md §218) : lues par l'application, dans la bannière de l'accueil, et ce
+    // que fait un échec. Absent, le bouton ouvre le lecteur de YouTube.
+    trailers: config.trailers
+      ? { enabled: config.trailers.enabled, banner: config.trailers.enabled && config.trailers.banner, fallback: config.trailers.fallback, subtitles: config.trailers.enabled && config.trailers.subtitles && featureProviderReady() }
+      : undefined,
     // L'option « Livres » (DECISIONS.md §127) : la catégorie Livres de la bascule, la section de la
     // recherche et tout le code des livres n'existent qu'avec `booksEnabled` — l'option ET le choix du compte.
     booksEnabled: booksShown,

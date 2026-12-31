@@ -1312,6 +1312,12 @@ export function publishNewsDraft(db: Database.Database, marker: string, version:
 // ─── User preferences ─────────────────────────────────────────────────────────
 
 export const userPrefsDb = {
+  /** Les langues choisies par au moins un compte. */
+  langsInUse(): string[] {
+    const rows = getDb().prepare("SELECT DISTINCT lang FROM user_preferences WHERE lang IS NOT NULL").all() as { lang: string }[];
+    return rows.map((row) => row.lang);
+  },
+
   getLang(userId: string, instanceDefault: string): string {
     const row = getDb()
       .prepare("SELECT lang FROM user_preferences WHERE user_id = ?")

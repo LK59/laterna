@@ -119,6 +119,11 @@ interface PlayerControlsProps {
    */
   lab?: boolean;
   /**
+   * Une bande-annonce dans son popup (DECISIONS.md §218) : les commandes du film, sans ce qui n'a de sens
+   * que pour lui — ni chapitres, ni aperçus, ni mini-lecteur, ni diffusion, ni menu ⋮.
+   */
+  trailer?: boolean;
+  /**
    * La part du film déjà téléchargée sur l'appareil (0 à 1), pour le lecteur des téléchargements
    * hors ligne : la barre la montre en gris clair entre la partie lue (blanche) et le reste (Victor,
    * 19/10/2026). Absente partout ailleurs.
@@ -354,7 +359,8 @@ export function PlayerControls({
   containerRef,
   itemId,
   title,
-  lab = false,
+  lab: sample = false,
+  trailer = false,
   downloadedFraction,
   offlineTrickplay = null,
   logoUrl = null,
@@ -397,8 +403,10 @@ export function PlayerControls({
   xrayable = true,
 }: PlayerControlsProps) {
   const t = useT();
+  // Comme l'extrait du test de qualité : rien de ce qui se rapporte aux instants du film entier.
+  const lab = sample || trailer;
   // La série d'un épisode et le droit de télécharger (19/10/2026) — voir `usePlayerItem`.
-  const playerItem = usePlayerItem(itemId);
+  const playerItem = usePlayerItem(trailer ? null : itemId);
   const episodesSeriesId = onPlayEpisode ? (playerItem?.seriesId ?? null) : null;
   // Le menu « Épisodes » prêt d'avance, après la première image — voir `usePrewarmEpisodes`.
   usePrewarmEpisodes(episodesSeriesId, itemId, videoRef);
@@ -1395,6 +1403,7 @@ export function PlayerControls({
         <PlayerTopBar
           rowRef={topRowRef}
           visible={visible}
+          closeOnly={trailer}
           showControls={showControls}
           onClose={handleCloseClick}
           onMinimize={handleMinimizeClick}
@@ -1607,7 +1616,7 @@ export function PlayerControls({
             {/* Audio · sous-titres · ⋮ — et le plein écran au bout, là où il existe : à
                 côté du temps restant, il aurait cassé la symétrie de la ligne du temps. Les menus
                 s'ouvrent vers le haut depuis cette pilule. */}
-            <div ref={settingsPillRef} data-player-navgroup="bottombar" data-settings-pill data-liquid className="player-fade player-pill flex shrink-0 items-center gap-1 p-1 max-[379px]:gap-0.5">
+            <div ref={settingsPillRef} hidden={trailer && !fullscreenSupported && subtitleTracks.length === 0} data-player-navgroup="bottombar" data-settings-pill data-liquid className="player-fade player-pill flex shrink-0 items-center gap-1 p-1 max-[379px]:gap-0.5 [&[hidden]]:hidden">
               {/* Une seule piste n'a rien à choisir — sauf le réglage des dialogues, qui vit là. */}
               {(audioTracks.length > 1 || dialogue) && (
                 <button
@@ -1666,16 +1675,18 @@ export function PlayerControls({
                   <SkipForward size={22} />
                 </button>
               )}
-              <button
-                data-player-nav="more"
-                onClick={() => setMenu(menu === "more" ? null : "more")}
-                title={t('player.moreOptions')}
-                aria-label={t('player.moreOptions')}
-                data-on={menu === "more" ? "" : undefined}
-                className="player-pill-btn"
-              >
-                <EllipsisVertical size={22} />
-              </button>
+              {!trailer && (
+                <button
+                  data-player-nav="more"
+                  onClick={() => setMenu(menu === "more" ? null : "more")}
+                  title={t('player.moreOptions')}
+                  aria-label={t('player.moreOptions')}
+                  data-on={menu === "more" ? "" : undefined}
+                  className="player-pill-btn"
+                >
+                  <EllipsisVertical size={22} />
+                </button>
+              )}
               {fullscreenSupported && (
                 <button
                   data-player-nav="fullscreen"

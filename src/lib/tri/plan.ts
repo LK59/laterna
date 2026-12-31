@@ -314,7 +314,7 @@ async function seasonScope(seriesId: number, title: string, tmdbId: number | und
  * `freshDisk` : relire le disque plutôt que l'index des dix dernières minutes. L'aperçu s'en passe (un
  * parcours complet prend 15 à 25 s) ; la suppression l'exige, et refuse si le plan a changé depuis.
  */
-export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrMediaId: number | null; requests: number }, freshDisk = false, seasons?: number[]): Promise<TriPlan> {
+export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrMediaId: number | null; requests: number }, freshDisk = false, seasons?: number[]): Promise<TriPlan & { tmdbId?: number | null }> {
   // Le titre seul, relu à l'instant (pas la liste entière : 4,9 Mo chez Radarr).
   const item = await (kind === "movie" ? radarr.getMovie(id) : sonarr.getSeriesById(id)).catch(() => null);
   if (!item || !item.path) throw new Error("titre introuvable dans Radarr ou Sonarr");
@@ -371,5 +371,6 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
       logError("tri", e, { step: "jellyseerr-media", title: item.title });
     }
   }
-  return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes, index, requests: meta.requests, jellyseerrMediaId });
+  const plan = buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes, index, requests: meta.requests, jellyseerrMediaId });
+  return { ...plan, tmdbId: item.tmdbId || null };
 }

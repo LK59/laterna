@@ -247,7 +247,7 @@ export interface UsageCounts {
  * La fonction qui a payé un appel (10.28.0, §140) : celles de `AiFeatureId`, les Nouveautés traduites
  * (`news`), ou `autre` pour un appelant qui ne le dit pas.
  */
-export type SpendFeature = "subtitles" | "describe" | "recap" | "askTitle" | "askPerson" | "sofar" | "xray" | "news" | "autre";
+export type SpendFeature = "subtitles" | "trailers" | "describe" | "recap" | "askTitle" | "askPerson" | "sofar" | "xray" | "news" | "autre";
 
 /** Une journée (UTC) d'une fonction, telle que `ai_spend_days` la garde. */
 export interface SpendDay {

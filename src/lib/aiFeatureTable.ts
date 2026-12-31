@@ -12,7 +12,7 @@ import type { ProviderName } from "@/lib/subtitleGen/pricing";
  * (Claude Haiku 5.5) a été mesuré sur banc ; ailleurs, la qualité est l'affaire de l'administrateur.
  */
 
-export type AiFeatureId = "subtitles" | "describe" | "recap" | "askTitle" | "askPerson" | "sofar" | "xray";
+export type AiFeatureId = "subtitles" | "trailers" | "describe" | "recap" | "askTitle" | "askPerson" | "sofar" | "xray";
 
 /** Ce qu'il faut pour qu'une fonction marche : la clé d'un fournisseur, les acteurs à l'écran. */
 export type AiNeed = "provider" | "xray" | "xrayService";
@@ -42,7 +42,7 @@ export interface AiFeatureRow {
   providers: Partial<Record<ProviderName, readonly AiNote[]>>;
 }
 
-const sameEverywhere = (notes: readonly AiNote[]): Record<ProviderName, readonly AiNote[]> => ({ anthropic: notes, openai: notes, google: notes });
+const sameEverywhere = (notes: readonly AiNote[]): Record<ProviderName, readonly AiNote[]> => ({ anthropic: notes, openai: notes, google: notes, openrouter: notes });
 
 export const AI_FEATURES: readonly AiFeatureRow[] = [
   {
@@ -54,14 +54,23 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["streamLines", "explicitCache", "benched"],
       openai: ["linesAtEnd", "implicitCache", "notBenched"],
       google: ["linesAtEnd", "implicitCache", "notBenched"],
+      openrouter: ["linesAtEnd", "implicitCache", "notBenched"],
     },
+  },
+  {
+    // Un appel par bande-annonce et par langue, gardé ensuite : ni lots, ni cache.
+    id: "trailers",
+    setting: "TRAILERS_SUBTITLES",
+    paid: true,
+    needs: ["provider"],
+    providers: sameEverywhere(["wholeAnswer", "notBenched"]),
   },
   {
     id: "describe",
     setting: "DESCRIBE_SEARCH_ENABLED",
     paid: true,
     needs: ["provider"],
-    providers: { anthropic: ["structured", "benched"], openai: ["structured", "notBenched"], google: ["structured", "notBenched"] },
+    providers: { anthropic: ["structured", "benched"], openai: ["structured", "notBenched"], google: ["structured", "notBenched"], openrouter: ["structured", "notBenched"] },
   },
   {
     id: "recap",
@@ -72,6 +81,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["thinkingAdaptive", "benched"],
       openai: ["reasoningMapped", "notBenched"],
       google: ["reasoningMapped", "notBenched"],
+      openrouter: ["reasoningMapped", "notBenched"],
     },
   },
   {
@@ -83,6 +93,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["streamSentences", "thinkingAdaptive", "benched"],
       openai: ["wholeAnswer", "reasoningMapped", "notBenched"],
       google: ["wholeAnswer", "reasoningMapped", "notBenched"],
+      openrouter: ["wholeAnswer", "reasoningMapped", "notBenched"],
     },
   },
   {
@@ -94,6 +105,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["streamSentences", "thinkingAdaptive", "benched"],
       openai: ["wholeAnswer", "reasoningMapped", "notBenched"],
       google: ["wholeAnswer", "reasoningMapped", "notBenched"],
+      openrouter: ["wholeAnswer", "reasoningMapped", "notBenched"],
     },
   },
   {
@@ -105,6 +117,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["thinkingAdaptive", "benched"],
       openai: ["reasoningMapped", "notBenched"],
       google: ["reasoningMapped", "notBenched"],
+      openrouter: ["reasoningMapped", "notBenched"],
     },
   },
   {

@@ -24,6 +24,7 @@ export function SubtitleLayer({
   dual = false,
   style,
   chromeEdges,
+  aside,
 }: {
   primary: string | null;
   /** La ligne du principal est un message d'état de génération (§70), pas une réplique. */
@@ -34,6 +35,8 @@ export function SubtitleLayer({
   dual?: boolean;
   style: SubtitleStyle;
   chromeEdges: ChromeEdges | null;
+  /** La bannière : calés à droite, dans cette bande, le reste de la largeur étant pris ; même taille de texte. */
+  aside?: { left: string; right: string };
 }) {
   if (!dual) {
     if (!primary) return null;
@@ -46,7 +49,7 @@ export function SubtitleLayer({
       // des commandes réellement affichées (`subtitleRowStyle`, 12/10/2026 — elle était à 96 px
       // fixes du bas, un quart d'un téléphone en paysage, commandes cachées ou non).
       <div className="pointer-events-none absolute inset-0 z-10" style={SUBTITLE_LAYER_STYLE}>
-        <div className="subtitle-lift absolute inset-x-0 flex justify-center px-8" style={subtitleRowStyle(placed.top, chromeEdges)}>
+        <div className={`subtitle-lift absolute ${aside ? "flex justify-end" : "inset-x-0 flex justify-center px-8"}`} style={{ ...subtitleRowStyle(placed.top, chromeEdges), ...aside }}>
           <p
             // Un message d'état de génération (« Préparation des sous-titres… ») : même place, même
             // style qu'une réplique, marqué pour qui le cherche — jamais mêlé à une vraie ligne.
@@ -58,7 +61,7 @@ export function SubtitleLayer({
             // Ni taille ni couleur écrites ici : ce lecteur dessine ses lignes lui-même, et il
             // ignorait donc les réglages de sous-titres, qui ne touchaient que les pistes natives.
             // Un réglage qui marche un film sur deux n'est pas un réglage — voir `subtitleStyle`.
-            className="w-full max-w-4xl whitespace-pre-line text-center font-display font-medium leading-snug"
+            className={`w-full max-w-4xl whitespace-pre-line font-display font-medium leading-snug ${aside ? "text-right" : "text-center"}`}
             style={lineCss(overlayCss(style))}
           >
             <span style={boxCss(overlayCss(style))}>{placed.text}</span>

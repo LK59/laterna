@@ -859,7 +859,7 @@ export default function SonarrSeriesDetailPage() {
       </div>{/* end saisons tab */}
 
       {showTrailer && info?.trailerKey && (
-        <TrailerModal youtubeKey={info.trailerKey} title={t('sonarr.trailerModalTitle', { title: series.title })} onClose={() => setShowTrailer(false)} />
+        <TrailerModal itemId={jfItem?.Id} youtubeKey={info.trailerKey} title={t('sonarr.trailerModalTitle', { title: series.title })} onClose={() => setShowTrailer(false)} />
       )}
       {activeSearch && (
         <ReleaseSearchModal

@@ -198,25 +198,26 @@ export interface TmdbVideo {
   iso_639_1?: string | null;
 }
 
-/**
- * Les langues de vidéo acceptées pour une langue d'interface — les mêmes pour la fiche et pour le
- * catalogue, qui retient la bande-annonce d'avance (08/10/2026). L'allemand tombait dans le cas du
- * français : la bande-annonce française, et aucun bouton s'il n'y en avait qu'une allemande (24/12/2026).
- */
-export function videoLanguages(lang: string): string {
-  return lang.startsWith("en") ? "en,null" : lang.startsWith("es") ? "es,en,null" : lang.startsWith("de") ? "de,en,null" : "fr,en,null";
-}
+/** Les langues de vidéo demandées : la langue d'origine d'un titre n'est pas connue au moment de demander. */
+const VIDEO_LANGS = "en,fr,es,de,it,pt,nl,pl,sv,da,no,nb,fi,is,cs,hu,ro,el,tr,ru,uk,ar,he,fa,hi,ta,te,ml,bn,ja,ko,zh,cn,vi,th,id,null";
+
+/** Deux codes de TMDB pour une langue : le cantonais y est « cn », le norvégien « no » ou « nb ». */
+const videoLanguage = (code: string | null | undefined) => (code === "cn" ? "zh" : code === "nb" ? "no" : code || null);
 
 /**
- * La bande-annonce d'une liste de vidéos : la YouTube officielle d'abord, n'importe quelle
- * bande-annonce YouTube sinon. Une règle pour les deux fiches et pour le catalogue.
+ * La bande-annonce d'un titre : **en version originale** (DECISIONS.md §218), la même pour toute la maison, les
+ * sous-titres faisant le reste. TMDB met souvent la doublée devant (*Dune : Deuxième partie*). Sans vidéo dans la
+ * langue d'origine (*Parasite*), l'anglaise, puis une sans langue ; celle de l'interface en dernier recours. Dans
+ * une langue, une officielle d'abord. Une règle pour les deux fiches et pour le catalogue.
  */
-export function pickTrailer(videos: readonly TmdbVideo[]): TmdbVideo | null {
-  return (
-    videos.find((v) => v.type === "Trailer" && v.site === "YouTube" && v.official) ??
-    videos.find((v) => v.type === "Trailer" && v.site === "YouTube") ??
-    null
-  );
+export function pickTrailer(videos: readonly TmdbVideo[], original: string | null | undefined, displayed: string): TmdbVideo | null {
+  const trailers = videos.filter((v) => v.type === "Trailer" && v.site === "YouTube");
+  for (const language of [videoLanguage(original) ?? "en", "en", null, displayed.slice(0, 2)]) {
+    const those = trailers.filter((v) => videoLanguage(v.iso_639_1) === language);
+    const best = those.find((v) => v.official) ?? those[0];
+    if (best) return best;
+  }
+  return null;
 }
 
 /**
@@ -236,20 +237,16 @@ export interface TmdbTranslations {
   last_episode_to_air?: { runtime?: number | null } | null;
   next_episode_to_air?: { runtime?: number | null } | null;
   translations?: { translations?: TmdbTranslation[] };
-  /** Les vidéos du titre, dans les langues des quatre interfaces — voir `TitleExtras`. */
+  /** Les vidéos du titre — voir `TitleExtras`. */
   videos?: { results?: TmdbVideo[] };
   /** La distribution, pour les noms de la bannière — voir `TitleExtras`. */
   credits?: { cast?: { name: string }[] };
 }
 
-/** Les vidéos demandées avec les traductions : celles des quatre interfaces, et les muettes. */
-const VIDEO_LANGS_ALL = "fr,en,es,de,null";
-
 /** Les quatre langues de l'interface, plus les visuels sans texte. Voir `getMovieImages`. */
 const IMAGE_LANGS = "fr,en,es,de,null";
 
 function createTmdbClient(lang = "fr-FR") {
-  const videoLangs = videoLanguages(lang);
   return {
     isEnabled: enabled,
     checkAuth: () =>
@@ -305,11 +302,11 @@ function createTmdbClient(lang = "fr-FR") {
       ),
     getMovieVideos: (tmdbId: number) =>
       fetchJson<{ results: TmdbVideo[] }>(
-        `${BASE}/movie/${tmdbId}/videos?api_key=${cfg.apiKey}&language=${lang}&include_video_language=${videoLangs}`
+        `${BASE}/movie/${tmdbId}/videos?api_key=${cfg.apiKey}&language=${lang}&include_video_language=${VIDEO_LANGS}`
       ),
     getTvVideos: (tmdbTvId: number) =>
       fetchJson<{ results: TmdbVideo[] }>(
-        `${BASE}/tv/${tmdbTvId}/videos?api_key=${cfg.apiKey}&language=${lang}&include_video_language=${videoLangs}`
+        `${BASE}/tv/${tmdbTvId}/videos?api_key=${cfg.apiKey}&language=${lang}&include_video_language=${VIDEO_LANGS}`
       ),
     // "logos" are TMDB's title-treatment images (transparent PNGs with the film/show's actual
     // logo/wordmark) — distinct from posters/backdrops, used for the home hero's Netflix-style
@@ -331,11 +328,11 @@ function createTmdbClient(lang = "fr-FR") {
     // les noms de la bannière ne coûtent pas une requête de plus par titre.
     getMovieTranslations: (tmdbId: number) =>
       fetchJson<TmdbTranslations>(
-        `${BASE}/movie/${tmdbId}?api_key=${cfg.apiKey}&append_to_response=translations,videos,credits&include_video_language=${VIDEO_LANGS_ALL}`
+        `${BASE}/movie/${tmdbId}?api_key=${cfg.apiKey}&append_to_response=translations,videos,credits&include_video_language=${VIDEO_LANGS}`
       ),
     getTvTranslations: (tmdbTvId: number) =>
       fetchJson<TmdbTranslations>(
-        `${BASE}/tv/${tmdbTvId}?api_key=${cfg.apiKey}&append_to_response=translations,videos,credits&include_video_language=${VIDEO_LANGS_ALL}`
+        `${BASE}/tv/${tmdbTvId}?api_key=${cfg.apiKey}&append_to_response=translations,videos,credits&include_video_language=${VIDEO_LANGS}`
       ),
     /** L'accroche dans la langue du client — pour un titre dont c'est la langue d'origine. */
     getTagline: (mediaType: "movie" | "series", tmdbId: number) =>

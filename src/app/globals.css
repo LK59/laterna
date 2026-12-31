@@ -100,6 +100,9 @@
      kept in sync manually since Tailwind's generated animate-* utility can't read a JS constant.
      `rotating-cadence.test.ts` compares the two. */
   --animate-hero-fill: hero-fill 8s linear forwards;
+  /* La bande-annonce de la bannière s'en va : figée le temps que le visuel suivant arrive, puis le même
+     fondu que d'un visuel à l'autre (`LEAVE_MS`, HeroTrailer.tsx). */
+  --animate-hero-trailer-out: fade-out 0.18s ease-out 0.24s both;
 
   /* Exit counterparts of fade-in/fade-in-up/fade-in-scale — entrances above all use ease-out
      (decelerate into place); these use ease-in (accelerate away) instead, the standard easing
@@ -2418,3 +2421,27 @@ body:has([data-ask-panel][data-mode="sheet"]) [data-onscreen-wrap] { visibility:
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .quality-plate-under { font-size: 11px; letter-spacing: 0.05em; color: rgb(255 255 255 / 0.75); }
+
+/* La bande-annonce joue dans la bannière et personne ne touche à rien (DECISIONS.md §218, `useWideBanner`) :
+   les rangées et le texte descendent, le synopsis s'efface, le voile de gauche se réduit au coin du texte.
+   Le retour est plus vif : une main attend. Les longueurs du masque sont déclarées pour pouvoir glisser. */
+@property --trailer-clear { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --trailer-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+[data-trailer-picture] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 var(--trailer-clear), rgb(0 0 0 / 0.55) calc(var(--trailer-clear) * 0.4 + var(--trailer-end) * 0.6), transparent var(--trailer-end));
+  mask-image: linear-gradient(to bottom, #000 var(--trailer-clear), rgb(0 0 0 / 0.55) calc(var(--trailer-clear) * 0.4 + var(--trailer-end) * 0.6), transparent var(--trailer-end));
+  transition: --trailer-clear 0.3s var(--motion-out), --trailer-end 0.3s var(--motion-out);
+}
+[data-trailer-picture] > video,
+[data-sheet-home] :is([data-sheet-hero], [data-sheet-rows]) { transition: transform 0.3s var(--motion-out); }
+[data-sheet-hero] :is([data-hero-overview], [data-hero-cast]) { transition: opacity 0.3s ease, max-height 0.3s ease, min-height 0.3s ease, margin 0.3s ease; }
+[data-hero-veil] { transition: opacity 0.3s ease; }
+[data-hero-veil="wide"] { opacity: 0; background: radial-gradient(ellipse 60% 75% at 0% 88%, color-mix(in srgb, var(--color-ink) 80%, transparent), transparent); }
+[data-trailer-wide] {
+  & [data-trailer-picture] { transition-duration: 0.8s; }
+  & [data-trailer-picture] > video { transition-duration: 0.8s; }
+  & :is([data-sheet-hero], [data-sheet-rows]) { transform: translateY(var(--trailer-shift)); transition-duration: 0.8s; }
+  & [data-hero-veil=""] { opacity: 0; transition-duration: 0.8s; }
+  & [data-hero-veil="wide"] { opacity: 1; transition-duration: 0.8s; }
+  & [data-sheet-hero] :is([data-hero-overview], [data-hero-cast]) { min-height: 0; max-height: 0; margin-top: -0.75rem; overflow: hidden; opacity: 0; transition-duration: 0.5s; }
+}

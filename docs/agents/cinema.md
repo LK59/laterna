@@ -91,6 +91,22 @@ stays drawn under the one above it.
 - **Sheets and panels leave through `useDelayedClose`**, which holds the address for the length of
   the animation. Anything closing by changing the route directly cuts its own animation short.
 
+## Trailers
+
+The app plays its own copy (DECISIONS §218): `/api/cinema/trailer/<item>/ready` fetches and analyses it, then the same path
+without `/ready` serves the bytes by range. Two players share that answer: `TrailerModal` (the popup, under the film's
+`PlayerControls` in `trailer` mode) and `HeroTrailer` (the desktop banner). Subtitles come from a route of their own (`/subtitles`), so that the picture never waits for the AI; `useTrailerSubtitles.ts`
+times them with a hidden text track and `SubtitleLayer` draws them. Four things to keep:
+
+- **Nothing of the still may show through or around the moving picture**: it cuts in once `playing` fires, over an opaque
+  background drawn from the video itself, and freezes on its way out until the next still has faded in.
+- **`useHeroTrailerTarget` alone decides whether a title plays**, from primitive inputs only (the React Compiler refuses
+  objects there). A new surface covering the home without changing its address needs `aria-modal="true"`: that is what holds
+  the trailer back.
+- **The browser names a title, never a video.** YouTube's player lives in `TrailerModal` only.
+- **Nothing moves under a mouse on its way to the banner's button**: `useWideBanner` waits for the mouse to stop on the rows, and
+  `requireDwell` (`pointerHover.ts`) keeps a poster merely crossed from taking the banner while a trailer plays.
+
 ## The sheet lifecycle
 
 Six pieces, wired by hand into every sheet, and nothing but this section declares the contract

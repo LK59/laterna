@@ -154,6 +154,36 @@ export const config = {
       return optional("CHROMECAST_FOR_EVERYONE", "true") === "true";
     },
   },
+  // Les bandes-annonces lues par l'application (DECISIONS.md §218). Chaque champ se relit à l'usage : un
+  // réglage changé vaut pour la lecture suivante. Coupées par défaut : une installation neuve ne télécharge
+  // rien chez YouTube sans qu'on le lui ait demandé.
+  trailers: {
+    get enabled() {
+      return optional("TRAILERS_ENABLED", "false") === "true";
+    },
+    get banner() {
+      return optional("TRAILERS_BANNER", "true") === "true";
+    },
+    get fallback() {
+      return optional("TRAILERS_FALLBACK", "true") === "true";
+    },
+    get height() {
+      return optional("TRAILERS_QUALITY", "1080") === "720" ? 720 : 1080;
+    },
+    get keep() {
+      return optional("TRAILERS_KEEP", "true") === "true";
+    },
+    get onArrival() {
+      return optional("TRAILERS_ON_ARRIVAL", "true") === "true";
+    },
+    get autoUpdate() {
+      return optional("TRAILERS_AUTO_UPDATE", "true") === "true";
+    },
+    /** Par l'IA, jamais sans elle : allumé, il ne se passe rien tant qu'aucune clé n'est réglée. */
+    get subtitles() {
+      return optional("TRAILERS_SUBTITLES", "true") === "true";
+    },
+  },
   home: {
     // La bannière du haut montre d'abord Reprendre / À suivre, complétée par « À la une » s'il y en a
     // peu ; « À la une » descend à la place de la rangée Reprendre.
@@ -249,7 +279,7 @@ export const config = {
     },
   },
   // « Précédemment » (DECISIONS.md §137) : même fournisseur et même clé que la recherche par
-  // description (les trois fournisseurs depuis le 09/11/2026, §140). Coupé par défaut — chaque texte
+  // description (tous les fournisseurs depuis le 09/11/2026, §140). Coupé par défaut — chaque texte
   // préparé est un appel payant, compté dans le plafond mensuel commun.
   recap: {
     get enabled() {

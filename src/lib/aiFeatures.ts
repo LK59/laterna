@@ -13,11 +13,11 @@ export { anthropicUsage, partialAnthropicUsage, estimatedInputUsage, CHARS_PER_T
 
 /**
  * Les fonctions payantes hors sous-titres — recherche décrite (§135), « Précédemment » (§137),
- * questions et « Jusqu'ici » (§139) — chez n'importe lequel des trois fournisseurs, et **un seul
+ * questions et « Jusqu'ici » (§139) — chez n'importe quel fournisseur, et **un seul
  * plafond mensuel** pour toutes (DECISIONS.md §140, 09/11/2026).
  *
  * **Le modèle** : le rapide du fournisseur (`DEFAULT_MODELS` : Haiku 5.5, gpt-6-luna,
- * gemini-3.8-flash), jamais celui réglé pour les sous-titres — ces réponses s'attendent devant
+ * gemini-helium, Haiku 5.5 par OpenRouter), jamais celui réglé pour les sous-titres — ces réponses s'attendent devant
  * l'écran. Les prix saisis à la main ne valent que s'ils visent ce même modèle.
  *
  * **Le plafond** (`SUBTITLE_GEN_BUDGET_USD`, nom gardé) : la dépense du mois calendaire (UTC) dans
@@ -203,6 +203,8 @@ function audienceOf(id: AiFeatureId): Audience {
   switch (id) {
     case "subtitles":
       return config.subtitleGen.enabled ? "tous" : "off";
+    case "trailers":
+      return config.trailers.enabled && config.trailers.subtitles ? "tous" : "off";
     case "describe":
       return config.describeSearch.enabled ? "tous" : "off";
     case "recap":

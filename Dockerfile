@@ -89,7 +89,7 @@ RUN addgroup -g 1001 cineapp && adduser -u 1001 -G cineapp -s /bin/sh -D cineapp
 # changer la date ci-dessous la refait. Dernière mise à jour : 22/12/2026 (busybox).
 # npm part de l'image finale : rien ne l'appelle ici, et ses dépendances embarquées (tar, glob…) portaient
 # l'essentiel des alertes du scan (audit du 22/12/2026).
-RUN apk upgrade --no-cache && apk add --no-cache libstdc++ tzdata \
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ tzdata yt-dlp yt-dlp-ejs yt-dlp-ejs-rt-deno deno ffmpeg \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=builder --chown=cineapp:cineapp /app/public ./public

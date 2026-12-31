@@ -73,7 +73,8 @@
       "diffusion": "Transmisión y sin conexión",
       "books": "Libros",
       "ai": "Inteligencia artificial",
-      "autoFrame": "Reencuadre automático"
+      "autoFrame": "Reencuadre automático",
+      "trailers": "Tráileres"
     },
     "backToCinema": "Volver al cine",
     "accountPreferences": "Tus preferencias están en Cuenta",
@@ -2566,6 +2567,8 @@
       "showBooksHint": "Una tercera categoría junto a las películas y las series, y los libros en la búsqueda. En todos sus dispositivos.",
       "showRecap": "Anteriormente",
       "showRecapHint": "En la ficha de una serie en curso, recordar los últimos hechos vistos. Generado por IA.",
+      "trailerSubtitles": "Subtítulos de los tráileres",
+      "trailerSubtitlesHint": "En este dispositivo, en el idioma de tus subtítulos.",
       "home": {
         "continueHero": "Mostrar lo que estoy viendo en el banner del inicio",
         "continueHeroHint": "Lo que estás viendo encabeza el inicio; si hay poco, los títulos destacados completan."
@@ -2954,7 +2957,8 @@
       "noSubtitles": "Ningún subtítulo",
       "unavailable": "Los detalles de esta película no están disponibles por ahora.",
       "unavailableEpisode": "Los detalles de este episodio no están disponibles por ahora."
-    }
+    },
+    "trailerUnavailable": "El tráiler no se puede reproducir por ahora. Inténtalo más tarde."
   },
   "services": {
     "notConfigured": "{name} no está configurado.",
@@ -3518,7 +3522,7 @@
       },
       "subtitles": {
         "title": "Funciones de IA",
-        "why": "Un proveedor de IA en línea (Claude, OpenAI o Google), una clave y un límite mensual sirven a todas las funciones de pago: subtítulos generados, búsqueda por descripción, «Anteriormente», preguntas y «Hasta ahora». Sin clave, ninguna aparece.",
+        "why": "Un proveedor de IA en línea (Claude, OpenAI, Google u OpenRouter), una clave y un límite mensual sirven a todas las funciones de pago: subtítulos generados, subtítulos de los tráileres, búsqueda por descripción, «Anteriormente», preguntas y «Hasta ahora». Sin clave, ninguna aparece.",
         "help": "La clave se queda en el servidor: nunca se envía a los dispositivos ni se escribe en los registros."
       },
       "dialogue": {
@@ -3580,6 +3584,7 @@
       "RADARR_QUALITY_PROFILE": "Perfil de calidad de las altas",
       "SONARR_QUALITY_PROFILE": "Perfil de calidad de las altas",
       "SUBTITLE_GEN_ENABLED": "Subtítulos generados: traducir durante la película un subtítulo completo al idioma elegido",
+      "TRAILERS_SUBTITLES": "Subtitular los tráileres",
       "DESCRIBE_SEARCH_ENABLED": "Búsqueda por descripción: encontrar una película o serie descrita en una frase",
       "RECAP_ENABLED": "«Anteriormente»: en la ficha de una serie en curso, recordar los últimos hechos vistos",
       "ASK_ENABLED": "Preguntas sobre un título: en una ficha o con la película en pausa, responder a partir de lo que la cuenta ya ha visto",
@@ -3595,7 +3600,14 @@
       "REPLIQUES_NIGHT_END": "Fin de la franja nocturna",
       "REPLIQUES_LANGUAGES": "Idiomas de los diálogos",
       "ASK_PERSON_ENABLED": "Preguntas sobre una persona: en el panel de un actor de «En pantalla», hasta dos preguntas propuestas «¿Qué relación tiene X con Y?» con los demás personajes de la escena (sin campo libre)",
-      "SOFAR_ENABLED": "«Hasta ahora»: en el panel de un actor de «En pantalla», dos frases sobre lo que su personaje ha hecho hasta ahora"
+      "SOFAR_ENABLED": "«Hasta ahora»: en el panel de un actor de «En pantalla», dos frases sobre lo que su personaje ha hecho hasta ahora",
+      "TRAILERS_ENABLED": "Reproducir los tráileres en la aplicación",
+      "TRAILERS_BANNER": "Reproducirlos en el inicio",
+      "TRAILERS_FALLBACK": "Abrir YouTube cuando falle la reproducción",
+      "TRAILERS_QUALITY": "Resolución máxima",
+      "TRAILERS_ON_ARRIVAL": "Descargar el tráiler en cuanto llega una película o una serie",
+      "TRAILERS_KEEP": "Guardar para siempre los que se han visto",
+      "TRAILERS_AUTO_UPDATE": "Actualizar yt-dlp automáticamente"
     },
     "deployHint": {
       "TZ": "En docker-compose.yml, bajo «environment»:",
@@ -3801,6 +3813,7 @@
       "xrayOn": "los actores en pantalla activados",
       "booksOn": "los libros activados",
       "playerOn": "el reproductor integrado",
+      "trailersOn": "los tráileres reproducidos en la aplicación",
       "missing": "Inactiva: requiere {need}.",
       "ready": "Requiere {list}: listo.",
       "fix": {
@@ -3808,7 +3821,8 @@
         "xrayService": "Conectar el servicio (Conexiones)",
         "xrayOn": "Activar los actores en pantalla",
         "booksOn": "Activar los libros",
-        "playerOn": "Activar el reproductor"
+        "playerOn": "Activar el reproductor",
+        "trailersOn": "Activar los tráileres"
       }
     },
     "sceneRestart": {
@@ -3816,7 +3830,48 @@
       "why": "Al reanudar un título tras unas horas, propondría durante unos segundos volver al inicio de la escena actual. Experimental: los inicios de escena aún no son lo bastante fiables, déjelo desactivado."
     },
     "labBeta": "Lab beta",
-    "adaptiveQuality": "La adaptación de la calidad a la conexión depende de esto. Jellyfin también debe permitir a la cuenta convertir vídeo."
+    "adaptiveQuality": "La adaptación de la calidad a la conexión depende de esto. Jellyfin también debe permitir a la cuenta convertir vídeo.",
+    "trailers": {
+      "hint": "Se reproducen en la aplicación, sin pasar por YouTube.",
+      "playTitle": "Reproducción",
+      "playWhy": "El tráiler se abre sobre la ficha, en el mismo reproductor que las películas. Desactivado, lo sustituye el reproductor de YouTube.",
+      "bannerNote": "En el banner en el ordenador, sin sonido al principio. Nada para quien pidió menos movimiento.",
+      "serverTitle": "En el servidor",
+      "serverWhy": "YouTube cambia a menudo, y yt-dlp tiene que seguirle el ritmo para poder leerlo.",
+      "subtitlesTitle": "¿Subtítulos en tus tráileres?",
+      "subtitlesWhy": "La IA limpia los de YouTube y los traduce al idioma de cada cuenta.",
+      "subtitlesLink": "Configurar en Inteligencia artificial",
+      "status": {
+        "title": "Estado",
+        "version": "yt-dlp",
+        "missing": "ausente",
+        "upToDate": "actualizado",
+        "available": "{version} disponible",
+        "checked": "Comprobado {when}",
+        "never": "Nunca comprobado",
+        "checkFailed": "La última comprobación falló.",
+        "check": "Comprobar",
+        "update": "Actualizar",
+        "updated": "yt-dlp está actualizado.",
+        "kept": "Tráileres guardados",
+        "keptValue": "{n} · {size}",
+        "free": "{size} libres en el servidor",
+        "clear": "Borrar todo",
+        "clearConfirm": "¿Borrar los {n} tráileres guardados?",
+        "clearHint": "Cada uno volverá la próxima vez que se reproduzca.",
+        "cleared": "Tráileres borrados.",
+        "lastFailure": "Último fallo {when}",
+        "failed": "La acción ha fallado.",
+        "reason": {
+          "tool-missing": "yt-dlp no está en el servidor",
+          "disk-full": "no queda espacio suficiente en el servidor",
+          "video-gone": "vídeo retirado de YouTube",
+          "blocked": "YouTube rechazó la petición",
+          "timeout": "YouTube no respondió a tiempo",
+          "failed": "yt-dlp no pudo leer el vídeo"
+        }
+      }
+    }
   },
   "xrayScan": {
     "nav": "Actores en pantalla",
@@ -4471,16 +4526,18 @@
   },
   "aiFeatures": {
     "title": "Lo que hace cada función según el proveedor",
-    "intro": "Todas pasan por el proveedor y la clave de arriba. Las protecciones de la aplicación —nada más allá de lo que la cuenta ha visto, control de nombres, límites por cuenta, límite mensual— son las mismas con los tres.",
-    "quality": "Solo Claude (Haiku 5.5) se ha medido en banco de pruebas para estas funciones. Con OpenAI o Google funcionan por la misma vía, pero la calidad de las respuestas es responsabilidad del administrador.",
+    "intro": "Todas pasan por el proveedor y la clave de arriba. Las protecciones de la aplicación —nada más allá de lo que la cuenta ha visto, control de nombres, límites por cuenta, límite mensual— son las mismas con todos.",
+    "quality": "Solo Claude (Haiku 5.5) se ha medido en banco de pruebas para estas funciones. Con los demás funcionan por la misma vía, pero la calidad de las respuestas es responsabilidad del administrador.",
     "feature": "Función",
     "providers": {
       "anthropic": "Claude (Anthropic)",
       "openai": "OpenAI",
-      "google": "Google Gemini"
+      "google": "Google Gemini",
+      "openrouter": "OpenRouter"
     },
     "names": {
       "subtitles": "Subtítulos generados",
+      "trailers": "Subtítulos de los tráileres",
       "describe": "Búsqueda por descripción",
       "recap": "«Anteriormente»",
       "askTitle": "Preguntas sobre un título",
@@ -4490,6 +4547,7 @@
     },
     "what": {
       "subtitles": "Traduce un subtítulo completo durante la película.",
+      "trailers": "Limpia los de YouTube y los traduce al idioma de subtítulos de cada cuenta.",
       "describe": "Encuentra un título descrito en una frase.",
       "recap": "Recuerda los últimos hechos de una serie, preparado en segundo plano.",
       "askTitle": "Responde a una pregunta sobre una película o una serie.",

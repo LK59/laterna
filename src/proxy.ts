@@ -275,6 +275,8 @@ const ADMIN_ONLY_READS: RegExp[] = [
   // aussi (`adminOnly`). Son effacement (`DELETE /api/admin/offline/<id>`) n'est pas dans la liste
   // blanche des écritures : refusé à un compte ordinaire d'office.
   /^\/api\/admin\/offline(\/|$)/,
+  // L'état d'yt-dlp et des bandes-annonces gardées (§218) : la gestion seule le lit, la route se garde aussi.
+  /^\/api\/admin\/trailers(\/|$)/,
   // Les liens de partage : qui les a reçus, ce qu'ils ont regardé (DECISIONS.md §112).
   /^\/api\/admin\/shares(\/|$)/,
   // Le masquage des demandes pour un compte : qui a demandé quel titre (`requestHide/`). La route le

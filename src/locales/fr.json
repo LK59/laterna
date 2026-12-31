@@ -73,7 +73,8 @@
       "diffusion": "Diffusion et hors-ligne",
       "books": "Livres",
       "ai": "Intelligence artificielle",
-      "autoFrame": "Recadrage automatique"
+      "autoFrame": "Recadrage automatique",
+      "trailers": "Bandes-annonces"
     },
     "backToCinema": "Retour au cinéma",
     "accountPreferences": "Vos préférences sont dans Compte",
@@ -2566,6 +2567,8 @@
       "showBooksHint": "Une troisième catégorie à côté des films et des séries, et les livres dans la recherche. Sur tous vos appareils.",
       "showRecap": "Précédemment",
       "showRecapHint": "Sur la fiche d'une série en cours, rappeler les derniers faits vus. Généré par IA.",
+      "trailerSubtitles": "Sous-titres des bandes-annonces",
+      "trailerSubtitlesHint": "Sur cet appareil, dans la langue de vos sous-titres.",
       "home": {
         "continueHero": "Afficher mes reprises dans la bannière d'accueil",
         "continueHeroHint": "Ce que vous regardez passe en tête de l'accueil ; s'il y en a peu, les titres « À la une » complètent."
@@ -2954,7 +2957,8 @@
       "noSubtitles": "Aucun sous-titre",
       "unavailable": "Les détails de ce film ne sont pas disponibles pour le moment.",
       "unavailableEpisode": "Les détails de cet épisode ne sont pas disponibles pour le moment."
-    }
+    },
+    "trailerUnavailable": "La bande-annonce ne se lit pas pour l'instant. Réessayez plus tard."
   },
   "services": {
     "notConfigured": "{name} n'est pas configuré.",
@@ -3518,7 +3522,7 @@
       },
       "subtitles": {
         "title": "Fonctions d'IA",
-        "why": "Un fournisseur d'IA en ligne (Claude, OpenAI ou Google), une clé et un plafond mensuel servent à toutes les fonctions payantes : sous-titres générés, recherche par description, « Précédemment », questions et « Jusqu'ici ». Sans clé, aucune n'apparaît.",
+        "why": "Un fournisseur d'IA en ligne (Claude, OpenAI, Google ou OpenRouter), une clé et un plafond mensuel servent à toutes les fonctions payantes : sous-titres générés, sous-titres des bandes-annonces, recherche par description, « Précédemment », questions et « Jusqu'ici ». Sans clé, aucune n'apparaît.",
         "help": "La clé reste sur le serveur : elle n'est jamais envoyée aux appareils ni écrite dans les journaux."
       },
       "dialogue": {
@@ -3580,6 +3584,7 @@
       "RADARR_QUALITY_PROFILE": "Profil de qualité des ajouts",
       "SONARR_QUALITY_PROFILE": "Profil de qualité des ajouts",
       "SUBTITLE_GEN_ENABLED": "Sous-titres générés : traduire pendant le film un sous-titre complet vers la langue choisie",
+      "TRAILERS_SUBTITLES": "Sous-titrer les bandes-annonces",
       "DESCRIBE_SEARCH_ENABLED": "Recherche par description : retrouver un film ou une série décrit en une phrase",
       "RECAP_ENABLED": "« Précédemment » : sur la fiche d'une série en cours, rappeler les derniers faits vus",
       "ASK_ENABLED": "Questions sur un titre : sur une fiche ou le film en pause, répondre d'après ce que le compte a déjà vu",
@@ -3595,7 +3600,14 @@
       "REPLIQUES_NIGHT_END": "Fin de la plage de nuit",
       "REPLIQUES_LANGUAGES": "Langues des répliques",
       "ASK_PERSON_ENABLED": "Questions sur une personne : dans le panneau d'un acteur d'« À l'écran », au plus deux questions proposées « Quel est le lien entre X et Y ? » avec les autres personnages de la scène (pas de champ libre)",
-      "SOFAR_ENABLED": "« Jusqu'ici » : dans le panneau d'un acteur d'« À l'écran », deux phrases sur ce que son personnage a fait jusqu'ici"
+      "SOFAR_ENABLED": "« Jusqu'ici » : dans le panneau d'un acteur d'« À l'écran », deux phrases sur ce que son personnage a fait jusqu'ici",
+      "TRAILERS_ENABLED": "Lire les bandes-annonces dans l'application",
+      "TRAILERS_BANNER": "Les jouer à l'accueil",
+      "TRAILERS_FALLBACK": "Ouvrir YouTube quand la lecture échoue",
+      "TRAILERS_QUALITY": "Définition maximale",
+      "TRAILERS_ON_ARRIVAL": "Télécharger la bande-annonce dès qu'un film ou une série arrive",
+      "TRAILERS_KEEP": "Garder pour toujours celles qui ont été vues",
+      "TRAILERS_AUTO_UPDATE": "Mettre yt-dlp à jour tout seul"
     },
     "deployHint": {
       "TZ": "Dans docker-compose.yml, sous « environment » :",
@@ -3801,6 +3813,7 @@
       "xrayOn": "les acteurs à l'écran allumés",
       "booksOn": "les livres allumés",
       "playerOn": "le lecteur intégré",
+      "trailersOn": "les bandes-annonces lues dans l'application",
       "missing": "Inactive : nécessite {need}.",
       "ready": "Nécessite {list} : prêt.",
       "fix": {
@@ -3808,7 +3821,8 @@
         "xrayService": "Brancher le service (Connexions)",
         "xrayOn": "Allumer les acteurs à l'écran",
         "booksOn": "Allumer les livres",
-        "playerOn": "Allumer le lecteur"
+        "playerOn": "Allumer le lecteur",
+        "trailersOn": "Allumer les bandes-annonces"
       }
     },
     "sceneRestart": {
@@ -3816,7 +3830,48 @@
       "why": "À la reprise d'un titre après quelques heures, proposerait quelques secondes de revenir au début de la scène en cours. Expérimental : les débuts de scène ne sont pas encore assez sûrs, laissez-le coupé."
     },
     "labBeta": "Lab bêta",
-    "adaptiveQuality": "L'adaptation de la qualité à la connexion en dépend. Jellyfin doit aussi autoriser la conversion vidéo au compte."
+    "adaptiveQuality": "L'adaptation de la qualité à la connexion en dépend. Jellyfin doit aussi autoriser la conversion vidéo au compte.",
+    "trailers": {
+      "hint": "Lues dans l'application, sans passer par YouTube.",
+      "playTitle": "Lecture",
+      "playWhy": "La bande-annonce s'ouvre par-dessus la fiche, dans le même lecteur que les films. Coupé, le lecteur de YouTube la remplace.",
+      "bannerNote": "Dans la bannière sur l'ordinateur, sans son au départ. Rien pour qui a demandé moins de mouvement.",
+      "serverTitle": "Sur le serveur",
+      "serverWhy": "YouTube change souvent, et yt-dlp doit suivre pour continuer à le lire.",
+      "subtitlesTitle": "Des sous-titres sur vos bandes-annonces ?",
+      "subtitlesWhy": "L'IA nettoie ceux de YouTube et les traduit dans la langue de chaque compte.",
+      "subtitlesLink": "Régler dans Intelligence artificielle",
+      "status": {
+        "title": "État",
+        "version": "yt-dlp",
+        "missing": "absent",
+        "upToDate": "à jour",
+        "available": "{version} disponible",
+        "checked": "Vérifié {when}",
+        "never": "Jamais vérifié",
+        "checkFailed": "La dernière vérification a échoué.",
+        "check": "Vérifier",
+        "update": "Mettre à jour",
+        "updated": "yt-dlp est à jour.",
+        "kept": "Bandes-annonces gardées",
+        "keptValue": "{n} · {size}",
+        "free": "{size} libres sur le serveur",
+        "clear": "Tout effacer",
+        "clearConfirm": "Effacer les {n} bandes-annonces gardées ?",
+        "clearHint": "Chacune reviendra à sa prochaine lecture.",
+        "cleared": "Bandes-annonces effacées.",
+        "lastFailure": "Dernier échec {when}",
+        "failed": "L'action a échoué.",
+        "reason": {
+          "tool-missing": "yt-dlp est absent du serveur",
+          "disk-full": "plus assez de place sur le serveur",
+          "video-gone": "vidéo retirée de YouTube",
+          "blocked": "YouTube a refusé la demande",
+          "timeout": "YouTube n'a pas répondu à temps",
+          "failed": "yt-dlp n'a pas su lire la vidéo"
+        }
+      }
+    }
   },
   "xrayScan": {
     "nav": "Acteurs à l'écran",
@@ -4471,16 +4526,18 @@
   },
   "aiFeatures": {
     "title": "Ce que chaque fonction fait selon le fournisseur",
-    "intro": "Toutes passent par le fournisseur et la clé ci-dessus. Les garde-fous de l'application — rien au-delà de ce que le compte a vu, contrôle des noms, limites par compte, plafond mensuel — sont les mêmes chez les trois.",
-    "quality": "Seul Claude (Haiku 5.5) a été mesuré sur banc pour ces fonctions. Avec OpenAI ou Google, elles marchent par la même voie, mais la qualité des réponses est sous la responsabilité de l'administrateur.",
+    "intro": "Toutes passent par le fournisseur et la clé ci-dessus. Les garde-fous de l'application — rien au-delà de ce que le compte a vu, contrôle des noms, limites par compte, plafond mensuel — sont les mêmes chez tous.",
+    "quality": "Seul Claude (Haiku 5.5) a été mesuré sur banc pour ces fonctions. Avec les autres, elles marchent par la même voie, mais la qualité des réponses est sous la responsabilité de l'administrateur.",
     "feature": "Fonction",
     "providers": {
       "anthropic": "Claude (Anthropic)",
       "openai": "OpenAI",
-      "google": "Google Gemini"
+      "google": "Google Gemini",
+      "openrouter": "OpenRouter"
     },
     "names": {
       "subtitles": "Sous-titres générés",
+      "trailers": "Sous-titres des bandes-annonces",
       "describe": "Recherche par description",
       "recap": "« Précédemment »",
       "askTitle": "Questions sur un titre",
@@ -4490,6 +4547,7 @@
     },
     "what": {
       "subtitles": "Traduit un sous-titre complet pendant le film.",
+      "trailers": "Nettoie ceux de YouTube et les traduit dans la langue de sous-titres de chaque compte.",
       "describe": "Retrouve un titre décrit en une phrase.",
       "recap": "Rappelle les derniers faits vus d'une série, préparé en fond.",
       "askTitle": "Répond à une question sur un film ou une série.",

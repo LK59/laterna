@@ -62,9 +62,39 @@ export function hoverDesignates(e: { clientX: number; clientY: number }): boolea
   return performance.now() - lastMovedAt < MOVED_WITHIN_MS;
 }
 
+/**
+ * Pendant qu'une bande-annonce joue dans la bannière, une affiche seulement traversée ne prend pas sa place
+ * (30/12/2026, §218) : sur le chemin du bouton du son, chacune arrêtait la vidéo. Il faut s'y poser.
+ */
+const DWELL_MS = 300;
+const AT_REST_MS = 150;
+/** Une souris qui ne s'arrête jamais tout à fait finit par désigner aussi. */
+const DWELL_MAX_MS = 800;
+let dwelling = false;
+let waiting: ReturnType<typeof setInterval> | undefined;
+
+export function requireDwell(on: boolean): void {
+  dwelling = on;
+  if (!on) clearInterval(waiting);
+}
+
+function designateOnDwell(card: Element, designate: () => void): void {
+  const since = performance.now();
+  clearInterval(waiting);
+  waiting = setInterval(() => {
+    const now = performance.now();
+    if (!card.isConnected || !card.matches(":hover")) return clearInterval(waiting);
+    if (now - since < DWELL_MS || (now - lastMovedAt < AT_REST_MS && now - since < DWELL_MAX_MS)) return;
+    clearInterval(waiting);
+    designate();
+  }, 50);
+}
+
 /** Le gestionnaire `onMouseEnter` d'une carte : `designate` seulement pour un vrai survol. */
-export function onRealHover(designate: () => void): (e: { clientX: number; clientY: number }) => void {
+export function onRealHover(designate: () => void): (e: { clientX: number; clientY: number; currentTarget?: EventTarget | null }) => void {
   return (e) => {
-    if (hoverDesignates(e)) designate();
+    if (!hoverDesignates(e)) return;
+    if (dwelling && e.currentTarget instanceof Element) designateOnDwell(e.currentTarget, designate);
+    else designate();
   };
 }

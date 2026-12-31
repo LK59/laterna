@@ -13,8 +13,8 @@ import type { PlayerItemPayload } from "@/app/api/player/item/[itemId]/route";
  * film est plein écran — laissait tomber la requête, et aucun des deux gestes n'apparaissait jamais.
  * Une fois par titre, sans relecture au retour sur la page : rien de cela ne change en cours de film.
  */
-export function usePlayerItem(itemId: string): PlayerItemPayload | null {
-  const { data } = useSWR<PlayerItemPayload>(`/api/player/item/${itemSegment(itemId)}`, fetcher, {
+export function usePlayerItem(itemId: string | null): PlayerItemPayload | null {
+  const { data } = useSWR<PlayerItemPayload>(itemId === null ? null : `/api/player/item/${itemSegment(itemId)}`, fetcher, {
     ...playerBootstrapOptions,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,

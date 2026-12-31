@@ -423,7 +423,7 @@ export function CinemaSeriesDetail({
 
       {showTrailer && lead.trailerKey && (
         <TrailerModal
-          youtubeKey={lead.trailerKey}
+          itemId={item.jellyfinItemId} youtubeKey={lead.trailerKey}
           title={item.title}
           onClose={() => {
             setShowTrailer(false);

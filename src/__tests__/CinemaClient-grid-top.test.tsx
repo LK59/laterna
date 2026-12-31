@@ -79,6 +79,12 @@ vi.mock("@/components/cinema/CinemaHero", () => ({
   HeroBannerControls: () => null,
   HeroPager: () => null,
 }));
+// Ce que l'écran dit de la bannière : une affiche choisie, ou le carrousel.
+const trailerChosen = vi.hoisted(() => ({ last: null as boolean | null }));
+vi.mock("@/lib/trailers/useHeroTrailer", async (original) => ({
+  ...(await original<typeof import("@/lib/trailers/useHeroTrailer")>()),
+  useHeroTrailerTarget: (_key: unknown, _item: unknown, _onScreen: unknown, chosen: boolean) => ((trailerChosen.last = chosen), null),
+}));
 vi.mock("@/components/cinema/CinemaSeriesHero", () => ({ CinemaSeriesHero: () => null }));
 
 /**
@@ -382,5 +388,75 @@ describe("une seule réponse à « la grille est-elle dessus ? »", () => {
     expect(src).toMatch(/useCentredCard\(rowsPaneRef, touch && gridOnTop\)/);
     // Les conditions recopiées qu'elle remplace.
     expect(src).not.toMatch(/selectedItem === null && seriesSelectedItem === null && playback\.mode/);
+  });
+});
+
+describe("quitter l'accueil et y revenir retrouve le carrousel", () => {
+  // La bannière restait sur la dernière affiche survolée, au retour d'une fiche comme de la recherche (30/12/2026).
+  const hero = () => screen.getByTestId("hero").textContent;
+  const covered = () => act(() => new Promise((r) => setTimeout(r, 550)));
+  /** Désigne « Deuxième » ; `byKeyboard` : ce que le navigateur répondrait à `:focus-visible`. */
+  const choose = (byKeyboard: boolean) => {
+    const card = gridCards().filter((c) => c.getAttribute("data-tv-row") === "genre-Drame")[1];
+    const matches = card.matches.bind(card);
+    vi.spyOn(card, "matches").mockImplementation((query: string) => (query === ":focus-visible" ? byKeyboard : matches(query)));
+    act(() => card.focus());
+    expect(hero()).toBe("Deuxième");
+    return card;
+  };
+
+  it("après une fiche ouverte à la souris, la carte gardant le focus", async () => {
+    render(<CinemaClient />);
+    const card = choose(false);
+    fireEvent.click(card);
+    await covered();
+    await closeTop("Deuxième");
+    expect(document.activeElement).toBe(card);
+    expect(hero()).toBe("Premier");
+  });
+
+  it("après la grille complète", async () => {
+    render(<CinemaClient />);
+    choose(false).blur();
+    act(() => cinemaNavigate({ browse: "Drame" }));
+    await covered();
+    act(() => cinemaNavigate({ browse: null }));
+    expect(hero()).toBe("Premier");
+  });
+
+  it("après l'autre onglet, dont le carrousel ne passe pas pour l'affiche survolée ici", () => {
+    render(<CinemaClient />);
+    expect(trailerChosen.last).toBe(false);
+    choose(false);
+    expect(trailerChosen.last).toBe(true);
+    act(() => cinemaNavigate({ tab: "series" }, "replace"));
+    expect(trailerChosen.last).toBe(false);
+    act(() => cinemaNavigate({ tab: "movies" }, "replace"));
+    expect(hero()).toBe("Premier");
+    expect(trailerChosen.last).toBe(false);
+  });
+
+  it("après un autre onglet du navigateur, qui rend le focus à la carte cliquée", async () => {
+    render(<CinemaClient />);
+    const card = choose(false);
+    fireEvent.click(card);
+    await covered();
+    await closeTop("Deuxième");
+    expect(document.activeElement).toBe(card);
+    act(() => void window.dispatchEvent(new FocusEvent("blur")));
+    fireEvent.focusIn(card);
+    expect(hero()).toBe("Premier");
+    expect(trailerChosen.last).toBe(false);
+    // Une fois revenu, la désigner vraiment marche toujours.
+    fireEvent.focusIn(card);
+    expect(hero()).toBe("Deuxième");
+  });
+
+  it("pas aux flèches : la bannière suit la carte qui a le focus", async () => {
+    render(<CinemaClient />);
+    fireEvent.click(choose(true));
+    await covered();
+    await closeTop("Deuxième");
+    expect(hero()).toBe("Deuxième");
   });
 });

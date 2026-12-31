@@ -25,6 +25,8 @@ import { interfaceChoice, setInterfaceChoice, useInterfaceChoosable, type Interf
 import { setHomeLayoutChoice, useHomeLayoutChoice } from "@/lib/useHomeLayout";
 import { setShowBooks, useShowBooksSetting } from "@/lib/books/showBooks";
 import { setShowRecap, useShowRecapSetting } from "@/lib/useShowRecap";
+import { useTrailerSettings } from "@/lib/trailers/useTrailerSettings";
+import { trailerSubtitlesWanted, useTrailerSubtitlesWanted } from "@/lib/trailers/useTrailerSubtitles";
 import type { PlayerPreferences } from "@/app/api/player/account/preferences/route";
 import type { OtherSession } from "@/app/api/auth/sessions/route";
 import { MAINTENANCE_KEY, type MaintenanceState } from "@/lib/useMaintenance";
@@ -427,6 +429,10 @@ function PlaybackSection() {
     revalidateOnFocus: false,
   });
   const [saving, setSaving] = useState(false);
+  // Les sous-titres des bandes-annonces (DECISIONS.md §218) : seulement quand les bandes-annonces et leurs
+  // sous-titres par l'IA sont allumés, clé comprise.
+  const trailerSubtitles = useTrailerSettings()?.subtitles === true;
+  const trailersSubtitled = useTrailerSubtitlesWanted();
 
   async function save(patch: Partial<PlayerPreferences>) {
     if (saving) return;
@@ -470,6 +476,14 @@ function PlaybackSection() {
         />
       </div>
       <p className="mt-3 text-xs text-subtle">{t("player.account.playbackHint")}</p>
+      {/* Après la phrase ci-dessus : ce réglage-ci reste sur l'appareil. */}
+      {trailerSubtitles && (
+        <div className="mt-1">
+          <Row icon={Subtitles} title={t("player.account.trailerSubtitles")} hint={t("player.account.trailerSubtitlesHint")}>
+            <Toggle checked={trailersSubtitled} ariaLabel={t("player.account.trailerSubtitles")} onChange={trailerSubtitlesWanted.set} />
+          </Row>
+        </div>
+      )}
     </Section>
   );
 }

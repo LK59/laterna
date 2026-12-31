@@ -128,7 +128,7 @@ function HeroText({ text }: { text: string }) {
 export function HeroCastLine({ info }: { info: { tmdb: { cast?: { name: string }[] } | null } | undefined }) {
   const cast = info?.tmdb?.cast ?? [];
   return (
-    <p className="min-h-[1lh] max-w-xl truncate text-xs text-muted">
+    <p data-hero-cast className="max-h-[1lh] min-h-[1lh] max-w-xl truncate text-xs text-muted">
       <HeroText text={cast.slice(0, 5).map((c) => c.name).join(", ")} />
     </p>
   );
@@ -167,6 +167,7 @@ export function HeroBannerControls({
   count,
   index,
   running,
+  held,
   runKey,
   onPick,
 }: {
@@ -178,6 +179,8 @@ export function HeroBannerControls({
   index: number;
   /** La rotation compte : le trait actif se remplit au rythme du minuteur. */
   running: boolean;
+  /** Une bande-annonce joue : la rotation attend, et le trait du titre reste plein. */
+  held?: boolean;
   /** Change à chaque nouveau départ du minuteur, pour rejouer le remplissage depuis zéro. */
   runKey: string;
   onPick: (index: number) => void;
@@ -246,7 +249,7 @@ export function HeroBannerControls({
         </button>
         {action && <HeroContinueProgress caption={action.caption} progress={action.progress} />}
       </div>
-      {count > 1 && <HeroPager count={count} index={index} onPick={onPick} fill={{ running, runKey }} />}
+      {count > 1 && <HeroPager count={count} index={index} onPick={onPick} fill={{ running, held, runKey }} />}
     </div>
   );
 }
@@ -269,7 +272,7 @@ export function HeroPager({
   index: number;
   onPick: (index: number) => void;
   /** La bannière à l'écran : le trait actif se remplit. Absent sous un aperçu — aucun n'est montré. */
-  fill?: { running: boolean; runKey: string };
+  fill?: { running: boolean; held?: boolean; runKey: string };
 }) {
   const t = useT();
   const step = (delta: number) => onPick((index + delta + count) % count);
@@ -300,8 +303,8 @@ export function HeroPager({
               className="group/dash flex h-7 items-center px-0.5"
             >
               <span className="block h-1 w-6 overflow-hidden rounded-full bg-white/25 transition-colors group-hover/dash:bg-white/60">
-                {fill && i < index && <span className="block h-full w-full bg-white" />}
-                {fill && i === index && <span key={fill.runKey} className="block h-full animate-hero-fill bg-white" style={{ animationPlayState: fill.running ? "running" : "paused" }} />}
+                {fill && (i < index || (i === index && fill.held)) && <span className="block h-full w-full bg-white" />}
+                {fill && i === index && !fill.held && <span key={fill.runKey} className="block h-full animate-hero-fill bg-white" style={{ animationPlayState: fill.running ? "running" : "paused" }} />}
               </span>
             </button>
           );

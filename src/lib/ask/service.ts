@@ -38,7 +38,7 @@ export const MODEL_IDLE_MS = 20_000;
 
 export function askAvailable(): boolean {
   // Lu par la configuration publique à chaque ouverture : une configuration partielle vaut « coupé ».
-  // Les trois fournisseurs depuis le 09/11/2026 (§140). Le plafond mensuel n'y entre pas : atteint, la
+  // Tous les fournisseurs depuis le 09/11/2026 (§140). Le plafond mensuel n'y entre pas : atteint, la
   // question reçoit une ligne d'erreur dite (`budget`), le bouton ne disparaît pas sans explication.
   return askAudience() !== "off" && featureProviderReady();
 }

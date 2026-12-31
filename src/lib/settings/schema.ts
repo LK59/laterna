@@ -92,9 +92,12 @@ export const SETTINGS: readonly SettingDef[] = [
   // Le modèle vide vaut celui du fournisseur (`DEFAULT_MODELS`, subtitleGen/pricing.ts) ; les prix
   // vides valent la table officielle — remplis, ils la remplacent (un modèle qu'elle ne connaît pas).
   // Depuis le 09/11/2026 (§140), le fournisseur, la clé et le plafond servent à **toutes** les
-  // fonctions payantes ci-dessous, chez les trois fournisseurs ; le budget est un plafond mensuel commun.
+  // fonctions payantes ci-dessous, chez tous les fournisseurs ; le budget est un plafond mensuel commun.
   { key: "SUBTITLE_GEN_ENABLED", group: "subtitles", kind: "boolean", need: "optional", fallback: "true", inApp: true },
-  { key: "SUBTITLE_GEN_PROVIDER", group: "subtitles", kind: "select", need: "optional", fallback: "anthropic", inApp: true, options: ["anthropic", "openai", "google"] },
+  // Les sous-titres des bandes-annonces (§218) : ceux de YouTube, nettoyés et traduits. Une fonction d'IA, donc
+  // réglée avec elles ; la page des bandes-annonces y renvoie.
+  { key: "TRAILERS_SUBTITLES", group: "subtitles", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  { key: "SUBTITLE_GEN_PROVIDER", group: "subtitles", kind: "select", need: "optional", fallback: "anthropic", inApp: true, options: ["anthropic", "openai", "google", "openrouter"] },
   { key: "SUBTITLE_GEN_API_KEY", group: "subtitles", kind: "secret", need: "optional", fallback: "", inApp: true },
   { key: "SUBTITLE_GEN_MODEL", group: "subtitles", kind: "text", need: "optional", fallback: "", inApp: true },
   { key: "SUBTITLE_GEN_BUDGET_USD", group: "subtitles", kind: "number", need: "optional", fallback: "5", inApp: true, placeholder: "5" },
@@ -153,6 +156,19 @@ export const SETTINGS: readonly SettingDef[] = [
   // Le bouton Chromecast : administrateurs seulement par défaut, le temps d'un premier essai sur un
   // vrai récepteur ; ouvert à tous les comptes d'un geste ici.
   { key: "CHROMECAST_FOR_EVERYONE", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  // Les bandes-annonces lues par l'application (DECISIONS.md §218). `TRAILERS_ENABLED` coupé : le bouton
+  // ouvre le lecteur de YouTube, comme avant ; rien ne se télécharge, et la bannière reste une image. Coupé
+  // par défaut (30/12/2026) ; les autres restent allumés, si bien que ce seul réglage suffit à tout avoir.
+  { key: "TRAILERS_ENABLED", group: "playback", kind: "boolean", need: "optional", fallback: "false", inApp: true },
+  { key: "TRAILERS_BANNER", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  // Un échec (YouTube a changé, vidéo retirée) ouvre le lecteur de YouTube plutôt qu'un message.
+  { key: "TRAILERS_FALLBACK", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  { key: "TRAILERS_QUALITY", group: "playback", kind: "select", need: "optional", fallback: "1080", inApp: true, options: ["1080", "720"] },
+  // Chaque bande-annonce vue reste sur le serveur ; coupé, les moins récentes s'effacent (`trailers/files.ts`).
+  { key: "TRAILERS_KEEP", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  // Dès qu'un film ou une série arrive (`trailers/arrivals.ts`) : la première ouverture n'attend plus rien.
+  { key: "TRAILERS_ON_ARRIVAL", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  { key: "TRAILERS_AUTO_UPDATE", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
   // La disposition de l'accueil (07/10/2026, DECISIONS.md §52) — une variante d'une installation à
   // l'autre, sans fourche du code : une bannière qui montre ce qu'on regarde plutôt que ce qui vient
   // d'arriver. « Réglages par défaut » : ce que voit un compte qui n'a rien choisi — chacun peut le

@@ -35,19 +35,22 @@ describe("l'accroche et la bande-annonce du catalogue", () => {
     expect(taglines.de).toBe("");
   });
 
-  it("en allemand : la bande-annonce allemande, jamais la française (24/12/2026)", () => {
-    const german = { key: "de-off", site: "YouTube", type: "Trailer", official: true, iso_639_1: "de" };
-    const french = data.videos.results.filter((v) => v.iso_639_1 === "fr");
-    expect(extrasFromTranslations({ ...data, videos: { results: [...french, german] } }).trailers).toMatchObject({ de: "de-off", fr: "fr-off" });
-    expect(extrasFromTranslations({ ...data, videos: { results: french } }).trailers.de).toBeNull();
+  const video = (key: string, iso_639_1: string | null, official = true) => ({ key, site: "YouTube", type: "Trailer", official, iso_639_1 });
+  const chosen = (original_language: string, ...results: ReturnType<typeof video>[]) => extrasFromTranslations({ original_language, videos: { results } }).trailers;
+
+  it("prend la version originale pour tout le monde, même quand TMDB met la doublée devant (30/12/2026)", () => {
+    expect(chosen("en", video("vf", "fr"), video("de", "de"), video("vo", "en"))).toEqual({ fr: "vo", en: "vo", es: "vo", de: "vo" });
+    expect(chosen("fr", video("en", "en"), video("vo", "fr", false))).toEqual({ fr: "vo", en: "vo", es: "vo", de: "vo" });
+    expect(chosen("cn", video("en", "en"), video("vo", "zh")).fr).toBe("vo");
+    // Dans la langue d'origine, une officielle d'abord ; un extrait n'en est pas une.
+    expect(extrasFromTranslations(data).trailers).toEqual({ fr: "en-off", en: "en-off", es: "en-off", de: "en-off" });
+    expect(chosen("en", video("fan", "en", false), video("officielle", "en")).en).toBe("officielle");
   });
 
-  it("choisit la bande-annonce comme la fiche, dans les langues de vidéo de chaque interface", () => {
-    const { trailers } = extrasFromTranslations(data);
-    // La première officielle dans l'ordre de TMDB, parmi les langues acceptées — exactement ce que
-    // fait la fiche avec la même liste (`pickTrailer`).
-    expect(trailers.fr).toBe("en-off");
-    expect(trailers.en).toBe("en-off");
+  it("sans version originale : l'anglaise, puis une sans langue, puis celle de l'interface, jamais une autre", () => {
+    expect(chosen("ko", video("vf", "fr"), video("muette", null), video("en", "en")).fr).toBe("en");
+    expect(chosen("ko", video("vf", "fr"), video("muette", null)).fr).toBe("muette");
+    expect(chosen("ko", video("vf", "fr"))).toEqual({ fr: "vf", en: null, es: null, de: null });
   });
 
   it("dit « pas encore su » par l'absence, et « rien » par une chaîne vide ou null", () => {

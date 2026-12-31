@@ -2071,6 +2071,9 @@ mêmes titres trois fois et mêlait deux intentions ; il reste une option.
   met le focus sur « Lire ». Ils remplacent depuis le 27/12/2026 la pastille « ‹ À la une » posée au-dessus
   du logo : un bouton retour dans le titre, pour un écran qu'on n'avait pas l'impression d'avoir quitté. Le logo
   ouvre la fiche.
+- **Quitter l'accueil et y revenir retrouve le carrousel** (30/12/2026), pas la dernière affiche survolée : une fiche, la recherche,
+  un film, les livres (`homeLeft`, `CinemaClient`). L'aperçu s'efface sous l'écran ouvert, et le focus rendu à une carte quittée à
+  la souris ne le remet pas. Aux flèches, la carte retrouve le focus et la bannière avec elle (§71).
 - Basculer de Films à Séries garde la position de chaque bannière : l'onglet caché n'est plus « hors
   de l'écran » (`heroOffscreen`), sa rotation est en pause.
 - « À suivre » ne propose pas une série sur S1 · É1 jamais commencé (`untouchedPilot`, route
@@ -2183,8 +2186,8 @@ catalogue porte deux champs, `tagline` et `trailerKey`. Un champ absent veut dir
 une chaîne vide ou `null` veut dire que le titre n'en a pas.
 
 **Porteurs.** Côté serveur : `extrasFromTranslations`, `getTitleExtras` et `catalogueExtras`
-(`src/lib/titleNames.ts`), plus `pickTrailer` et `videoLanguages` (`src/lib/clients/tmdb.ts`), communs
-au catalogue et aux deux routes de description. Côté fiches : `sheetLeadFacts` (`src/lib/sheetFacts.ts`).
+(`src/lib/titleNames.ts`), plus `pickTrailer` (`src/lib/clients/tmdb.ts`, la version originale : §218), commun
+au catalogue et aux routes de description. Côté fiches : `sheetLeadFacts` (`src/lib/sheetFacts.ts`).
 
 **La durée d'un épisode** (« 43min/ép. ») suit la même voie depuis le 08/10/2026, parce qu'elle
 était le dernier élément à arriver en décalé. Le catalogue des séries porte `episodeRuntime`, calculé
@@ -2215,8 +2218,9 @@ argument).
 **Appelants.** `CinemaMovieDetail`, `CinemaSeriesDetail`, `CinemaMobileDetail`, `CinemaHero`,
 `CinemaSeriesHero`.
 
-**YouTube : la fenêtre du bouton, et rien d'autre (13/10/2026).** `trailerKey` ne sert qu'au bouton
-« Bande-annonce » des fiches, qui ouvre `TrailerModal` (un cadre `youtube-nocookie`). La bande-annonce
+**YouTube dans la page : la fenêtre du bouton, et rien d'autre (13/10/2026).** Depuis le 30/12/2026, l'application
+lit sa propre copie de la bande-annonce, dans cette fenêtre comme dans la bannière (§218) ; le cadre
+`youtube-nocookie` de `TrailerModal` n'est plus que le repli, et reste le seul endroit de la page qui parle à YouTube. La bande-annonce
 de fond de la bannière du bureau — déjà éteinte, mais dont le code restait — est supprimée :
 `CinemaTrailerBackdrop`, `loadYoutubeIframeApi` (l'API iframe `YT.Player`). La CSP ne garde que
 `frame-src https://www.youtube-nocookie.com` : `www.youtube.com` sort de `script-src`, `connect-src`
@@ -3647,7 +3651,7 @@ lignes sont faites se termine même en pause, sans vérifier budget ni clé (`fi
 lecture du cache, sortie (réflexion comprise). Table de prix par modèle (`pricing.ts`, relevés le
 12/10/2026) : Haiku 5.5 0,10 / 0,50 $ par million, écriture ×1,25, lecture ×0,1 ; gpt-6-luna 0,10 /
 0,50, lecture 0,01 ; gemini-3.8-flash 0,75 / 3,75 jusqu'au 31/12/2026 puis 1,50 / 7,50, lecture de
-cache comptée au prix plein faute de tarif relevé. Un modèle inconnu sans prix saisi : la fonction ne
+cache comptée au prix plein faute de tarif relevé (relevé suivant : §140). Un modèle inconnu sans prix saisi : la fonction ne
 part pas (`priceFor` rend null) — aucun prix inventé.
 
 **Fin de tâche : présenter le sous-titre à Jellyfin** (`present.ts`, décidé le 12/10/2026). Le
@@ -10344,10 +10348,10 @@ Tests : `ask-sofar-cut.test.ts` (les scènes réelles de S01E09 avec leurs prés
 823 s → 782, Keeley à 300 s → 237, une personne absente de la scène en cours, la demi-minute qui ne recule jamais la
 coupe, la seconde entière, les raisons) ; `ask-sofar.test.ts` (`cutWhy` au journal ; version 11).
 
-## 140. Les fonctions d'IA chez les trois fournisseurs, un seul plafond mensuel, et des réglages qui disent ce qu'ils demandent (09/11/2026)
+## 140. Les fonctions d'IA chez quatre fournisseurs, un seul plafond mensuel, et des réglages qui disent ce qu'ils demandent (09/11/2026)
 
 **Règle.** Le fournisseur, la clé et le budget des sous-titres générés (§69) servent à **toutes** les
-fonctions payantes, chez Anthropic, OpenAI et Google : sous-titres générés, recherche par description
+fonctions payantes, chez Anthropic, OpenAI, Google et OpenRouter : sous-titres générés, recherche par description
 (§135), « Précédemment » (§137), questions sur un titre, questions sur une personne et « Jusqu'ici »
 (§139). Le budget (`SUBTITLE_GEN_BUDGET_USD`, nom et sens gardés : dollars par mois calendaire UTC, 5 $ par
 défaut) devient leur **plafond commun**. La page des réglages dit, pour chaque fonction, ce qu'elle fait,
@@ -10370,7 +10374,7 @@ effort choisis au banc, flux des questions) ; il gagne seulement le comptage. Ce
   préfixes identiques — d'où l'ordre déjà en place partout : consignes et contexte stable d'abord, le
   variable (position, question) à la fin ;
 - **le modèle** : hors sous-titres, toujours le rapide du fournisseur (`DEFAULT_MODELS` : Haiku 5.5,
-  gpt-6-luna, gemini-3.8-flash, `featureSettings`) — ces réponses s'attendent devant l'écran. Les prix
+  gpt-6-luna, gemini-helium, `anthropic/claude-haiku-5.5` par OpenRouter, `featureSettings`) — ces réponses s'attendent devant l'écran. Les prix
   saisis à la main ne valent que pour ce même modèle. « Jusqu'ici » met le modèle dans la clé de ses textes
   gardés (`askModelName`) : un texte d'un fournisseur n'est jamais servi pour un autre ; chez Anthropic la
   clé ne change pas, les textes gardés restent.
@@ -10409,6 +10413,17 @@ les changements de prix annoncés (gemini-3.8-flash au 01/01/2027, gemini-4-argo
 de modèles par fournisseur (`modelChoices`) que le champ propose, « Autre modèle… » restant libre. Un modèle
 retiré, en aperçu, réservé ou « deprecated » n'est pas repris ; rien n'est deviné — un modèle hors table
 demande les deux prix saisis.
+
+**Les modèles proposés, et ceux qu'on ne propose plus** (30/12/2026). Une bonne part de la liste avait été remplacée chez son
+fournisseur. `modelChoices` n'offre plus que les modèles courants ; les précédents restent dans `OLDER`, chiffrés sans être proposés, pour
+qu'une installation qui en a choisi un continue. Le défaut de Google passe à `gemini-helium` : gemini-3.8-flash double au
+01/01/2027, au même prix que lui. Dès le 12/01/2027 les Gemini 4 facturent l'écriture du cache implicite sans dire combien de jetons ;
+leur entrée est alors comptée au prix de l'écriture, au-dessus du vrai plutôt qu'en dessous.
+
+**OpenRouter** (30/12/2026, `providers/openrouter.ts`) : une seule clé pour les modèles de tous les autres.
+- *Le coût est celui qu'il annonce* (`usage.cost`), pas celui de la table, qui ne sert qu'à savoir avant l'appel si le modèle a un prix.
+- *Seulement les hébergeurs qui ne gardent pas le texte* (`data_collection: "deny"`), et avec un schéma, ceux qui le suivent.
+- *Une panne en cours de réponse arrive en HTTP 200* : l'erreur se lit aussi dans le corps.
 
 **Les questions détachées (§139) et les prérequis dits.** `ASK_ENABLED` ne règle plus que les questions sur
 un titre. Deux réglages de public (`off` / `admins` / `tous`) le rejoignent : `ASK_PERSON_ENABLED` (les questions
@@ -11386,7 +11401,8 @@ l'ordre, chaque étape dans sa garde : qBittorrent (torrents **avec leurs fichie
 (`deleteFiles=true`, sans exclusion), Jellyseerr (`DELETE /media/{id}`, les demandes avec), Jellyfin (actualisation),
 les caches ; l'espace rendu est mesuré au disque (`df`, jusqu'à 30 s). Le serveur recalcule le plan sur un disque
 relu et refuse (409) si son empreinte diffère de l'aperçu. Une suppression à la fois. Journal : table
-`tri_removals` et une ligne `[tâche] tri`. Laterna n'efface rien lui-même (le disque est monté en lecture seule).
+`tri_removals` et une ligne `[tâche] tri`. Des médias, Laterna n'efface rien elle-même (le disque est monté en lecture seule) ;
+seule la bande-annonce qu'elle gardait du titre part avec lui, une fois Radarr ou Sonarr d'accord (§218, 30/12/2026).
 Le média Jellyseerr vient des demandes ; pour un titre sans demande (ajouté directement dans Radarr ou Sonarr),
 `planRemoval` le cherche par l'identifiant TMDB (29/12/2026). Avant, l'étape était sautée sans rien dire et le titre
 restait « disponible » dans Jellyseerr. Un échec de cette recherche est journalisé et n'empêche pas la suppression.
@@ -12640,3 +12656,102 @@ qu'on venait de relire partait avec le segment une fois sur deux. Empreintes : d
 images, §208), `remuxer.ts`, `mseSource.ts`. La même correction est dans Lumen (`lumen-core`, 0.1.30).
 
 **Tests.** `webcodecs-subtitleLookback.test.ts`, sur un vrai fichier de 12 s ; `pgs-fichier.test.ts` ; les empreintes de `MseSource`.
+
+## 218. La bande-annonce se lit ici : une copie gardée, le lecteur des films, la bannière (30/12/2026)
+
+**Règle.** Le serveur prend la bande-annonce une fois chez YouTube avec yt-dlp, la garde, et la sert comme n'importe quelle vidéo.
+Elle se lit à deux endroits : le popup du bouton « Bande-annonce », et la bannière de l'accueil du bureau. Quand la copie ne vient pas, le lecteur de YouTube la remplace, dans le même popup.
+
+**Coupé par défaut** (`TRAILERS_ENABLED`, 30/12/2026) : le bouton ouvre le lecteur de YouTube, et le serveur ne télécharge rien de lui-même, ni vidéo
+ni yt-dlp. Les autres réglages restent allumés par défaut : ce seul interrupteur suffit à tout avoir.
+
+**Le popup garde la fiche derrière lui, et porte les commandes du lecteur de films.** Une première version l'ouvrait dans un écran à
+part, avec des commandes écrites pour elle : refusée des deux côtés. `PlayerControls` prend donc `trailer`, qui retire ce qui n'a de
+sens que pour un film (pistes, chapitres, menu ⋮) et ne demande rien au serveur sur ce film. Sur un petit écran, le cadre prend tout
+l'écran : les commandes n'y tiendraient pas.
+
+**La bannière.** Une affiche survolée ou choisie aux flèches joue 2 s après au plus tôt, dès que la copie est prête (950 ms d'abord, jugé trop pressé), et le carrousel attend la fin.
+
+**Jamais depuis le carrousel** (30/12/2026, demandé) : il tourne seul, personne n'a rien choisi. Il jouait après 4 s, et une affiche survolée dans
+l'autre onglet le faisait passer pour elle. Changer d'onglet efface donc aussi l'aperçu. Et revenir d'un autre onglet du navigateur
+ne désigne rien : il rend le focus à la dernière carte cliquée, qui prenait la bannière (`givingFocusBack`).
+
+Un seul bouton, le son : coupé au départ, puis le choix tient sur l'appareil
+(`cine:trailer-sound`). Le navigateur peut refuser le son avant un premier geste sur la page : elle joue muette et le son revient à ce
+geste, sans perdre le choix. Un bouton « Agrandir » a existé quelques heures, retiré sur demande : la fiche a déjà le popup.
+- *Elle n'apparaît qu'en mouvement, d'une coupe franche*, sur un fond tiré du plan lui-même. Un fondu laissait voir l'affiche à travers
+  le film. En partant, elle se fige le temps que le visuel suivant soit là, sinon l'ancien reparaissait un instant.
+- *Elle prend l'écran quand on ne touche plus à rien* (`useWideBanner`, 30/12/2026) : les rangées couvraient la moitié de l'image.
+  Après 1,5 s, elles descendent avec le texte jusqu'au bas de l'image, sans quitter l'écran ; le synopsis et le voile de gauche
+  s'effacent. Molette, touche, ou souris arrêtée 0,4 s sur les affiches : tout revient, plus vite. Un décalage, pas une mise en
+  page : le défilement des rangées n'en sait rien.
+- *Le bouton du son ne se dérobe pas* (30/12/2026). On ne pouvait pas cliquer dessus : au moindre mouvement les rangées remontaient,
+  et chaque affiche traversée en chemin changeait de titre. Rien ne bouge donc sous une souris en route vers la bannière ou posée sur
+  un de ses boutons, et pendant qu'une bande-annonce joue, une affiche ne prend la bannière que si l'on s'y arrête 0,3 s
+  (`requireDwell`, dans le même gestionnaire de survol que §71).
+- *Une fois par titre.* Finie, elle ne repart qu'après un autre titre.
+- *Rien* sous un écran d'accueil ou une annonce (ils couvrent la page sans changer d'adresse), page cachée, avec « moins de
+  mouvement » ou l'économie de données.
+
+**Les sous-titres** (`TRAILERS_SUBTITLES`, 30/12/2026) : ceux de YouTube, nettoyés et traduits par l'IA dans la langue de sous-titres
+du compte (son réglage Jellyfin ; celle de l'application s'il n'en a pas ; aucun s'il n'en veut jamais).
+- *Jamais sans l'IA*, même quand la langue est la bonne : bruitages, noms de personnages, lignes coupées au milieu d'une phrase. Le réglage
+  est donc dans Intelligence artificielle, et la page des bandes-annonces ne fait qu'y mener.
+- *D'où* (`captions.ts`) : écrits à la main dans la langue voulue, sinon dans celle de la vidéo, sinon ce que YouTube a entendu. Jamais ses
+  traductions automatiques, qu'il refuse à un serveur (429). Sur neuf bandes-annonces : six écrites à la main, une entendue, deux sans rien.
+- *Un seul appel* (`subtitles.ts`) : l'IA rend des répliques qui citent les numéros des morceaux d'origine, et l'heure vient d'eux, jamais
+  d'elle. Une ligne mal numérotée se rattache à la précédente ou s'écarte (`placedLines`) : elle refusait d'abord toute la réponse, et un titre
+  passait dix minutes sans sous-titres (31/12/2026). Moins de 80 % du texte repris : un second essai, et le meilleur des deux ; moins de la
+  moitié : une minute de silence.
+- *Ce qui est sûr se fait sans elle* (30/12/2026, sur les premiers vrais) : elle gardait les noms (« BATMAN: ») et collait des répliques
+  séparées par un silence, dont la fin s'affichait six secondes trop tôt. Bruits et noms s'ôtent donc avant, les silences lui sont marqués, et
+  une réplique qui en enjambe un quand même est coupée par le serveur, à la fin de phrase la plus proche (`atSilences`). Au-delà de 90 caractères, elle se montre en deux temps. `CUES_VERSION` refait les anciens.
+- *Payés une fois par vidéo et par langue*, gardés à côté d'elle (`<clé>.<langue>.json`), effacés avec elle. Une vidéo sans sous-titres le
+  note trente jours. À l'arrivée d'un titre (`TRAILERS_ON_ARRIVAL`), ils se préparent aussitôt après elle, dans la langue
+  de sous-titres de chaque compte (`trailerSubtitleLanguage`, la même qu'à la lecture).
+- *La vidéo ne les attend pas* : route à part (`/subtitles`), toujours 200.
+- *Dessinés comme ceux des films.* Dans la bannière, seulement les rangées descendues, calés à droite contre le
+  bouton du son : au centre ils touchaient le titre, centrés à côté de lui ils flottaient.
+- *Chacun les coupe* : bouton du popup, Compte → sous « Affichage des sous-titres ». Le réglage n'existe que si
+  les bandes-annonces et leurs sous-titres sont allumés, clé comprise. Retenu sur l'appareil (`cine:trailer-subtitles`).
+
+**Toujours en version originale** (`pickTrailer`, 30/12/2026, demandé) : la même vidéo pour toute la maison, et chacun ses sous-titres. On prenait
+la première officielle de TMDB, souvent la doublée : *Dune : Deuxième partie* et *The Batman* partaient en français. Pas de vidéo dans la langue
+d'origine (TMDB n'en a aucune pour *Parasite* ni *Chihiro*) : l'anglaise, puis une sans langue, puis celle de l'interface. Ni la langue
+de l'interface ni « Langue audio préférée » n'y changent rien d'autre.
+
+**Ce que le serveur lit dans le fichier** (`analyse.ts`), une fois : où le film commence — l'écran vert américain et son noir se
+sautent —, et les bandes noires gravées, que la bannière place hors de l'écran. L'image n'est jamais agrandie pour autant.
+
+**Le fichier entier, pas un flux.** Mesuré le 30/12/2026 sur le serveur : 3,5 s pour une bande-annonce entière en 1080p, par fragments
+demandés huit à la fois, contre 2,6 à 5,9 s pour le seul début en 720p. Et Safari ne lit que par plages.
+
+**Gardées pour toujours** (`TRAILERS_KEEP`) : rien ne les efface que la page de gestion, ou
+le tri (§198) quand il supprime le titre (`forgetTitleTrailers`). Le volume garde 2 Go libres, il porte aussi la
+base : en deçà, une nouvelle bande-annonce ne se télécharge pas et le repli prend le relais. Réglage coupé, les moins récemment vues
+s'effacent au-delà de 512 Mo.
+
+**Dès l'arrivée du titre** (`TRAILERS_ON_ARRIVAL`, `arrivals.ts`, 30/12/2026) : toutes les cinq minutes, les films et séries nouveaux
+dans la bibliothèque ont leur bande-annonce prise d'avance. Pas ceux déjà là, ni plus de 25 d'un coup
+(un disque remonté, pas un téléchargement) : ceux-là restent pris à la première ouverture. Trois autres essais dans les 28 heures.
+
+**yt-dlp se met à jour sans refaire l'image** (`tool.ts`) : YouTube change souvent. Une vérification par jour, une autre après un échec
+de lecture (au plus une par heure), suivie d'un second essai. Adopté seulement si son empreinte est celle que la publication annonce et
+s'il démarre ; sinon, l'ancien reste. Entre celui de l'image et le sien, le serveur prend le plus récent.
+
+**Les échecs ne se valent pas** (`failureReason`). « Video unavailable » veut dire supprimée, mais aussi « réessayez plus tard » ou
+« pas dans votre pays » : les deux derniers sont reconnus d'abord, car le lecteur de YouTube peut encore marcher chez le spectateur.
+Une vidéo vraiment supprimée le dit tout de suite (`gone`), sans ouvrir un cadre YouTube vide.
+
+**Sécurité.** Le navigateur donne un titre, jamais une vidéo : une clé venue de lui ferait de la route un téléchargeur ouvert.
+`assertVisible` sur les trois routes ; un lien de partage n'a que son titre, et rien de l'IA. Ce que dit yt-dlp n'est ni renvoyé ni journalisé (adresses
+signées) ; il tourne sans les secrets du serveur dans son environnement.
+
+**Porteurs.** `src/lib/trailers/` : `download.ts` (file, échecs), `files.ts` (rangement, plages), `tool.ts`, `analyse.ts`, `resolve.ts`,
+`arrivals.ts` (les titres nouveaux), `captions.ts` et `subtitles.ts` (les sous-titres), `useTrailerSubtitles.ts` (leur affichage), `useHeroTrailer.ts` (quel titre joue), `useWideBanner.ts` (la place qu'il prend). `HeroTrailer.tsx`, `TrailerModal.tsx`, `TrailersCard.tsx` (Configuration → Bandes-annonces).
+
+**Différent exprès.** Pas de bande-annonce dans l'accueil du téléphone : sans survol, elle partirait au défilement, sur des données
+mobiles.
+
+**Tests.** `trailers-analyse`, `trailers-files`, `trailers-download`, `trailers-tool`, `trailers-routes`, `trailers-arrivals`, `trailers-captions`, `trailers-subtitles`
+(`.test.ts`), `HeroTrailer.test.tsx`, `useWideBanner.test.tsx`, `TrailerModal.test.tsx`, `PlayerControls-bande-annonce.test.tsx`, `youtube-fenetre-seule.test.ts`, `pointerHover-pose.test.ts`.

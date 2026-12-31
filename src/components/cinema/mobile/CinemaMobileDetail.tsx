@@ -787,7 +787,7 @@ export function CinemaMobileDetail({
       {seasonRequest.sheet}
 
       {showTrailer && lead.trailerKey && (
-        <TrailerModal youtubeKey={lead.trailerKey} title={item.title} onClose={() => setShowTrailer(false)} />
+        <TrailerModal itemId={item.jellyfinItemId} youtubeKey={lead.trailerKey} title={item.title} onClose={() => setShowTrailer(false)} />
       )}
 
       {/* « Détails » (§152) : une feuille qui monte du bas, refermée en la glissant vers le bas, par le fond

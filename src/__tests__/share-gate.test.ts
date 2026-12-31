@@ -137,6 +137,8 @@ describe("dans le titre partagé", () => {
   it("un film : sa fiche, son flux, ses aperçus — et rien d'un autre", async () => {
     const { proxy } = await import("@/proxy");
     for (const p of [
+      `/api/cinema/trailer/${MOVIE}`,
+      `/api/cinema/trailer/${MOVIE}/ready`,
       `/api/jellyfin/direct/${MOVIE}`,
       `/api/jellyfin/playback-state/${MOVIE}`,
       `/api/jellyfin/stream/${MOVIE}/stream.mkv`,
@@ -150,6 +152,8 @@ describe("dans le titre partagé", () => {
       expect((await proxy(req("GET", p))).status, p).toBe(200);
     }
     for (const p of [
+      `/api/cinema/trailer/${ELSEWHERE}`,
+      `/api/cinema/trailer/${ELSEWHERE}/ready`,
       `/api/jellyfin/direct/${ELSEWHERE}`,
       `/api/jellyfin/stream/${EPISODE}/stream.mkv`,
       `/api/jellyfin/image?itemId=${ELSEWHERE}`,

@@ -6,6 +6,9 @@ import { BooksBrowseAllButton, BooksHomeLazy, useBooksMode } from "@/components/
 import { SlowLaunchDownloads } from "@/components/offline/SlowLaunchDownloads";
 import { onRealHover } from "@/lib/pointerHover";
 import { HeroBackdrop } from "@/components/cinema/HeroBackdrop";
+import { HeroTrailer, HeroTrailerControls, HeroTrailerSubtitles } from "@/components/cinema/HeroTrailer";
+import { useHeroTrailer, useHeroTrailerTarget } from "@/lib/trailers/useHeroTrailer";
+import { useWideBanner } from "@/lib/trailers/useWideBanner";
 import { ActionSheet } from "@/components/ActionSheet";
 import { useLongPress } from "@/lib/useLongPress";
 import { useRemoveFromResume } from "@/lib/useRemoveFromResume";
@@ -337,6 +340,9 @@ const ROWS_TOP_FADE: CSSProperties = {
   WebkitMaskImage: "linear-gradient(to bottom, transparent, black 1.5rem)",
 };
 
+/** L'accueil quitté rend sa bannière au carrousel une fois recouvert, sous l'écran qui vient de s'ouvrir. */
+const HOME_LEFT_MS = 500;
+
 /** Le focus vient-il du clavier ? Un navigateur qui ne connaît pas `:focus-visible` répond oui. */
 function focusFromKeyboard(target: EventTarget): boolean {
   if (!(target instanceof Element)) return false;
@@ -390,6 +396,8 @@ export function CinemaClient() {
   // grille est-elle dessus ? » : ouvert, il la recouvre, et elle ne devait plus écouter les
   // flèches ni Entrée derrière lui (23/09/2026).
   const [resumeMenu, setResumeMenu] = useState<{ id: string; title: string; poster: string | null } | null>(null);
+  // La bande-annonce de la bannière (DECISIONS.md §218).
+  const heroTrailer = useHeroTrailer();
   const gridOnTop = gridIsTop(route, playback.mode) && resumeMenu === null && !books.active;
   // "replace": the tab is a filter on the screen you're already on, not a screen of its own —
   // Back from a title should return to the grid, not undo a tab switch.
@@ -555,6 +563,30 @@ export function CinemaClient() {
    * sans écrire d'état depuis un effet.
    */
   const [heroFocus, setHeroFocus] = useState<HeroFocus | null>(null);
+  /** Le focus rendu à une carte quittée à la souris ne désigne rien — voir `leftByMouse`. */
+  const givingFocusBack = useRef(false);
+  /**
+   * Celui que le navigateur rend en revenant d'un autre onglet, ou d'une autre application, non plus (30/12/2026) :
+   * la carte d'une fiche refermée le garde sous le carrousel, et à chaque retour elle prenait la bannière, puis sa
+   * bande-annonce partait. En capture, donc avant le `onFocus` de la carte ; le même élément seulement.
+   */
+  useEffect(() => {
+    let held: Element | null = null;
+    const left = () => (held = document.activeElement);
+    const before = (e: FocusEvent) => {
+      if (e.target === held) givingFocusBack.current = true;
+      held = null;
+    };
+    const after = () => (givingFocusBack.current = false);
+    window.addEventListener("blur", left);
+    window.addEventListener("focusin", before, true);
+    window.addEventListener("focusin", after);
+    return () => {
+      window.removeEventListener("blur", left);
+      window.removeEventListener("focusin", before, true);
+      window.removeEventListener("focusin", after);
+    };
+  }, []);
   const [focusedItem, setFocusedItem] = useState<CinemaMovie | null>(null);
   /**
    * Le clavier est dans la bannière (« Lire », « Plus d'infos ») : elle ne tourne plus (08/10/2026).
@@ -632,7 +664,7 @@ export function CinemaClient() {
     heroSignature(movieCarouselOfficial.map(movieHeroKey)),
     // L'onglet caché garde sa place, en pause : revenir sur Films retrouve le titre qu'on y avait
     // laissé (08/10/2026) — voir `heroOffscreen`.
-    focusedItem !== null || !gridOnTop || mediaType !== "movies" || bannerEngaged,
+    focusedItem !== null || !gridOnTop || mediaType !== "movies" || bannerEngaged || heroTrailer.playing !== null,
     moviesOffscreen,
     movieHero.continuing ? "continue" : "spotlight"
   );
@@ -689,7 +721,7 @@ export function CinemaClient() {
   const seriesCarouselOfficial = seriesHero.items;
   const [seriesOrderIndex, setSeriesCarouselIndex, seriesOrder] = useHeroOrder(
     heroSignature(seriesCarouselOfficial.map(seriesHeroKey)),
-    seriesFocusedItem !== null || !gridOnTop || mediaType !== "series" || bannerEngaged,
+    seriesFocusedItem !== null || !gridOnTop || mediaType !== "series" || bannerEngaged || heroTrailer.playing !== null,
     seriesOffscreen,
     seriesHero.continuing ? "continue" : "spotlight"
   );
@@ -775,6 +807,7 @@ export function CinemaClient() {
   // avaient le focus, elles ne reçoivent pas toujours de `blur`, et la bannière serait restée figée
   // au retour sur les nouveautés.
   const focusMovie = useCallback((item: CinemaMovie | null) => {
+    if (givingFocusBack.current) return;
     setFocusedItem(item);
     if (item) {
       setHeroFocus(heroFocusOn("movies"));
@@ -782,6 +815,7 @@ export function CinemaClient() {
     }
   }, []);
   const focusSeries = useCallback((item: CinemaSeries | null) => {
+    if (givingFocusBack.current) return;
     setSeriesFocusedItem(item);
     if (item) {
       setHeroFocus(heroFocusOn("series"));
@@ -796,6 +830,9 @@ export function CinemaClient() {
   if (mediaType !== seenMediaType) {
     setSeenMediaType(mediaType);
     setTabSwitched(true);
+    // Changer d'onglet et y revenir retrouve le carrousel, comme quitter l'accueil (`homeLeft`, 30/12/2026).
+    setFocusedItem(null);
+    setSeriesFocusedItem(null);
   }
   // L'onglet quitté reste monté, caché et inerte : au retour, rien n'est reconstruit. Voir
   // `keptTabs.ts`. Le fondu du changement d'onglet ne joue que sur le volet affiché.
@@ -808,20 +845,33 @@ export function CinemaClient() {
   const activeHeroItem = heroKind === "movies" ? heroItem : seriesHeroItem;
   // Le trait de la bannière se remplit quand son minuteur compte — les mêmes conditions que la
   // pause passée à `useHeroOrder` (l'aperçu d'une affiche n'a pas de trait).
-  const movieBannerRunning = gridOnTop && mediaType === "movies" && !bannerEngaged;
-  const seriesBannerRunning = gridOnTop && mediaType === "series" && !bannerEngaged;
+  const movieBannerRunning = gridOnTop && mediaType === "movies" && !bannerEngaged && heroTrailer.playing === null;
+  const seriesBannerRunning = gridOnTop && mediaType === "series" && !bannerEngaged && heroTrailer.playing === null;
   // La clé avec sa sorte (`f12`, `s12`) : le film 12 et la série 12 ne sont pas le même titre, et
   // une clé nue gardait l'image du premier en passant au second (08/10/2026).
   const activeHeroKey =
     heroKind === "movies" ? (heroItem ? movieHeroKey(heroItem) : null) : seriesHeroItem ? seriesHeroKey(seriesHeroItem) : null;
+
+  const heroTrailerTarget = useHeroTrailerTarget(
+    activeHeroKey,
+    activeHeroItem?.trailerKey ? activeHeroItem.jellyfinItemId : null,
+    gridOnTop && playback.mode === "closed",
+    // La sorte montrée, et elle seule : l'affiche choisie de l'autre faisait passer le carrousel pour une affiche.
+    (heroKind === "movies" ? focusedItem : seriesFocusedItem) !== null,
+    heroTrailer
+  );
 
   // Whatever card was focused (mouse click also focuses a <button> natively) right before
   // CinemaMovieDetail opened — restored on close so arrow-nav resumes exactly where the user
   // left it instead of snapping back to the first card (useTvGridNav treats "nothing focused"
   // as "start over").
   const lastFocusedCard = useRef<HTMLElement | null>(null);
+  /** Quittée à la souris : le focus revient à la carte, mais la bannière ne reprend pas son titre. */
+  const leftByMouse = useRef(false);
   const rowsPaneRef = useRef<HTMLDivElement>(null);
   const heroPaneRef = useRef<HTMLDivElement>(null);
+  // Une bande-annonce joue et personne ne touche à rien : les rangées lui laissent l'écran (§218).
+  const bannerShift = useWideBanner(heroTrailer.playing, heroPaneRef, rowsPaneRef, heroTrailer.videoRef);
 
   const router = useRouter();
   const setSearchOpen = useCallback(
@@ -899,6 +949,7 @@ export function CinemaClient() {
     lastFocusedCard.current =
       gridCardInFocus(rowsPaneRef.current) ??
       (active instanceof HTMLElement && heroPaneRef.current?.contains(active) ? active : null);
+    leftByMouse.current = lastFocusedCard.current !== null && !focusFromKeyboard(lastFocusedCard.current);
   }, []);
 
   const openDetail = useCallback(
@@ -1032,7 +1083,11 @@ export function CinemaClient() {
     const fromMenu = returnFromResumeMenu.current;
     returnFromResumeMenu.current = false;
     const card = lastFocusedCard.current;
-    if (card?.isConnected) card.focus();
+    if (card?.isConnected) {
+      givingFocusBack.current = leftByMouse.current;
+      card.focus();
+      givingFocusBack.current = false;
+    }
     // La carte n'est plus là — retirée de « Reprendre » depuis son menu : le focus tombait sur la
     // page, et la flèche suivante repartait de la première carte de l'accueil. Il revient sur la
     // rangée. Seulement là : sans carte retenue (un clic sous Safari, qui ne donne pas le focus
@@ -1040,6 +1095,27 @@ export function CinemaClient() {
     // un titre qu'on n'avait pas désigné (08/10/2026).
     else if (card?.hasAttribute("data-tv-card") || fromMenu) continueTrack.current?.querySelector<HTMLElement>("button[data-tv-card]")?.focus();
   }, [gridOnTop]);
+
+  /**
+   * Quitter l'accueil et y revenir retrouve le carrousel, pas la dernière affiche survolée (30/12/2026) : une
+   * fiche, la recherche, un film, les livres. Les menus posés par-dessus (`resumeMenu`) ne le quittent pas.
+   * Fait à l'aller, sous l'écran ouvert : au retour, rien ne change sous les yeux. Le carrousel garde son titre
+   * (`heroOffscreen` dit quand il repart du premier).
+   *
+   * Aux flèches, la carte garde le focus et donc la bannière : deux sélections pour un écran, c'est §71.
+   */
+  const homeLeft = !gridIsTop(route, playback.mode) || books.active;
+  useEffect(() => {
+    if (!homeLeft) return;
+    const timer = setTimeout(() => {
+      const card = gridCardInFocus(rowsPaneRef.current);
+      if (card && focusFromKeyboard(card)) return;
+      setFocusedItem(null);
+      setSeriesFocusedItem(null);
+      setHeroFocus(null);
+    }, HOME_LEFT_MS);
+    return () => clearTimeout(timer);
+  }, [homeLeft]);
 
   const closeDetail = useCallback(() => {
     restoreFocusOnReturn.current = closeUncoversGrid(readCinemaRoute(), sheetIsBehind());
@@ -1259,7 +1335,14 @@ export function CinemaClient() {
     // Sans fondu d'entrée (06/11/2026) : le squelette de l'écran de lancement est déjà là, dans la
     // même forme, et un fondu depuis le noir l'effaçait d'abord — un éclair noir au lieu d'un écran
     // qui se remplit. La bannière a sa propre arrivée.
-    <div data-sheet-home="" className="fixed inset-0 overflow-hidden bg-ink" style={{ ...zLayer, paddingLeft: "var(--player-rail, 0px)" }}>
+    // `overflow: clip` par-dessus : les rangées descendues dépassent en bas, et un `scrollIntoView` des flèches
+    // ferait sinon défiler cet écran entier. Un navigateur qui ne le connaît pas garde `hidden`.
+    <div
+      data-sheet-home=""
+      data-trailer-wide={bannerShift > 0 || undefined}
+      className="fixed inset-0 overflow-hidden bg-ink"
+      style={{ ...zLayer, paddingLeft: "var(--player-rail, 0px)", overflow: "clip", "--trailer-shift": `${bannerShift}px` } as CSSProperties}
+    >
       {/* La sortie et la loupe ont quitté les coins de l'écran : elles sont dans le rail, à
           gauche, avec le reste de la navigation. Deux boutons flottants de moins par-dessus les
           affiches, et un seul endroit où l'on va chercher où aller. */}
@@ -1296,13 +1379,16 @@ export function CinemaClient() {
           overlapping text/labels (an earlier -mt-16 overlap trick pulled row labels into literal
           collision with the hero's own synopsis/cast line). */}
       <div className="absolute inset-0 overflow-hidden">
-        {/* Le visuel du titre retenu, en fondu enchaîné — voir `HeroBackdrop`. Plus de bande-annonce
-            de fond (décision du 13/10/2026) : son composant et le chargeur de l'API iframe YouTube
-            sont supprimés, la CSP ne laisse plus passer que le cadre de la fenêtre « Bande-annonce ». */}
+        {/* Le visuel du titre retenu, en fondu enchaîné — voir `HeroBackdrop`. Et par-dessus, la
+            bande-annonce du titre, servie par nous (§218) : celle de YouTube en fond est restée
+            supprimée, la CSP ne laisse passer que le cadre de la fenêtre « Bande-annonce ». */}
         <DebouncedHeroBackdrop src={activeHeroItem?.backdropUrl ?? null} heroKey={activeHeroKey} />
-        <div className="absolute inset-0 bg-linear-to-r from-ink/85 via-ink/35 to-transparent" />
+        <HeroTrailer target={heroTrailerTarget} muted={heroTrailer.muted} wide={bannerShift > 0} videoRef={heroTrailer.videoRef} onSilenced={heroTrailer.onSilenced} onShown={heroTrailer.setPlaying} onEnded={heroTrailer.finish} />
+        <div data-hero-veil="" className="absolute inset-0 bg-linear-to-r from-ink/85 via-ink/35 to-transparent" />
+        <div data-hero-veil="wide" className="absolute inset-0" />
         <div className="absolute inset-x-0 bottom-0 h-1/4 bg-linear-to-b from-transparent to-ink" />
       </div>
+
 
       {/* Split-screen TV layout: the top pane is a live, non-scrolling preview of whatever card
           has focus (never scrolls away — that's the "sticky" ask) and the bottom pane is its own
@@ -1377,6 +1463,15 @@ export function CinemaClient() {
             if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setBannerEngaged(false);
           }}
         >
+          {bannerShift > 0 && heroTrailerTarget?.subtitles && heroTrailer.playing === heroTrailerTarget.key && (
+            <HeroTrailerSubtitles itemId={heroTrailerTarget.itemId} videoRef={heroTrailer.videoRef} />
+          )}
+          {heroTrailer.playing !== null && heroTrailer.playing === activeHeroKey && (
+            <HeroTrailerControls
+              muted={heroTrailer.muted}
+              onMute={heroTrailer.toggleMuted}
+            />
+          )}
           {heroKind === "movies"
             ? heroItem && (
                 <CinemaHero
@@ -1394,6 +1489,7 @@ export function CinemaClient() {
                         count={movieCarousel.length}
                         index={movieCarouselIndex}
                         running={movieBannerRunning}
+                        held={heroTrailer.playing !== null}
                         // Le minuteur repart de zéro après chaque pause : le trait aussi, sinon il
                         // reprenait où il s'était arrêté et restait plein des secondes avant le tour.
                         runKey={`${movieCarouselIndex}:${movieBannerRunning}`}
@@ -1417,6 +1513,7 @@ export function CinemaClient() {
                         count={seriesCarousel.length}
                         index={seriesCarouselIndex}
                         running={seriesBannerRunning}
+                        held={heroTrailer.playing !== null}
                         runKey={`${seriesCarouselIndex}:${seriesBannerRunning}`}
                         onPick={setSeriesCarouselIndex}
                       />

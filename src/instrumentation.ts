@@ -176,6 +176,18 @@ export async function register() {
       console.error("hors ligne: démarrage", error);
     }
 
+    // yt-dlp, qui lit les bandes-annonces (DECISIONS.md §218) : YouTube change, il doit suivre. Une
+    // vérification par jour, et l'installation seulement si elle est réglée automatique.
+    try {
+      const { startTrailerTool } = await import("./lib/trailers/tool");
+      if (jobs) startTrailerTool();
+      // Et la bande-annonce d'un titre qui vient d'arriver, prise avant qu'on l'ouvre (`arrivals.ts`).
+      const { startTrailerArrivals } = await import("./lib/trailers/arrivals");
+      if (jobs) startTrailerArrivals();
+    } catch (error) {
+      console.error("bandes-annonces: démarrage", error);
+    }
+
     // Ce qui tourne en arrière-plan, et à quel rythme — la première ligne à lire dans `docker logs`
     // (25/10/2026). Chaque tâche écrit ensuite une ligne par action (`taskLog`), jamais par tour.
     const { taskLog } = await import("./lib/taskLog");
@@ -185,7 +197,7 @@ export async function register() {
       "tasks",
       "scheduled: services 1 min · torrents 15 s · new titles 15 s while a screen is open · available requests 5 min · watchlist and new episodes 1 h · " +
         "new accounts 5 min · share links 1 min · backup daily · Jellyfin devices daily · " +
-        "disk usage daily · statistics prepared at startup · " +
+        "disk usage daily · yt-dlp version daily · trailers of new titles 5 min · statistics prepared at startup · " +
         "library lists re-read before they expire · offline, generated subtitles, dialogue index and integrity as queued"
     );
 

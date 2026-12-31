@@ -7,7 +7,7 @@ import { fetcher } from "@/lib/swr";
 import { useT } from "@/components/TranslationProvider";
 import { useToast } from "@/components/Toast";
 import { SettingsGroupCard, type Draft } from "@/components/settings/SettingsGroupCard";
-import { DEFAULT_MODELS, PROVIDERS, modelChoices, type ProviderName } from "@/lib/subtitleGen/pricing";
+import { DEFAULT_MODELS, PROVIDERS, knownModels, modelChoices, type ProviderName } from "@/lib/subtitleGen/pricing";
 import { AiFeaturesBlock, type FeatureStatusView } from "@/components/settings/AiFeaturesBlock";
 import type { SettingView } from "@/lib/settings/schema";
 
@@ -106,7 +106,7 @@ export function AiProviderCard({
       const current = draft.SUBTITLE_GEN_MODEL ?? shownViews.get("SUBTITLE_GEN_MODEL")?.value ?? "";
       // Un modèle saisi à la main reste ; un modèle du menu d'un autre fournisseur suit le nouveau. Seul leur défaut
       // était reconnu : un autre choix du menu restait réglé chez un fournisseur qui ne le connaît pas (24/12/2026).
-      const foreign = PROVIDERS.filter((p) => p !== value).flatMap(modelChoices);
+      const foreign = PROVIDERS.filter((p) => p !== value).flatMap(knownModels);
       if (current === "" || foreign.includes(current)) onDraft("SUBTITLE_GEN_MODEL", DEFAULT_MODELS[value as ProviderName]);
     }
     onDraft(key, value);

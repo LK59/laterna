@@ -9,7 +9,8 @@ import { join, resolve } from "node:path";
  * La bande-annonce de fond de la bannière avait été éteinte sans être retirée : son composant, le
  * chargeur de l'API iframe et les hôtes YouTube de la CSP restaient là, prêts à revenir par un seul
  * import. Ce test lit la source et la politique servie, parce que la faute à attraper est un retour
- * silencieux — rien de ce qu'on voit à l'écran ne le dirait.
+ * silencieux — rien de ce qu'on voit à l'écran ne le dirait. La bannière joue de nouveau des
+ * bandes-annonces depuis le 30/12/2026, mais notre copie (§218) : la page n'y parle toujours pas à YouTube.
  */
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

@@ -305,7 +305,7 @@ function DesktopLayout({ payload, facts }: { payload: ShareTitlePayload; facts: 
 
       {showTrailer && lead.trailerKey && (
         <TrailerModal
-          youtubeKey={lead.trailerKey}
+          itemId={item.jellyfinItemId} youtubeKey={lead.trailerKey}
           title={item.title}
           onClose={() => {
             setShowTrailer(false);
@@ -461,7 +461,7 @@ function PhoneLayout({ payload, facts }: { payload: ShareTitlePayload; facts: Fa
         )}
       </div>
 
-      {showTrailer && lead.trailerKey && <TrailerModal youtubeKey={lead.trailerKey} title={item.title} onClose={() => setShowTrailer(false)} />}
+      {showTrailer && lead.trailerKey && <TrailerModal itemId={item.jellyfinItemId} youtubeKey={lead.trailerKey} title={item.title} onClose={() => setShowTrailer(false)} />}
     </div>
   );
 }

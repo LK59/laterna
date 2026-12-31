@@ -22,7 +22,7 @@ import type { SettingGroup, SettingView } from "@/lib/settings/schema";
  */
 
 /** Ce dont une fonction a besoin pour marcher, vérifiable d'après les réglages enregistrés. */
-export type ConfigNeed = "aiKey" | "xrayService" | "xrayOn" | "booksOn" | "playerOn";
+export type ConfigNeed = "aiKey" | "xrayService" | "xrayOn" | "booksOn" | "playerOn" | "trailersOn";
 
 /** Où se règle ce qui manque. */
 export const NEED_HREF: Record<ConfigNeed, string> = {
@@ -31,6 +31,7 @@ export const NEED_HREF: Record<ConfigNeed, string> = {
   xrayOn: "/parametres/acteurs",
   booksOn: "/parametres/livres",
   playerOn: "/parametres/lecture",
+  trailersOn: "/parametres/bandes-annonces",
 };
 
 export interface ConfigCard {
@@ -115,6 +116,17 @@ export const CONFIG_LAYOUT = {
       whyKey: "config.offline.why",
     },
   ],
+  /** Bandes-annonces (§218) : où elles se lisent, puis ce que le serveur en garde ; l'état suit (carte propre). */
+  trailers: [
+    {
+      group: "playback",
+      keys: ["TRAILERS_ENABLED", "TRAILERS_BANNER", "TRAILERS_FALLBACK", "TRAILERS_QUALITY"],
+      titleKey: "config.trailers.playTitle",
+      whyKey: "config.trailers.playWhy",
+      notes: { TRAILERS_BANNER: "config.trailers.bannerNote" },
+    },
+    { group: "playback", keys: ["TRAILERS_ON_ARRIVAL", "TRAILERS_KEEP", "TRAILERS_AUTO_UPDATE"], titleKey: "config.trailers.serverTitle", whyKey: "config.trailers.serverWhy" },
+  ],
   /** Livres (§127) : l'option, puis ce qui ne marche qu'avec elle. */
   books: [
     { group: "playback", keys: ["BOOKS_ENABLED"], titleKey: "config.books.title", whyKey: "config.books.why", anchor: "livres" },
@@ -135,6 +147,7 @@ export const CONFIG_LAYOUT = {
   aiProvider: [{ group: "subtitles", keys: AI_PROVIDER_KEYS, titleKey: "config.ai.providerTitle", anchor: "fournisseur", special: "aiProvider" }],
   aiFeatures: [
     { ...aiFeature("subtitles", "SUBTITLE_GEN_ENABLED", ["aiKey"]), after: "subtitleJobs" },
+    aiFeature("trailers", "TRAILERS_SUBTITLES", ["aiKey", "trailersOn"]),
     aiFeature("describe", "DESCRIBE_SEARCH_ENABLED", ["aiKey"]),
     aiFeature("recap", "RECAP_ENABLED", ["aiKey"]),
     aiFeature("askTitle", "ASK_ENABLED", ["aiKey"]),
@@ -201,6 +214,8 @@ export function missingNeeds(needs: readonly ConfigNeed[] | undefined, views: Re
         return views.get("BOOKS_ENABLED")?.value !== "true";
       case "playerOn":
         return views.get("PLAYER_ENABLED")?.value !== "true";
+      case "trailersOn":
+        return views.get("TRAILERS_ENABLED")?.value !== "true";
     }
   });
 }

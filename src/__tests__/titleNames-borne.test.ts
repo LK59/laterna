@@ -36,7 +36,7 @@ const now = Date.now();
 function seed(id: number) {
   kv.set(`tmdb:titles:v3:movie:${id}`, { value: { fr: `Film ${id}` }, fetchedAt: now });
   kv.set(`tmdb:overviews:v1:movie:${id}`, { value: { fr: `Résumé ${id}` }, fetchedAt: now });
-  kv.set(`tmdb:extras:v3:movie:${id}`, { value: { taglines: {}, trailers: {} }, fetchedAt: now });
+  kv.set(`tmdb:extras:v4:movie:${id}`, { value: { taglines: {}, trailers: {} }, fetchedAt: now });
 }
 
 beforeEach(() => {
@@ -57,7 +57,15 @@ describe("titleNames — mémoires bornées", () => {
     getTitleExtras(1, "movie");
     // Un seul passage par le disque pour les synopsis et les accroches (la première lecture), aucun
     // pour les noms déjà en mémoire.
-    expect(kvGet.mock.calls.map(([k]) => k)).toEqual(["tmdb:overviews:v1:movie:1", "tmdb:extras:v3:movie:1"]);
+    expect(kvGet.mock.calls.map(([k]) => k)).toEqual(["tmdb:overviews:v1:movie:1", "tmdb:extras:v4:movie:1"]);
+  });
+
+  it("une entrée d'avant la version originale sert d'intérim, sans être gardée", () => {
+    const before = { taglines: { fr: "Accroche" }, trailers: { fr: "doublee" } };
+    kv.set("tmdb:extras:v3:movie:5", { value: before, fetchedAt: Date.now() });
+    expect(getTitleExtras(5, "movie")).toEqual(before);
+    kv.delete("tmdb:extras:v3:movie:5");
+    expect(getTitleExtras(5, "movie")).toBeNull();
   });
 
   it("au-delà de la borne, la moins récemment servie est lâchée — et relue sur disque", () => {
@@ -80,7 +88,7 @@ describe("titleNames — mémoires bornées", () => {
     expect(kvGet.mock.calls.map(([k]) => k)).toEqual([
       "tmdb:titles:v3:movie:1",
       "tmdb:overviews:v1:movie:1",
-      "tmdb:extras:v3:movie:1",
+      "tmdb:extras:v4:movie:1",
     ]);
   });
 
