@@ -47,6 +47,7 @@ export interface SonarrSeries {
 
 export interface SonarrEpisode {
   id: number;
+  tvdbId?: number;
   seriesId: number;
   seasonNumber: number;
   episodeNumber: number;

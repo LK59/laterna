@@ -66,6 +66,22 @@ describe("Une série TMDB indépendante classée comme saison par TVDB", () => {
     expect((await readSeriesPlan(7, { hiddenKeys: new Set(["series:8"]) })).status).toBe(1);
   });
 
+  it("retrouve les épisodes déjà connus de Sonarr quand la recherche par titre est en panne", async () => {
+    const series = { id: 66, tmdbId: 8, tvdbId: 42, monitored: true, seasons: [
+      { seasonNumber: 1, monitored: true }, { seasonNumber: 3, monitored: false, statistics: { totalEpisodeCount: 2 } },
+    ] };
+    m.lookupSeries.mockRejectedValue(new Error("Skyhook HTTP 500"));
+    m.cachedSeries.mockResolvedValue([series]);
+    m.getSeriesById.mockResolvedValue(series);
+    m.getEpisodes.mockResolvedValue(episodes.map((e) => ({ ...e, id: e.tvdbId, hasFile: false, monitored: false, airDate: "2022-05-23" })));
+    m.getTvMedia.mockImplementation(async (id: number) => id === 7 ? child : { ...parent, mediaInfo: { status: 5, seasons: [{ seasonNumber: 1, status: 5 }] } });
+    expect(await requestSeries(7, [1], { ...user, admin: true })).toEqual({ seasons: [1], missed: [] });
+    expect(m.lookupSeries).not.toHaveBeenCalled();
+    expect(m.lookupEpisodes).not.toHaveBeenCalled();
+    expect(m.createRequest).toHaveBeenCalledWith("tv", 8, 23, undefined, [3]);
+    expect(m.triggerSearch.mock.calls).toEqual([[66, 3]]);
+  });
+
   it.each([
     [episodes.slice(1)], [[...episodes, { tvdbId: 103, episodeNumber: 3, seasonNumber: 3 }]],
     [episodes.map((e) => ({ ...e, tvdbId: 203 - e.tvdbId }))],

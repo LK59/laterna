@@ -2,7 +2,7 @@ import { jellyseerr } from "@/lib/clients/jellyseerr";
 import { sonarr, type SonarrSeries } from "@/lib/clients/sonarr";
 import { tmdb } from "@/lib/clients/tmdb";
 import { serviceConfigured } from "@/lib/serviceConfigured";
-import { withCache } from "@/lib/server-cache";
+import { cachedSeries, withCache } from "@/lib/server-cache";
 import { HttpError } from "@/lib/http";
 
 type Media = Awaited<ReturnType<typeof jellyseerr.getTvMedia>>;
@@ -17,24 +17,42 @@ export function unmatched() {
 
 const positive = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 
-// Un titre ne sert qu'à trouver des candidats. L'identité et l'ordre de TOUS les épisodes
-// doivent coïncider, sans épisode en plus : Sonarr chercherait la saison entière.
+type Episode = { tvdbId?: number; seasonNumber: number; episodeNumber: number };
+
+// Identité, ordre et nombre exacts : Sonarr chercherait la saison entière.
+function correspondance(items: Episode[], ids: Map<number, number[]>) {
+  const numbers = new Map<number, number>();
+  for (const [n, episodes] of ids) {
+    const first = items.filter((e) => e.tvdbId === episodes[0] && e.episodeNumber === 1 && positive(e.seasonNumber));
+    if (first.length !== 1) return null;
+    const target = first[0].seasonNumber;
+    const season = items.filter((e) => e.seasonNumber === target).sort((a, b) => a.episodeNumber - b.episodeNumber);
+    if (season.length !== episodes.length || season.some((e, i) => e.episodeNumber !== i + 1 || e.tvdbId !== episodes[i])) return null;
+    numbers.set(n, target);
+  }
+  if (new Set(numbers.values()).size !== numbers.size) return null;
+  return numbers;
+}
+
+// La recherche par nom passe par Skyhook, même si Sonarr connaît déjà la série.
+// Vérifier d'abord les épisodes locaux, sans balayer une grande bibliothèque.
+// Le nombre d'épisodes réduit le travail, il ne prouve jamais l'identité.
+async function local(id: number, ids: Map<number, number[]>) {
+  const possibles = (await cachedSeries()).filter((s) =>
+    positive(s.tvdbId) && positive(s.tmdbId) && s.tmdbId !== id &&
+    [...ids.values()].every((episodes) => s.seasons?.some((season) =>
+      season.seasonNumber > 0 && season.statistics?.totalEpisodeCount === episodes.length)));
+  if (possibles.length > 12) return null;
+  const matches = [];
+  for (const series of possibles) {
+    const numbers = correspondance(await sonarr.getEpisodes(series.id), ids);
+    if (numbers && series.tmdbId) matches.push({ parent: series.tmdbId, tvdbId: series.tvdbId, numbers });
+  }
+  if (matches.length > 1) throw unmatched();
+  return matches[0] ?? null;
+}
+
 async function resolve(id: number, media: Media, seasons: NonNullable<Media["seasons"]>) {
-  const terms = new Set<string>();
-  for (const name of [media.originalName, media.name]) {
-    if (!name?.trim()) continue;
-    terms.add(name.trim());
-    const short = name.split(/[:,：–—]|\s-\s/)[0].trim();
-    if (short.length >= 3) terms.add(short);
-  }
-  const candidates = new Map<number, number>();
-  for (const term of terms) {
-    const results: SonarrSeries[] = await sonarr.lookupSeries(term);
-    for (const r of results.slice(0, 3)) {
-      if (positive(r.tvdbId) && positive(r.tmdbId) && r.tmdbId !== id) candidates.set(r.tvdbId, r.tmdbId);
-    }
-  }
-  if (!candidates.size) throw unmatched();
   const ids = new Map<number, number[]>();
   for (const { seasonNumber, episodeCount } of seasons) {
     if (!positive(episodeCount) || episodeCount > 500) throw unmatched();
@@ -50,19 +68,29 @@ async function resolve(id: number, media: Media, seasons: NonNullable<Media["sea
     if (new Set(episodes).size !== episodes.length) throw unmatched();
     ids.set(seasonNumber, episodes);
   }
+  const known = await local(id, ids);
+  if (known) return known;
+
+  const terms = new Set<string>();
+  for (const name of [media.originalName, media.name]) {
+    if (!name?.trim()) continue;
+    terms.add(name.trim());
+    const short = name.split(/[:,：–—]|\s-\s/)[0].trim();
+    if (short.length >= 3) terms.add(short);
+  }
+  const candidates = new Map<number, number>();
+  for (const term of terms) {
+    const results: SonarrSeries[] = await sonarr.lookupSeries(term);
+    for (const r of results.slice(0, 3)) {
+      if (positive(r.tvdbId) && positive(r.tmdbId) && r.tmdbId !== id) candidates.set(r.tvdbId, r.tmdbId);
+    }
+  }
+  if (!candidates.size) throw unmatched();
   const matches = await Promise.all([...candidates].map(async ([tvdbId, parent]) => {
     const show = await sonarr.lookupEpisodes(tvdbId);
     if (show.tvdbId !== tvdbId || show.tmdbId !== parent) return null;
-    const numbers = new Map<number, number>();
-    for (const [n, episodes] of ids) {
-      const first = show.episodes.filter((e) => e.tvdbId === episodes[0] && e.episodeNumber === 1 && positive(e.seasonNumber));
-      if (first.length !== 1) return null;
-      const target = first[0].seasonNumber;
-      const season = show.episodes.filter((e) => e.seasonNumber === target).sort((a, b) => a.episodeNumber - b.episodeNumber);
-      if (season.length !== episodes.length || season.some((e, i) => e.episodeNumber !== i + 1 || e.tvdbId !== episodes[i])) return null;
-      numbers.set(n, target);
-    }
-    if (new Set(numbers.values()).size !== numbers.size) return null;
+    const numbers = correspondance(show.episodes, ids);
+    if (!numbers) return null;
     return { parent, tvdbId, numbers };
   }));
   const found = matches.filter((m) => m !== null);
