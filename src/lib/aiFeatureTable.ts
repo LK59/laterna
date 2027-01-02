@@ -42,7 +42,7 @@ export interface AiFeatureRow {
   providers: Partial<Record<ProviderName, readonly AiNote[]>>;
 }
 
-const sameEverywhere = (notes: readonly AiNote[]): Record<ProviderName, readonly AiNote[]> => ({ anthropic: notes, openai: notes, google: notes });
+const sameEverywhere = (notes: readonly AiNote[]): Record<ProviderName, readonly AiNote[]> => ({ anthropic: notes, openai: notes, google: notes, openrouter: notes });
 
 export const AI_FEATURES: readonly AiFeatureRow[] = [
   {
@@ -54,6 +54,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["streamLines", "explicitCache", "benched"],
       openai: ["linesAtEnd", "implicitCache", "notBenched"],
       google: ["linesAtEnd", "implicitCache", "notBenched"],
+      openrouter: ["linesAtEnd", "implicitCache", "notBenched"],
     },
   },
   {
@@ -61,7 +62,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
     setting: "DESCRIBE_SEARCH_ENABLED",
     paid: true,
     needs: ["provider"],
-    providers: { anthropic: ["structured", "benched"], openai: ["structured", "notBenched"], google: ["structured", "notBenched"] },
+    providers: { anthropic: ["structured", "benched"], openai: ["structured", "notBenched"], google: ["structured", "notBenched"], openrouter: ["structured", "notBenched"] },
   },
   {
     id: "recap",
@@ -72,6 +73,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["thinkingAdaptive", "benched"],
       openai: ["reasoningMapped", "notBenched"],
       google: ["reasoningMapped", "notBenched"],
+      openrouter: ["reasoningMapped", "notBenched"],
     },
   },
   {
@@ -83,6 +85,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["streamSentences", "thinkingAdaptive", "benched"],
       openai: ["wholeAnswer", "reasoningMapped", "notBenched"],
       google: ["wholeAnswer", "reasoningMapped", "notBenched"],
+      openrouter: ["wholeAnswer", "reasoningMapped", "notBenched"],
     },
   },
   {
@@ -94,6 +97,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["streamSentences", "thinkingAdaptive", "benched"],
       openai: ["wholeAnswer", "reasoningMapped", "notBenched"],
       google: ["wholeAnswer", "reasoningMapped", "notBenched"],
+      openrouter: ["wholeAnswer", "reasoningMapped", "notBenched"],
     },
   },
   {
@@ -105,6 +109,7 @@ export const AI_FEATURES: readonly AiFeatureRow[] = [
       anthropic: ["thinkingAdaptive", "benched"],
       openai: ["reasoningMapped", "notBenched"],
       google: ["reasoningMapped", "notBenched"],
+      openrouter: ["reasoningMapped", "notBenched"],
     },
   },
   {

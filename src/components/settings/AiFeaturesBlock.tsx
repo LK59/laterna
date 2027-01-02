@@ -9,7 +9,7 @@ import type { Audience } from "@/lib/featureAudience";
  * « Ce que chaque fonction fait selon le fournisseur » (DECISIONS.md §140) — sous la carte des
  * réglages d'IA : pour chaque fonction, ce qu'elle fait, si elle coûte (appel payant) ou non (service
  * local), ce qu'elle demande, à qui elle est ouverte, ce qui l'en empêche, et ses différences chez
- * chacun des trois fournisseurs. Une seule liste (`AI_FEATURES`) ; l'état vient du serveur.
+ * chaque fournisseur. Une seule liste (`AI_FEATURES`) ; l'état vient du serveur.
  */
 
 export interface FeatureStatusView {

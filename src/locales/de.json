@@ -3518,7 +3518,7 @@
       },
       "subtitles": {
         "title": "KI-Funktionen",
-        "why": "Ein Online-KI-Anbieter (Claude, OpenAI oder Google), ein Schlüssel und ein Monatslimit dienen allen kostenpflichtigen Funktionen: generierte Untertitel, Suche per Beschreibung, „Bisher“, Fragen und „Bis jetzt“. Ohne Schlüssel erscheint keine davon.",
+        "why": "Ein Online-KI-Anbieter (Claude, OpenAI, Google oder OpenRouter), ein Schlüssel und ein Monatslimit dienen allen kostenpflichtigen Funktionen: generierte Untertitel, Suche per Beschreibung, „Bisher“, Fragen und „Bis jetzt“. Ohne Schlüssel erscheint keine davon.",
         "help": "Der Schlüssel bleibt auf dem Server: Er wird nie an Geräte gesendet und nie in die Protokolle geschrieben."
       },
       "dialogue": {
@@ -4471,13 +4471,14 @@
   },
   "aiFeatures": {
     "title": "Was jede Funktion je nach Anbieter leistet",
-    "intro": "Alle laufen über den Anbieter und den Schlüssel oben. Die Schutzmechanismen der Anwendung – nichts über das vom Konto Gesehene hinaus, Namensprüfung, Limits pro Konto, Monatslimit – sind bei allen drei gleich.",
-    "quality": "Nur Claude (Haiku 5.5) wurde für diese Funktionen auf einem Prüfstand gemessen. Mit OpenAI oder Google funktionieren sie auf demselben Weg, aber für die Qualität der Antworten ist die Administration verantwortlich.",
+    "intro": "Alle laufen über den Anbieter und den Schlüssel oben. Die Schutzmechanismen der Anwendung – nichts über das vom Konto Gesehene hinaus, Namensprüfung, Limits pro Konto, Monatslimit – sind bei allen gleich.",
+    "quality": "Nur Claude (Haiku 5.5) wurde für diese Funktionen auf einem Prüfstand gemessen. Mit den anderen funktionieren sie auf demselben Weg, aber für die Qualität der Antworten ist die Administration verantwortlich.",
     "feature": "Funktion",
     "providers": {
       "anthropic": "Claude (Anthropic)",
       "openai": "OpenAI",
-      "google": "Google Gemini"
+      "google": "Google Gemini",
+      "openrouter": "OpenRouter"
     },
     "names": {
       "subtitles": "Generierte Untertitel",

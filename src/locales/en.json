@@ -3518,7 +3518,7 @@
       },
       "subtitles": {
         "title": "AI features",
-        "why": "One online AI provider (Claude, OpenAI or Google), one key and one monthly limit serve every paid feature: generated subtitles, search by description, “Previously”, questions and “So far”. Without a key, none of them appears.",
+        "why": "One online AI provider (Claude, OpenAI, Google or OpenRouter), one key and one monthly limit serve every paid feature: generated subtitles, search by description, “Previously”, questions and “So far”. Without a key, none of them appears.",
         "help": "The key stays on the server: it is never sent to devices nor written to the logs."
       },
       "dialogue": {
@@ -4471,13 +4471,14 @@
   },
   "aiFeatures": {
     "title": "What each feature does with each provider",
-    "intro": "All of them go through the provider and key above. The app's safeguards — nothing beyond what the account has watched, name checks, per-account limits, the monthly limit — are the same with all three.",
-    "quality": "Only Claude (Haiku 5.5) has been measured on a test bench for these features. With OpenAI or Google they work the same way, but the quality of the answers is the administrator's responsibility.",
+    "intro": "All of them go through the provider and key above. The app's safeguards — nothing beyond what the account has watched, name checks, per-account limits, the monthly limit — are the same with all of them.",
+    "quality": "Only Claude (Haiku 5.5) has been measured on a test bench for these features. With the others they work the same way, but the quality of the answers is the administrator's responsibility.",
     "feature": "Feature",
     "providers": {
       "anthropic": "Claude (Anthropic)",
       "openai": "OpenAI",
-      "google": "Google Gemini"
+      "google": "Google Gemini",
+      "openrouter": "OpenRouter"
     },
     "names": {
       "subtitles": "Generated subtitles",
