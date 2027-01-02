@@ -304,7 +304,7 @@ marche.
 ### Sous-titres générés (optionnel)
 
 Quand un titre a des sous-titres texte complets dans une langue, on peut en demander une autre. Un
-service de traduction en ligne choisi par l'administrateur (Anthropic, OpenAI ou Google) les traduit
+service de traduction en ligne choisi par l'administrateur (Anthropic, OpenAI, Google ou OpenRouter) les traduit
 **pendant le film, en commençant là où l'on regarde**. Un saut dans le film fait passer la nouvelle
 zone en priorité. Le fichier terminé est confié au serveur, et tous les appareils le voient ensuite.
 Désactivé sans clé d'accès ; un budget mensuel et une limite quotidienne par compte bornent le coût.

@@ -6,7 +6,7 @@
  * a changé). **Rien n'est inventé** : un modèle inconnu sans prix saisi n'a pas de coût connu, et
  * les fonctions payantes refusent de partir (`priceFor` rend null) plutôt que de dépenser sans compter.
  *
- * **Prix relevés le 30/12/2026** sur les pages officielles, en dollars par million de jetons, palier
+ * **Prix relevés le 30/12/2026, relus le 02/01/2027** sur les pages officielles, en dollars par million de jetons, palier
  * standard (ni lot, ni priorité, ni « flex ») :
  * - Anthropic — https://platform.claude.com/docs/en/about-claude/pricing : entrée, écriture du cache
  *   (5 min, ×1,25), lecture du cache, sortie. La lecture vaut ×0,1 de l'entrée, sauf Opus et Sonnet
@@ -14,7 +14,8 @@
  *   l'invite dépasse 100 000 jetons (cache compris) paie 0,50 / 2,50 au lieu de 0,10 / 0,50.
  * - OpenAI — https://developers.openai.com/api/docs/pricing : entrée, entrée en cache, sortie ;
  *   au-delà de 272 000 jetons d'entrée, le palier « long context ». Le cache que nous utilisons est
- *   l'implicite (préfixes identiques) : la réponse ne compte aucune écriture à part.
+ *   l'implicite (préfixes identiques). Son écriture est facturée ×1,25 depuis les GPT-5.6, et nous ne la
+ *   comptons pas encore : un premier appel est sous-estimé d'un quart de son entrée au plus (relu le 02/01/2027).
  * - Google — https://aistudio.google.com/docs/pricing : entrée texte, sortie réflexion comprise,
  *   « context caching » (le prix des jetons relus). Dès le 12/01/2027, les Gemini 4 facturent l'écriture
  *   du cache implicite ×1,25 sans dire combien de jetons : toute leur entrée est alors comptée à ce prix,
@@ -30,7 +31,7 @@ export type ProviderName = "anthropic" | "openai" | "google" | "openrouter";
 export const PROVIDERS: readonly ProviderName[] = ["anthropic", "openai", "google", "openrouter"];
 
 /** Le jour des relevés de `TABLE` — montré dans les réglages. */
-export const PRICES_VERIFIED_ON = "2026-12-30";
+export const PRICES_VERIFIED_ON = "2027-01-02";
 export const PRICE_SOURCES: Record<ProviderName, string> = {
   anthropic: "https://platform.claude.com/docs/en/about-claude/pricing",
   openai: "https://developers.openai.com/api/docs/pricing",
@@ -116,7 +117,7 @@ const TABLE: PriceRow[] = [
   { provider: "openrouter", model: "openai/gpt-6-luna", price: LUNA },
   { provider: "openrouter", model: "openai/gpt-6.2-sol", price: SOL },
   { provider: "openrouter", model: "google/gemini-helium", price: gg(1.5, 7.5, 0.075) },
-  { provider: "openrouter", model: "mistralai/mistral-5-flash", price: gg(0.084, 0.24, 0.01) },
+  { provider: "openrouter", model: "mistralai/mistral-5-flash", price: gg(0.168, 0.48, 0.02) },
   // Son prix de semaine aux heures pleines, le double des autres.
   { provider: "openrouter", model: "deepseek/deepseek-v4.1-flash-1214", price: gg(0.3, 1.2, 0.006) },
   { provider: "openrouter", model: "moonshotai/kimi-k3.2-flash", price: gg(0.3, 1.2, 0.006) },
