@@ -10413,7 +10413,7 @@ demande les deux prix saisis.
 **Les modèles proposés, et ceux qu'on ne propose plus** (30/12/2026). Une bonne part de la liste avait été remplacée chez son
 fournisseur. `modelChoices` n'offre plus que les modèles courants ; les précédents restent dans `OLDER`, chiffrés sans être proposés, pour
 qu'une installation qui en a choisi un continue. Le défaut de Google passe à `gemini-helium` : gemini-3.8-flash double au
-01/01/2027, au même prix que lui. Dès le 12/01/2027 les Gemini 4 facturent l'écriture du cache implicite sans dire combien de jetons ;
+01/01/2027, au même prix que lui. Dès le 12/01/2027 les Gemini 4, Helium compris (relu le 02/01/2027), facturent l'écriture du cache implicite sans dire combien de jetons ;
 leur entrée est alors comptée au prix de l'écriture, au-dessus du vrai plutôt qu'en dessous.
 
 **OpenRouter** (30/12/2026, `providers/openrouter.ts`) : une seule clé pour les modèles de tous les autres.

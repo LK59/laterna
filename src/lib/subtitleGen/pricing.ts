@@ -105,7 +105,9 @@ const TABLE: PriceRow[] = [
   { provider: "openai", model: "gpt-6.2-sol", price: SOL },
   { provider: "openai", model: "gpt-6.3-astra", price: oa(8, 0.4, 40, [16, 0.8, 60]) },
   // Google (entrée texte, sortie réflexion comprise, lecture du cache).
+  // Helium est un Gemini 4 malgré son nom (sa page, relue le 02/01/2027) : même écriture facturée.
   { provider: "google", model: "gemini-helium", price: gg(1.5, 7.5, 0.075) },
+  { provider: "google", model: "gemini-helium", from: GEMINI_4_WRITES, price: gg(1.875, 7.5, 0.075) },
   { provider: "google", model: "gemini-3.5-flash-lite", price: gg(0.3, 2.5, 0.03) },
   { provider: "google", model: "gemini-4-neon", price: gg(3, 15, 0.15) },
   { provider: "google", model: "gemini-4-neon", from: GEMINI_4_WRITES, price: gg(3.75, 15, 0.15) },

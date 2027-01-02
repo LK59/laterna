@@ -86,8 +86,10 @@ describe("les tarifs relevés le 30/12/2026", () => {
     expect(costOf(u(1000, 0, 4000, 200), flash)).toBeCloseTo((1000 * 0.75 + 4000 * 0.075 + 200 * 3.75) / 1e6, 12);
     expect(officialPrice("gemini-3.8-flash", Date.UTC(2027, 0, 1))?.cacheRead).toBe(0.15);
     // Dès le 12/01/2027 l'écriture du cache est facturée sans être dite : toute l'entrée au prix fort.
-    const [avant, apres] = [Date.UTC(2027, 0, 11), Date.UTC(2027, 0, 12)].map((day) => officialPrice("gemini-4-neon", day)!.input);
-    expect(apres).toBeCloseTo(avant * 1.25, 10);
+    for (const model of ["gemini-4-neon", "gemini-4-carbon", "gemini-helium"]) {
+      const [avant, apres] = [Date.UTC(2027, 0, 11), Date.UTC(2027, 0, 12)].map((day) => officialPrice(model, day)!.input);
+      expect(apres, model).toBeCloseTo(avant * 1.25, 10);
+    }
   });
 
   it("propose une liste par fournisseur, le modèle rapide d'abord, et rien qu'elle ne sache chiffrer", async () => {
