@@ -337,6 +337,9 @@ const ROWS_TOP_FADE: CSSProperties = {
   WebkitMaskImage: "linear-gradient(to bottom, transparent, black 1.5rem)",
 };
 
+/** L'accueil quitté rend sa bannière au carrousel une fois recouvert, sous l'écran qui vient de s'ouvrir. */
+const HOME_LEFT_MS = 500;
+
 /** Le focus vient-il du clavier ? Un navigateur qui ne connaît pas `:focus-visible` répond oui. */
 function focusFromKeyboard(target: EventTarget): boolean {
   if (!(target instanceof Element)) return false;
@@ -555,6 +558,30 @@ export function CinemaClient() {
    * sans écrire d'état depuis un effet.
    */
   const [heroFocus, setHeroFocus] = useState<HeroFocus | null>(null);
+  /** Le focus rendu à une carte quittée à la souris ne désigne rien — voir `leftByMouse`. */
+  const givingFocusBack = useRef(false);
+  /**
+   * Celui que le navigateur rend en revenant d'un autre onglet, ou d'une autre application, non plus (30/12/2026) :
+   * la carte d'une fiche refermée le garde sous le carrousel, et à chaque retour elle prenait la bannière. En
+   * capture, donc avant le `onFocus` de la carte ; le même élément seulement.
+   */
+  useEffect(() => {
+    let held: Element | null = null;
+    const left = () => (held = document.activeElement);
+    const before = (e: FocusEvent) => {
+      if (e.target === held) givingFocusBack.current = true;
+      held = null;
+    };
+    const after = () => (givingFocusBack.current = false);
+    window.addEventListener("blur", left);
+    window.addEventListener("focusin", before, true);
+    window.addEventListener("focusin", after);
+    return () => {
+      window.removeEventListener("blur", left);
+      window.removeEventListener("focusin", before, true);
+      window.removeEventListener("focusin", after);
+    };
+  }, []);
   const [focusedItem, setFocusedItem] = useState<CinemaMovie | null>(null);
   /**
    * Le clavier est dans la bannière (« Lire », « Plus d'infos ») : elle ne tourne plus (08/10/2026).
@@ -775,6 +802,7 @@ export function CinemaClient() {
   // avaient le focus, elles ne reçoivent pas toujours de `blur`, et la bannière serait restée figée
   // au retour sur les nouveautés.
   const focusMovie = useCallback((item: CinemaMovie | null) => {
+    if (givingFocusBack.current) return;
     setFocusedItem(item);
     if (item) {
       setHeroFocus(heroFocusOn("movies"));
@@ -782,6 +810,7 @@ export function CinemaClient() {
     }
   }, []);
   const focusSeries = useCallback((item: CinemaSeries | null) => {
+    if (givingFocusBack.current) return;
     setSeriesFocusedItem(item);
     if (item) {
       setHeroFocus(heroFocusOn("series"));
@@ -796,6 +825,9 @@ export function CinemaClient() {
   if (mediaType !== seenMediaType) {
     setSeenMediaType(mediaType);
     setTabSwitched(true);
+    // Changer d'onglet et y revenir retrouve le carrousel, comme quitter l'accueil (`homeLeft`, 30/12/2026).
+    setFocusedItem(null);
+    setSeriesFocusedItem(null);
   }
   // L'onglet quitté reste monté, caché et inerte : au retour, rien n'est reconstruit. Voir
   // `keptTabs.ts`. Le fondu du changement d'onglet ne joue que sur le volet affiché.
@@ -820,6 +852,8 @@ export function CinemaClient() {
   // left it instead of snapping back to the first card (useTvGridNav treats "nothing focused"
   // as "start over").
   const lastFocusedCard = useRef<HTMLElement | null>(null);
+  /** Quittée à la souris : le focus revient à la carte, mais la bannière ne reprend pas son titre. */
+  const leftByMouse = useRef(false);
   const rowsPaneRef = useRef<HTMLDivElement>(null);
   const heroPaneRef = useRef<HTMLDivElement>(null);
 
@@ -899,6 +933,7 @@ export function CinemaClient() {
     lastFocusedCard.current =
       gridCardInFocus(rowsPaneRef.current) ??
       (active instanceof HTMLElement && heroPaneRef.current?.contains(active) ? active : null);
+    leftByMouse.current = lastFocusedCard.current !== null && !focusFromKeyboard(lastFocusedCard.current);
   }, []);
 
   const openDetail = useCallback(
@@ -1032,7 +1067,11 @@ export function CinemaClient() {
     const fromMenu = returnFromResumeMenu.current;
     returnFromResumeMenu.current = false;
     const card = lastFocusedCard.current;
-    if (card?.isConnected) card.focus();
+    if (card?.isConnected) {
+      givingFocusBack.current = leftByMouse.current;
+      card.focus();
+      givingFocusBack.current = false;
+    }
     // La carte n'est plus là — retirée de « Reprendre » depuis son menu : le focus tombait sur la
     // page, et la flèche suivante repartait de la première carte de l'accueil. Il revient sur la
     // rangée. Seulement là : sans carte retenue (un clic sous Safari, qui ne donne pas le focus
@@ -1040,6 +1079,27 @@ export function CinemaClient() {
     // un titre qu'on n'avait pas désigné (08/10/2026).
     else if (card?.hasAttribute("data-tv-card") || fromMenu) continueTrack.current?.querySelector<HTMLElement>("button[data-tv-card]")?.focus();
   }, [gridOnTop]);
+
+  /**
+   * Quitter l'accueil et y revenir retrouve le carrousel, pas la dernière affiche survolée (30/12/2026) : une
+   * fiche, la recherche, un film, les livres. Les menus posés par-dessus (`resumeMenu`) ne le quittent pas.
+   * Fait à l'aller, sous l'écran ouvert : au retour, rien ne change sous les yeux. Le carrousel garde son titre
+   * (`heroOffscreen` dit quand il repart du premier).
+   *
+   * Aux flèches, la carte garde le focus et donc la bannière : deux sélections pour un écran, c'est §71.
+   */
+  const homeLeft = !gridIsTop(route, playback.mode) || books.active;
+  useEffect(() => {
+    if (!homeLeft) return;
+    const timer = setTimeout(() => {
+      const card = gridCardInFocus(rowsPaneRef.current);
+      if (card && focusFromKeyboard(card)) return;
+      setFocusedItem(null);
+      setSeriesFocusedItem(null);
+      setHeroFocus(null);
+    }, HOME_LEFT_MS);
+    return () => clearTimeout(timer);
+  }, [homeLeft]);
 
   const closeDetail = useCallback(() => {
     restoreFocusOnReturn.current = closeUncoversGrid(readCinemaRoute(), sheetIsBehind());

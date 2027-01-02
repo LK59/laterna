@@ -2071,6 +2071,9 @@ mêmes titres trois fois et mêlait deux intentions ; il reste une option.
   met le focus sur « Lire ». Ils remplacent depuis le 27/12/2026 la pastille « ‹ À la une » posée au-dessus
   du logo : un bouton retour dans le titre, pour un écran qu'on n'avait pas l'impression d'avoir quitté. Le logo
   ouvre la fiche.
+- **Quitter l'accueil et y revenir retrouve le carrousel** (30/12/2026), pas la dernière affiche survolée : une fiche, la recherche,
+  un film, les livres (`homeLeft`, `CinemaClient`). L'aperçu s'efface sous l'écran ouvert, et le focus rendu à une carte quittée à
+  la souris ne le remet pas. Aux flèches, la carte retrouve le focus et la bannière avec elle (§71).
 - Basculer de Films à Séries garde la position de chaque bannière : l'onglet caché n'est plus « hors
   de l'écran » (`heroOffscreen`), sa rotation est en pause.
 - « À suivre » ne propose pas une série sur S1 · É1 jamais commencé (`untouchedPilot`, route
