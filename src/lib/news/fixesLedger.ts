@@ -2193,6 +2193,38 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.84",
+    version: "10.87.0",
+    group: { fr: "Accueil et fiches", en: "Home and title pages", es: "Inicio y fichas", de: "Startseite und Titelseiten" },
+    items: [
+      {
+        fr: "Sur ordinateur, en revenant à l'accueil, la bannière reprend son défilement au lieu de rester sur la dernière affiche survolée.",
+        en: "On a computer, coming back to the home page brings back the rotating banner instead of the last poster you hovered over.",
+        es: "En el ordenador, al volver al inicio, el banner retoma su rotación en lugar de quedarse en el último póster por el que pasó el ratón.",
+        de: "Am Computer läuft das Banner bei der Rückkehr zur Startseite weiter, statt beim zuletzt überfahrenen Poster stehen zu bleiben.",
+      },
+    ],
+  },
+  {
+    page: "10.84",
+    version: "10.87.0",
+    group: { fr: "Réglages", en: "Settings", es: "Ajustes", de: "Einstellungen" },
+    items: [
+      {
+        fr: "Administrateur : un réglage ouvre les bandes-annonces en version originale pour tous les comptes. Il est coupé par défaut.",
+        en: "Administrators: a setting opens trailers in the original version for every account. It is off by default.",
+        es: "Administradores: un ajuste abre los tráileres en versión original para todas las cuentas. Está desactivado por defecto.",
+        de: "Administratoren: Eine Einstellung öffnet Trailer für alle Konten in der Originalfassung. Sie ist standardmäßig ausgeschaltet.",
+      },
+      {
+        fr: "Administrateur : OpenRouter s'ajoute aux fournisseurs d'IA, et la liste des modèles et de leurs prix est à jour.",
+        en: "Administrators: OpenRouter joins the AI providers, and the list of models and prices is up to date.",
+        es: "Administradores: OpenRouter se suma a los proveedores de IA, y la lista de modelos y precios está al día.",
+        de: "Administratoren: OpenRouter kommt als KI-Anbieter hinzu, und die Liste der Modelle und Preise ist aktuell.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
