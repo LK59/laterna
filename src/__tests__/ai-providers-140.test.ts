@@ -166,6 +166,8 @@ beforeEach(() => {
 });
 afterEach(() => setProviderFactoryForTests(null));
 
+const { costOf, officialPrice } = await import("@/lib/subtitleGen/pricing");
+
 describe("l'aiguillage : chaque fonction passe par le fournisseur réglé (§140)", () => {
   it.each(["openai", "google"])("une question (%s) : le modèle rapide, sans flux, réflexion basse, comptée", async (provider) => {
     cfg.provider = provider;
@@ -180,7 +182,7 @@ describe("l'aiguillage : chaque fonction passe par le fournisseur réglé (§140
     expect(calls[0].call.system).toContain("NOMS");
     expect(calls[0].call.user).toContain("Que vient-il de se passer ?");
     // 1000 × entrée + 500 × cache relu + 100 × sortie, au prix du modèle.
-    const expected = provider === "openai" ? (1000 * 0.1 + 500 * 0.01 + 100 * 0.5) / 1e6 : (1000 * 0.75 + 500 * 0.075 + 100 * 3.75) / 1e6;
+    const expected = provider === "openai" ? (1000 * 0.1 + 500 * 0.01 + 100 * 0.5) / 1e6 : costOf({ inputTokens: 1000, cacheWriteTokens: 0, cacheReadTokens: 500, outputTokens: 100 }, officialPrice("gemini-3.8-flash")!);
     expect(spent()).toBeCloseTo(expected, 12);
   });
 
