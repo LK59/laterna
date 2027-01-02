@@ -69,7 +69,7 @@ design.
 - **Optional, and yours.** *Actors on screen* (X-Ray) is a companion container that recognises the
   cast scene by scene on your own server, with no online AI. AI features (translated subtitles,
   search by description, « Previously » on a series, questions about a title) use your own
-  Anthropic, OpenAI or Google key, under one monthly ceiling. All of it is off by default.
+  Anthropic, OpenAI, Google or OpenRouter key, under one monthly ceiling. All of it is off by default.
 
 ## A look around
 

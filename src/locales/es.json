@@ -3518,7 +3518,7 @@
       },
       "subtitles": {
         "title": "Funciones de IA",
-        "why": "Un proveedor de IA en línea (Claude, OpenAI o Google), una clave y un límite mensual sirven a todas las funciones de pago: subtítulos generados, búsqueda por descripción, «Anteriormente», preguntas y «Hasta ahora». Sin clave, ninguna aparece.",
+        "why": "Un proveedor de IA en línea (Claude, OpenAI, Google u OpenRouter), una clave y un límite mensual sirven a todas las funciones de pago: subtítulos generados, búsqueda por descripción, «Anteriormente», preguntas y «Hasta ahora». Sin clave, ninguna aparece.",
         "help": "La clave se queda en el servidor: nunca se envía a los dispositivos ni se escribe en los registros."
       },
       "dialogue": {
@@ -4471,13 +4471,14 @@
   },
   "aiFeatures": {
     "title": "Lo que hace cada función según el proveedor",
-    "intro": "Todas pasan por el proveedor y la clave de arriba. Las protecciones de la aplicación —nada más allá de lo que la cuenta ha visto, control de nombres, límites por cuenta, límite mensual— son las mismas con los tres.",
-    "quality": "Solo Claude (Haiku 5.5) se ha medido en banco de pruebas para estas funciones. Con OpenAI o Google funcionan por la misma vía, pero la calidad de las respuestas es responsabilidad del administrador.",
+    "intro": "Todas pasan por el proveedor y la clave de arriba. Las protecciones de la aplicación —nada más allá de lo que la cuenta ha visto, control de nombres, límites por cuenta, límite mensual— son las mismas con todos.",
+    "quality": "Solo Claude (Haiku 5.5) se ha medido en banco de pruebas para estas funciones. Con los demás funcionan por la misma vía, pero la calidad de las respuestas es responsabilidad del administrador.",
     "feature": "Función",
     "providers": {
       "anthropic": "Claude (Anthropic)",
       "openai": "OpenAI",
-      "google": "Google Gemini"
+      "google": "Google Gemini",
+      "openrouter": "OpenRouter"
     },
     "names": {
       "subtitles": "Subtítulos generados",
