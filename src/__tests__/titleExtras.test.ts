@@ -36,14 +36,22 @@ describe("l'accroche et la bande-annonce du catalogue", () => {
   });
 
   const video = (key: string, iso_639_1: string | null, official = true) => ({ key, site: "YouTube", type: "Trailer", official, iso_639_1 });
-  const chosen = (original_language: string, ...results: ReturnType<typeof video>[]) => extrasFromTranslations({ original_language, videos: { results } }).trailers;
+  const chosen = (original_language: string, ...results: ReturnType<typeof video>[]) => extrasFromTranslations({ original_language, videos: { results } }, true).trailers;
+
+  it("réglage coupé : la langue de l'interface, l'anglais ou une sans langue, dans l'ordre de TMDB (02/01/2027)", () => {
+    const usual = (...results: ReturnType<typeof video>[]) => extrasFromTranslations({ original_language: "ja", videos: { results } }).trailers;
+    expect(usual(video("vo", "ja"), video("vf", "fr"), video("de", "de"), video("en", "en"))).toEqual({ fr: "vf", en: "en", es: "en", de: "de" });
+    expect(usual(video("fan", "fr", false), video("en", "en")).fr).toBe("en");
+    // Aucune langue acceptée : pas de bouton, plutôt qu'une version que personne n'a demandée.
+    expect(usual(video("vo", "ja"), video("vf", "fr")).de).toBeNull();
+  });
 
   it("prend la version originale pour tout le monde, même quand TMDB met la doublée devant (30/12/2026)", () => {
     expect(chosen("en", video("vf", "fr"), video("de", "de"), video("vo", "en"))).toEqual({ fr: "vo", en: "vo", es: "vo", de: "vo" });
     expect(chosen("fr", video("en", "en"), video("vo", "fr", false))).toEqual({ fr: "vo", en: "vo", es: "vo", de: "vo" });
     expect(chosen("cn", video("en", "en"), video("vo", "zh")).fr).toBe("vo");
     // Dans la langue d'origine, une officielle d'abord ; un extrait n'en est pas une.
-    expect(extrasFromTranslations(data).trailers).toEqual({ fr: "en-off", en: "en-off", es: "en-off", de: "en-off" });
+    expect(extrasFromTranslations(data, true).trailers).toEqual({ fr: "en-off", en: "en-off", es: "en-off", de: "en-off" });
     expect(chosen("en", video("fan", "en", false), video("officielle", "en")).en).toBe("officielle");
   });
 

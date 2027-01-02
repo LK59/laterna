@@ -56,6 +56,10 @@ export const config = {
     get language() {
       return optional("APP_LANGUAGE", "en");
     },
+    /** Les bandes-annonces en version originale plutôt que dans la langue de l'interface (DECISIONS.md §55). */
+    get originalTrailers() {
+      return optional("TRAILERS_ORIGINAL", "false") === "true";
+    },
   },
   radarr: {
     get url() {

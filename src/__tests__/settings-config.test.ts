@@ -26,6 +26,7 @@ const HOT: [key: string, read: () => unknown, env: string, app: string, envRead:
   ["OFFLINE_DOWNLOADS", () => config.player.offlineDownloads, "false", "true", false, true, true],
   ["OFFLINE_DOWNLOADS_FOR_EVERYONE", () => config.player.offlineDownloadsForEveryone, "false", "true", false, true, true],
   ["PLAYER_AUTO_FRAME", () => config.player.autoFrame, "false", "true", false, true, true],
+  ["TRAILERS_ORIGINAL", () => config.app.originalTrailers, "true", "false", true, false, false],
   ["APP_LANGUAGE", () => config.app.language, "de", "fr", "de", "fr", "en"],
   ["NEW_ACCOUNT_BLOCKED_TAGS", () => config.accounts.newBlockedTags, "a", "prive", "a", "prive", ""],
   ["OMDB_API_KEY", () => config.omdb.apiKey, "env-omdb", "app-omdb", "env-omdb", "app-omdb", ""],

@@ -205,13 +205,26 @@ const VIDEO_LANGS = "en,fr,es,de,it,pt,nl,pl,sv,da,no,nb,fi,is,cs,hu,ro,el,tr,ru
 const videoLanguage = (code: string | null | undefined) => (code === "cn" ? "zh" : code === "nb" ? "no" : code || null);
 
 /**
- * La bande-annonce d'un titre : **en version originale** (DECISIONS.md §55), la même pour toute la maison. TMDB met
- * souvent la doublée devant (*Dune : Deuxième partie*). Sans vidéo dans la langue d'origine (*Parasite*), l'anglaise,
- * puis une sans langue ; celle de l'interface en dernier recours. Dans une langue, une officielle d'abord. Une règle
- * pour les deux fiches et pour le catalogue.
+ * La bande-annonce d'un titre (DECISIONS.md §55). Une règle pour les deux fiches et pour le catalogue, et deux
+ * façons de choisir, selon `TRAILERS_ORIGINAL` :
+ * - coupé (par défaut) : dans l'ordre de TMDB, parmi la langue de l'interface, l'anglais et les vidéos sans langue ;
+ *   une officielle d'abord ;
+ * - allumé : **en version originale**, la même pour toute la maison. TMDB met souvent la doublée devant (*Dune :
+ *   Deuxième partie*). Sans vidéo dans la langue d'origine (*Parasite*), l'anglaise, puis une sans langue ; celle de
+ *   l'interface en dernier recours. Dans une langue, une officielle d'abord.
  */
-export function pickTrailer(videos: readonly TmdbVideo[], original: string | null | undefined, displayed: string): TmdbVideo | null {
+export function pickTrailer(
+  videos: readonly TmdbVideo[],
+  original: string | null | undefined,
+  displayed: string,
+  originalFirst = config.app.originalTrailers,
+): TmdbVideo | null {
   const trailers = videos.filter((v) => v.type === "Trailer" && v.site === "YouTube");
+  if (!originalFirst) {
+    const accepted = [displayed.slice(0, 2), "en", null];
+    const those = trailers.filter((v) => accepted.includes(v.iso_639_1 || null));
+    return those.find((v) => v.official) ?? those[0] ?? null;
+  }
   for (const language of [videoLanguage(original) ?? "en", "en", null, displayed.slice(0, 2)]) {
     const those = trailers.filter((v) => videoLanguage(v.iso_639_1) === language);
     const best = those.find((v) => v.official) ?? those[0];

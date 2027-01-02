@@ -3557,6 +3557,7 @@
       "COOKIE_SECURE": "Servie en HTTPS (cookies sécurisés)",
       "PLAYER_ENABLED": "Lecteur intégré",
       "PLAYER_SERVER_FALLBACK": "Relais vers Jellyfin pour les fichiers que le navigateur ne lit pas",
+      "TRAILERS_ORIGINAL": "Bandes-annonces en version originale",
       "OFFLINE_DOWNLOADS": "Téléchargement hors ligne dans l'application",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Téléchargement hors ligne ouvert à tous les comptes (sinon administrateurs seulement)",
       "BOOKS_ENABLED": "Livres : les EPUB de Jellyfin et un lecteur dans l'application (bêta)",
@@ -3738,6 +3739,10 @@
     "open": "Voir"
   },
   "config": {
+    "trailers": {
+      "title": "Bandes-annonces",
+      "why": "Coupé, le bouton « Bande-annonce » ouvre une version dans la langue de l'application quand elle existe. Activé, c'est la version originale pour tous les comptes ; les sous-titres dépendent de ce que YouTube propose."
+    },
     "connections": {
       "hint": "L'adresse et la clé de chaque service. Une valeur réglée ici remplace celle du .env."
     },

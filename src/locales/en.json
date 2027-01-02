@@ -3557,6 +3557,7 @@
       "COOKIE_SECURE": "Served over HTTPS (secure cookies)",
       "PLAYER_ENABLED": "Built-in player",
       "PLAYER_SERVER_FALLBACK": "Hand files the browser can't play over to Jellyfin",
+      "TRAILERS_ORIGINAL": "Trailers in the original version",
       "OFFLINE_DOWNLOADS": "Offline downloads in the app",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Offline downloads open to every account (otherwise administrators only)",
       "BOOKS_ENABLED": "Books: Jellyfin's EPUB files and an in-app reader (beta)",
@@ -3738,6 +3739,10 @@
     "open": "View"
   },
   "config": {
+    "trailers": {
+      "title": "Trailers",
+      "why": "Off, the “Trailer” button opens one in the app's language when there is one. On, every account gets the original version; subtitles depend on what YouTube offers."
+    },
     "connections": {
       "hint": "The address and key of each service. A value set here overrides the one in .env."
     },

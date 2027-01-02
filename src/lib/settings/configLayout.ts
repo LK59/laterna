@@ -101,9 +101,10 @@ export const CONFIG_LAYOUT = {
     { group: "salons", keys: ["SALONS_ENABLED", "SALONS_URL", "SALONS_KEY"], anchor: "salons" },
     { group: "app", keys: ["POSTER_PREWARM", "VAPID_SUBJECT"] },
   ],
-  /** Lecture : le lecteur intégré et son relais vers Jellyfin, rien d'autre. */
+  /** Lecture : le lecteur intégré et son relais vers Jellyfin, puis la langue des bandes-annonces. */
   playback: [
     { group: "playback", keys: ["PLAYER_ENABLED", "PLAYER_SERVER_FALLBACK"], notes: { PLAYER_SERVER_FALLBACK: "config.adaptiveQuality" } },
+    { group: "playback", keys: ["TRAILERS_ORIGINAL"], titleKey: "config.trailers.title", whyKey: "config.trailers.why" },
   ],
   /** Diffusion et hors-ligne : le Chromecast, puis les téléchargements. */
   diffusion: [

@@ -2189,7 +2189,10 @@ une chaîne vide ou `null` veut dire que le titre n'en a pas.
 (`src/lib/titleNames.ts`), plus `pickTrailer` (`src/lib/clients/tmdb.ts`), commun
 au catalogue et aux routes de description. Côté fiches : `sheetLeadFacts` (`src/lib/sheetFacts.ts`).
 
-**Toujours en version originale** (`pickTrailer`, 30/12/2026, demandé) : la même vidéo pour toute la maison. On prenait
+**En version originale, au choix** (`TRAILERS_ORIGINAL`, coupé par défaut, Configuration → Lecture, 02/01/2027 ; proposée par Err0r-v2, PR 11).
+Coupé, rien ne change : la langue de l'interface, l'anglais ou une vidéo sans langue, dans l'ordre de TMDB. L'imposer aurait retiré la
+bande-annonce doublée à qui la préfère, sans garantie de sous-titres. Les deux choix ont chacun leur rangement (`extrasKeyFor`) : changer le
+réglage ne laisse pas l'ancien en place. Allumé, la même vidéo pour toute la maison (`pickTrailer`) : on prenait
 la première officielle de TMDB, souvent la doublée : *Dune : Deuxième partie* et *The Batman* partaient en français. Pas de vidéo dans la langue
 d'origine (TMDB n'en a aucune pour *Parasite* ni *Chihiro*) : l'anglaise, puis une sans langue, puis celle de l'interface. Ni la langue
 de l'interface ni « Langue audio préférée » n'y changent rien d'autre.

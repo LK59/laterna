@@ -3557,6 +3557,7 @@
       "COOKIE_SECURE": "Servida en HTTPS (cookies seguras)",
       "PLAYER_ENABLED": "Reproductor integrado",
       "PLAYER_SERVER_FALLBACK": "Pasar a Jellyfin los archivos que el navegador no reproduce",
+      "TRAILERS_ORIGINAL": "Tráileres en versión original",
       "OFFLINE_DOWNLOADS": "Descargas sin conexión en la app",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Descargas sin conexión abiertas a todas las cuentas (si no, solo administradores)",
       "BOOKS_ENABLED": "Libros: los EPUB de Jellyfin y un lector en la app (beta)",
@@ -3738,6 +3739,10 @@
     "open": "Ver"
   },
   "config": {
+    "trailers": {
+      "title": "Tráileres",
+      "why": "Desactivado, el botón «Tráiler» abre uno en el idioma de la aplicación cuando existe. Activado, todas las cuentas ven la versión original; los subtítulos dependen de lo que ofrezca YouTube."
+    },
     "connections": {
       "hint": "La dirección y la clave de cada servicio. Un valor fijado aquí sustituye al del .env."
     },

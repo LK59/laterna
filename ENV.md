@@ -55,7 +55,7 @@ missing.
 | Management → Configuration → | Variables |
 |---|---|
 | **Connections** | Every service's address and key (Jellyfin, TMDB, Radarr, Sonarr, Jellyseerr, qBittorrent, Bazarr, Jackett, OMDb, MDBList), the actors-on-screen service (`XRAY_URL`, `XRAY_API_KEY`), the chalet rooms (`SALONS_*`), `POSTER_PREWARM`, `VAPID_SUBJECT` |
-| **Playback** | `PLAYER_ENABLED`, `PLAYER_SERVER_FALLBACK` |
+| **Playback** | `PLAYER_ENABLED`, `PLAYER_SERVER_FALLBACK`, `TRAILERS_ORIGINAL` |
 | **Casting and offline** | `CHROMECAST_FOR_EVERYONE`, `CAST_RECEIVER_APP_ID`, `OFFLINE_DOWNLOADS`, `OFFLINE_DOWNLOADS_FOR_EVERYONE`, `OFFLINE_SERVER_QUOTA_GB` |
 | **Books** | `BOOKS_ENABLED`, `BOOKS_REQUESTS_ENABLED`, `BOOKS_GOOGLE_ENRICH`, `GOOGLE_BOOKS_API_KEY` |
 | **Smart features → Artificial intelligence** | The shared AI provider (`SUBTITLE_GEN_PROVIDER`, `_API_KEY`, `_MODEL`, `_BUDGET_USD`, `_PRICE_INPUT`, `_PRICE_OUTPUT`), then each feature using it: `SUBTITLE_GEN_ENABLED`, `DESCRIBE_SEARCH_ENABLED`, `RECAP_ENABLED`, `ASK_ENABLED`, `ASK_PERSON_ENABLED`, `SOFAR_ENABLED` |
@@ -159,6 +159,7 @@ Set in the app: **Management → Configuration → Playback**. Applied without a
 |---|---|---|
 | `PLAYER_ENABLED` | `true` | Films play inside Laterna. The browser reads the file and plays it natively: the server only serves bytes. `false` removes in-app playback; the *Open in Jellyfin* links remain. |
 | `PLAYER_SERVER_FALLBACK` | `true` | A file the browser cannot play is handed to Jellyfin, which converts it if it must. `false` guarantees no playback ever starts a transcode: such files show a playback error, and neither casting nor the adaptation of the quality to the connection is offered. That adaptation also needs Jellyfin to allow the account to transcode video. |
+| `TRAILERS_ORIGINAL` | `false` | The trailer button opens the original version for every account. `false` opens one in the viewer's language when there is one. |
 
 ## Casting and offline
 

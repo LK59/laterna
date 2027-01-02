@@ -1,4 +1,5 @@
 import { createTmdbClient, pickTrailer, tmdb, type TmdbTranslation, type TmdbTranslations } from "@/lib/clients/tmdb";
+import { config } from "@/lib/config";
 import { kvCacheDb } from "@/lib/db";
 import { logError } from "@/lib/logger";
 import { LOCALES, getTmdbLocale, type Locale } from "@/lib/i18n";
@@ -189,12 +190,14 @@ export interface TitleExtras {
 }
 const extrasMemory = new LruMap<string, TitleExtras>(PER_TITLE_MEMORY_MAX);
 // `v3` : la durée des épisodes (v2) puis la distribution s'y ajoutent (08/10/2026) — une entrée plus
-// ancienne relue laisserait les titres sans. `v4` : la bande-annonce en version originale (30/12/2026) ;
-// une entrée `v3` sert d'intérim le temps du recalcul.
-const extrasKey = (namesKey: string) => namesKey.replace(NAMES_PREFIX, "tmdb:extras:v4:");
-const previousExtrasKey = (namesKey: string) => namesKey.replace(NAMES_PREFIX, "tmdb:extras:v3:");
+// ancienne relue laisserait les titres sans. `v4` : les mêmes, la bande-annonce en version originale (`TRAILERS_ORIGINAL`,
+// 02/01/2027). Deux rangements et non un : changer le réglage ne laisse pas l'ancien choix en place, et qui ne
+// l'allume pas ne redemande rien à TMDB. L'autre sert d'intérim le temps du calcul.
+const extrasKeyFor = (namesKey: string, original: boolean) => namesKey.replace(NAMES_PREFIX, original ? "tmdb:extras:v4:" : "tmdb:extras:v3:");
+const extrasKey = (namesKey: string) => extrasKeyFor(namesKey, config.app.originalTrailers);
+const otherExtrasKey = (namesKey: string) => extrasKeyFor(namesKey, !config.app.originalTrailers);
 
-export function extrasFromTranslations(data: TmdbTranslations): TitleExtras {
+export function extrasFromTranslations(data: TmdbTranslations, originalTrailers = config.app.originalTrailers): TitleExtras {
   const taglines: Partial<Record<Locale, string>> = {};
   const trailers: Partial<Record<Locale, string | null>> = {};
   const translations = data.translations?.translations ?? [];
@@ -203,7 +206,7 @@ export function extrasFromTranslations(data: TmdbTranslations): TitleExtras {
     const ordered = byReferenceCountry(translations.filter((t) => t.iso_639_1 === locale), locale);
     taglines[locale] = ordered.map((t) => (t.data?.tagline || "").trim()).find(Boolean) ?? "";
     // La même règle que la fiche : la bande-annonce retenue d'avance est celle qu'elle aurait choisie.
-    trailers[locale] = pickTrailer(videos, data.original_language, locale)?.key ?? null;
+    trailers[locale] = pickTrailer(videos, data.original_language, locale, originalTrailers)?.key ?? null;
   }
   // Demandés sans langue, les détails sont en anglais : pour un titre tourné en anglais, c'est son
   // accroche d'origine, absente des traductions.
@@ -233,9 +236,12 @@ function refresh(key: string, tmdbId: number, mediaType: "movie" | "series"): vo
       const overviews = overviewsFromTranslations(data);
       overviewMemory.set(overviewKey(key), overviews);
       kvCacheDb.set(overviewKey(key), overviews, entry.fetchedAt);
-      return completeOriginalTagline(extrasFromTranslations(data), data.original_language, tmdbId, mediaType).then((extras) => {
-        extrasMemory.set(extrasKey(key), extras);
-        kvCacheDb.set(extrasKey(key), extras, entry.fetchedAt);
+      // Lu une fois : changé pendant l'appel, le réglage rangerait un choix sous le nom de l'autre.
+      const original = config.app.originalTrailers;
+      return completeOriginalTagline(extrasFromTranslations(data, original), data.original_language, tmdbId, mediaType).then((extras) => {
+        const ekey = extrasKeyFor(key, original);
+        extrasMemory.set(ekey, extras);
+        kvCacheDb.set(ekey, extras, entry.fetchedAt);
       });
     })
     .catch((err) => {
@@ -285,7 +291,7 @@ export function getTitleExtras(tmdbId: number | null | undefined, mediaType: "mo
     if (!extras) {
       const recentlyFailed = Date.now() - (failedAt.get(key) ?? 0) < RETRY_AFTER_FAILURE_MS;
       if (!recentlyFailed) refresh(key, tmdbId, mediaType);
-      return (kvCacheDb.get(previousExtrasKey(key))?.value as TitleExtras | undefined) ?? null;
+      return (kvCacheDb.get(otherExtrasKey(key))?.value as TitleExtras | undefined) ?? null;
     }
     return extras;
   } catch (err) {
